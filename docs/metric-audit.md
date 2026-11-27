@@ -12,15 +12,15 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 | Category | Metrics | Findings |
 | --- | ---: | ---: |
-| bias | 10 | 13 |
-| core error | 9 | 11 |
-| correlation and agreement | 11 | 13 |
+| bias | 10 | 12 |
+| core error | 9 | 10 |
+| correlation and agreement | 11 | 12 |
 | diagnostic and decomposition | 2 | 2 |
-| distribution and statistical comparison | 13 | 17 |
-| efficiency and environmental evaluation | 18 | 24 |
+| distribution and statistical comparison | 13 | 15 |
+| efficiency and environmental evaluation | 18 | 22 |
 | normalized and relative error | 19 | 30 |
 | percentage error | 5 | 6 |
-| trend and direction | 2 | 3 |
+| trend and direction | 2 | 2 |
 
 ### Findings by type
 
@@ -28,13 +28,13 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
-| `possible-defect` | 16 | High |
+| `possible-defect` | 11 | High |
 | `definition-variant` | 25 | Medium |
-| `validation-gap` | 20 | Medium |
+| `validation-gap` | 14 | Medium |
 | `duplicate-or-overlap` | 8 | Low |
 | `test-gap` | 3 | Low |
 | `documentation-gap` | 27 | Low |
-| `consistent` | 20 | Low |
+| `consistent` | 23 | Low |
 
 ## bias
 
@@ -188,6 +188,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy array conversion and finite-pair mask
   - Bottleneck nanmean when installed, otherwise NumPy nanmean
@@ -247,6 +248,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy absolute value
   - Bottleneck nanmean when installed, otherwise NumPy nanmean
@@ -306,6 +308,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy absolute value
   - Bottleneck nanmedian when installed, otherwise NumPy nanmedian
@@ -355,7 +358,7 @@ No public parameters.
 - Registered method: `root_mean_squared_error`
 - Category: core error
 - Return shape: scalar
-- Implemented range: [0, infinity), with floating-point overflow possible
+- Implemented range: [0, infinity), or NaN when squaring overflows
 - Ideal value: 0
 
 #### Implemented behavior
@@ -365,6 +368,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy square root
   - Bottleneck nanmean when installed, otherwise NumPy nanmean
@@ -375,7 +379,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Input nonfinite pairs are removed; finite residuals large enough to overflow during squaring can produce infinity.
+- NaN and infinity: Input nonfinite pairs are removed; finite residuals large enough to overflow during squaring return NaN with a MetricWarning, never infinity.
 - Zero inputs or denominators: No denominator; exact agreement returns 0.
 - Negative inputs: Accepted because residuals are squared.
 - Constant series: Defined as the absolute difference between constants.
@@ -392,7 +396,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Squared errors [1, 4, 1] have mean 2, so RMSE is sqrt(2).
-- Edge case: Exact agreement returns 0; finite-pair filtering occurs before residual squaring.
+- Edge case: Exact agreement returns 0; finite-pair filtering occurs before residual squaring; residuals too large to square return NaN.
 - Existing tests:
   - tests/test_error_metrics.py::test_zero_values
   - tests/test_error_metrics.py::test_metric_properties
@@ -424,6 +428,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef
   - Python cached_property
@@ -434,10 +439,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before correlation; one retained pair returns NaN.
-- Zero inputs or denominators: Zero variance in either input makes the standardized covariance undefined and returns NaN.
+- NaN and infinity: Nonfinite pairs are removed before correlation; one retained pair returns NaN, or 1 when that single pair agrees exactly.
+- Zero inputs or denominators: Zero variance in either input makes the standardized covariance undefined and returns NaN with a MetricWarning, except exact agreement, which returns 1 by the perfect-forecast rule.
 - Negative inputs: Accepted; correlation depends on centered co-movement, not positivity.
-- Constant series: Returns NaN when either retained series has zero variance.
+- Constant series: Returns NaN with a MetricWarning when either retained series has zero variance; equal constant series (exact agreement) return 1 by rule.
 - No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
 
 #### Scientific basis
@@ -451,7 +456,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: For centered covariance 1/3 and population variances 2/3 and 14/9, R is sqrt(3/28).
-- Edge case: Equal nonzero constant series return NaN rather than 1 because both standard deviations are zero.
+- Edge case: Equal nonzero constant series return 1 by the perfect-forecast rule (with a MetricWarning because the formula is 0/0); unequal constant series return NaN.
 - Existing tests:
   - tests/test_error_metrics.py::test_correlation_metrics
   - tests/test_error_metrics.py::test_single_value_handling
@@ -465,7 +470,7 @@ No public parameters.
 - `consistent`
   - Evidence: The method delegates the standard product-moment calculation to NumPy and explicitly handles fewer than two pairs.
   - Impact: Nondegenerate results have the expected linear-association interpretation.
-  - Recommended future action: Document that constant series are undefined and retain the characterization baseline.
+  - Recommended future action: Document the constant-series and perfect-forecast rules and retain the characterization baseline.
 
 <a id="metric-spearmanr"></a>
 ### `SpearmanR` — Spearman Rank Correlation
@@ -483,6 +488,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy stats.spearmanr
 
@@ -493,9 +499,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before SciPy evaluation; too few retained pairs return NaN.
-- Zero inputs or denominators: Values of zero are ordinary ranks; zero rank variance is undefined.
+- Zero inputs or denominators: Values of zero are ordinary ranks; zero rank variance is undefined and returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted and ranked with all other values.
-- Constant series: SciPy returns NaN and emits ConstantInputWarning when an input is constant.
+- Constant series: SciPy's constant-input NaN is returned with a MetricWarning from the package (SciPy's own RuntimeWarning is not forwarded); equal constant series return 1 by the perfect-forecast rule.
 - No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
 
 #### Scientific basis
@@ -510,7 +516,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Rank vectors [1, 3, 2] and [1, 2, 3] have SpearmanR 1 - 6(0^2+1^2+(-1)^2)/(3(3^2-1)) = 1/2.
-- Edge case: Equal constant series return NaN and emit SciPy's constant-input warning.
+- Edge case: Unequal constant series return NaN with a MetricWarning; equal constant series return 1 by the perfect-forecast rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_correlation_metrics
   - tests/test_error_metrics.py::test_metric_symmetry
@@ -522,7 +528,7 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: The method docstring does not state that SciPy tie semantics are inherited or that constant input warns and returns NaN.
+  - Evidence: The method docstring does not state that SciPy tie semantics are inherited or that constant input returns NaN.
   - Impact: Users may expect a defined perfect score for identical constants or version-independent tie behavior.
   - Recommended future action: Document the delegated SciPy semantics without changing runtime behavior.
 
@@ -542,6 +548,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy stats.kendalltau
 
@@ -552,9 +559,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Constructor filtering removes nonfinite pairs before SciPy's omit policy is applied.
-- Zero inputs or denominators: Zero values are ordinary ranks; an all-tied denominator yields NaN.
+- Zero inputs or denominators: Zero values are ordinary ranks; an all-tied denominator yields NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted and ordered with all other values.
-- Constant series: Returns NaN when either series is entirely tied.
+- Constant series: Returns NaN with a MetricWarning when either series is entirely tied; equal constant series return 1 by the perfect-forecast rule.
 - No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
 
 #### Scientific basis
@@ -570,7 +577,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Among three untied pairs there are two concordant and one discordant pair, so tau is (2-1)/3 = 1/3.
-- Edge case: For predictions [1, 1, 2] and observations [1, 2, 3], P=2, Q=0, T=1, U=0, so tau-b is 2/sqrt(6), not the no-ties 2/3; equal constant series return NaN.
+- Edge case: For predictions [1, 1, 2] and observations [1, 2, 3], P=2, Q=0, T=1, U=0, so tau-b is 2/sqrt(6), not the no-ties 2/3; unequal constant series return NaN and equal constant series return 1 by rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_kendall_tau
   - tests/test_error_metrics.py::test_kendall_tau_perfect_correlations
@@ -598,11 +605,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: 2 * R * population_std(predictions) * population_std(observations) / (var(predictions) + var(observations) + (mean(predictions) - mean(observations))^2)
+- Formula: 2 * cov(predictions, observations) / (var(predictions) + var(observations) + (mean(predictions) - mean(observations))^2), using population moments (no Pearson R factor)
 - Preprocessing:
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Cached NumPy Pearson correlation
   - Bottleneck nanstd/nanmean when installed, otherwise NumPy
@@ -614,9 +622,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before all moments are computed.
-- Zero inputs or denominators: A zero final denominator returns NaN; a NaN Pearson numerator also propagates.
+- Zero inputs or denominators: The denominator is zero only for exact constant agreement, which returns 1 by the perfect-forecast rule (with a MetricWarning).
 - Negative inputs: Accepted; concordance evaluates location, scale, and association rather than positivity.
-- Constant series: Returns NaN when either series is constant because Pearson R is undefined, including equal constants.
+- Constant series: Constant series are defined: a flat series that misses returns 0 (zero covariance over a positive bias term); equal constants return 1 by rule.
 - No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
 
 #### Scientific basis
@@ -630,7 +638,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Twice the population covariance is 2/3 and the variance-plus-location denominator is 8/3, so LCCC is 1/4.
-- Edge case: Identical [2, 2, 2] series return NaN rather than 1 because Pearson R is undefined.
+- Edge case: A flat series that misses ([2, 2, 2] versus [1, 1, 1]) returns 0; identical [2, 2, 2] series return 1 by the perfect-forecast rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_correlation_metrics
   - tests/test_error_metrics.py::test_metric_symmetry
@@ -642,7 +650,7 @@ No public parameters.
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: For nondegenerate data the Pearson-times-standard-deviations expression is algebraically Lin's coefficient.
+  - Evidence: The covariance form 2*cov/(var_p + var_o + bias^2) with population moments is Lin's coefficient.
   - Impact: The metric penalizes location and scale disagreement that Pearson correlation alone ignores.
   - Recommended future action: Retain the formula and document undefined constant-series behavior.
 
@@ -652,7 +660,7 @@ No public parameters.
 - Registered method: `ev`
 - Category: efficiency and environmental evaluation
 - Return shape: scalar
-- Implemented range: (-infinity, 1] for nonconstant observations; NaN for constant observations
+- Implemented range: (-infinity, 1] for nonconstant observations; NaN for constant observations unless the forecast is exact (then 1)
 - Ideal value: 1 for zero residual variance
 
 #### Implemented behavior
@@ -662,6 +670,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanvar when installed, otherwise NumPy nanvar
   - _safe_divide zero-denominator policy
@@ -673,9 +682,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before variance calculation.
-- Zero inputs or denominators: Zero observation variance makes the denominator zero. Perfect constant predictions and constant-offset predictions have zero residual variance (raw 0/0); varying imperfect predictions have positive residual variance (raw positive/0). The implementation returns NaN for all of these cases.
+- Zero inputs or denominators: Zero observation variance makes the denominator zero. Perfect constant predictions and constant-offset predictions have zero residual variance (raw 0/0); varying imperfect predictions have positive residual variance (raw positive/0). The implementation returns NaN with a MetricWarning for all of these cases except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted; only centered variances of observations and residuals enter.
-- Constant series: Any constant observation series returns NaN under the package's zero-denominator policy.
+- Constant series: Any constant observation series returns NaN under the package's zero-denominator policy, except exact constant agreement, which returns 1 by rule.
 - No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
 
 #### Scientific basis
@@ -689,7 +698,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Residual and observation population variances are both 14/9, so EV is 1 - 1 = 0.
-- Edge case: Perfect equal constants produce 0/0 and return NaN rather than the ordinary ideal value 1.
+- Edge case: Perfect equal constants produce 0/0 in the formula and return the ideal value 1 by the perfect-forecast rule (with a MetricWarning); constant observations with imperfect predictions return NaN.
 - Existing tests:
   - tests/test_v2_robustness.py::test_zero_denominator_metrics_return_nan
 - Characterization tests:
@@ -700,7 +709,7 @@ No public parameters.
 
 - `definition-variant`
   - Evidence: The package's shared safe division maps all constant-target denominators to NaN. The raw formula is already NaN for zero residual variance (perfect or constant-offset predictions), but is negative infinity for positive residual variance; some APIs instead force finite scores.
-  - Impact: The implementation collapses raw negative-infinity varying-prediction cases into NaN, while preserving NaN for raw 0/0 cases.
+  - Impact: The implementation collapses raw negative-infinity varying-prediction cases into NaN, while raw 0/0 cases return NaN except exact agreement, which returns 1 by rule.
   - Recommended future action: Document the current NaN policy before considering any future behavior change.
 
 <a id="metric-nmse"></a>
@@ -719,6 +728,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
   - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean when installed, otherwise NumPy nanmean
   - _safe_divide zero-denominator policy
@@ -730,9 +740,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before means and mean square error are computed.
-- Zero inputs or denominators: A zero prediction or observation mean makes the product denominator zero and returns NaN, including exact zero-mean agreement.
+- Zero inputs or denominators: A zero prediction or observation mean (up to rounding) makes the product denominator zero and returns NaN with a MetricWarning, except exact agreement (including exact zero-mean agreement), which returns 0 by rule.
 - Negative inputs: Accepted; opposite-sign means produce a negative value despite the squared numerator.
-- Constant series: Defined when both constants are nonzero; exact equal nonzero constants return 0, while a zero constant denominator returns NaN.
+- Constant series: Defined when both constants are nonzero; exact equal constants return 0, while an imperfect zero-mean constant denominator returns NaN with a MetricWarning.
 - No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
 
 #### Scientific basis
@@ -748,7 +758,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: MSE is 2 and mean(predictions)*mean(observations) is 3*(7/3)=7, so NMSE is 2/7.
-- Edge case: Observations [-1, 1] have zero mean, so predictions [1, 3] produce NaN despite finite nonzero squared error.
+- Edge case: Observations [-1, 1] have zero mean, so predictions [1, 3] produce NaN despite finite nonzero squared error; exact agreement with zero mean returns 0 by rule.
 - Existing tests:
   - tests/test_v2_robustness.py::test_zero_denominator_metrics_return_nan
 - Characterization tests:
@@ -763,7 +773,7 @@ No public parameters.
   - Impact: Users can compare incompatible quantities under the same abbreviation.
   - Recommended future action: Document the exact denominator and application domain.
 - `validation-gap`
-  - Evidence: The implementation accepts opposite-sign means and returns a negative normalized squared error, while zero means silently return NaN.
+  - Evidence: The implementation accepts opposite-sign means and returns a negative normalized squared error, while zero means return NaN with a MetricWarning.
   - Impact: Without a positive-mean domain, lower-is-better and nonnegative-error interpretations break down.
   - Recommended future action: Document the unrestricted behavior now; consider explicit domain validation only in a separately reviewed behavior change.
 
@@ -783,6 +793,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
   - _safe_divide
@@ -794,7 +805,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero observation sum returns NaN.
+- Zero inputs or denominators: A zero observation sum (up to rounding) returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted.
 - Constant series: Defined for nonzero observation constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -810,7 +821,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Sums 9 and 7 give implemented CRM 2/7.
-- Edge case: All-zero observations return NaN.
+- Edge case: All-zero observations with nonzero predictions return NaN; exact all-zero agreement returns 0 by rule.
 - Existing tests:
   - tests/test_v2_robustness.py::test_zero_denominator_metrics_return_nan
 - Characterization tests:
@@ -840,6 +851,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy where and absolute
   - Bottleneck nanmean
@@ -851,7 +863,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN.
+- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted using absolute denominators.
 - Constant series: Defined for nonzero constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -867,7 +879,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Ratios [1, 1, 1/4] average to 3/4.
-- Edge case: For observations [0, 1], the zero pair is omitted.
+- Edge case: For observations [0, 1], the zero pair is omitted; all-zero observations with nonzero predictions return NaN.
 - Existing tests:
   - None
 - Characterization tests:
@@ -897,6 +909,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
   - _safe_divide
@@ -908,9 +921,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero target variance returns NaN.
+- Zero inputs or denominators: Zero target variance returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted.
-- Constant series: Constant observations return NaN.
+- Constant series: Constant observations return NaN, except equal constants (exact agreement), which return 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -924,7 +937,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: SSE 6 and target total 14/3 give -2/7.
-- Edge case: Constant observations return NaN.
+- Edge case: Constant observations return NaN unless predictions equal them exactly, which returns 1 by rule.
 - Existing tests:
   - tests/test_v2_robustness.py::test_zero_denominator_metrics_return_nan
 - Characterization tests:
@@ -950,11 +963,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: MAE / mean(abs(diff(observations))); m is ignored
+- Formula: MAE / mean(abs(diff(observations))); m is validated but its value is ignored (lag 1 is always used)
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs, warning that spacing changed.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy diff
   - Bottleneck nanmean
@@ -964,14 +978,14 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `m` | `1` | any runtime object | None; the parameter is never inspected. | No value is rejected and every value is ignored. |
+| `m` | `1` | int excluding bool | Must be an integer >= 1 (bool and numpy bool are rejected); the value is not otherwise used. | Raises ValueError for any value that is not an integer >= 1; every valid value is ignored and lag 1 is used. |
 
 #### Edge cases
 
-- NaN and infinity: Pairs are dropped and RuntimeWarning is emitted.
-- Zero inputs or denominators: Constant observations give zero scale and NaN.
+- NaN and infinity: Pairs are dropped and a MetricWarning is emitted.
+- Zero inputs or denominators: Constant observations give zero scale and NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted.
-- Constant series: Returns NaN.
+- Constant series: Returns NaN with a MetricWarning; exact constant agreement returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -985,7 +999,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: MAE 4/3 divided by scale 3/2 gives 8/9.
-- Edge case: m=2, zero, or a string produces the default result.
+- Edge case: m=2 returns the same value as m=1; m=0, a negative m, a non-integer, a bool or a string raises ValueError.
 - Existing tests:
   - tests/test_v2_robustness.py::test_time_ordered_metric_warns_after_pairs_are_dropped
 - Characterization tests:
@@ -996,9 +1010,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `possible-defect`
-  - Evidence: The public m parameter is ignored and unvalidated.
+  - Evidence: The public m parameter is validated as an integer >= 1 but its value is ignored.
   - Impact: Seasonal requests silently use lag 1.
-  - Recommended future action: Validate and implement m separately.
+  - Recommended future action: Implement m separately once its contract is fixed.
 - `definition-variant`
   - Evidence: Scaling uses evaluation observations rather than a training series.
   - Impact: Results can differ from forecast MASE.
@@ -1020,6 +1034,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy arctan
   - Bottleneck nanmean
@@ -1078,6 +1093,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy comparison
   - Bottleneck nanmean
@@ -1089,9 +1105,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-reference pairs count as misses, including exact zero-zero.
+- Zero inputs or denominators: Zero-reference pairs count as misses in mixed data; a fully exact forecast, including all zeros, returns 1 by the perfect-forecast rule.
 - Negative inputs: Accepted using signed observation division before absolute value.
-- Constant series: Exact nonzero constants return 1; zero constants return 0.
+- Constant series: Exact constants return 1 (zero constants by rule, with a MetricWarning); unequal constants return 0 for a zero reference.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -1105,7 +1121,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Ratios [1,1,1/4] all exceed 0.1, giving 0.
-- Edge case: Exact all-zero pairs return 0.
+- Edge case: Exact all-zero pairs return 1 by the perfect-forecast rule (with a MetricWarning because the formula gives 0).
 - Existing tests:
   - None
 - Characterization tests:
@@ -1119,7 +1135,7 @@ No public parameters.
   - Impact: The abbreviation cannot support a universal canonical interpretation.
   - Recommended future action: Document the exact implemented threshold rule and application domain; add a domain source only when provenance is established.
 - `validation-gap`
-  - Evidence: Undefined zero-reference ratios silently count as failures.
+  - Evidence: Undefined zero-reference ratios silently count as failures unless the whole forecast is exact.
   - Impact: Exact zero predictions are penalized.
   - Recommended future action: Define and document a zero policy.
 
@@ -1129,7 +1145,7 @@ No public parameters.
 - Registered method: `confidence_index`
 - Category: correlation and agreement
 - Return shape: scalar
-- Implemented range: [-1, 1] for finite component results; NaN when Pearson correlation is undefined; may raise ZeroDivisionError when the agreement denominator is zero
+- Implemented range: [-1, 1] for finite component results; NaN when Pearson correlation is undefined
 - Ideal value: 1
 
 #### Implemented behavior
@@ -1139,6 +1155,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Cached NumPy Pearson correlation
   - willmotts_index_of_agreement
@@ -1150,9 +1167,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Exact all-zero inputs raise ZeroDivisionError in WIA.
+- Zero inputs or denominators: Exact all-zero inputs return 1 by the perfect-forecast rule; WIA's zero denominator no longer raises.
 - Negative inputs: Accepted.
-- Constant series: Pearson R is NaN; zero constants additionally raise.
+- Constant series: Pearson R is NaN for constants, so CI is NaN with a MetricWarning; exact constant agreement (including zero constants) returns 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -1166,7 +1183,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: R=sqrt(3/28), d=28/55, so CI is their product.
-- Edge case: Exact all-zero inputs raise ZeroDivisionError.
+- Edge case: Exact all-zero inputs return 1 by the perfect-forecast rule (with a MetricWarning).
 - Existing tests:
   - None
 - Characterization tests:
@@ -1176,10 +1193,6 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Delegated WIA divides by zero for all-zero agreement.
-  - Impact: CI raises instead of returning a score.
-  - Recommended future action: Address WIA separately.
 - `documentation-gap`
   - Evidence: Categorical bands lack source context.
   - Impact: Contextual bands may be treated as universal.
@@ -1201,6 +1214,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy absolute
   - Bottleneck nanmax
@@ -1258,6 +1272,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
   - _safe_divide
@@ -1269,9 +1284,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero target variance returns NaN.
+- Zero inputs or denominators: Zero target variance returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted.
-- Constant series: Constant observations return NaN.
+- Constant series: Constant observations return NaN, except equal constants (exact agreement), which return 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -1320,6 +1335,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy where
   - Bottleneck nanmean
@@ -1331,7 +1347,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN.
+- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted.
 - Constant series: Defined for nonzero constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -1381,6 +1397,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy where
   - Bottleneck nanmean
@@ -1392,7 +1409,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN.
+- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; a negative observation contributes a negative term despite the absolute numerator.
 - Constant series: Defined when the constant observation is nonzero.
 - No data after preprocessing: Construction raises ValueError.
@@ -1437,16 +1454,17 @@ No public parameters.
 - Registered method: `fb`
 - Category: bias
 - Return shape: scalar
-- Implemented range: unbounded, including signed infinity or NaN, with unrestricted signed inputs; [-2, 2] for nonnegative inputs except all-(0,0) data return NaN
+- Implemented range: unbounded signed real with unrestricted signed inputs, or NaN; [-2, 2] for nonnegative inputs; NaN when a nonzero pair sum cancels or all pairs are (0,0) unless the forecast is exact (then 0)
 - Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: 2 * nanmean((prediction - observation) / (prediction + observation)); 0/0 pairs become NaN and are omitted, while nonzero cancellation divisions remain signed infinity
+- Formula: 2 * nanmean((prediction - observation) / (prediction + observation)); 0/0 pairs become NaN and are omitted, while a nonzero cancellation division gives an infinite term and the metric returns NaN with a MetricWarning
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite input pairs.
   - Raise ValueError if no finite input pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
 
@@ -1456,10 +1474,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite input pairs are removed, but infinities created during metric division are retained by nanmean.
-- Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields signed infinity, which remains in isolated or mixed means.
-- Negative inputs: Accepted; signed cancellation denominators can produce positive or negative infinity.
-- Constant series: Equal zero constants return NaN; nonzero prediction and observation constants that cancel return signed infinity; other constant pairs are defined.
+- NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning.
+- Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields an infinite term, so the result is NaN with a MetricWarning, also in mixed data. Exact all-zero agreement returns 0 by rule.
+- Negative inputs: Accepted; signed cancellation denominators make the result NaN.
+- Constant series: Equal zero constants are exact agreement and return 0 by rule; nonzero prediction and observation constants that cancel return NaN; other constant pairs are defined.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -1474,7 +1492,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Pointwise terms [2/3,2/3,-2/7] average to 22/63.
-- Edge case: A (0,0) term is omitted, but (1,-1) yields positive infinity and (-1,1) yields negative infinity; generated infinities remain in mixed means.
+- Edge case: A (0,0) term is omitted, but (1,-1) or (-1,1) gives an infinite term and the result is NaN with a MetricWarning, also in mixed data.
 - Existing tests:
   - tests/test_v5_metrics.py::test_existing_fb_fae_and_new_registry_mappings_are_distinct
 - Characterization tests:
@@ -1499,16 +1517,17 @@ No public parameters.
 - Registered method: `fae`
 - Category: normalized and relative error
 - Return shape: scalar
-- Implemented range: unbounded, including infinity, and possibly negative or NaN with unrestricted signed inputs; [0, 2] for nonnegative inputs except all-(0,0) data return NaN
+- Implemented range: unbounded, possibly negative, with unrestricted signed inputs, or NaN; [0, 2] for nonnegative inputs; NaN when a nonzero pair sum cancels or all pairs are (0,0) unless the forecast is exact (then 0)
 - Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: 2 * nanmean(abs(prediction - observation) / (prediction + observation)); 0/0 pairs become NaN and are omitted, while nonzero cancellation divisions remain positive infinity
+- Formula: 2 * nanmean(abs(prediction - observation) / (prediction + observation)); 0/0 pairs become NaN and are omitted, while a nonzero cancellation division gives an infinite term and the metric returns NaN with a MetricWarning
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite input pairs.
   - Raise ValueError if no finite input pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
 
@@ -1518,10 +1537,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite input pairs are removed, but infinities created during metric division are retained by nanmean.
-- Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields positive infinity, which remains in isolated or mixed means.
-- Negative inputs: Accepted; a negative pair sum can produce negative finite terms, while a nonzero cancellation produces positive infinity.
-- Constant series: Equal zero constants return NaN; nonzero prediction and observation constants that cancel return positive infinity; other constant pairs are defined.
+- NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning.
+- Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields an infinite term, so the result is NaN with a MetricWarning, also in mixed data. Exact all-zero agreement returns 0 by rule.
+- Negative inputs: Accepted; a negative pair sum can produce negative finite terms, while a nonzero cancellation makes the result NaN.
+- Constant series: Equal zero constants are exact agreement and return 0 by rule; nonzero prediction and observation constants that cancel return NaN; other constant pairs are defined.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -1535,7 +1554,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Pointwise absolute terms [2/3,2/3,2/7] average to 34/63.
-- Edge case: A (0,0) term is omitted, but either nonzero cancellation orientation yields positive infinity which remains in mixed means.
+- Edge case: A (0,0) term is omitted, but either nonzero cancellation orientation gives an infinite term and the result is NaN with a MetricWarning, also in mixed data.
 - Existing tests:
   - tests/test_v5_metrics.py::test_existing_fb_fae_and_new_registry_mappings_are_distinct
 - Characterization tests:
@@ -1556,7 +1575,7 @@ No public parameters.
 - Registered method: `mean_fractional_bias`
 - Category: bias
 - Return shape: scalar
-- Implemented range: [-2, 2]
+- Implemented range: [-2, 2], or NaN for negative inputs
 - Ideal value: 0
 
 #### Implemented behavior
@@ -1565,8 +1584,9 @@ No public parameters.
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
-  - Reject any negative retained value.
+  - Return NaN with a MetricWarning when any retained value is negative.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy divide
   - Bottleneck nanmean
@@ -1579,7 +1599,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed before validation.
 - Zero inputs or denominators: The only permitted zero denominator is (0,0), which contributes zero and remains in the averaging count.
-- Negative inputs: Any retained negative prediction or observation raises ValueError.
+- Negative inputs: Any retained negative prediction or observation returns NaN with a MetricWarning; ValueError is no longer raised.
 - Constant series: Defined for nonnegative constants, including all-zero pairs.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -1595,7 +1615,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Pointwise terms [2/3,2/3,-2/7] average to 22/63.
-- Edge case: For [(0,0),(2,1)], terms [0,2/3] average to 1/3.
+- Edge case: For [(0,0),(2,1)], terms [0,2/3] average to 1/3; a retained negative value returns NaN with a MetricWarning.
 - Existing tests:
   - tests/test_v5_metrics.py::test_mean_fractional_metrics_match_hand_calculation
   - tests/test_v5_metrics.py::test_mean_fractional_metrics_handle_identical_zero_pair
@@ -1616,7 +1636,7 @@ No public parameters.
 - Registered method: `mean_fractional_error`
 - Category: normalized and relative error
 - Return shape: scalar
-- Implemented range: [0, 2]
+- Implemented range: [0, 2], or NaN for negative inputs
 - Ideal value: 0
 
 #### Implemented behavior
@@ -1625,8 +1645,9 @@ No public parameters.
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
-  - Reject any negative retained value.
+  - Return NaN with a MetricWarning when any retained value is negative.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy divide
   - Bottleneck nanmean
@@ -1639,7 +1660,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed before validation.
 - Zero inputs or denominators: A (0,0) pair contributes zero and remains in the averaging count.
-- Negative inputs: Any retained negative prediction or observation raises ValueError.
+- Negative inputs: Any retained negative prediction or observation returns NaN with a MetricWarning; ValueError is no longer raised.
 - Constant series: Defined for nonnegative constants, including all-zero pairs.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -1655,7 +1676,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Pointwise terms [2/3,2/3,2/7] average to 34/63.
-- Edge case: For [(0,0),(2,1)], terms [0,2/3] average to 1/3.
+- Edge case: For [(0,0),(2,1)], terms [0,2/3] average to 1/3; a retained negative value returns NaN with a MetricWarning.
 - Existing tests:
   - tests/test_v5_metrics.py::test_mean_fractional_metrics_match_hand_calculation
   - tests/test_v5_metrics.py::test_mean_fractional_metrics_handle_identical_zero_pair
@@ -1686,6 +1707,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy where
   - Bottleneck nanmean
@@ -1697,7 +1719,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN.
+- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; negative observations yield negative contributions.
 - Constant series: Defined for nonzero observation constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -1746,8 +1768,9 @@ No public parameters.
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
-  - Warn and replace every nonpositive pair with NaN.
+  - Warn (MetricWarning) and replace every nonpositive pair with NaN.
   - Raise ValueError if no finite pair remains before metric-specific filtering.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy log and exp
   - Bottleneck nanmean
@@ -1760,9 +1783,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before evaluation.
-- Zero inputs or denominators: Any pair containing zero is warned about and omitted; if no positive pair remains the result is NaN.
-- Negative inputs: Any pair containing a negative value is warned about and omitted.
-- Constant series: Positive constants are defined; exact positive agreement returns 1.
+- Zero inputs or denominators: Any pair containing zero is warned about with a MetricWarning and omitted; if no positive pair remains the result is NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
+- Negative inputs: Any pair containing a negative value is warned about with a MetricWarning and omitted.
+- Constant series: Positive constants are defined; exact positive agreement returns 1; exact zero or negative agreement returns 1 by the perfect-forecast rule with a MetricWarning.
 - No data after preprocessing: Construction raises ValueError; metric-specific removal of every pair instead returns NaN with warnings.
 
 #### Scientific basis
@@ -1806,6 +1829,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 100, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy division
   - Bottleneck nansum
@@ -1817,9 +1841,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: A zero observation yields NaN or infinity and the pair counts as a failure, including (0,0).
+- Zero inputs or denominators: A zero observation yields NaN or infinity and the pair counts as a failure in mixed data, including (0,0); a fully exact forecast, including all zeros, returns 100 by the perfect-forecast rule.
 - Negative inputs: Accepted; two negative values with a ratio in [0.5,2] count as success.
-- Constant series: Defined, including constant-zero observations which produce failures.
+- Constant series: Defined, including constant-zero observations, which produce failures unless the forecast is exact (then 100 by rule).
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -1868,6 +1892,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
   - _safe_divide
@@ -1879,7 +1904,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: An exactly zero observation mean returns NaN.
+- Zero inputs or denominators: An observation mean of zero up to rounding returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; a negative observation mean reverses the normalized sign interpretation.
 - Constant series: Defined for nonzero observation constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -1926,6 +1951,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy sqrt
   - Bottleneck nanmean
@@ -1938,7 +1964,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: An exactly zero observation mean returns NaN.
+- Zero inputs or denominators: An observation mean of zero up to rounding returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; a negative observation mean makes the result negative.
 - Constant series: Defined for nonzero observation constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -1988,6 +2014,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
   - _safe_divide
@@ -1999,7 +2026,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: An exactly zero observation mean returns NaN.
+- Zero inputs or denominators: An observation mean of zero up to rounding returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; a negative observation mean makes the result negative.
 - Constant series: Defined for a nonzero observation constant.
 - No data after preprocessing: Construction raises ValueError.
@@ -2045,11 +2072,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: 100 * sqrt(mean(residual^2) - mean(residual)^2) / mean(observation)
+- Formula: 100 * s / mean(observation), where s is the two-pass population standard deviation of the residual, sqrt(mean((residual - mean(residual))^2))
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy sqrt
   - Bottleneck nanmean
@@ -2062,9 +2090,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: An exactly zero observation mean returns NaN.
+- Zero inputs or denominators: An observation mean of zero up to rounding returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; a negative observation mean reverses the sign.
-- Constant series: Constant residuals have zero spread when the observation mean is nonzero.
+- Constant series: Constant residuals have zero spread because the two-pass formula does not cancel a constant offset (up to rounding of the residuals themselves) when the observation mean is nonzero.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2113,6 +2141,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
   - _safe_divide
@@ -2124,9 +2153,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: Constant observations make the centered denominator zero and return NaN.
+- Zero inputs or denominators: Constant observations make the centered denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted; negative association can produce a negative slope.
-- Constant series: Constant observations return NaN; constant predictions with varying observations return zero.
+- Constant series: Constant observations return NaN, except equal constants (exact agreement), which return 1 by rule; constant predictions with varying observations return zero.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2140,7 +2169,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Centered cross-product 1 divided by observation sum of squares 14/3 gives 3/14.
-- Edge case: Constant observations make regression slope undefined and return NaN.
+- Edge case: Constant observations make regression slope undefined and return NaN; exact constant agreement returns 1 by rule.
 - Existing tests:
   - None
 - Characterization tests:
@@ -2173,6 +2202,7 @@ No public parameters.
 - Preprocessing:
   - Use shared finite-pair preprocessing.
   - Call standard_deviation_of_residual and root_mean_square_difference.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SD
   - RMSD
@@ -2185,7 +2215,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed before component evaluation.
-- Zero inputs or denominators: A zero observation mean makes both components and U95 NaN.
+- Zero inputs or denominators: An observation mean of zero up to rounding makes both components and U95 NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; squared signed components yield a nonnegative result when finite.
 - Constant series: Defined for nonzero observation constants; exact agreement gives zero.
 - No data after preprocessing: Construction raises ValueError.
@@ -2226,14 +2256,15 @@ No public parameters.
 - Category: bias
 - Return shape: scalar
 - Implemented range: [0, infinity), or NaN
-- Ideal value: 0 conceptually; exact agreement returns NaN
+- Ideal value: 0; exact agreement returns 0 by the perfect-forecast rule
 
 #### Implemented behavior
 
-- Formula: sqrt((N - 1) * MBD^2 / (RMSD^2 - MBD^2)), using package percentage MBD and RMSD
+- Formula: sqrt(N - 1) * abs(MBD) / abs(SD), using package percentage MBD and two-pass SD (algebraically sqrt((N - 1) * MBD^2 / (RMSD^2 - MBD^2)))
 - Preprocessing:
   - Use shared finite-pair preprocessing.
   - Call mean_bias_difference and root_mean_square_difference.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - MBD
   - RMSD
@@ -2247,9 +2278,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed before component evaluation.
-- Zero inputs or denominators: A zero observation mean, exact agreement, one pair, or zero residual variance returns NaN.
+- Zero inputs or denominators: A zero observation mean, one pair, or residual spread that is zero relative to the bias returns NaN with a MetricWarning; exact agreement returns 0 by the perfect-forecast rule.
 - Negative inputs: Accepted; common signed normalization cancels when finite.
-- Constant series: Constant nonzero residuals make the variance denominator zero and return NaN.
+- Constant series: Constant nonzero residuals have zero spread relative to the bias and return NaN with a MetricWarning.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2263,7 +2294,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: With N=3, MBD^2=40000/49 and RMSD^2-MBD^2=140000/49, TS is 2/sqrt(7).
-- Edge case: Exact agreement supplies 0/0 and returns NaN rather than conceptual ideal zero.
+- Edge case: Exact agreement returns the ideal 0 by the perfect-forecast rule (with a MetricWarning because the formula is 0/0); a constant nonzero offset returns NaN.
 - Existing tests:
   - None
 - Characterization tests:
@@ -2277,10 +2308,6 @@ No public parameters.
   - Evidence: Runtime algebra matches the cited specialized MBE/RMSE statistic when components are finite.
   - Impact: Ordinary values follow the published convention.
   - Recommended future action: Document the application-specific meaning and assumptions.
-- `possible-defect`
-  - Evidence: Exact agreement yields 0/0 and NaN despite a documented ideal of zero.
-  - Impact: The best possible input does not return the stated ideal.
-  - Recommended future action: Decide separately whether exact zero residuals should map to zero.
 
 <a id="metric-nse"></a>
 ### `NSE` — Nash-Sutcliffe Efficiency
@@ -2298,6 +2325,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
   - _safe_divide
@@ -2309,9 +2337,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: Constant observations make the efficiency denominator zero and return NaN.
+- Zero inputs or denominators: Constant observations make the efficiency denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted without domain restriction.
-- Constant series: Constant observations, including exact constant agreement, return NaN.
+- Constant series: Constant observations return NaN; exact constant agreement returns 1 by the perfect-forecast rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2325,7 +2353,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Residual sum of squares 6 divided by observed centered sum 14/3 gives NSE -2/7.
-- Edge case: Constant observations make the reference denominator zero and return NaN.
+- Edge case: Constant observations make the reference denominator zero and return NaN; exact constant agreement returns 1 by rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
   - tests/test_error_metrics.py::test_metric_bounds
@@ -2355,6 +2383,7 @@ No public parameters.
 - Preprocessing:
   - Use shared finite-pair preprocessing.
   - Call nash_sutcliffe_efficiency.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NSE
   - _safe_divide
@@ -2366,9 +2395,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed before NSE evaluation.
-- Zero inputs or denominators: Undefined NSE from constant observations propagates NaN.
+- Zero inputs or denominators: Undefined NSE from constant observations propagates NaN, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted without domain restriction.
-- Constant series: Constant observations return NaN.
+- Constant series: Constant observations return NaN; exact constant agreement returns 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2382,7 +2411,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: NSE -2/7 transforms to 1/(2+2/7)=7/16.
-- Edge case: Undefined NSE on constant observations propagates NaN.
+- Edge case: Undefined NSE on constant observations propagates NaN; exact constant agreement returns 1 by rule.
 - Existing tests:
   - None
 - Characterization tests:
@@ -2416,6 +2445,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy sqrt
   - Bottleneck nansum
@@ -2428,7 +2458,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: An all-zero observation vector makes the denominator zero and returns NaN.
+- Zero inputs or denominators: An all-zero observation vector makes the denominator zero and returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; squares remove sign.
 - Constant series: Defined for nonzero constant observations.
 - No data after preprocessing: Construction raises ValueError.
@@ -2444,7 +2474,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Euclidean error norm sqrt(6) divided by observation norm sqrt(21) gives sqrt(2/7).
-- Edge case: An all-zero observation vector returns NaN regardless of nonzero errors.
+- Edge case: An all-zero observation vector returns NaN regardless of nonzero errors; exact all-zero agreement returns 0.
 - Existing tests:
   - None
 - Characterization tests:
@@ -2478,6 +2508,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 100, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean and nansum
   - _safe_divide
@@ -2489,9 +2520,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: Constant observations make the denominator zero and return NaN.
+- Zero inputs or denominators: Constant observations make the denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 100 by rule.
 - Negative inputs: Accepted; negative fitted slopes produce negative values.
-- Constant series: Constant observations return NaN; constant predictions with varying observations return zero.
+- Constant series: Constant observations return NaN, except equal constants (exact agreement), which return 100 by rule; constant predictions with varying observations return zero.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2505,7 +2536,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Centered cross-product 1 divided by observed centered sum 14/3 and multiplied by 100 gives 150/7.
-- Edge case: Constant observations make the denominator zero and return NaN.
+- Edge case: Constant observations make the denominator zero and return NaN; exact constant agreement returns 100 by rule.
 - Existing tests:
   - None
 - Characterization tests:
@@ -2529,7 +2560,7 @@ No public parameters.
 - Registered method: `residual_standard_error`
 - Category: core error
 - Return shape: scalar
-- Implemented range: [0, infinity) for positive degrees of freedom; ZeroDivisionError at zero degrees of freedom; NaN for negative degrees of freedom
+- Implemented range: [0, infinity) for positive degrees of freedom; NaN with a MetricWarning for zero or negative degrees of freedom
 - Ideal value: 0 when degrees of freedom are positive
 
 #### Implemented behavior
@@ -2539,6 +2570,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
   - NumPy sqrt
@@ -2547,13 +2579,13 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `p` | `1` | Values supporting subtraction from an integer | None; p is subtracted with one intercept from filtered N. | Values producing zero degrees of freedom raise ZeroDivisionError; negative degrees of freedom return NaN with a RuntimeWarning; incompatible types raise TypeError. |
+| `p` | `1` | int excluding bool | Must be an integer >= 0 (bool and numpy bool are rejected). | Raises ValueError for a negative, non-integer or bool p; zero or negative degrees of freedom return NaN with a MetricWarning. |
 
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed and N is the surviving count.
-- Zero inputs or denominators: Zero degrees of freedom raises ZeroDivisionError because scalar division occurs before NumPy sqrt.
-- Negative inputs: Negative data are accepted; negative p is also accepted and inflates degrees of freedom.
+- Zero inputs or denominators: Zero or negative degrees of freedom (N - p - 1 <= 0) return NaN with a MetricWarning; no arithmetic exception is raised. Exact agreement returns 0 by rule even then.
+- Negative inputs: Negative data are accepted; a negative p raises ValueError.
 - Constant series: Defined when degrees of freedom are positive; exact agreement gives zero.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -2568,7 +2600,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: RSS 6 divided by N-p-1 = 1 at default p=1 gives sqrt(6).
-- Edge case: For N=3, p=2 raises ZeroDivisionError and p=3 returns NaN with a RuntimeWarning.
+- Edge case: For N=3, both p=2 and p=3 return NaN with a MetricWarning; p=-1, p=1.5 and p=True raise ValueError.
 - Existing tests:
   - None
 - Characterization tests:
@@ -2581,10 +2613,6 @@ No public parameters.
   - Evidence: For valid predictor count and same-sample fitted predictions, runtime matches sqrt(RSS/(n-p-1)).
   - Impact: Ordinary values follow the standard regression formula.
   - Recommended future action: Document that p excludes the intercept and predictions should derive from the fitted model.
-- `validation-gap`
-  - Evidence: p accepts values producing zero or negative degrees of freedom, nonintegers, and negative counts.
-  - Impact: Calls can raise ZeroDivisionError or return NaN and can use nonsensical degrees of freedom.
-  - Recommended future action: Validate p as a nonnegative integer satisfying p < N-1 in a separately approved runtime change.
 
 <a id="metric-kge"></a>
 ### `KGE` — Kling-Gupta Efficiency
@@ -2592,7 +2620,7 @@ No public parameters.
 - Registered method: `kling_gupta_efficiency`
 - Category: efficiency and environmental evaluation
 - Return shape: 4-tuple (score, correlation, standard-deviation ratio, mean ratio)
-- Implemented range: score (-infinity, 1] when defined; components may be nonfinite
+- Implemented range: score (-infinity, 1] when defined; undefined components are NaN
 - Ideal value: (1, 1, 1, 1)
 
 #### Implemented behavior
@@ -2602,6 +2630,7 @@ No public parameters.
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef and sqrt
   - Bottleneck nanstd
@@ -2616,7 +2645,7 @@ No public parameters.
 - NaN and infinity: Nonfinite input pairs are removed; computed nonfinite components propagate.
 - Zero inputs or denominators: Zero observed standard deviation or mean makes alpha or beta NaN through _safe_divide.
 - Negative inputs: Accepted; a negative or zero observed mean can make beta negative or undefined.
-- Constant series: Correlation is NaN and exact constant agreement returns (NaN, NaN, NaN, 1).
+- Constant series: Correlation and alpha are NaN for constant series, so the score is NaN with a MetricWarning; exact constant agreement returns (1, 1, 1, 1) by the perfect-forecast rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2630,7 +2659,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: For prediction [2,4,6] and observation [1,3,5], r=1, alpha=1, beta=4/3, and KGE=2/3.
-- Edge case: Exact constant agreement returns a NaN score because correlation and alpha are undefined.
+- Edge case: Exact constant agreement returns the ideal tuple (1, 1, 1, 1) by rule; unequal constants return a NaN score because correlation and alpha are undefined.
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
 - Characterization tests:
@@ -2650,7 +2679,7 @@ No public parameters.
 - Registered method: `modified_kling_gupta_efficiency`
 - Category: efficiency and environmental evaluation
 - Return shape: 4-tuple (score, correlation, coefficient-of-variation ratio, mean ratio)
-- Implemented range: score (-infinity, 1] when defined; ZeroDivisionError is possible
+- Implemented range: score (-infinity, 1] when defined; undefined components are NaN
 - Ideal value: (1, 1, 1, 1)
 
 #### Implemented behavior
@@ -2659,6 +2688,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef and sqrt
   - Bottleneck nanstd
@@ -2670,9 +2700,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed; computed NaN propagates.
-- Zero inputs or denominators: Python-float division by a zero observed mean or coefficient of variation raises ZeroDivisionError.
+- Zero inputs or denominators: A zero observed mean (up to rounding) makes beta and alpha NaN, so the score is NaN with a MetricWarning; no arithmetic exception is raised.
 - Negative inputs: Accepted; signed means affect both gamma and beta.
-- Constant series: Exact nonzero constant agreement raises ZeroDivisionError while forming gamma.
+- Constant series: Correlation is NaN for constant series, so the score is NaN with a MetricWarning; exact constant agreement returns (1, 1, 1, 1) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2686,7 +2716,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: The ordinary sample has r=1, gamma=3/4, beta=4/3, and score 7/12.
-- Edge case: A zero observation mean raises ZeroDivisionError rather than returning a nonfinite tuple.
+- Edge case: A zero observation mean returns NaN alpha, beta and score (correlation is kept when defined) with a MetricWarning instead of raising.
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
 - Characterization tests:
@@ -2699,10 +2729,6 @@ No public parameters.
   - Evidence: The ordinary formula uses the published CV ratio and mean ratio.
   - Impact: It is distinct from KGE 2009 despite the local alpha variable name.
   - Recommended future action: Document the third returned component as gamma/CV ratio.
-- `validation-gap`
-  - Evidence: Zero means and constant agreement can raise raw ZeroDivisionError.
-  - Impact: Degenerate inputs do not return a stable tuple shape.
-  - Recommended future action: Consider explicit denominator handling in a separately approved runtime change.
 
 <a id="metric-kgedp"></a>
 ### `KGEdp` — Kling-Gupta Efficiency Double Prime
@@ -2710,7 +2736,7 @@ No public parameters.
 - Registered method: `kling_gupta_efficiency_double_prime`
 - Category: efficiency and environmental evaluation
 - Return shape: 4-tuple (score, correlation, standard-deviation ratio, normalized bias)
-- Implemented range: score (-infinity, 1] when defined; ZeroDivisionError is possible
+- Implemented range: score (-infinity, 1] when defined; undefined components are NaN
 - Ideal value: (1, 1, 1, 0)
 
 #### Implemented behavior
@@ -2719,6 +2745,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef and sqrt
   - Bottleneck nanstd
@@ -2730,9 +2757,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero observed standard deviation raises ZeroDivisionError; zero observed mean alone is supported.
+- Zero inputs or denominators: Zero observed standard deviation makes alpha and beta_n NaN, so the score is NaN with a MetricWarning; zero observed mean alone is supported.
 - Negative inputs: Accepted without a mean-ratio singularity.
-- Constant series: Zero observed spread raises ZeroDivisionError.
+- Constant series: Zero observed spread returns NaN components with a MetricWarning; exact constant agreement returns (1, 1, 1, 0) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2746,7 +2773,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: The ordinary sample gives r=alpha=1, beta_n=sqrt(3/8), and score 1-sqrt(3/8).
-- Edge case: With observation mean zero but nonzero spread, the score remains defined; constant observations raise ZeroDivisionError.
+- Edge case: With observation mean zero but nonzero spread, the score remains defined; constant observations return NaN components with a MetricWarning.
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
 - Characterization tests:
@@ -2771,11 +2798,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: 1 - sqrt(B_rel_mean^2 + B_area^2 + (r-1)^2), with independently descending positive-observation FDCs and trapezoidal integration of absolute residual relative bias
+- Formula: 1 - sqrt(B_rel_mean^2 + B_area^2 + (r-1)^2), with independently descending positive-observation FDCs and trapezoidal integration of absolute residual relative bias (np.trapezoid, falling back to np.trapz on older NumPy)
 - Preprocessing:
   - Shared finite-pair filtering.
   - Keep only positions with positive observations for FDC components.
   - Sort retained predictions and observations independently descending.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef, sort, linspace, trapz
 
@@ -2788,7 +2816,7 @@ No public parameters.
 - NaN and infinity: Nonfinite pairs are removed before all calculations.
 - Zero inputs or denominators: Zero/nonpositive observations are excluded from the FDC; fewer than two positive observations returns NaN components except r.
 - Negative inputs: Negative observations are excluded from FDC components but remain in timing correlation.
-- Constant series: A constant input makes r NaN and therefore score NaN.
+- Constant series: A constant input makes r NaN and therefore the score NaN with a MetricWarning; exact constant agreement returns (1, 1, 0, 0) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2822,7 +2850,7 @@ No public parameters.
 - Registered method: `liu_model_efficiency`
 - Category: efficiency and environmental evaluation
 - Return shape: 5-tuple (score, correlation, variability ratio, bias ratio, forward slope)
-- Implemented range: (-infinity, 1] score, including -infinity; NaN possible
+- Implemented range: (-infinity, 1] score, or NaN
 - Ideal value: (1, 1, 1, 1, 1)
 
 #### Implemented behavior
@@ -2830,6 +2858,7 @@ No public parameters.
 - Formula: 1 - sqrt((r*alpha-1)^2 + (beta-1)^2)
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef and sqrt
   - Bottleneck nanstd
@@ -2840,10 +2869,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed; calculated infinities/NaNs remain.
-- Zero inputs or denominators: Zero observed mean maps beta to 1 if both means are zero, otherwise infinity; zero observed spread similarly maps alpha.
+- NaN and infinity: Nonfinite pairs are removed; undefined components are NaN and infinity is never returned.
+- Zero inputs or denominators: A zero observed mean (up to rounding) makes beta NaN and zero observed spread makes alpha NaN, so the score is NaN with a MetricWarning.
 - Negative inputs: Accepted; signed mean ratio affects beta.
-- Constant series: Correlation is NaN even when alpha is forced to one, so score is NaN.
+- Constant series: Correlation is NaN for constant series, so the score is NaN; exact constant agreement returns (1, 1, 1, 1, 1) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2857,7 +2886,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: r=alpha=slope=1 and beta=4/3 give LME=2/3.
-- Edge case: A nonzero prediction mean with zero observation mean yields beta infinity and score negative infinity.
+- Edge case: A nonzero prediction mean with zero observation mean makes beta and the score NaN instead of negative infinity.
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
 - Characterization tests:
@@ -2877,7 +2906,7 @@ No public parameters.
 - Registered method: `least_squares_combined_efficiency`
 - Category: efficiency and environmental evaluation
 - Return shape: 6-tuple (score, correlation, variability ratio, bias ratio, forward slope, reverse slope)
-- Implemented range: (-infinity, 1] score, including -infinity; NaN possible
+- Implemented range: (-infinity, 1] score, or NaN
 - Ideal value: (1, 1, 1, 1, 1, 1)
 
 #### Implemented behavior
@@ -2885,6 +2914,7 @@ No public parameters.
 - Formula: 1 - sqrt((r*alpha-1)^2 + (r/alpha-1)^2 + (beta-1)^2)
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef and sqrt
   - Bottleneck nanstd
@@ -2896,9 +2926,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed; computed NaN remains.
-- Zero inputs or denominators: Zero mean or observed spread is mapped to explicit ratios; alpha zero makes reverse slope infinity and score negative infinity.
+- Zero inputs or denominators: A zero observed mean (up to rounding) makes beta NaN; zero observed spread makes alpha NaN; a zero predicted spread makes the reverse slope NaN; the score is then NaN with a MetricWarning.
 - Negative inputs: Accepted; signed mean ratio affects beta.
-- Constant series: Correlation and both slopes are NaN for exact constant agreement.
+- Constant series: Correlation and both slopes are NaN for constant series; exact constant agreement returns (1, 1, 1, 1, 1, 1) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2912,7 +2942,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Both slopes equal one and beta=4/3, giving score 2/3.
-- Edge case: Exact constant agreement returns NaN score and slopes despite forced alpha and beta of one.
+- Edge case: Unequal constants return NaN score and slopes; exact constant agreement returns the ideal tuple of ones by rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
 - Characterization tests:
@@ -2932,7 +2962,7 @@ No public parameters.
 - Registered method: `willmotts_index_of_agreement`
 - Category: efficiency and environmental evaluation
 - Return shape: scalar
-- Implemented range: [0, 1] for defined finite data; ZeroDivisionError possible
+- Implemented range: [0, 1] for defined finite data
 - Ideal value: 1
 
 #### Implemented behavior
@@ -2940,6 +2970,7 @@ No public parameters.
 - Formula: 1 - sum((prediction-observation)^2) / sum((abs(prediction-mean(observation))+abs(observation-mean(observation)))^2)
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
 
@@ -2950,9 +2981,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: An exactly zero potential-error denominator raises ZeroDivisionError.
+- Zero inputs or denominators: A zero potential-error denominator occurs only for exact constant agreement, which returns 1 by the perfect-forecast rule (with a MetricWarning); no arithmetic exception is raised.
 - Negative inputs: Accepted without domain restriction.
-- Constant series: Exact constant agreement raises ZeroDivisionError.
+- Constant series: Exact constant agreement returns 1 by rule; imperfect constants have a positive denominator and are defined.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2966,7 +2997,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Squared error 3 and potential-error sum 35 give d=32/35.
-- Edge case: Exact constant agreement attempts 0/0 and raises ZeroDivisionError.
+- Edge case: Exact constant agreement returns the ideal 1 by the perfect-forecast rule (the formula is 0/0).
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
   - tests/test_error_metrics.py::test_metric_bounds
@@ -2987,7 +3018,7 @@ No public parameters.
 - Registered method: `refined_index_of_agreement`
 - Category: efficiency and environmental evaluation
 - Return shape: scalar
-- Implemented range: [0, 1] for finite nondegenerate data; source range is [-1, 1]; ZeroDivisionError possible
+- Implemented range: [0, 1] for finite nondegenerate data; source range is [-1, 1]
 - Ideal value: 1
 
 #### Implemented behavior
@@ -2995,6 +3026,7 @@ No public parameters.
 - Formula: A=sum(abs(prediction-observation)); B=2*sum(abs(observation-mean(observation))); if A<=B return 1-A/B, else return 1-B/A
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
 
@@ -3005,9 +3037,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: A=B=0 raises ZeroDivisionError in the first branch.
+- Zero inputs or denominators: A=B=0 occurs only for exact constant agreement, which returns 1 by the perfect-forecast rule (with a MetricWarning); no arithmetic exception is raised.
 - Negative inputs: Accepted without domain restriction.
-- Constant series: Exact constant agreement raises ZeroDivisionError; imperfect constants enter the second branch and return one.
+- Constant series: Exact constant agreement returns 1 by rule; imperfect constants enter the second branch and return one.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3021,7 +3053,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: A=3 and B=8 use the first branch and return 5/8.
-- Edge case: Exact constant agreement raises ZeroDivisionError; A>B cases have the opposite sign from the source formula.
+- Edge case: Exact constant agreement returns 1 by the perfect-forecast rule; A>B cases have the opposite sign from the source formula.
 - Existing tests:
   - tests/test_error_metrics.py::test_msd_decomposition
 - Characterization tests:
@@ -3050,6 +3082,7 @@ No public parameters.
 - Formula: 1 - sum(abs(prediction-observation)) / sum(abs(observation-mean(observation)))
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nansum
   - _safe_divide
@@ -3061,9 +3094,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero observed absolute-deviation denominator returns NaN.
+- Zero inputs or denominators: Zero observed absolute-deviation denominator returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted without domain restriction.
-- Constant series: Any constant observation series returns NaN, including exact agreement.
+- Constant series: Constant observations return NaN, except exact constant agreement, which returns 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3077,7 +3110,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Absolute error 3 divided by observed absolute deviation 4 gives 1/4.
-- Edge case: Constant observations make the reference denominator zero and return NaN.
+- Edge case: Constant observations make the reference denominator zero and return NaN; exact constant agreement returns 1 by rule.
 - Existing tests:
   - None
 - Characterization tests:
@@ -3111,6 +3144,7 @@ No public parameters.
   - Convert, flatten, and drop nonfinite pairs.
   - Build ECDFs on filtered samples.
   - Use sorted unique pooled sample values as the integration grid.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Statsmodels ECDF
   - NumPy unique and diff
@@ -3120,14 +3154,14 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `normed` | `True` | Any value interpreted by Python truth testing | None. | Truthiness selects normalized versus raw output; no strict boolean validation. |
+| `normed` | `True` | bool or numpy.bool_ | Must be a bool or numpy bool. | Any other value raises ValueError. |
 
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before constructing ECDFs.
-- Zero inputs or denominators: A zero pooled range makes normalized critical area zero and returns NaN; raw KSI is zero.
+- Zero inputs or denominators: A zero pooled range makes the normalized critical area zero and returns NaN with a MetricWarning; raw KSI is zero; exact agreement returns 0 by rule.
 - Negative inputs: Accepted; only pooled spacing and ranks matter.
-- Constant series: Normalized output is NaN for a common constant; distinct constants have positive range and finite output.
+- Constant series: Normalized output for a common constant (exact agreement) returns 0 by rule; distinct constants have positive range and finite output.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3141,7 +3175,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: On pooled grid [1,2,3,4,5,6], left-rectangle ECDF gaps integrate to raw KSI 1 and normalized KSI 100/(1.63*5/sqrt(3)).
-- Edge case: Identical constants have raw area zero but normalized 0/0 returns NaN; distinct constants give raw area 1 and finite normalized output; a truthy string selects normalization.
+- Edge case: Identical constants have raw area zero and return 0 when normalized by the perfect-forecast rule (with a MetricWarning); distinct constants give raw area 1 and finite normalized output; a non-bool normed raises ValueError.
 - Existing tests:
   - tests/test_error_metrics.py::test_distribution_metrics
 - Characterization tests:
@@ -3155,10 +3189,6 @@ No public parameters.
   - Evidence: Runtime uses a left-rectangle sum on the pooled discontinuity grid and fixed 1.63 critical factor; source presentations describe the integral and commonly trapezoidal numerical evaluation.
   - Impact: Discrete numerical values and normalization depend on grid and convention.
   - Recommended future action: Document the exact grid, rectangle rule, confidence factor, and one-sample N convention.
-- `validation-gap`
-  - Evidence: normed is truth-tested rather than validated as bool.
-  - Impact: Unexpected truthy values silently request normalized output.
-  - Recommended future action: Validate the parameter in a separately approved runtime change.
 
 <a id="metric-phi"></a>
 ### `PHI` — Percentage of Histogram Intersection
@@ -3175,6 +3205,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Construct equal-width common edges from pooled filtered values.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy histogram_bin_edges and histogram
 
@@ -3233,6 +3264,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Discard zero-probability bins before logarithms.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy histogram_bin_edges, histogram, and log
 
@@ -3297,6 +3329,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Construct paired-sample marginal ECDFs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Statsmodels ECDF
   - NumPy unique and diff
@@ -3306,14 +3339,14 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `normed` | `True` | Any value interpreted by Python truth testing | None. | Truthiness selects normalized versus raw output. |
+| `normed` | `True` | bool or numpy.bool_ | Must be a bool or numpy bool. | Any other value raises ValueError. |
 
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before ECDF construction.
-- Zero inputs or denominators: Zero pooled range returns NaN normalized and zero raw.
+- Zero inputs or denominators: Zero pooled range returns NaN normalized (with a MetricWarning) and zero raw; exact agreement returns 0 by rule.
 - Negative inputs: Accepted; only ECDF ordering and spacing matter.
-- Constant series: Identical constants return zero raw and NaN normalized; distinct constants can return positive directional area.
+- Constant series: Identical constants (exact agreement) return 0 by rule; distinct constants can return positive directional area.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3327,7 +3360,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Predictions [0,2,4] and observations [1,3,5] give runtime raw area one, while swapping the arrays gives zero. Every absolute ECDF gap is at most 1/3, below canonical Vc=1.63/sqrt(3), so Espinar's thresholded OVER is zero in both orientations.
-- Edge case: Identical constants give zero raw but NaN after zero-range normalization.
+- Edge case: Identical constants give raw 0 and normalized 0 by the perfect-forecast rule (with a MetricWarning); a non-bool normed raises ValueError.
 - Existing tests:
   - tests/test_error_metrics.py::test_distribution_metrics
 - Characterization tests:
@@ -3341,10 +3374,6 @@ No public parameters.
   - Evidence: Espinar OVER uses max(abs(F_prediction-F_observation)-Vc,0); runtime omits Vc and uses max(F_prediction-F_observation,0).
   - Impact: Runtime is directional and reports area for gaps below the canonical threshold, so it is not canonical OVER.
   - Recommended future action: Confirm intent before correcting or renaming in a separately approved runtime change.
-- `validation-gap`
-  - Evidence: normed is truth-tested rather than validated as bool.
-  - Impact: Unexpected truthy values silently select normalized output.
-  - Recommended future action: Validate in a separately approved runtime change.
 
 <a id="metric-iqr"></a>
 ### `IQR` — Interquartile Range
@@ -3361,6 +3390,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Ignore predictions after pair filtering.
+  - Apply the package edge-case rule: this metric has no fixed ideal, so no perfect-forecast value applies; an undefined result returns NaN with a MetricWarning; infinity is never returned.
 - Dependencies:
   - NumPy percentile
 
@@ -3416,6 +3446,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Ignore predictions after pair filtering.
+  - Apply the package edge-case rule: this metric has no fixed ideal, so no perfect-forecast value applies; an undefined result returns NaN with a MetricWarning; infinity is never returned.
 - Dependencies:
   - Bottleneck nanstd, or NumPy nanstd fallback
 
@@ -3467,11 +3498,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: SciPy bias-corrected sample skewness of nE=(prediction-observation)/max(prediction).
+- Formula: SciPy bias-corrected sample skewness of nE=(prediction-observation)/max(prediction), with an exact zero test on max(prediction)
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - If max prediction is numerically zero, replace all normalized errors by NaN.
   - Keep finite normalized errors and require at least three.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy skew with bias=False
   - NumPy nanmax and isclose
@@ -3483,9 +3515,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Input nonfinite pairs are removed; calculated nonfinite normalized errors are removed.
-- Zero inputs or denominators: A numerically zero maximum prediction returns NaN.
+- Zero inputs or denominators: An exactly zero maximum prediction returns NaN with a MetricWarning; data in units as small as 1e-12 are evaluated.
 - Negative inputs: Accepted; a negative maximum reverses normalized-error signs and therefore skewness sign.
-- Constant series: Constant normalized errors have undefined skewness and return NaN with a SciPy warning.
+- Constant series: Constant normalized errors have undefined skewness and return NaN with a MetricWarning; exact agreement returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3500,7 +3532,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Normalized errors proportional to [0,0,0,4] have bias-corrected skewness 2.
-- Edge case: Negative max prediction reverses the sign to -2; fewer than three finite values or zero max returns NaN.
+- Edge case: Negative max prediction reverses the sign to -2; fewer than three finite values, a zero max or constant normalized errors return NaN.
 - Existing tests:
   - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_nan_for_zero_predictions
 - Characterization tests:
@@ -3529,11 +3561,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: SciPy bias-corrected Fisher excess kurtosis of nE=(prediction-observation)/max(prediction).
+- Formula: SciPy bias-corrected Fisher excess kurtosis of nE=(prediction-observation)/max(prediction), with an exact zero test on max(prediction)
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - If max prediction is numerically zero, replace all normalized errors by NaN.
   - Keep finite normalized errors and require at least four.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy kurtosis with fisher=True and bias=False
   - NumPy nanmax and isclose
@@ -3545,9 +3578,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Input nonfinite pairs are removed; calculated nonfinite normalized errors are removed.
-- Zero inputs or denominators: A numerically zero maximum prediction returns NaN.
+- Zero inputs or denominators: An exactly zero maximum prediction returns NaN with a MetricWarning; data in units as small as 1e-12 are evaluated.
 - Negative inputs: Accepted; sign reversal does not change kurtosis.
-- Constant series: Constant normalized errors have undefined kurtosis and return NaN with a SciPy warning.
+- Constant series: Constant normalized errors have undefined kurtosis and return NaN with a MetricWarning; exact agreement returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3562,7 +3595,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Normalized errors proportional to [0,0,0,4] have bias-corrected Fisher excess kurtosis 4.
-- Edge case: Fewer than four finite values or a zero prediction maximum returns NaN.
+- Edge case: Fewer than four finite values, a zero prediction maximum or constant normalized errors return NaN.
 - Existing tests:
   - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_nan_for_zero_predictions
 - Characterization tests:
@@ -3582,7 +3615,7 @@ No public parameters.
 - Registered method: `mean_bias_factor`
 - Category: bias
 - Return shape: scalar
-- Implemented range: (0, infinity)
+- Implemented range: (0, infinity), or NaN
 - Ideal value: 1
 
 #### Implemented behavior
@@ -3591,6 +3624,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Compute arithmetic means on filtered pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
 
@@ -3601,9 +3635,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before means.
-- Zero inputs or denominators: Either nonpositive mean raises ValueError, including zero observed mean.
-- Negative inputs: Individual negatives are accepted only when both final means remain positive.
-- Constant series: Positive constants return their ratio; zero or negative constants raise ValueError.
+- Zero inputs or denominators: A nonpositive mean (zero up to rounding included) returns NaN with a MetricWarning instead of raising ValueError.
+- Negative inputs: Individual negatives are accepted only when both final means remain positive; otherwise the result is NaN.
+- Constant series: Positive constants return their ratio; zero or negative constants return NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3618,7 +3652,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Prediction mean 3 divided by observation mean 1.5 gives MBF 2; reciprocal twofold underprediction gives MBF 1/2.
-- Edge case: Both-negative means (-1.5 and -3) raise ValueError, although their raw mean ratio is 1/2.
+- Edge case: Both-negative means (-1.5 and -3) return NaN with a MetricWarning, although their raw mean ratio is 1/2.
 - Existing tests:
   - tests/test_v5_metrics.py::test_mean_bias_factors_match_hand_calculation
   - tests/test_v5_metrics.py::test_mean_bias_factors_require_positive_means
@@ -3639,7 +3673,7 @@ No public parameters.
 - Registered method: `relative_mean_bias_factor`
 - Category: bias
 - Return shape: scalar
-- Implemented range: [0, infinity)
+- Implemented range: [0, infinity), or NaN
 - Ideal value: 0
 
 #### Implemented behavior
@@ -3648,6 +3682,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Delegate mean-domain validation to MBF.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - mean_bias_factor
   - NumPy abs
@@ -3659,9 +3694,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before delegated means.
-- Zero inputs or denominators: Either nonpositive mean raises ValueError through MBF.
-- Negative inputs: Individual negatives are accepted only when both means remain positive.
-- Constant series: Positive constants return absolute ratio distance from one; nonpositive constants raise ValueError.
+- Zero inputs or denominators: A nonpositive mean (zero up to rounding included) returns NaN with a MetricWarning through MBF instead of raising ValueError.
+- Negative inputs: Individual negatives are accepted only when both means remain positive; otherwise the result is NaN.
+- Constant series: Positive constants return absolute ratio distance from one; nonpositive constants return NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3675,7 +3710,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: MBF 2 gives RMBF 1, whereas reciprocal MBF 1/2 gives RMBF 1/2, demonstrating factor-space asymmetry.
-- Edge case: Both-negative means raise ValueError through MBF rather than producing the local absolute ratio distance.
+- Edge case: Both-negative means return NaN with a MetricWarning through MBF rather than the local absolute ratio distance.
 - Existing tests:
   - tests/test_v5_metrics.py::test_mean_bias_factors_match_hand_calculation
   - tests/test_v5_metrics.py::test_mean_bias_factors_require_positive_means
@@ -3705,6 +3740,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Compute arithmetic means on filtered pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
   - _safe_divide
@@ -3716,9 +3752,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before means.
-- Zero inputs or denominators: Zero observation mean returns NaN, including 0/0.
+- Zero inputs or denominators: A zero observation mean (up to rounding) returns NaN with a MetricWarning, including 0/0, except exact all-zero agreement, which returns 1 by rule.
 - Negative inputs: Accepted; result can be negative or positive according to mean signs.
-- Constant series: Returns the constant ratio when observation is nonzero; zero observation constant returns NaN.
+- Constant series: Returns the constant ratio when the observation is nonzero; a zero observation constant returns NaN, except exact agreement, which returns 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3733,7 +3769,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Prediction mean 3 divided by observation mean 1.5 returns 2; reciprocal twofold underprediction returns the raw ratio 1/2 rather than canonical NMBF -1.
-- Edge case: Both-negative means -1.5 and -3 return raw ratio 1/2. Gustafson-Yu instead treats same-sign negatives through an absolute-magnitude extension of canonical piecewise NMBF; runtime does not implement that extension. Zero observation mean returns NaN.
+- Edge case: Both-negative means -1.5 and -3 return raw ratio 1/2. Gustafson-Yu instead treats same-sign negatives through an absolute-magnitude extension of canonical piecewise NMBF; runtime does not implement that extension. Zero observation mean returns NaN with a MetricWarning.
 - Existing tests:
   - tests/test_v2_robustness.py::test_duplicate_abbreviations_use_documented_scalar_methods
   - tests/test_v2_robustness.py::test_zero_denominator_metrics_return_nan
@@ -3767,6 +3803,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Delegate zero-denominator handling to NMBF.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - nmbf
   - NumPy abs
@@ -3778,7 +3815,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before means.
-- Zero inputs or denominators: Zero observation mean returns NaN through NMBF.
+- Zero inputs or denominators: A zero observation mean (up to rounding) returns NaN with a MetricWarning through NMBF, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted without sign-domain validation.
 - Constant series: Returns absolute ratio distance from one unless observation is zero.
 - No data after preprocessing: Construction raises ValueError.
@@ -3794,7 +3831,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Prediction mean 4 and observation mean 2 give raw NMBF 2 and RNMBF 1.
-- Edge case: Zero observation mean returns NaN.
+- Edge case: Zero observation mean returns NaN with a MetricWarning; exact all-zero agreement returns 0 by rule.
 - Existing tests:
   - tests/test_v2_robustness.py::test_duplicate_abbreviations_use_documented_scalar_methods
 - Characterization tests:
@@ -3823,6 +3860,7 @@ No public parameters.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Evaluate KSI and OVER on the pooled empirical-CDF grid.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - ksi(normed=False)
   - over_metric(normed=False)
@@ -3880,6 +3918,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Replace zero observations with NaN before Bottleneck nanmean.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
   - NumPy sqrt
@@ -3891,7 +3930,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Input nonfinite pairs and zero-observation ratios are omitted.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN.
+- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; squaring removes ratio sign.
 - Constant series: Finite for a nonzero observation constant; zero observations return NaN.
 - No data after preprocessing: Construction raises ValueError.
@@ -3936,6 +3975,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Compute elementwise overlap, false-negative, and false-positive areas.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 100, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy minimum and maximum
   - Bottleneck nansum
@@ -3948,7 +3988,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: All-zero inputs produce NaN.
+- Zero inputs or denominators: All-zero inputs have a zero union and return NaN with a MetricWarning formula result, but exact all-zero agreement returns 100 by rule.
 - Negative inputs: Accepted but violate the area interpretation and can leave the nominal range.
 - Constant series: Positive constants return the smaller/larger ratio times 100.
 - No data after preprocessing: Construction raises ValueError.
@@ -3964,7 +4004,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: [1,1,4] versus [1,3,2] has min sum 4 and max sum 8, giving 50 percent.
-- Edge case: All-zero fields have a zero union and return NaN; signed constants [-3,-3] versus [-3,-2] return 120, outside the nominal range.
+- Edge case: All-zero fields (exact agreement) return 100 by the perfect-forecast rule; signed constants [-3,-3] versus [-3,-2] return 120, outside the nominal range.
 - Existing tests:
   - tests/test_error_metrics.py::test_additional_metrics
 - Characterization tests:
@@ -3993,6 +4033,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Fit observation as a linear function of prediction with intercept.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - msd
   - sb
@@ -4007,9 +4048,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: Perfect all-zero series have MSD and SB zero but regression-derived components NaN.
+- Zero inputs or denominators: Perfect all-zero series return (0, 0, 0, 0) by the perfect-forecast rule; the formula's regression-derived components are NaN there.
 - Negative inputs: Accepted.
-- Constant series: Constant predictions make slope and R2 undefined, so NU and LC are NaN.
+- Constant series: Constant predictions make slope and R2 undefined, so NU and LC are NaN with a MetricWarning; exact constant agreement returns (0, 0, 0, 0) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4023,7 +4064,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: [1,3,5] versus [2,3,4] returns (2/3,0,2/3,0), in the documented tuple order and with additive components.
-- Edge case: Constant predictions [2,2,2] leave NU and LC undefined while MSD=2/3 and SB=0 remain finite.
+- Edge case: Constant predictions [2,2,2] against varying observations leave NU and LC NaN (MetricWarning) while MSD and SB stay finite.
 - Existing tests:
   - tests/test_error_metrics.py::test_msd_decomposition
 - Characterization tests:
@@ -4052,6 +4093,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Construct in-sample observation-mean climatology.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean and nansum
   - _safe_divide
@@ -4063,9 +4105,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before climatology.
-- Zero inputs or denominators: Constant observations give zero climatology error and return NaN.
+- Zero inputs or denominators: Constant observations give zero climatology error and return NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted.
-- Constant series: Constant observations make the score undefined, including perfect constants.
+- Constant series: Constant observations make the score undefined (NaN), except exact constant agreement, which returns 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4079,7 +4121,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: [1,2,6] versus [1,3,5] has squared error 2 and climatology squared error 8, giving 0.75.
-- Edge case: A constant observation series has zero climatology denominator and returns NaN.
+- Edge case: A constant observation series has a zero climatology denominator and returns NaN; exact constant agreement returns 1 by rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_additional_metrics
 - Characterization tests:
@@ -4107,6 +4149,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Build right-continuous empirical CDFs and evaluate at pooled unique values.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Statsmodels ECDF
   - NumPy unique and sort
@@ -4154,7 +4197,7 @@ No public parameters.
 - Registered method: `kullback_leibler_divergence`
 - Category: distribution and statistical comparison
 - Return shape: scalar
-- Implemented range: [0, infinity] in the probability domain; all-zero inputs return 0
+- Implemented range: [0, infinity) in the probability domain; NaN (never infinity) when a vector sums to zero or observation mass sits where prediction mass is zero
 - Ideal value: 0
 
 #### Implemented behavior
@@ -4163,6 +4206,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Take absolute element magnitudes and independently normalize each vector to unit sum.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy special.rel_entr
   - Bottleneck nansum
@@ -4173,8 +4217,8 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Input nonfinite pairs are removed; NaN terms from zero-sum normalization are suppressed by nansum.
-- Zero inputs or denominators: Positive observation mass where prediction mass is zero yields infinity; both all-zero vectors return 0.
+- NaN and infinity: Input nonfinite pairs are removed; a zero total in either vector returns NaN with a MetricWarning.
+- Zero inputs or denominators: Positive observation mass where prediction mass is zero gives an infinite value, which is returned as NaN with a MetricWarning; an all-zero vector returns NaN, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Signs are discarded before normalization.
 - Constant series: Nonzero constants normalize uniformly and return zero even when magnitudes differ.
 - No data after preprocessing: Construction raises ValueError.
@@ -4191,7 +4235,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Absolute prediction [1,3] and observation [2,2] normalize to Q=[.25,.75], P=[.5,.5], giving .5 ln 2 + .5 ln(2/3).
-- Edge case: Observation mass aligned with zero prediction mass produces +infinity; both all-zero arrays normalize to NaNs whose nansum is 0.
+- Edge case: Observation mass aligned with zero prediction mass returns NaN rather than +infinity; an all-zero vector returns NaN rather than 0, except exact all-zero agreement (0 by rule).
 - Existing tests:
   - tests/test_error_metrics.py::test_distribution_metrics
 - Characterization tests:
@@ -4201,8 +4245,8 @@ No public parameters.
 #### Findings and recommended future action
 
 - `validation-gap`
-  - Evidence: Runtime silently converts signed arbitrary vectors to categorical distributions by absolute value and normalization; zero-sum NaNs collapse to zero.
-  - Impact: Distinct invalid/undefined inputs can appear identical, and ordering semantics are easy to misread.
+  - Evidence: Runtime silently converts signed arbitrary vectors to categorical distributions by absolute value and normalization.
+  - Impact: Sign information is discarded and ordering semantics are easy to misread.
   - Recommended future action: Document D(observation||prediction), positional-category semantics, absolute conversion, and zero-sum behavior.
 
 <a id="metric-mpe"></a>
@@ -4220,6 +4264,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Replace exactly zero observations with NaN and omit those ratios.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy where
   - Bottleneck nanmean
@@ -4231,7 +4276,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed and zero-observation ratios omitted.
-- Zero inputs or denominators: Zero observations are omitted; all-zero observations return NaN.
+- Zero inputs or denominators: Zero observations are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; denominator sign affects error direction.
 - Constant series: Returns the constant relative bias percentage when observation is nonzero.
 - No data after preprocessing: Construction raises ValueError.
@@ -4276,6 +4321,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Replace exactly zero observations with NaN and omit those ratios.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy where and abs
   - Bottleneck nanmean
@@ -4287,7 +4333,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed and zero-observation ratios omitted.
-- Zero inputs or denominators: Zero observations are omitted; all-zero observations return NaN.
+- Zero inputs or denominators: Zero observations are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; absolute value makes each contribution nonnegative but negative actuals retain magnitude scaling.
 - Constant series: Returns the absolute constant relative error percentage when observation is nonzero.
 - No data after preprocessing: Construction raises ValueError.
@@ -4332,6 +4378,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Replace pairs where both values are zero with NaN contributions.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy abs and where
   - Bottleneck nanmean
@@ -4343,7 +4390,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: Pairs that are both zero are omitted; an all-zero pair set returns NaN.
+- Zero inputs or denominators: Pairs that are both zero are omitted; an all-zero pair set returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; absolute magnitudes keep each finite contribution in [0,2].
 - Constant series: Equal nonzero constants return zero; unequal constants return their symmetric percentage difference.
 - No data after preprocessing: Construction raises ValueError.
@@ -4371,7 +4418,7 @@ No public parameters.
 
 - `documentation-gap`
   - Evidence: Runtime silently omits pairs where prediction and observation are both zero.
-  - Impact: The effective sample count changes and perfect zero forecasts do not contribute zero error; an all-zero perfect series returns NaN.
+  - Impact: The effective sample count changes and zero-zero pairs in mixed data do not contribute zero error; an all-zero perfect series returns 0 only through the perfect-forecast rule, with a MetricWarning.
   - Recommended future action: Document the zero-pair policy and exact 0-200 scaling.
 
 <a id="metric-crps"></a>
@@ -4388,6 +4435,7 @@ No public parameters.
 - Formula: mean(|prediction-observation|); deterministic CRPS is delegated exactly to MAE.
 - Preprocessing:
   - Drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - mean_absolute_error
 
@@ -4434,15 +4482,16 @@ No public parameters.
 - Registered method: `trend_accuracy`
 - Category: trend and direction
 - Return shape: scalar
-- Implemented range: unbounded signed scalar
+- Implemented range: unbounded signed scalar, or NaN
 - Ideal value: 1
 
 #### Implemented behavior
 
-- Formula: 1-|OLS slope(observation on index)-OLS slope(prediction on index)|/(|observation slope|+1e-10).
+- Formula: 1 - |obs_slope - pred_slope| / |obs_slope|, with closed-form OLS slopes on the centered sample index (no stabilizer)
 - Preprocessing:
   - Drop nonfinite pairs and compress the remaining sample index.
   - Fit independent degree-one polynomials against indices 0..N-1.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy polyfit
 
@@ -4452,10 +4501,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed and a RuntimeWarning explains index compression.
-- Zero inputs or denominators: A fixed 1e-10 stabilizer makes equal flat zero trends return one but nonflat predictions against flat observations extremely negative.
+- NaN and infinity: Nonfinite pairs are removed and a MetricWarning explains index compression.
+- Zero inputs or denominators: A flat observed trend (zero slope) or fewer than two points returns NaN with a MetricWarning; exact agreement returns 1 by rule.
 - Negative inputs: Accepted; only slopes affect the result.
-- Constant series: Equal constants return near/exact one; unequal fitted roundoff can perturb one; a varying prediction against constant observations can be about -1e10.
+- Constant series: Equal constants return 1 by the perfect-forecast rule; a flat observation against a nonconstant prediction returns NaN with a MetricWarning.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4469,7 +4518,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: [2,4] and [1,3] both have fitted slope 2, giving one.
-- Edge case: One remaining pair makes polyfit fail; a nonzero prediction slope divided by a zero observation slope plus 1e-10 produces a huge negative score.
+- Edge case: One remaining pair or a flat observed trend returns NaN with a MetricWarning; the former 1e-10 stabilizer and polyfit failure no longer occur.
 - Existing tests:
   - tests/test_v2_robustness.py::test_order_sensitive_metrics_warn_when_filtering_compresses_index
   - tests/test_error_metrics.py::test_metrics_not_nan
@@ -4480,10 +4529,6 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: The 1e-10 stabilizer makes a varying forecast against a flat observation trend return roughly -1e10, and one-point input reaches a low-level polyfit failure.
-  - Impact: The score is numerically unstable near a zero observed slope and short inputs fail unclearly.
-  - Recommended future action: Define the intended zero-trend and minimum-length policy before a separately approved runtime fix.
 - `documentation-gap`
   - Evidence: No source for the exact formula was located.
   - Impact: Its scientific identity and interpretation are unclear.
@@ -4503,6 +4548,7 @@ No public parameters.
 - Formula: RMSE(prediction,observation)/sqrt(mean(observation^2)).
 - Preprocessing:
   - Drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - root_mean_squared_error
   - Bottleneck nanmean
@@ -4514,7 +4560,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: An all-zero observation RMS returns NaN.
+- Zero inputs or denominators: An all-zero observation RMS returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; squares remove signs from normalization.
 - Constant series: Defined for nonzero constant observations; all-zero observations are undefined.
 - No data after preprocessing: Construction raises ValueError.
@@ -4559,6 +4605,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Construct the full N by N cross-distance matrix.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy subtract.outer
   - Bottleneck nanmean
@@ -4567,14 +4614,14 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `c` | `2.0` | Numeric values supporting multiplication and division | None; the scientifically supported default is not enforced. | Zero makes mu zero and returns NaN; negative values can produce scores above one; incompatible values raise TypeError. |
+| `c` | `2.0` | Finite real scalars greater than zero, excluding bool | c must be a finite real scalar > 0; bool, string, nonscalar, nonfinite, zero and negative values are rejected. | Raises ValueError with 'c must be finite and > 0'. |
 
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: Zero cross-distance mu, including identical constants or c=0, returns NaN.
+- Zero inputs or denominators: Zero cross-distance mu (identical constants) returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule; c=0 raises ValueError.
 - Negative inputs: Accepted because distances are absolute.
-- Constant series: Identical constants return NaN; unequal constants return 1-1/c.
+- Constant series: Identical constants return 1 by rule; unequal constants return 1-1/c.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4588,7 +4635,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: [2,4] versus [1,3] has paired delta 1 and cross-distance sum 6; c=2 gives mu=3 and score 2/3.
-- Edge case: c=0 or identical constant series makes mu zero and returns NaN.
+- Edge case: c=0 or a negative c raises ValueError; identical constant series return 1 by the perfect-forecast rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_theils_u2_and_berry_mielke
 - Characterization tests:
@@ -4597,10 +4644,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Any c is accepted even though nonpositive values destroy the agreement-scale interpretation.
-  - Impact: c=0 returns NaN and negative c can produce scores above one.
-  - Recommended future action: Document c=2 as the scientifically supported setting and consider positive-value validation separately.
+- `consistent`
+  - Evidence: Runtime computes 1 - delta/mu with the conventional factor c, which is validated as a finite positive scalar.
+  - Impact: Invalid c no longer yields NaN or scores above one.
+  - Recommended future action: Maintain the c validation in future changes.
 
 <a id="metric-dcor"></a>
 ### `dCor` — Distance Correlation
@@ -4609,7 +4656,7 @@ No public parameters.
 - Category: correlation and agreement
 - Return shape: scalar
 - Implemented range: [0, 1] or NaN
-- Ideal value: 1 for perfect dependence; 0 for zero sample distance variance
+- Ideal value: 1 for perfect dependence
 
 #### Implemented behavior
 
@@ -4617,6 +4664,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Build N by N scalar Euclidean distance matrices and double-center each with row and grand means.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy pdist and squareform
   - NumPy mean
@@ -4628,9 +4676,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: If either centered distance variance is zero, return zero.
+- Zero inputs or denominators: If either centered distance variance is zero, the result is NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted; Euclidean distances are translation and reflection invariant.
-- Constant series: Returns zero if either series is constant, including two identical constants.
+- Constant series: Returns NaN if either series is constant; equal constants return 1 by the perfect-forecast rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4644,7 +4692,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: For [0,1,4] versus [0,1,2], the test independently double-centers both 3x3 distance matrices and reproduces runtime normalization.
-- Edge case: One pair returns NaN by explicit length guard; any constant input at length at least two returns zero.
+- Edge case: One pair returns NaN by explicit length guard (1 if exact); any constant input at length at least two returns NaN unless the forecast is exact.
 - Existing tests:
   - tests/test_error_metrics.py::test_distance_correlation_metric
 - Characterization tests:
@@ -4654,8 +4702,8 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: Runtime uses the biased empirical estimator and returns zero for degenerate constant inputs without identifying the estimator convention.
-  - Impact: Finite-sample values differ from unbiased variants and zero does not establish independence for a constant variable.
+  - Evidence: Runtime uses the biased empirical estimator and returns NaN for degenerate constant inputs without identifying the estimator convention.
+  - Impact: Finite-sample values differ from unbiased variants.
   - Recommended future action: Document biased double-centering and constant-series semantics.
 
 <a id="metric-lambda"></a>
@@ -4672,6 +4720,7 @@ No public parameters.
 - Formula: 1-MSE/(population variance(observation)+population variance(prediction)+(mean(observation)-mean(prediction))^2).
 - Preprocessing:
   - Drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
 
@@ -4719,7 +4768,7 @@ No public parameters.
 - Registered method: `interquartile_rmse`
 - Category: normalized and relative error
 - Return shape: scalar
-- Implemented range: [0, infinity]
+- Implemented range: [0, infinity), or NaN
 - Ideal value: 0
 
 #### Implemented behavior
@@ -4728,6 +4777,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Use NumPy's default linear percentile interpolation.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - root_mean_squared_error
   - NumPy percentile
@@ -4739,9 +4789,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: A zero observation IQR returns positive infinity even when RMSE is zero.
+- Zero inputs or denominators: A zero observation IQR returns NaN with a MetricWarning (never infinity), except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted; IQR is translation invariant and nonnegative.
-- Constant series: Always returns infinity for constant observations, including perfect constants.
+- Constant series: Constant observations return NaN, except exact constant agreement, which returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4756,7 +4806,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: For [2,4] versus [1,3], RMSE is 1 and NumPy's two-point IQR is 1, giving one.
-- Edge case: Constant observations have IQR zero and return infinity, including a perfect all-zero forecast.
+- Edge case: Constant observations have IQR zero and return NaN with a MetricWarning; a perfect forecast, including all zeros, returns 0 by rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_interquartile_rmse
 - Characterization tests:
@@ -4765,10 +4815,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Runtime returns infinity for 0/0 when both RMSE and observed IQR are zero.
-  - Impact: A perfect constant forecast is reported as infinitely bad rather than undefined or perfect.
-  - Recommended future action: Specify zero-IQR semantics before any separately approved runtime change.
+- `consistent`
+  - Evidence: Runtime divides RMSE by the observed interquartile range and reports a zero range as NaN, with a perfect forecast returning 0 by rule.
+  - Impact: Values are finite or explicitly undefined, never infinite.
+  - Recommended future action: Maintain the NaN-for-zero-IQR behavior in future changes.
 
 <a id="metric-sma"></a>
 ### `SMA` — SMA Regression Metrics
@@ -4785,7 +4835,8 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Replace NaN Pearson correlation with zero.
-  - Replace zero observation SD slope with zero.
+  - Set the slope to NaN when the observation SD is zero or the correlation is undefined.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 0, 0, 0, 0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - correlation_coefficient
   - Bottleneck nanmean and nanstd
@@ -4796,10 +4847,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed; NaN correlation is replaced by zero, though underlying calculation may warn.
-- Zero inputs or denominators: Perfect zero data return seven zeros, including slope zero rather than one.
+- NaN and infinity: Nonfinite pairs are removed; an undefined correlation gives NaN slope, intercept and MLP.
+- Zero inputs or denominators: Exact agreement, including all zeros, returns (1, 0, 0, 0, 0, 0, 0) by rule.
 - Negative inputs: Accepted; correlation sign controls slope sign.
-- Constant series: Constant observations force slope zero; constant-series correlation becomes zero; component percentages can remain finite.
+- Constant series: Constant observations or an undefined correlation make slope, intercept and MLP NaN (MetricWarning); MSE, MLA and percentage components can remain finite.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4813,7 +4864,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: [1,3,5] versus [2,3,4] returns (2,-3,2/3,2/3,0,100,0), and MLA+MLP=MSE.
-- Edge case: Constant predictions 2 versus constant observations 1 return (0,2,1,1,0,100,0) after replacing undefined correlation with zero.
+- Edge case: Constant predictions 2 versus constant observations 1 return (NaN, NaN, 1, 1, NaN, 100, NaN) with a MetricWarning.
 - Existing tests:
   - tests/test_error_metrics.py::test_sma_metrics
 - Characterization tests:
@@ -4823,8 +4874,8 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: Seven positional components, regression orientation, population SD convention, and NaN-correlation replacement are not exposed by the registry description.
-  - Impact: Callers can transpose slope orientation or tuple meanings and miss constant-series substitution.
+  - Evidence: Seven positional components, regression orientation, population SD convention, and NaN handling for undefined correlation are not exposed by the registry description.
+  - Impact: Callers can transpose slope orientation or tuple meanings and miss constant-series NaN components.
   - Recommended future action: Document tuple order and degeneracy policy prominently.
 
 <a id="metric-rnp"></a>
@@ -4842,6 +4893,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Sort separately normalized flow-duration vectors for alpha while retaining original pairing for Spearman correlation.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy spearmanr
   - Bottleneck nanmean and nansum
@@ -4854,9 +4906,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: A zero mean makes its normalized FDC and beta undefined; nansum can still make alpha equal one.
+- Zero inputs or denominators: A zero observation mean (up to rounding) makes alpha and beta NaN; a zero prediction mean makes alpha NaN and beta 0. In both cases the score is NaN with a MetricWarning.
 - Negative inputs: Accepted algebraically, though zero/canceling means remain singular.
-- Constant series: Spearman r and overall RNP are NaN; alpha can be one and beta finite.
+- Constant series: Spearman r and the overall score are NaN; alpha can be one and beta finite; exact constant agreement returns (1, 1, 1, 1) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4870,7 +4922,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: [2,4] versus [1,3] returns r=1, alpha=11/12, beta=3/2, then score 1-sqrt((alpha-1)^2+(beta-1)^2).
-- Edge case: Unequal positive constants produce alpha one and finite beta but Spearman r and the overall score are NaN.
+- Edge case: Unequal positive constants produce alpha one and finite beta but NaN Spearman r and overall score (MetricWarning).
 - Existing tests:
   - None
 - Characterization tests:
@@ -4883,10 +4935,6 @@ No public parameters.
   - Evidence: No pre-audit test directly exercised RNP or its four-component tuple.
   - Impact: Component order, normalized FDC arithmetic, and degeneracies could regress unnoticed.
   - Recommended future action: Retain the characterization tests and document tuple component order.
-- `validation-gap`
-  - Evidence: Zero-mean normalization yields NaNs that nansum can convert into alpha=1 while beta and the score remain NaN.
-  - Impact: The component tuple mixes a misleading perfect alpha with undefined components.
-  - Recommended future action: Document positive nonzero-mean domain and define validation separately.
 
 <a id="metric-tss"></a>
 ### `TSS` — Taylor Skill Score
@@ -4903,6 +4951,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Use Pearson correlation and population standard deviations.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - correlation_coefficient
   - NumPy std
@@ -4915,9 +4964,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: A zero standard deviation makes the ratio or its reciprocal undefined and returns NaN.
+- Zero inputs or denominators: A zero standard deviation makes the ratio or its reciprocal undefined and returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted; common translation does not change the score.
-- Constant series: Returns NaN when either series is constant because the correlation and/or SD ratio is undefined.
+- Constant series: Returns NaN when either series is constant; exact constant agreement returns 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -4931,7 +4980,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: For predictions [2,4,6] and observations [1,2,3], r=1 and SD ratio=2, giving 4/(2.5^2)=0.64.
-- Edge case: Either constant series makes correlation or the standard-deviation ratio undefined and returns NaN.
+- Edge case: Unequal constant series make correlation or the standard-deviation ratio undefined and return NaN; exact constant agreement returns 1 by rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_advanced_metrics
 - Characterization tests:
@@ -4958,6 +5007,7 @@ No public parameters.
 - Formula: Return (mean(observation), mean(prediction)).
 - Preprocessing:
   - Drop nonfinite pairs.
+  - Apply the package edge-case rule: this metric has no fixed ideal, so no perfect-forecast value applies; an undefined result returns NaN with a MetricWarning; infinity is never returned.
 - Dependencies:
   - Cached Bottleneck nanmean values
 
@@ -5011,6 +5061,7 @@ No public parameters.
 - Formula: Return (median(observation), median(prediction)).
 - Preprocessing:
   - Drop nonfinite pairs.
+  - Apply the package edge-case rule: this metric has no fixed ideal, so no perfect-forecast value applies; an undefined result returns NaN with a MetricWarning; infinity is never returned.
 - Dependencies:
   - Bottleneck nanmedian
 
@@ -5065,6 +5116,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Center each series by its own arithmetic mean.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy mean and sqrt
 
@@ -5115,11 +5167,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: nanmean((log1p(prediction)-log1p(observation))^2).
+- Formula: nanmean((log1p(prediction)-log1p(observation))^2); any retained value below 0 returns NaN
 - Preprocessing:
   - Drop nonfinite pairs.
   - Apply natural log after adding one.
-  - Omit NaN log-domain contributions through nanmean.
+  - Return NaN with a MetricWarning when any retained value is below 0.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy log1p
   - Bottleneck nanmean
@@ -5130,10 +5183,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Input nonfinite pairs are removed; log-domain NaNs created afterward are omitted, while infinities can create NaN differences.
+- NaN and infinity: Input nonfinite pairs are removed.
 - Zero inputs or denominators: Zeros are valid because log1p(0)=0.
-- Negative inputs: Values below -1 produce RuntimeWarning and NaN contributions that nanmean omits; exactly -1 produces negative infinity and may yield infinite or NaN differences.
-- Constant series: Equal constants greater than -1 return zero; equal -1 constants warn and return NaN.
+- Negative inputs: Any retained value below 0 returns NaN with a MetricWarning (exactly -1 and values in [-1, 0) included); no contribution is silently skipped.
+- Constant series: Equal constants of 0 or more return zero; equal negative constants are exact agreement and return 0 by the perfect-forecast rule with a MetricWarning.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -5147,7 +5200,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Predictions [1,3] versus observations [0,1] give the mean of two squared log(2) differences.
-- Edge case: For predictions [-2,0] versus [0,0], the invalid first contribution warns and is omitted, leaving a reported zero; equal -1 values warn and return NaN.
+- Edge case: For predictions [-2,0] versus [0,0], the result is NaN with a MetricWarning rather than a silently reduced zero.
 - Existing tests:
   - tests/test_error_metrics.py::test_mean_squared_logarithmic_error
 - Characterization tests:
@@ -5155,10 +5208,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Negative values are not rejected; domain-invalid contributions can be omitted by nanmean and make a partially invalid dataset appear perfect.
-  - Impact: MSLE can return a finite misleading value after runtime warnings.
-  - Recommended future action: Specify a nonnegative input contract and consider explicit validation only in a separately approved runtime change.
+- `consistent`
+  - Evidence: Runtime computes the log1p squared difference and returns NaN with a MetricWarning for any value below 0, matching the cited requirement of nonnegative values.
+  - Impact: A partially invalid dataset can no longer produce a finite misleading value.
+  - Recommended future action: Maintain the nonnegative-domain behavior in future changes.
 
 <a id="metric-nmaep"></a>
 ### `NMAEp` — Normalized Mean Absolute p-Error
@@ -5174,6 +5227,7 @@ No public parameters.
 - Formula: mean(|prediction-observation|^p)^(1/p) / |mean(observation)|.
 - Preprocessing:
   - Drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
   - NumPy abs and isfinite
@@ -5187,9 +5241,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed; nonfinite p is rejected.
-- Zero inputs or denominators: A zero observation mean raises ValueError, including nonzero observations that cancel.
+- Zero inputs or denominators: A zero observation mean (up to rounding) returns NaN with a MetricWarning, including nonzero observations that cancel, except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted; errors and the normalizing observation mean are made absolute.
-- Constant series: Defined when the observation constant is nonzero; zero observations raise ValueError.
+- Constant series: Defined when the observation constant is nonzero; a zero observation constant returns NaN, except exact agreement, which returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -5203,7 +5257,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Predictions [2,4] versus observations [1,2] give p=1 score 1, p=2 score sqrt(2.5)/1.5, and p=0.5 the corresponding power mean divided by 1.5.
-- Edge case: Observations [-1,1] have zero mean and raise ValueError despite nonzero magnitudes; a nonzero mean near zero is accepted and produces a score above 10^12.
+- Edge case: Observations [-1,1] have zero mean and return NaN despite nonzero magnitudes; a nonzero mean near zero is accepted and produces a score above 10^12; an invalid p raises ValueError.
 - Existing tests:
   - tests/test_v5_metrics.py::test_nmaep_matches_p1_p2_hand_calculations
   - tests/test_v5_metrics.py::test_nmaep_validation
@@ -5224,7 +5278,7 @@ No public parameters.
 - Registered method: `normalized_absolute_error`
 - Category: normalized and relative error
 - Return shape: scalar
-- Implemented range: unbounded signed real, infinity, or NaN
+- Implemented range: unbounded signed real, or NaN
 - Ideal value: 0
 
 #### Implemented behavior
@@ -5233,6 +5287,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Form a signed pairwise arithmetic-mean denominator.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy abs
   - Bottleneck nanmean
@@ -5243,10 +5298,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite input pairs are removed; division can create infinities retained by nanmean and NaNs omitted by nanmean.
-- Zero inputs or denominators: Opposite-signed pairs with zero sum yield infinity; (0,0) yields NaN and is omitted; all-zero data return NaN.
+- NaN and infinity: Nonfinite input pairs are removed; an infinite term makes the result NaN with a MetricWarning, and NaN terms (0/0) are omitted by nanmean.
+- Zero inputs or denominators: Opposite-signed pairs with zero sum yield an infinite term and the result is NaN with a MetricWarning; (0,0) yields NaN and is omitted; all-zero data return 0 by the perfect-forecast rule.
 - Negative inputs: A negative pair sum creates a negative contribution despite the absolute numerator.
-- Constant series: Equal constants return zero unless both are zero, which returns NaN.
+- Constant series: Equal constants return zero, including both zero (by rule, with a MetricWarning).
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -5260,7 +5315,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Predictions [3,6] versus observations [1,2] yield two contributions equal to one and score one.
-- Edge case: All-negative proportional pairs return -1; opposite-signed zero-sum pairs return infinity; all-zero pairs return NaN.
+- Edge case: All-negative proportional pairs return -1; opposite-signed zero-sum pairs return NaN with a MetricWarning; exact all-zero pairs return 0 by rule.
 - Existing tests:
   - None
 - Characterization tests:
@@ -5288,6 +5343,7 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Order by descending predictions with NumPy argsort.
+  - Apply the package edge-case rule: this metric has no fixed ideal, so no perfect-forecast value applies; an undefined result returns NaN with a MetricWarning; infinity is never returned.
 - Dependencies:
   - NumPy argsort
   - Bottleneck nansum
@@ -5299,7 +5355,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: A zero observation total returns NaN.
+- Zero inputs or denominators: A zero observation total (up to rounding) returns NaN with a MetricWarning; Gini has no perfect-forecast value.
 - Negative inputs: Negative predictions only determine ordering; an all-negative nonzero observation total can produce the same score as a sign-flipped positive outcome vector, while mixed signs can leave standard Lorenz interpretations.
 - Constant series: Constant predictions use argsort's tie order, so the score can depend on input order; constant nonzero observations return zero.
 - No data after preprocessing: Construction raises ValueError.
@@ -5344,6 +5400,7 @@ No public parameters.
 - Formula: sum(((prediction[t]-prediction[t-1])*(observation[t]-observation[t-1]))>0)/(N-1).
 - Preprocessing:
   - Drop nonfinite pairs before taking adjacent differences; removed pairs compress time.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy sum
 
@@ -5353,10 +5410,10 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed first, potentially making formerly nonadjacent values adjacent.
-- Zero inputs or denominators: A one-point series returns NaN by explicit guard.
+- NaN and infinity: Nonfinite pairs are removed first, potentially making formerly nonadjacent values adjacent; a MetricWarning reports the removal.
+- Zero inputs or denominators: A one-point series returns NaN by explicit guard, except exact agreement (1 by rule).
 - Negative inputs: Accepted; only successive difference signs matter.
-- Constant series: Every flat transition scores false, including when both series are flat, so a length-at-least-two flat perfect series returns zero.
+- Constant series: Every flat transition scores false, so a nonidentical series with matching flat transitions scores below one; exactly identical series return 1 by the perfect-forecast rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -5371,7 +5428,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: Predictions [1,2,1,3] and observations [1,3,2,4] have three matching strict directions and score one.
-- Edge case: One point returns NaN; identical [1,1,2] series score 0.5 because their shared flat transition is counted incorrect; filtering an interior invalid pair creates a new adjacent transition, and a shared permutation can change the score.
+- Edge case: One point returns NaN; identical [1,1,2] series return 1 by the perfect-forecast rule (the formula gives 0.5 because the shared flat transition is counted incorrect); filtering an interior invalid pair creates a new adjacent transition, and a shared permutation can change the score.
 - Existing tests:
   - tests/test_error_metrics.py::test_prediction_of_change_in_direction
 - Characterization tests:
@@ -5382,5 +5439,5 @@ No public parameters.
 
 - `documentation-gap`
   - Evidence: Runtime requires a strictly positive product, so matching flat transitions do not count as correct, and preprocessing can compress time.
-  - Impact: Perfect series with plateaus score below one and missing-value removal changes which transitions are evaluated.
+  - Impact: Nonidentical series with matching plateaus score below one, exactly identical series return 1 by rule, and missing-value removal changes which transitions are evaluated.
   - Recommended future action: Document strict-direction and time-compression semantics.

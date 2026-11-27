@@ -141,4 +141,4 @@ def test_a10_source_scope_and_ci_range_are_recorded_precisely():
     assert "does not define or validate a canonical A10 index" in a10["scientific_basis"]["references"][0]["supports"]
     assert "[-1, 1]" in ci["output"]["implemented_range"]
     assert "NaN" in ci["output"]["implemented_range"]
-    assert "ZeroDivisionError" in ci["output"]["implemented_range"]
+    assert "ZeroDivisionError" not in ci["output"]["implemented_range"]

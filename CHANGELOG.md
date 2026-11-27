@@ -107,6 +107,10 @@ Each metric now computes its published formula. Example values are old -> new.
   `ValueError` that says the value must be a real number. `BM(c=1j)` and
   `NMAEp(p=1j)` raised `TypeError` before.
 
+### Internal
+
+- Metrics with the same formula now share one private engine (NSE/EC/SS, MAE/CRPS/MAGE, MFE/FAE, MAPE/RE, MPE/MNB, MBD/CRM, RMBF/RNMBF, EV/VAF, LCCC/lambda); values are unchanged, and the only warning text that changed is RNMBF with a zero observation mean, which now names its reason.
+
 ### Known limitations
 
 - Warning capture inside metrics uses `warnings.catch_warnings`, which is not

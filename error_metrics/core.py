@@ -547,6 +547,113 @@ class ErrorMetrics:
         r2 = 1 - _safe_divide(ss_residual, ss_total)
         return b1, r2
 
+    # ---- Shared private engines (not registered). Each registered metric keeps its
+    # own name, docstring and source and calls one of these. ----
+
+    def _skill_vs_mean_baseline(self) -> float:
+        """1 - SSE / SST with the observation mean as baseline; shared by NSE, EC and SS."""
+        ss_res = bn.nansum(self.diff ** 2)
+        ss_tot = bn.nansum((self.observations - self.obs_mean) ** 2)
+        return 1 - _safe_divide(ss_res, ss_tot)
+
+    def _mean_absolute_error_value(self) -> float:
+        """mean(|pred - obs|); shared by MAE, MAGE and CRPS."""
+        return bn.nanmean(np.abs(self.diff))
+
+    def _mean_fractional_absolute_error(self, negative_values: str, zero_denominator: str) -> float:
+        """2 * mean(|pred - obs| / (pred + obs)); shared by MFE and FAE.
+
+        negative_values: "reject" raises _Undefined when any value is negative
+        (MFE); "allow" computes the formula as it stands (FAE).
+        zero_denominator: "as_zero" counts a pair with pred + obs = 0 as 0 (MFE);
+        "skip" leaves the formula alone, so 0/0 is dropped and x/0 is infinite (FAE).
+        """
+        if negative_values == "reject" and (
+                np.any(self.predictions < 0) or np.any(self.observations < 0)):
+            raise _Undefined("some values are negative")
+        if zero_denominator == "as_zero":
+            denominator = self.sum_
+            ratio = np.divide(2.0 * np.abs(self.diff), denominator,
+                              out=np.zeros_like(self.diff), where=denominator != 0)
+            return float(bn.nanmean(ratio))
+        return 2 * bn.nanmean(np.abs(self.diff) / self.sum_)
+
+    def _mean_percentage_error(self, scale: float) -> float:
+        """scale * mean((pred - obs) / obs), skipping obs = 0; shared by MPE (100) and MNB (1)."""
+        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
+        return scale * bn.nanmean(self.diff / safe_obs)
+
+    def _mean_absolute_percentage_error(self, scale: float) -> float:
+        """scale * mean(|pred - obs| / |obs|), skipping obs = 0; shared by MAPE (100) and RE (1)."""
+        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
+        return scale * bn.nanmean(np.abs(self.diff / safe_obs))
+
+    def _bias_over_obs_mean(self, scale: float, same_sign_means: bool) -> float:
+        """scale * mean(pred - obs) / mean(obs); shared by MBD (100) and CRM (1).
+
+        NaN when the observation mean is 0. same_sign_means=True (CRM) raises
+        _Undefined when the prediction and observation means differ in sign and
+        forms the ratio from the two sums, as CRM always has; False (MBD)
+        applies no sign rule and divides the mean residual by the mean.
+        """
+        if self._obs_mean_is_zero:
+            return np.nan
+        if same_sign_means:
+            if self.pred_mean * self.obs_mean < 0:
+                raise _Undefined("the prediction and observation means have different signs")
+            sum_observations = bn.nansum(self.observations)
+            return scale * _safe_divide(
+                bn.nansum(self.predictions) - sum_observations, sum_observations)
+        return scale * (bn.nanmean(self.diff) / self.obs_mean)
+
+    def _mean_bias_factor_value(self) -> float:
+        """mean(pred) / mean(obs) for positive means (the MBF formula)."""
+        if (self._pred_mean_is_zero or self._obs_mean_is_zero
+                or self.pred_mean <= 0 or self.obs_mean <= 0):
+            raise _Undefined("the prediction or observation mean is 0 or negative")
+        return float(self.pred_mean / self.obs_mean)
+
+    def _mean_bias_factor_deviation(self, positive_means: bool) -> float:
+        """|mean(pred) / mean(obs) - 1|; shared by RMBF and RNMBF.
+
+        positive_means=True (RMBF) requires both means above 0 and raises
+        _Undefined otherwise; False (RNMBF) only requires a nonzero
+        observation mean.
+        """
+        if positive_means:
+            ratio = self._mean_bias_factor_value()
+        else:
+            if not np.isfinite(np.sum(self.observations)):
+                raise _Undefined("the observation sum overflows")
+            if self._obs_mean_is_zero:
+                raise _Undefined("the observation mean is 0")
+            if not np.isfinite(np.sum(self.predictions)):
+                raise _Undefined("the prediction sum overflows")
+            ratio = self.pred_mean / self.obs_mean
+        return float(np.abs(ratio - 1.0))
+
+    def _concordance(self, kappa: bool) -> float:
+        """2 Cov / (Var(obs) + Var(pred) + (mean(pred) - mean(obs))^2); shared by LCCC and lambda.
+
+        kappa=True (lambda, Duveiller et al. 2016) adds kappa = 2|Cov| to the
+        denominator when Cov < 0, which makes the value exactly 0. For
+        Cov >= 0 both are the same formula, written as 2 Cov / D for LCCC and
+        1 - MSE / D for lambda. A zero denominator gives 1.0 with kappa and
+        NaN without it.
+        """
+        covariance = bn.nanmean(
+            (self.predictions - self.pred_mean) * (self.observations - self.obs_mean)
+        )
+        if kappa and covariance < 0:
+            # With kappa = 2|Cov| the denominator equals MSE exactly; return 0.0, not a rounding residue.
+            return 0.0
+        denominator = self._pred_var + self._obs_var + (self.pred_mean - self.obs_mean) ** 2
+        if kappa:
+            if denominator == 0:
+                return 1.0
+            return 1 - (bn.nanmean(self.diff ** 2) / denominator)
+        return _safe_divide(2 * covariance, denominator)
+
     @MetricRegistry.register("Mean Bias", "MB", "Mean Bias")
     def mean_bias(self) -> float:
         """Calculate mean bias."""
@@ -554,8 +661,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error")
     def mean_absolute_error(self) -> float:
-        """Calculate mean absolute error."""
-        return bn.nanmean(np.abs(self.diff))
+        """Calculate mean absolute error.
+
+        Shares its engine with MAGE and CRPS (same formula; differs only in name).
+        """
+        return self._mean_absolute_error_value()
 
     @MetricRegistry.register("Median Absolute Error", "MedAE", "Median Absolute Error")
     def median_absolute_error(self) -> float:
@@ -612,12 +722,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement")
     def lccc(self) -> float:
-        """Calculate Lin's Concordance Correlation Coefficient."""
-        covariance = bn.nanmean(
-            (self.predictions - self.pred_mean) * (self.observations - self.obs_mean)
-        )
-        denominator = self._pred_var + self._obs_var + (self.pred_mean - self.obs_mean) ** 2
-        return _safe_divide(2 * covariance, denominator)
+        """Calculate Lin's Concordance Correlation Coefficient.
+
+        Shares its engine with lambda (same formula; differs in the Duveiller kappa term for a negative covariance, and at a zero denominator lambda gives 1 and LCCC gives NaN).
+        """
+        return self._concordance(kappa=False)
 
     def _explained_variance_ratio(self) -> float:
         """Return 1 - Var(obs - pred) / Var(obs); shared by EV and VAF."""
@@ -625,7 +734,10 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained")
     def ev(self) -> float:
-        """Calculate Explained Variance."""
+        """Calculate Explained Variance.
+
+        Shares its engine with VAF (same formula; differs only in scale, 1 versus 100).
+        """
         return self._explained_variance_ratio()
 
     @MetricRegistry.register("Normalized Mean Square Error", "NMSE", "Normalized mean square error")
@@ -649,18 +761,14 @@ class ErrorMetrics:
         differ. The published Loague and Green sign is obs - pred; this library
         uses pred - obs, so over-prediction gives a positive value.
 
+        Shares its engine with MBD (same formula; differs only in scale, 1 versus 100, and the different-sign rule).
+
         Range = (-inf, +inf). Best value is 0. Smaller absolute value is better.
 
         Returns:
             float: CRM value
         """
-        if self._obs_mean_is_zero:
-            return np.nan
-        if self.pred_mean * self.obs_mean < 0:
-            raise _Undefined("the prediction and observation means have different signs")
-        sum_predictions = bn.nansum(self.predictions)
-        sum_observations = bn.nansum(self.observations)
-        return _safe_divide(sum_predictions - sum_observations, sum_observations)
+        return self._bias_over_obs_mean(scale=1, same_sign_means=True)
 
     @MetricRegistry.register("Relative Error", "RE", "Relative Error")
     def relative_error(self) -> float:
@@ -671,18 +779,13 @@ class ErrorMetrics:
         Best possible score is 0.0, smaller value is better. Range = [0, +inf)
         
         Formula: RE = |y_i - ŷ_i| / |y_i|
+
+        Shares its engine with MAPE (same formula; differs only in scale, 1 versus 100).
         
         Returns:
             float: Mean relative error
         """
-        # Handle zero values in observations
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        
-        # Calculate relative error
-        re = np.abs(self.diff) / np.abs(safe_obs)
-        
-        # Return mean relative error
-        return bn.nanmean(re)
+        return self._mean_absolute_percentage_error(scale=1)
 
     @MetricRegistry.register("Efficiency Coefficient", "EC", "Efficiency Coefficient")
     def efficiency_coefficient(self) -> float:
@@ -693,18 +796,13 @@ class ErrorMetrics:
         Best possible value is 1, bigger value is better. Range = [-inf, 1]
         
         Formula: EC = 1 - ∑(y_i - ŷ_i)² / ∑(y_i - mean(Y))²
+
+        Shares its engine with NSE and SS (same formula; differs only in name).
         
         Returns:
             float: EC value
         """
-        # Calculate sum of squared errors
-        ss_res = bn.nansum(self.diff ** 2)
-        
-        # Calculate sum of squared deviations from mean
-        ss_tot = bn.nansum((self.observations - self.obs_mean) ** 2)
-        
-        # Calculate EC
-        return 1 - _safe_divide(ss_res, ss_tot)
+        return self._skill_vs_mean_baseline()
 
     @MetricRegistry.register("Mean Absolute Scaled Error", "MASE", "Mean Absolute Scaled Error")
     def mean_absolute_scaled_error(self, m: int = 1) -> float:
@@ -879,9 +977,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Mean Normalized Bias", "MNB", "Mean Normalized Bias")
     def mean_normalized_bias(self) -> float:
-        """Calculate mean normalized bias."""
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return bn.nanmean(self.diff / safe_obs)
+        """Calculate mean normalized bias.
+
+        Shares its engine with MPE (same formula; differs only in scale, 1 versus 100).
+        """
+        return self._mean_percentage_error(scale=1)
 
     @MetricRegistry.register("Mean Normalized Absolute Error", "MNAE", "Mean Normalized Absolute Error")
     def mean_normalized_absolute_error(self) -> float:
@@ -900,8 +1000,10 @@ class ErrorMetrics:
 
         Formula: FAE = 2 * mean(|pred - obs| / (pred + obs)).
         NAE, removed in 0.2.0, was the same formula.
+
+        Shares its engine with MFE (same formula; differs only in zero handling and negative values: FAE skips a (0, 0) pair and accepts negative values).
         """
-        return 2 * bn.nanmean(np.abs(self.diff) / self.sum_)
+        return self._mean_fractional_absolute_error("allow", "skip")
 
     @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias")
     def mean_fractional_bias(self) -> float:
@@ -918,12 +1020,10 @@ class ErrorMetrics:
 
         On nonnegative data this is the formula that the removed NAE (0.2.0)
         and FAE use, apart from the zero-denominator rule.
+
+        Shares its engine with FAE (same formula; differs only in zero handling and negative values: MFE counts a (0, 0) pair as 0 and rejects negative values).
         """
-        if np.any(self.predictions < 0) or np.any(self.observations < 0):
-            raise _Undefined("some values are negative")
-        denominator = self.predictions + self.observations
-        ratio = np.divide(2.0 * np.abs(self.diff), denominator, out=np.zeros_like(self.diff), where=denominator != 0)
-        return float(bn.nanmean(ratio))
+        return self._mean_fractional_absolute_error("reject", "as_zero")
 
     @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error")
     def mean_absolute_gross_error(self) -> float:
@@ -935,9 +1035,11 @@ class ErrorMetrics:
         Yu et al. (2006, Atmos. Sci. Lett. 7:26-34, doi:10.1002/asl.125, Table I);
         also used by the US EPA. It has the same value as MAE.
 
+        Shares its engine with MAE (same formula; differs only in name).
+
         Range = [0, +inf). Best value is 0. Smaller is better.
         """
-        return self.mean_absolute_error()
+        return self._mean_absolute_error_value()
 
     @MetricRegistry.register("Geometric Mean Bias", "GMB", "Geometric Mean Bias")
     def geometric_mean_bias(self) -> float:
@@ -994,8 +1096,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference")
     def mean_bias_difference(self) -> float:
-        """Calculate mean bias difference."""
-        return 100 * self._over_obs_mean(bn.nanmean(self.diff))
+        """Calculate mean bias difference.
+
+        Shares its engine with CRM (same formula; differs only in scale, 100 versus 1, and the different-sign rule: MBD has none).
+        """
+        return self._bias_over_obs_mean(scale=100, same_sign_means=False)
 
     @MetricRegistry.register("Root Mean Square Difference", "RMSD", "Root Mean Square Difference")
     def root_mean_square_difference(self) -> float:
@@ -1040,10 +1145,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency")
     def nash_sutcliffe_efficiency(self) -> float:
-        """Calculate Nash-Sutcliffe efficiency."""
-        numerator = bn.nansum((self.predictions - self.observations) ** 2)
-        denominator = bn.nansum((self.observations - self.obs_mean) ** 2)
-        return 1 - _safe_divide(numerator, denominator)
+        """Calculate Nash-Sutcliffe efficiency.
+
+        Shares its engine with EC and SS (same formula; differs only in name).
+        """
+        return self._skill_vs_mean_baseline()
 
     @MetricRegistry.register("Normalized NSE", "NNSE", "Normalized Nash-Sutcliffe Efficiency")
     def normalized_nse(self) -> float:
@@ -1056,7 +1162,7 @@ class ErrorMetrics:
         Returns:
             float: NNSE value in range [0, 1]
         """
-        nse = self.nash_sutcliffe_efficiency()
+        nse = self._skill_vs_mean_baseline()
         return _safe_divide(1, 2 - nse)
 
     @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error")
@@ -1087,6 +1193,7 @@ class ErrorMetrics:
 
         Formula: VAF = 100 * (1 - Var(obs - pred) / Var(obs))
 
+        Shares its engine with EV (same formula; differs only in scale, 100 versus 1).
         This is EV times 100. Sources: permetrics v1.4.3 code (its documentation
         page shows a different formula; the code matches this one) and the TU Delft
         SIPE lecture notes. Range = (-inf, 100]. Best value is 100. Bigger is better.
@@ -1586,15 +1693,15 @@ class ErrorMetrics:
     @MetricRegistry.register("Mean Bias Factor", "MBF", "Ratio of mean prediction to mean observation")
     def mean_bias_factor(self) -> float:
         """Return mean prediction divided by mean observation."""
-        if (self._pred_mean_is_zero or self._obs_mean_is_zero
-                or self.pred_mean <= 0 or self.obs_mean <= 0):
-            raise _Undefined("the prediction or observation mean is 0 or negative")
-        return float(self.pred_mean / self.obs_mean)
+        return self._mean_bias_factor_value()
 
     @MetricRegistry.register("Relative Mean Bias Factor", "RMBF", "Absolute deviation of MBF from one")
     def relative_mean_bias_factor(self) -> float:
-        """Return the absolute deviation of MBF from one."""
-        return float(np.abs(self.mean_bias_factor() - 1.0))
+        """Return the absolute deviation of MBF from one.
+
+        Shares its engine with RNMBF (same formula; differs only in the sign rule: RMBF requires positive means).
+        """
+        return self._mean_bias_factor_deviation(positive_means=True)
 
     def _nmbf_value(self) -> float:
         """Return NMBF by Gustafson and Yu (2012) eq 4 from the two means."""
@@ -1635,11 +1742,11 @@ class ErrorMetrics:
         No published source defines this metric. It equals RMBF without the
         positive-mean requirement. Undefined when the observation mean is 0.
 
+        Shares its engine with RMBF (same formula; differs only in the sign rule: RNMBF has no positive-mean requirement).
+
         Range = [0, inf). Best value is 0.
         """
-        if self._obs_mean_is_zero:
-            return np.nan
-        return float(np.abs(self.pred_mean / self.obs_mean - 1))
+        return self._mean_bias_factor_deviation(positive_means=False)
 
     @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure")
     def cpi(self) -> float:
@@ -1717,11 +1824,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology")
     def skill_score_against_climatology(self) -> float:
-        """Calculate skill score against climatology."""
-        climatology = np.full_like(self.observations, self.obs_mean)
-        ss_res = bn.nansum((self.predictions - self.observations) ** 2)
-        ss_clim = bn.nansum((climatology - self.observations) ** 2)
-        return 1 - _safe_divide(ss_res, ss_clim)
+        """Calculate skill score against climatology.
+
+        Shares its engine with NSE and EC (same formula; differs only in name).
+        """
+        return self._skill_vs_mean_baseline()
 
     @MetricRegistry.register("Anderson-Darling Distance", "AD", "Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987)")
     def anderson_darling_distance(self) -> float:
@@ -1781,15 +1888,19 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Mean Percentage Error", "MPE", "Mean percentage error")
     def mean_percentage_error(self) -> float:
-        """Calculate mean percentage error."""
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return 100 * bn.nanmean((self.predictions - self.observations) / safe_obs)
+        """Calculate mean percentage error.
+
+        Shares its engine with MNB (same formula; differs only in scale, 100 versus 1).
+        """
+        return self._mean_percentage_error(scale=100)
 
     @MetricRegistry.register("Mean Absolute Percentage Error", "MAPE", "Mean absolute percentage error")
     def mean_absolute_percentage_error(self) -> float:
-        """Calculate mean absolute percentage error."""
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return 100 * bn.nanmean(np.abs((self.predictions - self.observations) / safe_obs))
+        """Calculate mean absolute percentage error.
+
+        Shares its engine with RE (same formula; differs only in scale, 100 versus 1).
+        """
+        return self._mean_absolute_percentage_error(scale=100)
 
     @MetricRegistry.register("Symmetric Mean Absolute Percentage Error", "sMAPE", "Symmetric mean absolute percentage error")
     def symmetric_mean_absolute_percentage_error(self) -> float:
@@ -1808,12 +1919,12 @@ class ErrorMetrics:
         Best possible score is 0.0, smaller value is better. Range = [0, +inf)
         
         For deterministic forecasts, CRPS reduces to the mean absolute error.
+        Shares its engine with MAE (same formula; differs only in name).
         
         Returns:
             float: CRPS value
         """
-        # For deterministic forecasts, CRPS reduces to MAE
-        return self.mean_absolute_error()
+        return self._mean_absolute_error_value()
 
     @MetricRegistry.register("Trend Accuracy", "TAcc", "Trend accuracy")
     def trend_accuracy(self) -> float:
@@ -1950,6 +2061,7 @@ class ErrorMetrics:
         When Cov < 0, MSE = Var(obs) + Var(pred) + MBE^2 - 2 Cov = Var(obs) + Var(pred)
         + MBE^2 + kappa, so the numerator equals the denominator and lambda is exactly 0.
         When Cov >= 0, kappa = 0 and lambda equals Lin's CCC (LCCC).
+        Shares its engine with LCCC (same formula; differs in the kappa term for a negative covariance, and at a zero denominator lambda gives 1 and LCCC gives NaN).
 
         Range = [0, 1]. Best value is 1. Bigger is better. Before 0.2.0 kappa was
         missing, so the value equaled LCCC and could be negative.
@@ -1957,21 +2069,7 @@ class ErrorMetrics:
         Returns:
             float: Duveiller's agreement coefficient in [0, 1], where 1 indicates perfect agreement.
         """
-        covariance = bn.nanmean(
-            (self.predictions - self.pred_mean) * (self.observations - self.obs_mean)
-        )
-        if covariance < 0:
-            # With kappa = 2|Cov| the denominator equals MSE exactly; return 0.0, not a rounding residue.
-            return 0.0
-        mse = bn.nanmean(self.diff ** 2)
-        var_obs = bn.nanmean((self.observations - self.obs_mean) ** 2)
-        var_pred = bn.nanmean((self.predictions - self.pred_mean) ** 2)
-        mbe = self.obs_mean - self.pred_mean
-
-        denominator = var_obs + var_pred + mbe ** 2
-        if denominator == 0:
-            return 1.0
-        return 1 - (mse / denominator)
+        return self._concordance(kappa=True)
 
     @MetricRegistry.register("Inter-Quartile RMSE", "iqRMSE", "Inter-Quartile Root Mean Squared Error")
     def interquartile_rmse(self) -> float:

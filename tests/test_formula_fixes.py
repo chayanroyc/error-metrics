@@ -333,3 +333,14 @@ def test_lambda_equals_lccc_for_nonnegative_covariance():
 def test_lambda_constant_series():
     assert ErrorMetrics([2, 2, 2], [1, 1, 1]).duveiller_agreement_coefficient() == pytest.approx(0.0)
     assert ErrorMetrics([1, 1], [1, 1]).duveiller_agreement_coefficient() == 1.0
+
+
+def test_rnmbf_names_overflow_not_a_zero_mean():
+    import warnings
+    from error_metrics.core import MetricWarning
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        value = ErrorMetrics([1, 2, 3], [1e308] * 3).rnmbf()
+    assert np.isnan(value)
+    texts = [str(w.message) for w in caught if issubclass(w.category, MetricWarning)]
+    assert texts == ["RNMBF is NaN because the observation sum overflows."]

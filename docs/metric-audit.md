@@ -12,13 +12,13 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 | Category | Metrics | Findings |
 | --- | ---: | ---: |
-| bias | 10 | 11 |
+| bias | 10 | 10 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 11 |
 | diagnostic and decomposition | 2 | 2 |
 | distribution and statistical comparison | 13 | 13 |
-| efficiency and environmental evaluation | 18 | 18 |
-| normalized and relative error | 20 | 23 |
+| efficiency and environmental evaluation | 18 | 16 |
+| normalized and relative error | 20 | 22 |
 | percentage error | 5 | 5 |
 | trend and direction | 2 | 2 |
 
@@ -31,7 +31,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `possible-defect` | 1 | High |
 | `definition-variant` | 24 | Medium |
 | `validation-gap` | 13 | Medium |
-| `duplicate-or-overlap` | 7 | Low |
+| `duplicate-or-overlap` | 3 | Low |
 | `test-gap` | 3 | Low |
 | `documentation-gap` | 25 | Low |
 | `consistent` | 22 | Low |
@@ -1738,10 +1738,7 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `duplicate-or-overlap`
-  - Evidence: MAGE is exactly identical to MAE, as in Yu et al. 2006.
-  - Impact: Two names return the same value.
-  - Recommended future action: Document the overlap.
+- No reviewed findings.
 
 <a id="metric-gmb"></a>
 ### `GMB` — Geometric Mean Bias
@@ -2527,10 +2524,7 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `duplicate-or-overlap`
-  - Evidence: VAF is algebraically exactly 100 * EV.
-  - Impact: Two names expose the same explained-variance information on different scales.
-  - Recommended future action: Document the overlap.
+- No reviewed findings.
 
 <a id="metric-rse"></a>
 ### `RSE` — Residual Standard Error
@@ -3815,10 +3809,7 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `duplicate-or-overlap`
-  - Evidence: RNMBF equals RMBF on positive means but has no positive-mean requirement.
-  - Impact: Two names return identical values on the positive domain.
-  - Recommended future action: Cross-reference RNMBF and RMBF.
+- No reviewed findings.
 
 <a id="metric-cpi"></a>
 ### `CPI` — Combined Performance Index
@@ -4106,10 +4097,7 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `duplicate-or-overlap`
-  - Evidence: Runtime SS is algebraically identical to registered NSE on the same filtered pairs.
-  - Impact: Two registry identities expose the same calculation without explaining the overlap.
-  - Recommended future action: Cross-reference SS and NSE and distinguish generic skill-score terminology from this implementation.
+- No reviewed findings.
 
 <a id="metric-ad"></a>
 ### `AD` — Anderson-Darling Distance

@@ -10,7 +10,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | --- | ---: |
 | High | 1 |
 | Medium | 37 |
-| Low | 57 |
+| Low | 53 |
 
 ## Evidence-backed possible defects
 
@@ -71,11 +71,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | --- | --- | --- | --- |
 | [ `EC` ](metric-audit.md#metric-ec) | EC and R2 have identical formulas. | Two identities return the same number. | Document the overlap. |
 | [ `MNAE` ](metric-audit.md#metric-mnae) | MNAE and MAGE execute the same expression. | Two registry names return identical values for every accepted input. | Document the alias-like overlap. |
-| [ `MAGE` ](metric-audit.md#metric-mage) | MAGE is exactly identical to MAE, as in Yu et al. 2006. | Two names return the same value. | Document the overlap. |
-| [ `VAF` ](metric-audit.md#metric-vaf) | VAF is algebraically exactly 100 * EV. | Two names expose the same explained-variance information on different scales. | Document the overlap. |
 | [ `NMBF` ](metric-audit.md#metric-nmbf) | For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. | NMBF and MBF carry related information with different symmetry and domain handling. | Cross-reference the overlap and domain distinction. |
-| [ `RNMBF` ](metric-audit.md#metric-rnmbf) | RNMBF equals RMBF on positive means but has no positive-mean requirement. | Two names return identical values on the positive domain. | Cross-reference RNMBF and RMBF. |
-| [ `SS` ](metric-audit.md#metric-ss) | Runtime SS is algebraically identical to registered NSE on the same filtered pairs. | Two registry identities expose the same calculation without explaining the overlap. | Cross-reference SS and NSE and distinguish generic skill-score terminology from this implementation. |
 
 ## Test gaps
 

@@ -5,13 +5,13 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![88 metrics](https://img.shields.io/badge/metrics-88-blue)
+![90 metrics](https://img.shields.io/badge/metrics-90-blue)
 ![70 tests](https://img.shields.io/badge/tests-70-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 88 registered
+Error Metrics compares paired predictions and observations through 90 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -178,7 +178,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-88
+90
 mean_absolute_error
 ```
 
@@ -217,7 +217,7 @@ method's requirements:
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `nESkew`, `nEKurt`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend / direction | `TAcc`, `PCD`, `SBF` |
-| Diagnostic / decomposition | `A10`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdec`, `SMA`, `MEAN`, `MEDIAN` |
+| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdec`, `SMA`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
 
@@ -255,7 +255,7 @@ supported; otherwise they are marked context-dependent.
 | `MFE` | Mean Fractional Error | `mean_fractional_error` | Pointwise mean fractional absolute error; requires nonnegative paired inputs | [0, 2] | `0` |
 | `MAGE` | Mean Absolute Gross Error | `mean_absolute_gross_error` | Mean Absolute Gross Error | [0, ∞) | `0` |
 | `GMB` | Geometric Mean Bias | `geometric_mean_bias` | Geometric Mean Bias | (0, ∞) | `1` |
-| `FAC2` | Factor of Observations 2 | `factor_of_observations2` | Factor of Observations 2 | [0, 100] | `100` |
+| `FAC2` | Factor of Observations 2 | `factor_of_observations2` | Share of points with observation/prediction in [0.5, 2] | [0, 1] | `1` |
 | `MBD` | Mean Bias Difference | `mean_bias_difference` | Mean Bias Difference | Unbounded | `0` |
 | `RMSD` | Root Mean Square Difference | `root_mean_square_difference` | Root Mean Square Difference | Context-dependent | `0` |
 | `MAD` | Mean Absolute Difference | `mean_absolute_difference` | Mean Absolute Difference | Context-dependent | `0` |
@@ -316,6 +316,8 @@ supported; otherwise they are marked context-dependent.
 | `NMAEp` | Normalized Mean Absolute p-Error | `nmaep` | Lp-norm accuracy normalized by mean observation; requires finite `p > 0` and nonzero observation mean | [0, ∞) | `0` |
 | `Gini` | Gini Coefficient | `gini_coefficient` | Gini coefficient for ranking evaluation | Context-dependent | `1` |
 | `PCD` | Prediction of Change in Direction | `prediction_of_change_in_direction` | Prediction of Change in Direction | [0, 1] | `1` |
+| `AIndex` | A-Index | `a_index` | Share of points with observation/prediction within 1 +/- tolerance (default 0.20, 0 < tolerance < 1) | [0, 1] | `1` |
+| `A20` | A20 Index | `a20_index` | A20 Index | [0, 1] | `1` |
 <!-- metric-reference:end -->
 
 ### Bias metrics

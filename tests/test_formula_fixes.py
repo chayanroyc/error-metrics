@@ -255,3 +255,47 @@ def test_ad_edge_case_values():
 
     with pytest.raises(_Undefined, match="all values are equal"):
         _ad_ksamp([[2.0, 2.0], [2.0]])
+
+
+def test_fac2_is_a_fraction_with_observation_over_prediction_ratio():
+    # obs [1, 2, 4, 0], pred [2, 5, 4, 0]: ratios 0.5, 0.4, 1 and a (0, 0) hit. Old value 50.0.
+    metrics = ErrorMetrics([2, 5, 4, 0], [1, 2, 4, 0])
+    assert metrics.factor_of_observations2() == pytest.approx(0.75)
+    assert metrics._ratio_share(0.5, 2.0) == pytest.approx(0.75)
+    assert ErrorMetrics([1, 2], [1, 2]).get_metrics(["FAC2"])["FAC2"] == 1.0
+
+
+def test_a_index_and_a20_examples():
+    metrics = ErrorMetrics([85], [100])  # ratio 100 / 85 = 1.176
+    assert metrics.a20_index() == 1.0
+    assert metrics.a_index() == 1.0
+    assert metrics.a_index(tolerance=0.10) == 0.0
+    assert metrics.a10_index() == 0.0
+    assert metrics.get_metrics(["AIndex"], params={"AIndex": {"tolerance": 0.3}})["AIndex"] == 1.0
+    assert ErrorMetrics([70], [100]).get_metrics(["AIndex"], params={"AIndex": {"tolerance": 0.3}})["AIndex"] == 0.0
+    assert ErrorMetrics([70], [100]).a_index() == 0.0  # ratio 1.43 > 1.2
+
+
+def test_a_index_tolerance_validation():
+    metrics = ErrorMetrics([1.0, 2.0], [1.0, 3.0])
+    for bad in (0, 1, -0.1, 1.5, np.nan, np.inf, True, "0.2", None, [0.2]):
+        with pytest.raises(ValueError, match="tolerance must be a finite number"):
+            metrics.a_index(tolerance=bad)
+    with pytest.raises(ValueError, match="real number"):
+        metrics.a_index(tolerance=0.2j)
+    from decimal import Decimal
+    from fractions import Fraction
+    for bad in (b"x", Decimal("NaN"), Decimal("Infinity"), Decimal("1.5"), Fraction(3, 2)):
+        with pytest.raises(ValueError, match="tolerance must be a finite number"):
+            metrics.a_index(tolerance=bad)
+    for ok in (Decimal("0.2"), Fraction(1, 5)):
+        assert metrics.a_index(tolerance=ok) == metrics.a_index(tolerance=0.2)
+    assert metrics.a_index(tolerance=0.5) == metrics.a_index(tolerance=np.float64(0.5))
+
+
+def test_ratio_share_zero_pair_rules():
+    # (0, 0) hit; one-sided zeros miss; a negative ratio misses.
+    metrics = ErrorMetrics([0, 5, 0, 100, -100], [0, 0, 5, 100, 100])
+    assert metrics._ratio_share(0.5, 2.0) == pytest.approx(2 / 5)
+    assert metrics.a_index(0.2) == pytest.approx(2 / 5)
+    assert ErrorMetrics([0, 0], [0, 0]).a_index() == 1.0

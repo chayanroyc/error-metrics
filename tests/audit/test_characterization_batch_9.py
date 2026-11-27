@@ -9,7 +9,7 @@ from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("TSS", "MEAN", "MEDIAN", "CRMSE", "MSLE", "NMAEp", "Gini", "PCD")
+BATCH = ("TSS", "MEAN", "MEDIAN", "CRMSE", "MSLE", "NMAEp", "Gini", "PCD", "AIndex", "A20")
 
 
 def test_batch_9_inventory_records_are_complete():

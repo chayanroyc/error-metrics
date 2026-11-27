@@ -41,8 +41,10 @@ class _NanReductions:
 
 
 bn = _NanReductions()
+import decimal
 import difflib
 import inspect
+import numbers
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from dataclasses import dataclass
 from functools import cached_property, wraps
@@ -214,9 +216,9 @@ _BEST_VALUES = {
     "MB": 0.0, "MAE": 0.0, "MedAE": 0.0, "RMSE": 0.0,
     "R": 1.0, "SpearmanR": 1.0, "KendallTau": 1.0, "LCCC": 1.0, "EV": 1.0,
     "NMSE": 0.0, "CRM": 0.0, "RE": 0.0, "EC": 1.0, "MASE": 0.0, "MAAPE": 0.0,
-    "A10": 1.0, "CI": 1.0, "ME": 0.0, "R2": 1.0, "MNB": 0.0, "MNAE": 0.0,
+    "A10": 1.0, "AIndex": 1.0, "A20": 1.0, "CI": 1.0, "ME": 0.0, "R2": 1.0, "MNB": 0.0, "MNAE": 0.0,
     "FB": 0.0, "FAE": 0.0, "MFB": 0.0, "MFE": 0.0, "MAGE": 0.0, "GMB": 1.0,
-    "FAC2": 100.0, "MBD": 0.0, "RMSD": 0.0, "MAD": 0.0, "SD": 0.0, "SBF": 1.0,
+    "FAC2": 1.0, "MBD": 0.0, "RMSD": 0.0, "MAD": 0.0, "SD": 0.0, "SBF": 1.0,
     "U95": 0.0, "TS": 0.0, "NSE": 1.0, "NNSE": 1.0, "RAE": 0.0, "VAF": 100.0,
     "RSE": 0.0,
     "KGE": (1.0, 1.0, 1.0, 1.0), "KGE2012": (1.0, 1.0, 1.0, 1.0),
@@ -770,18 +772,22 @@ class ErrorMetrics:
 
         return float(bn.nanmean(contributions))
 
-    def _a_index(self, tolerance: float) -> float:
-        """Share of points with obs / pred in [1 - tolerance, 1 + tolerance].
+    def _ratio_share(self, lo: float, hi: float) -> float:
+        """Share of points with observation / prediction in [lo, hi].
 
-        A (0, 0) pair is a hit. A zero prediction with a nonzero observation,
-        or a zero observation with a nonzero prediction, is a miss.
+        A (0, 0) pair is a hit. A pair with exactly one zero is a miss. A ratio
+        that is not finite is a miss. The denominator is N.
         """
         obs, pred = self.observations, self.predictions
         both_nonzero = (obs != 0) & (pred != 0)
         ratio = np.divide(obs, pred, out=np.zeros_like(obs), where=both_nonzero)
-        hit = both_nonzero & (ratio >= 1 - tolerance) & (ratio <= 1 + tolerance)
+        hit = both_nonzero & np.isfinite(ratio) & (ratio >= lo) & (ratio <= hi)
         hit = hit | ((obs == 0) & (pred == 0))
         return float(np.mean(hit))
+
+    def _a_index(self, tolerance: float) -> float:
+        """Share of points with obs / pred in [1 - tolerance, 1 + tolerance]."""
+        return self._ratio_share(1 - tolerance, 1 + tolerance)
 
     @MetricRegistry.register("A10 Index", "A10", "A10 Index")
     def a10_index(self) -> float:
@@ -971,10 +977,20 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Factor of Observations 2", "FAC2", "Factor of Observations 2")
     def factor_of_observations2(self) -> float:
-        """Calculate factor of observations 2 (FAC2)."""
-        ratio = self.predictions / self.observations
-        valid = (ratio >= 0.5) & (ratio <= 2.0)
-        return 100 * bn.nansum(valid) / self.N
+        """
+        Calculate factor of observations 2 (FAC2).
+
+        Formula: FAC2 = (1/N) * count(0.5 <= obs_i / pred_i <= 2)
+
+        Chang and Hanna (2004, Meteorol. Atmos. Phys. 87:167-196,
+        doi:10.1007/s00703-003-0070-7, eq 6) use Cp/Co in [0.5, 2]. That band
+        is closed under inversion, so obs/pred gives the same count. A (0, 0)
+        pair is a hit. A zero on one side only is a miss.
+
+        Range = [0, 1]. Best value is 1. Bigger is better. Before 0.2.0 the
+        value was multiplied by 100 and a (0, 0) pair was a miss.
+        """
+        return self._ratio_share(0.5, 2.0)
 
     @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference")
     def mean_bias_difference(self) -> float:
@@ -2243,6 +2259,52 @@ class ErrorMetrics:
         
         # Calculate PCD as proportion of correct direction predictions
         return np.sum(direction_matches) / (self.N - 1)
+
+    def _a_index_tolerance(self, tolerance) -> float:
+        _reject_complex(tolerance, "tolerance")
+        message = "tolerance must be a finite number with 0 < tolerance < 1"
+        if isinstance(tolerance, (bool, np.bool_)) \
+                or not isinstance(tolerance, (numbers.Real, decimal.Decimal)):
+            raise _ArgumentError(message)
+        try:
+            value = float(tolerance)
+        except (TypeError, ValueError, OverflowError):
+            raise _ArgumentError(message) from None
+        if not np.isfinite(value) or not 0 < value < 1:
+            raise _ArgumentError(message)
+        return value
+
+    @MetricRegistry.register("A-Index", "AIndex", "Share of points with observation/prediction within 1 +/- tolerance")
+    def a_index(self, tolerance: float = 0.20) -> float:
+        """
+        Calculate the a-index with a chosen tolerance.
+
+        Formula: AIndex = (1/N) * count(1 - t <= obs_i / pred_i <= 1 + t)
+
+        Getachew et al. (2026, Mater. Today Commun. 53,
+        doi:10.1016/j.mtcomm.2026.115277, eq 7) and Le et al. (2022, Rock Mech.
+        Rock Eng. 55:6805-6840, doi:10.1007/s00603-022-02992-8, eq 9). Proposed
+        by Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019). A
+        (0, 0) pair is a hit. A zero on one side only is a miss.
+
+        Args:
+            tolerance: Finite real number with 0 < tolerance < 1 (default 0.20)
+
+        Range = [0, 1]. Best value is 1. Bigger is better.
+        """
+        return self._a_index(self._a_index_tolerance(tolerance))
+
+    @MetricRegistry.register("A20 Index", "A20", "A20 Index")
+    def a20_index(self) -> float:
+        """
+        Calculate A20 Index (a-index with tolerance 0.20).
+
+        Formula: A20 = (1/N) * count(0.8 <= obs_i / pred_i <= 1.2)
+
+        Sources are the same as for AIndex (Getachew et al. 2026 eq 7; Le et al.
+        2022 eq 9). Range = [0, 1]. Best value is 1. Bigger is better.
+        """
+        return self._a_index(0.20)
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

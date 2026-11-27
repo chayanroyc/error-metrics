@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 88
-- Completed: 88
+- Total registered metrics: 90
+- Completed: 90
 - Pending: 0
 
 ### Metrics by category
@@ -18,8 +18,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | diagnostic and decomposition | 2 | 2 |
 | distribution and statistical comparison | 13 | 13 |
 | efficiency and environmental evaluation | 18 | 18 |
-| normalized and relative error | 18 | 23 |
-| percentage error | 5 | 6 |
+| normalized and relative error | 20 | 23 |
+| percentage error | 5 | 5 |
 | trend and direction | 2 | 2 |
 
 ### Findings by type
@@ -29,7 +29,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
 | `possible-defect` | 1 | High |
-| `definition-variant` | 26 | Medium |
+| `definition-variant` | 25 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 7 | Low |
 | `test-gap` | 3 | Low |
@@ -126,6 +126,8 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`U2`](#metric-u2) | Theil's Inequality Coefficient | `theils_u2` | complete |
 | [`iqRMSE`](#metric-iqrmse) | Inter-Quartile RMSE | `interquartile_rmse` | complete |
 | [`NMAEp`](#metric-nmaep) | Normalized Mean Absolute p-Error | `nmaep` | complete |
+| [`AIndex`](#metric-aindex) | A-Index | `a_index` | complete |
+| [`A20`](#metric-a20) | A20 Index | `a20_index` | complete |
 
 ## percentage error
 
@@ -1807,20 +1809,20 @@ No public parameters.
 - Registered method: `factor_of_observations2`
 - Category: percentage error
 - Return shape: scalar
-- Implemented range: [0, 100]
-- Ideal value: 100
+- Implemented range: [0, 1]
+- Ideal value: 1
 
 #### Implemented behavior
 
-- Formula: 100 * count(0.5 <= prediction / observation <= 2) / N
+- Formula: count(0.5 <= observation / prediction <= 2) / N, with (0, 0) a hit and a zero on one side only a miss
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 100, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - NumPy division
-  - Bottleneck nansum
+  - NumPy comparison
+  - ErrorMetrics._ratio_share
 
 #### Parameters
 
@@ -1829,24 +1831,24 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: A zero observation yields NaN or infinity and the pair counts as a failure in mixed data, including (0,0); a fully exact forecast, including all zeros, returns 100 by the perfect-forecast rule.
-- Negative inputs: Accepted; two negative values with a ratio in [0.5,2] count as success.
-- Constant series: Defined, including constant-zero observations, which produce failures unless the forecast is exact (then 100 by rule).
+- Zero inputs or denominators: A (0, 0) pair is a hit; a zero on one side only is a miss; a fully exact forecast, including all zeros, returns 1.
+- Negative inputs: Accepted; a negative ratio is a miss.
+- Constant series: Defined, including constant-zero series; unequal constants return the share inside the ratio band.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
 - Canonical or reference definition: FAC2 is the fraction of predictions satisfying the inclusive factor-of-two ratio interval 0.5 through 2.
 - References:
-  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — Chang and Hanna (2004), primary. Supports: Discusses FAC2 as a robust air-quality model evaluation index.
+  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — Chang and Hanna (2004), primary. Supports: Defines FAC2 with Cp/Co in [0.5, 2] (eq 6); the band is closed under inversion, so obs/pred gives the same count.
   - [Atmospheric Dispersion in Nuclear Power Plant Siting and Emergency Planning](https://www-pub.iaea.org/MTCD/Publications/PDF/TE-1738_web.pdf) — International Atomic Energy Agency (2014), authoritative. Supports: States the inclusive factor-of-two condition and fractional ideal of 1.
 - Known variants:
-  - Canonical reporting may use fraction [0,1] rather than percent [0,100].
+  - Versions before 0.2.0 multiplied by 100 and counted (0, 0) as a miss.
 
 #### Characterization and tests
 
-- Ordinary case: Ratios [2,2,3/4] all satisfy the inclusive interval, producing 100.
-- Edge case: Ratios exactly 0.5 and 2 pass; 0.49 and 2.01 fail, producing 50.
+- Ordinary case: Observations [1,2,4,0] with predictions [2,5,4,0] give ratios 0.5, 0.4, 1 and a (0, 0) hit, producing 0.75.
+- Edge case: Ratios exactly 0.5 and 2 pass; 0.49 and 2.01 fail, producing 0.5.
 - Existing tests:
   - None
 - Characterization tests:
@@ -1855,13 +1857,9 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `definition-variant`
-  - Evidence: Runtime multiplies the conventional fraction by 100.
-  - Impact: Values and ideal differ by factor 100.
-  - Recommended future action: Document percentage units.
 - `validation-gap`
   - Evidence: Zero-observation and negative pairs remain in N rather than enforcing a positive ratio domain.
-  - Impact: Undefined ratios fail and negative pairs may pass.
+  - Impact: Pairs with one zero fail and negative ratios fail.
   - Recommended future action: Document or validate the positive domain.
 
 <a id="metric-mbd"></a>
@@ -5366,3 +5364,119 @@ No public parameters.
   - Evidence: Runtime requires a strictly positive product, so matching flat transitions do not count as correct, and preprocessing can compress time.
   - Impact: Nonidentical series with matching plateaus score below one, exactly identical series return 1 by rule, and missing-value removal changes which transitions are evaluated.
   - Recommended future action: Document strict-direction and time-compression semantics.
+
+<a id="metric-aindex"></a>
+### `AIndex` — A-Index
+
+- Registered method: `a_index`
+- Category: normalized and relative error
+- Return shape: scalar
+- Implemented range: [0, 1]
+- Ideal value: 1
+
+#### Implemented behavior
+
+- Formula: mean(1 - t <= observation/prediction <= 1 + t), t = tolerance (default 0.20), with (0, 0) a hit and a zero on one side only a miss
+- Preprocessing:
+  - Convert to equal-shaped float arrays.
+  - Flatten and drop nonfinite pairs.
+  - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy comparison
+  - ErrorMetrics._ratio_share
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `tolerance` | `0.2` | Finite real numbers with 0 < tolerance < 1, excluding bool, complex, NaN and infinity | Reject bool, complex, NaN, infinite and out-of-range values with ValueError. | Raises ValueError with 'tolerance must be a finite number with 0 < tolerance < 1' (complex: 'tolerance must be a real number, not a complex number'). |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed.
+- Zero inputs or denominators: A (0, 0) pair is a hit; a zero prediction with a nonzero observation, or the reverse, is a miss.
+- Negative inputs: Accepted; a ratio below zero is a miss.
+- Constant series: Exact constants return 1; unequal constants return the share inside the ratio band.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; AIndex takes t as a parameter (default 0.20).
+- References:
+  - [Getachew et al. 2026, Mater. Today Commun. 53, eq 7](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Le et al. 2022, Rock Mech. Rock Eng. 55:6805-6840, eq 9](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+- Known variants:
+  - permetrics v1.4.3 code uses the same ratio band.
+
+#### Characterization and tests
+
+- Ordinary case: Observation 100 with prediction 85 gives ratio 1.176 and is a hit at tolerance 0.20 and a miss at 0.10.
+- Edge case: Exact all-zero pairs are hits and return 1 without a warning; zero on one side only is a miss.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_formula_fixes.py::test_a_index_and_a20_examples
+  - tests/test_formula_fixes.py::test_a_index_tolerance_validation
+  - tests/test_formula_fixes.py::test_ratio_share_zero_pair_rules
+
+#### Findings and recommended future action
+
+- No reviewed findings.
+
+<a id="metric-a20"></a>
+### `A20` — A20 Index
+
+- Registered method: `a20_index`
+- Category: normalized and relative error
+- Return shape: scalar
+- Implemented range: [0, 1]
+- Ideal value: 1
+
+#### Implemented behavior
+
+- Formula: mean(0.8 <= observation/prediction <= 1.2), with (0, 0) a hit and a zero on one side only a miss
+- Preprocessing:
+  - Convert to equal-shaped float arrays.
+  - Flatten and drop nonfinite pairs.
+  - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy comparison
+  - ErrorMetrics._ratio_share
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed.
+- Zero inputs or denominators: A (0, 0) pair is a hit; a zero prediction with a nonzero observation, or the reverse, is a miss.
+- Negative inputs: Accepted; a ratio below zero is a miss.
+- Constant series: Exact constants return 1; unequal constants return the share inside the ratio band.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; A20 uses t = 0.20.
+- References:
+  - [Getachew et al. 2026, Mater. Today Commun. 53, eq 7](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Le et al. 2022, Rock Mech. Rock Eng. 55:6805-6840, eq 9](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+- Known variants:
+  - permetrics v1.4.3 code uses the same ratio band.
+
+#### Characterization and tests
+
+- Ordinary case: Observation 100 with prediction 85 gives ratio 1.176 and is a hit for A20 and a miss for A10.
+- Edge case: Exact all-zero pairs are hits and return 1 without a warning; zero on one side only is a miss.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_formula_fixes.py::test_a_index_and_a20_examples
+  - tests/test_formula_fixes.py::test_a_index_tolerance_validation
+  - tests/test_formula_fixes.py::test_ratio_share_zero_pair_rules
+
+#### Findings and recommended future action
+
+- No reviewed findings.

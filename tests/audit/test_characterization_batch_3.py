@@ -28,7 +28,7 @@ def test_batch_3_metrics_match_ordinary_hand_calculations():
         # MAGE is mean(|pred - obs|) (Yu et al. 2006); it was a normalized 3/4.
         "mean_absolute_gross_error": 4.0 / 3.0,
         "geometric_mean_bias": np.cbrt(3.0),
-        "factor_of_observations2": 100.0,
+        "factor_of_observations2": 1.0,
         "mean_bias_difference": 200.0 / 7.0,
         "root_mean_square_difference": 300.0 * np.sqrt(2.0) / 7.0,
     }
@@ -43,7 +43,7 @@ def test_perfect_positive_predictions_reach_implemented_ideals():
     for method in ("mean_normalized_absolute_error", "fb", "fae", "mean_fractional_bias", "mean_fractional_error", "mean_absolute_gross_error", "mean_bias_difference", "root_mean_square_difference"):
         assert getattr(metrics, method)() == pytest.approx(0.0)
     assert metrics.geometric_mean_bias() == pytest.approx(1.0)
-    assert metrics.factor_of_observations2() == pytest.approx(100.0)
+    assert metrics.factor_of_observations2() == pytest.approx(1.0)
 
 
 def test_fractional_metrics_distinguish_zero_pair_and_negative_policies():
@@ -109,12 +109,13 @@ def test_gmb_omits_nonpositive_pairs_and_requires_one_positive_pair():
     assert len(record) == 1
 
 
-def test_fac2_includes_boundaries_and_counts_zero_divisions_as_failures():
+def test_fac2_includes_boundaries_and_treats_one_sided_zeros_as_misses():
     boundaries = ErrorMetrics([0.5, 2.0, 0.49, 2.01], [1.0, 1.0, 1.0, 1.0])
-    assert boundaries.factor_of_observations2() == pytest.approx(50.0)
-    zeros = ErrorMetrics([0.0, 1.0, 0.0], [0.0, 0.0, 1.0])
-    with np.errstate(all="ignore"):
-        assert zeros.factor_of_observations2() == pytest.approx(0.0)
+    assert boundaries.factor_of_observations2() == pytest.approx(0.5)
+    zeros = ErrorMetrics([0.0, 1.0, 0.0], [1.0, 0.0, 1.0])
+    assert zeros.factor_of_observations2() == pytest.approx(0.0)
+    # A (0, 0) pair is a hit.
+    assert ErrorMetrics([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]).factor_of_observations2() == pytest.approx(1 / 3)
 
 
 def test_percent_normalized_differences_follow_signed_observation_mean():

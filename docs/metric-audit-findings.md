@@ -1,6 +1,6 @@
 # Metric Audit Findings and Phase 2 Proposal
 
-This synthesis is generated from the 88 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.
+This synthesis is generated from the 90 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.
 
 ## Review-priority summary
 
@@ -9,7 +9,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 1 |
-| Medium | 39 |
+| Medium | 38 |
 | Low | 57 |
 
 ## Evidence-backed possible defects
@@ -31,7 +31,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `MNB` ](metric-audit.md#metric-mnb) | Runtime returns a fraction rather than percent units. | Values differ by factor 100 from percent reports. | Document units. |
 | [ `MFB` ](metric-audit.md#metric-mfb) | A (0,0) pair contributes zero and remains in N, unlike legacy FB which omits it. | MFB and FB differ when zero pairs occur despite sharing the ordinary-data formula. | Document zero-pair weighting and naming distinction. |
 | [ `MFE` ](metric-audit.md#metric-mfe) | A (0,0) pair counts as zero, whereas FAE omits it. | MFE and FAE differ only for zero pairs or negative-domain validation. | Document the distinction. |
-| [ `FAC2` ](metric-audit.md#metric-fac2) | Runtime multiplies the conventional fraction by 100. | Values and ideal differ by factor 100. | Document percentage units. |
 | [ `MBD` ](metric-audit.md#metric-mbd) | The implementation is percentage relative MBD despite the unqualified dimensional name. | Output units and scale differ from MBD by division by the observation mean and factor 100. | Rename or document the normalization and units. |
 | [ `RMSD` ](metric-audit.md#metric-rmsd) | The implementation returns percentage relative RMSD despite the unqualified dimensional name. | Scale and units differ from canonical RMSD. | Rename or document the normalization. |
 | [ `MAD` ](metric-audit.md#metric-mad) | Runtime adds signed-mean normalization and factor 100 to dimensional mean absolute difference. | Output units, scale, and range differ from the registered name. | Document percentage-relative normalization or rename the metric. |
@@ -59,7 +58,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `FB` ](metric-audit.md#metric-fb) | Signed inputs are accepted although the bounded interpretation assumes nonnegative concentrations. | Values can exceed [-2,2]. | Document or validate the nonnegative domain. |
 | [ `FAE` ](metric-audit.md#metric-fae) | Negative inputs are accepted although nonnegativity is needed for the advertised bounded absolute-error interpretation. | FAE can be negative or exceed 2. | Document or validate input domain. |
 | [ `GMB` ](metric-audit.md#metric-gmb) | Nonpositive pairs are omitted after a warning instead of rejecting the input. | The statistic may describe only an undocumented subset. | Document effective-sample behavior or require strictly positive inputs. |
-| [ `FAC2` ](metric-audit.md#metric-fac2) | Zero-observation and negative pairs remain in N rather than enforcing a positive ratio domain. | Undefined ratios fail and negative pairs may pass. | Document or validate the positive domain. |
+| [ `FAC2` ](metric-audit.md#metric-fac2) | Zero-observation and negative pairs remain in N rather than enforcing a positive ratio domain. | Pairs with one zero fail and negative ratios fail. | Document or validate the positive domain. |
 | [ `RMSD` ](metric-audit.md#metric-rmsd) | The denominator is signed rather than absolute. | Negative-mean observations produce a negative error magnitude. | Document or restrict the reference domain. |
 | [ `MAD` ](metric-audit.md#metric-mad) | The normalizer is the signed observation mean. | Negative means make an absolute error negative and zero means are undefined. | Document or validate the intended positive-mean domain. |
 | [ `SD` ](metric-audit.md#metric-sd) | The denominator is the signed observation mean. | Negative means reverse sign and zero means return NaN. | Document or validate the positive-mean domain. |

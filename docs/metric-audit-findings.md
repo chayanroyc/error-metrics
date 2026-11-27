@@ -8,7 +8,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 
 | Priority | Findings |
 | --- | ---: |
-| High | 3 |
+| High | 2 |
 | Medium | 39 |
 | Low | 57 |
 
@@ -17,7 +17,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Metric record | Evidence | Impact | Reviewed future action |
 | --- | --- | --- | --- |
 | [ `FB` ](metric-audit.md#metric-fb) | Runtime uses a prediction-minus-observation pointwise mean, while cited FB is an observation-minus-prediction ratio of means. | Both aggregation and sign differ from canonical FB. | Confirm intended convention before changing runtime behavior. |
-| [ `AD` ](metric-audit.md#metric-ad) | Runtime is directional and lacks pooled-CDF integration and sample-size normalization used by the named k-sample Anderson-Darling statistic. | Magnitude and even symmetry differ from standard AD two-sample interpretations. | Confirm whether a custom distance was intended; otherwise consider a separately approved canonical implementation or rename. |
 | [ `NAE` ](metric-audit.md#metric-nae) | The denominator is the signed half-sum rather than a magnitude, so a named absolute error can be negative and can diverge at opposite-signed pairs. | The documented nonnegative error interpretation and comparisons across signed data are unreliable. | Document the signed denominator immediately; evaluate an absolute-denominator alternative only as a separately approved compatibility change. |
 
 ## Definition variants
@@ -136,6 +135,6 @@ Every proposal below requires separate approval. Ordering reflects scientific ri
 
 | Tier | Proposal | Scientific risk | Compatibility impact | Dependency | Approval |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Resolve the intended identity/formula for `FB`, `AD`, and `NAE`. | High: reviewed records identify possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |
+| 1 | Resolve the intended identity/formula for `FB` and `NAE`. | High: reviewed records identify possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |
 | 2 | Define shared domain and denominator policies, then address metric-specific validation gaps such as positive-domain ratios, zero means, constant series, sample size, boolean flags, and degrees of freedom. | Medium: invalid inputs can still yield misleading values or NaN. | Medium to high: new validation or explicit edge results can break callers. | Tier 1 decisions plus a package-wide compatibility policy. | Separate approval required |
 | 3 | Document standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, `MBF`/`NMBF`/`RMBF`/`RNMBF`, and `NSE`/`SS`; retain the new characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |

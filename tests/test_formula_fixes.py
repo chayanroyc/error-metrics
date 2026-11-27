@@ -184,3 +184,74 @@ def test_over_raw_matches_solar_forecast_arbiter_reference():
     assert any(_sfa_over(f, o) > 0 for f, o in cases)
     for pred, obs in cases:
         assert ErrorMetrics(pred, obs).over_metric(normed=False) == pytest.approx(_sfa_over(obs, pred), rel=1e-9, abs=1e-12)
+
+
+_TABLE_4 = (
+    [38.7, 41.5, 43.8, 44.5, 45.5, 46.0, 47.7, 58.0],
+    [39.2, 39.3, 39.7, 41.4, 41.8, 42.9, 43.3, 45.8],
+    [34.0, 35.0, 39.0, 40.0, 43.0, 43.0, 44.0, 45.0],
+    [34.0, 34.8, 34.8, 35.4, 37.2, 37.8, 41.2, 42.8],
+)
+
+
+def test_ad_ksamp_reproduces_scholz_stephens_table_4():
+    # Scholz and Stephens 1987, Section 7, Table 4: A2kN = 8.3559 (eq 6), A2akN = 8.3926 (eq 7).
+    from error_metrics.core import _ad_ksamp
+
+    assert _ad_ksamp(_TABLE_4, midrank=False) == pytest.approx(8.3559, abs=5e-5)
+    assert _ad_ksamp(_TABLE_4, midrank=True) == pytest.approx(8.3926, abs=5e-5)
+
+
+def _eq7_direct(a, b):
+    """Direct transcription of Scholz and Stephens 1987 eq 7 for k = 2, one term per distinct value."""
+    a = np.asarray(a, float)
+    b = np.asarray(b, float)
+    z = np.concatenate((a, b))
+    big_n = z.size
+    total = 0.0
+    for s in (a, b):
+        acc = 0.0
+        for v in np.unique(z):
+            l = np.sum(z == v)
+            bj = np.sum(z < v) + l / 2
+            mij = np.sum(s < v) + np.sum(s == v) / 2
+            acc += (l / big_n) * (big_n * mij - s.size * bj) ** 2 / (bj * (big_n - bj) - big_n * l / 4)
+        total += acc / s.size
+    return (big_n - 1) / big_n * total
+
+
+def test_ad_matches_scipy_midrank_for_two_samples():
+    # Old formula gave 400000000.25 on the first case below.
+    rng = np.random.default_rng(7)
+    cases = [([2, 2, 4, 3, 12], [1, 2, 3, 4, 10]), ([0, 1, 3], [0, 2, 4])]
+    cases += [(rng.normal(0, 1, 30), rng.normal(0.5, 2, 30)) for _ in range(3)]
+    cases += [(rng.integers(0, 5, 20).astype(float), rng.integers(0, 6, 20).astype(float))]  # heavy ties
+    try:
+        from scipy.stats._morestats import _anderson_ksamp_midrank as scipy_midrank
+    except ImportError:
+        scipy_midrank = None
+    for pred, obs in cases:
+        value = ErrorMetrics(pred, obs).anderson_darling_distance()
+        assert value == pytest.approx(_eq7_direct(obs, pred), rel=1e-10)
+        assert value == pytest.approx(_eq7_direct(pred, obs), rel=1e-10)
+        if scipy_midrank is not None:
+            samples = [np.asarray(obs, float), np.asarray(pred, float)]
+            z = np.sort(np.concatenate(samples))
+            n = np.array([s.size for s in samples])
+            assert value == pytest.approx(scipy_midrank(samples, z, np.unique(z), 2, n, z.size), rel=1e-10)
+
+
+def test_ad_identical_samples_give_zero():
+    assert ErrorMetrics([3, 1, 2, 2], [1, 2, 3, 2]).anderson_darling_distance() == pytest.approx(0.0, abs=1e-12)
+    assert ErrorMetrics([1.5, 2.5, 9.0], [1.5, 2.5, 9.0]).anderson_darling_distance() == 0.0
+
+
+def test_ad_edge_case_values():
+    with pytest.warns(MetricWarning, match="AD is set to 0.0 because the predictions equal the observations"):
+        assert ErrorMetrics([2, 2], [2, 2]).anderson_darling_distance() == 0.0
+    assert ErrorMetrics([1], [2]).anderson_darling_distance() == pytest.approx(1.0)
+    assert ErrorMetrics([1, 1], [0, 0]).anderson_darling_distance() == pytest.approx(3.0)
+    from error_metrics.core import _Undefined, _ad_ksamp
+
+    with pytest.raises(_Undefined, match="all values are equal"):
+        _ad_ksamp([[2.0, 2.0], [2.0]])

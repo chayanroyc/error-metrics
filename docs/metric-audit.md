@@ -16,7 +16,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 12 |
 | diagnostic and decomposition | 2 | 2 |
-| distribution and statistical comparison | 13 | 14 |
+| distribution and statistical comparison | 13 | 13 |
 | efficiency and environmental evaluation | 18 | 18 |
 | normalized and relative error | 19 | 24 |
 | percentage error | 5 | 6 |
@@ -28,7 +28,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
-| `possible-defect` | 3 | High |
+| `possible-defect` | 2 | High |
 | `definition-variant` | 26 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 7 | Low |
@@ -4120,19 +4120,18 @@ No public parameters.
 - Registered method: `anderson_darling_distance`
 - Category: distribution and statistical comparison
 - Return shape: scalar
-- Implemented range: [0, infinity)
+- Implemented range: [0, infinity); best value 0
 - Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: sum((F_obs(x)-F_pred(x))^2/(F_obs(x)*(1-F_obs(x))+1e-10)) over pooled unique sample values.
+- Formula: Scholz and Stephens 1987 eq 7 (A2akN, midrank ECDF) with k=2 samples (observations, predictions): (N-1)/N * sum_i (1/n_i) * sum_j (l_j/N)*(N*M_ij-n_i*B_j)^2/(B_j*(N-B_j)-N*l_j/4), over the distinct pooled values z*_j, with l_j the pooled count equal to z*_j, B_j the pooled count below z*_j plus l_j/2, and M_ij the sample-i count below z*_j plus half the count equal to z*_j. The unstandardized rank statistic; scipy.stats.anderson_ksamp reports the standardized T=(A2-(k-1))/sigma_N.
 - Preprocessing:
   - Drop nonfinite pairs.
-  - Build right-continuous empirical CDFs and evaluate at pooled unique values.
+  - Sort the pooled values and compute the midrank statistic with NumPy (private engine _ad_ksamp, which also gives the eq 6 right-continuous version).
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - Statsmodels ECDF
-  - NumPy unique and sort
+  - NumPy sort, unique, and searchsorted
 
 #### Parameters
 
@@ -4141,35 +4140,38 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: A fixed 1e-10 stabilizer replaces zero tail denominators.
+- Zero inputs or denominators: No stabilizer. The denominator B_j*(N-B_j)-N*l_j/4 is positive whenever the pooled values are not all equal. If all pooled values are equal the statistic is undefined (NaN with a MetricWarning), except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted as ordered sample values.
-- Constant series: Identical constants return zero; separated constants can produce about 1e10.
+- Constant series: Identical constants (exact agreement) return 0 by rule. Separated constants give a finite value (3.0 for two points each).
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: The k-sample Anderson-Darling statistic is a rank-based, sample-size-normalized integral of squared ECDF differences weighted by a pooled distribution denominator.
+- Canonical or reference definition: The k-sample Anderson-Darling statistic A2akN (eq 7) is a rank-based sum over the distinct pooled values of squared differences between each sample midrank ECDF and the pooled one, weighted by the pooled variance term and scaled by sample size.
 - References:
-  - [A k-sample Anderson-Darling test](https://doi.org/10.1080/01621459.1987.10478517) — Scholz and Stephens (1987), primary. Supports: Defines the symmetric pooled-distribution k-sample Anderson-Darling statistic.
+  - [K-Sample Anderson-Darling Tests](https://doi.org/10.1080/01621459.1987.10478517) — Scholz and Stephens (1987), primary. Supports: Eq 6 defines A2kN (right-continuous ECDF) and eq 7 defines A2akN (midrank ECDF); Table 4 gives 8.3559 and 8.3926 for four samples of eight.
+  - [scipy.stats.anderson_ksamp (SciPy, BSD-3-Clause), _anderson_ksamp_midrank and _anderson_ksamp_right in scipy/stats/_morestats.py](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.anderson_ksamp.html) — SciPy developers (2026), authoritative. Supports: Reference computing form of eq 6 and eq 7; midrank=True is the default; reports the standardized T.
 - Known variants:
-  - Runtime weights only by observation ECDF, uses an unscaled grid sum, and is directional rather than the symmetric k-sample statistic.
+  - scipy.stats.anderson_ksamp reports the standardized T=(A2-(k-1))/sigma_N, which can be negative; runtime returns A2 itself.
+  - Eq 6 (A2kN, right-continuous ECDF) differs from eq 7 only when values tie; runtime uses eq 7.
+  - The registry name keeps the word Distance, but the value is a rank statistic comparing two distributions, not the pairs.
 
 #### Characterization and tests
 
-- Ordinary case: [0,1,3] versus [0,2,4] returns approximately 1 from two nonzero pooled-grid contributions of approximately 0.5 each.
-- Edge case: Swapping prediction and observation changes the weights and produces a value above 1e8; separated constants return approximately 1e10.
+- Ordinary case: [0,1,3] versus [0,2,4] returns 0.2638204707170224 in either argument order. Four samples of eight (Scholz and Stephens Table 4) give 8.3926 (eq 7) and 8.3559 (eq 6).
+- Edge case: Swapping prediction and observation gives the same value. Separated constants [1,1] versus [0,0] return 3.0. Identical samples return 0. Constant equal series return 0 by the perfect-forecast rule (with a MetricWarning, since the formula alone is NaN).
 - Existing tests:
   - tests/test_error_metrics.py::test_distribution_metrics
+  - tests/test_formula_fixes.py::test_ad_ksamp_reproduces_scholz_stephens_table_4
+  - tests/test_formula_fixes.py::test_ad_matches_scipy_midrank_for_two_samples
+  - tests/test_formula_fixes.py::test_ad_identical_samples_give_zero
 - Characterization tests:
-  - tests/audit/test_characterization_batch_7.py::test_ad_is_directional_and_uses_observation_ecdf_for_weights
+  - tests/audit/test_characterization_batch_7.py::test_ad_is_the_symmetric_two_sample_rank_statistic
   - tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Runtime is directional and lacks pooled-CDF integration and sample-size normalization used by the named k-sample Anderson-Darling statistic.
-  - Impact: Magnitude and even symmetry differ from standard AD two-sample interpretations.
-  - Recommended future action: Confirm whether a custom distance was intended; otherwise consider a separately approved canonical implementation or rename.
+- No reviewed findings.
 
 <a id="metric-kld"></a>
 ### `KLD` — Kullback-Leibler Divergence

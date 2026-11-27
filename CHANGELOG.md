@@ -77,6 +77,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - `DE`: now returns sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
 - `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures); constant observations are undefined. It was the uncentered L2 ratio. Same input: 0.2320 -> 0.4167.
 - `OVER`: now integrates max(|F_obs - F_pred| - 1.63/sqrt(N), 0) (Gueymard 2014 eq 15; Espinar et al. 2009). It was the one-sided area max(F_pred - F_obs, 0) with no cutoff. The name is now "OVER Statistic" (was "Over-estimation Metric"). Obs 1, 2, 3, 4, pred = obs + 10: raw 0.0 -> 1.295, normalized 0.0 -> 12.2227. `CPI` follows: 7.5 -> 7.82375.
+- `AD`: now the two-sample Anderson-Darling rank statistic A2akN, midrank form (Scholz and Stephens 1987 eq 7), range [0, inf), best 0. It weighted only by the observation ECDF with a 1e-10 stabilizer and came from no published source. `scipy.stats.anderson_ksamp` reports the standardized T = (A2 - 1)/sigma_N instead. Pred 2, 2, 4, 3, 12, obs 1, 2, 3, 4, 10: 400000000.25 -> 0.282.
 
 ### Known limitations
 

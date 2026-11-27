@@ -69,14 +69,14 @@ def test_skill_score_uses_observation_mean_climatology_and_squared_error():
     assert perfect.skill_score_against_climatology() == pytest.approx(1)
 
 
-def test_ad_is_directional_and_uses_observation_ecdf_for_weights():
+def test_ad_is_the_symmetric_two_sample_rank_statistic():
+    # Scholz and Stephens 1987 eq 7 with k = 2. Old values: forward 1.0, reverse above 1e8 (directional).
     predictions = [0, 1, 3]
     observations = [0, 2, 4]
     forward = ErrorMetrics(predictions, observations).anderson_darling_distance()
     reverse = ErrorMetrics(observations, predictions).anderson_darling_distance()
-    assert forward == pytest.approx(1)
-    assert reverse > 1e8
-    assert reverse != pytest.approx(forward)
+    assert forward == pytest.approx(0.2638204707170224)
+    assert reverse == pytest.approx(forward)
 
 
 def test_kld_normalizes_absolute_magnitudes_and_orders_observations_first():
@@ -129,8 +129,9 @@ def test_reviewed_edge_behaviors_are_executable():
     assert np.isnan(nonuniformity)
     assert np.isnan(lack_of_correlation)
 
+    # Old value 1e10 (the 1e-10 stabilizer); the rank statistic of two separated constants is 3.
     separated = ErrorMetrics([1, 1], [0, 0]).anderson_darling_distance()
-    assert separated == pytest.approx(1e10)
+    assert separated == pytest.approx(3.0)
     with pytest.warns(MetricWarning, match=r"^KLD is NaN"):
         assert np.isnan(ErrorMetrics([0, 1], [1, 1]).kullback_leibler_divergence())
 

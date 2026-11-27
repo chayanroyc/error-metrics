@@ -281,7 +281,7 @@ supported; otherwise they are marked context-dependent.
 | `FoM` | Figure of Merit | `figure_of_merit` | Measure of model performance | Context-dependent | Context-dependent |
 | `MSDdec` | MSD Decomposition | `msd_decomposition` | Mean Square Deviation decomposition (Gauche) | Context-dependent | Context-dependent |
 | `SS` | Skill Score vs Climatology | `skill_score_against_climatology` | Skill score against climatology | (-∞, 1] | `1` |
-| `AD` | Anderson-Darling Distance | `anderson_darling_distance` | Anderson-Darling distance | [0, ∞) | `0` |
+| `AD` | Anderson-Darling Distance | `anderson_darling_distance` | Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987) | [0, ∞) | `0` |
 | `KLD` | Kullback-Leibler Divergence | `kullback_leibler_divergence` | Kullback-Leibler divergence | [0, ∞) | `0` |
 | `MPE` | Mean Percentage Error | `mean_percentage_error` | Mean percentage error | Context-dependent | `0` |
 | `MAPE` | Mean Absolute Percentage Error | `mean_absolute_percentage_error` | Mean absolute percentage error | [0, ∞) | `0` |

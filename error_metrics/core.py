@@ -126,6 +126,54 @@ def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:
         ) from exc
 
 
+def _ad_ksamp(samples, midrank: bool = True) -> float:
+    """Unstandardized k-sample Anderson-Darling statistic (Scholz and Stephens 1987).
+
+    midrank=True returns A2akN (eq 7, the midrank ECDF, the average of the left
+    and right limits). midrank=False returns A2kN (eq 6, the right-continuous
+    ECDF). Ties are handled exactly as in scipy.stats._morestats
+    (_anderson_ksamp_midrank and _anderson_ksamp_right, BSD-3-Clause); this is
+    an independent NumPy implementation of the same equations.
+    """
+    samples = [np.sort(np.asarray(s, dtype=float).ravel()) for s in samples]
+    k = len(samples)
+    n = np.array([s.size for s in samples], dtype=float)
+    if k < 2 or np.any(n == 0):
+        raise _Undefined("a sample has no values")
+    z = np.sort(np.concatenate(samples))
+    big_n = float(z.size)
+    zstar = np.unique(z)
+    if zstar.size < 2:
+        raise _Undefined("all values are equal, so the ranks carry no information")
+
+    left = z.searchsorted(zstar, "left")
+    right = z.searchsorted(zstar, "right")
+    if midrank:
+        lj = (right - left).astype(float)
+        bj = left + lj / 2.0
+        denominator = bj * (big_n - bj) - big_n * lj / 4.0
+        keep = slice(None)
+    else:
+        keep = slice(None, -1)  # the largest value has B_j = N and no term
+        lj = (right - left)[keep].astype(float)
+        bj = np.cumsum(right - left)[keep].astype(float)
+        denominator = bj * (big_n - bj)
+
+    total = 0.0
+    for sample, n_i in zip(samples, n):
+        s_right = sample.searchsorted(zstar[keep], "right").astype(float)
+        if midrank:
+            s_left = sample.searchsorted(zstar[keep], "left")
+            m_ij = s_right - (s_right - s_left) / 2.0
+        else:
+            m_ij = s_right
+        inner = lj / big_n * (big_n * m_ij - bj * n_i) ** 2 / denominator
+        total += inner.sum() / n_i
+    if midrank:
+        total *= (big_n - 1.0) / big_n
+    return float(total)
+
+
 def _mean(x: np.ndarray) -> float:
     """Mean that is exactly the common value for a constant array."""
     if x.size and x.min() == x.max():
@@ -1629,17 +1677,40 @@ class ErrorMetrics:
         ss_clim = bn.nansum((climatology - self.observations) ** 2)
         return 1 - _safe_divide(ss_res, ss_clim)
 
-    @MetricRegistry.register("Anderson-Darling Distance", "AD", "Anderson-Darling distance")
+    @MetricRegistry.register("Anderson-Darling Distance", "AD", "Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987)")
     def anderson_darling_distance(self) -> float:
-        """Calculate Anderson-Darling distance."""
-        ecdf_obs = self._ecdf_obs
-        ecdf_pred = self._ecdf_pred
-        x = np.sort(np.unique(np.concatenate((self.observations, self.predictions))))
-        
-        F = ecdf_obs(x)
-        G = ecdf_pred(x)
-        w = 1.0 / (F * (1 - F) + 1e-10)  # avoid divide-by-zero
-        return np.sum((F - G) ** 2 * w)
+        """
+        Calculate the two-sample Anderson-Darling rank statistic A2akN.
+
+        Formula (Scholz and Stephens 1987, eq 7, with k = 2 samples, the
+        observations and the predictions): with the pooled values sorted, and
+        z*_j the distinct pooled values, l_j the count of pooled values equal
+        to z*_j, and B_j = (number of pooled values below z*_j) + l_j / 2,
+
+            A2 = (N - 1) / N * sum_i (1 / n_i) * sum_j (l_j / N)
+                 * (N * M_ij - n_i * B_j)^2 / (B_j * (N - B_j) - N * l_j / 4)
+
+        where N is the pooled count, n_i the size of sample i, and M_ij the
+        count of sample i below z*_j plus half the count equal to z*_j. This is
+        the midrank form, the tie handling that scipy uses by default.
+
+        The result is the unstandardized rank statistic. It depends only on
+        the ordering of the pooled values, and it compares the two
+        distributions, not the pairs, so it is symmetric in the two samples.
+        scipy.stats.anderson_ksamp reports the standardized
+        T = (A2 - (k - 1)) / sigma_N, which can be negative; this method
+        returns A2 itself.
+
+        Range = [0, inf). Best value is 0 (identical samples).
+
+        The earlier formula weighted only by the observation ECDF and added a
+        1e-10 stabilizer; it came from no published source.
+
+        Sources: Scholz and Stephens 1987, J. Am. Stat. Assoc. 82:918-924,
+        doi:10.1080/01621459.1987.10478517. Computing form follows
+        scipy.stats.anderson_ksamp (BSD-3-Clause), _anderson_ksamp_midrank.
+        """
+        return _ad_ksamp([self.observations, self.predictions], midrank=True)
 
     @MetricRegistry.register("Kullback-Leibler Divergence", "KLD", "Kullback-Leibler divergence")
     def kullback_leibler_divergence(self) -> float:

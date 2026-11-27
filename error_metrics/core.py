@@ -762,7 +762,7 @@ class ErrorMetrics:
         Formula: scipy.stats.kendalltau(obs, pred, nan_policy="omit") with the default variant tau-b.
         Tau-b is (concordant pairs - discordant pairs) divided by a tie-adjusted pair count. With no ties it equals tau-a, (concordant - discordant) / total pairs.
         Range: [-1, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: either series is entirely tied.
+        Undefined (NaN with a warning) when: fewer than 2 points remain, or either series is entirely tied.
 
         References:
             Kendall, M. G. (1938). A New Measure of Rank Correlation. https://doi.org/10.1093/biomet/30.1-2.81
@@ -834,14 +834,14 @@ class ErrorMetrics:
         Total prediction error as a fraction of the total observations.
 
         Formula: (sum(pred) - sum(obs)) / sum(obs)
-        Range: (-inf, +inf). Best value: 0. Units: fraction.
+        Range: [-1, +inf). The means must have the same sign, so sum(pred) / sum(obs) is at least 0. Best value: 0. Units: fraction.
         Sign: positive means over-prediction. Loague and Green (1991) subtract the other way (obs - pred), so their sign is opposite.
         Undefined (NaN with a warning) when: the observation mean is 0, or the prediction and observation means have different signs (Gustafson and Yu 2012).
         Shares its engine with MBD (same formula; differs only in scale, 1 versus 100, and the different-sign rule).
 
         References:
-            Loague, K. and Green, R. E. (1991). Statistical and graphical methods for evaluating solute transport models. https://doi.org/10.1016/0022-1694(91)90038-N
-            Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34. https://doi.org/10.1002/asl.125
+            Loague, K. and Green, R. E. (1991). Statistical and graphical methods for evaluating solute transport models: Overview and application. J. Contam. Hydrol. 7:51-73. https://doi.org/10.1016/0169-7722(91)90038-3
+            Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, Table I (NMB = sum(M - O)/sum(O), which CRM computes). https://doi.org/10.1002/asl.125
             Gustafson and Yu (2012). Generalized approach for using unbiased symmetric metrics with negative values. Atmos. Sci. Lett. 13:262-267. https://doi.org/10.1002/asl.393
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/CRM.html (same formula; both have the opposite sign to Loague and Green).
         """
@@ -978,11 +978,11 @@ class ErrorMetrics:
         A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss.
         Range: [0, 1]. Best value: 1. Units: fraction.
         Undefined (NaN with a warning) when: no case for finite data.
-        Proposed by Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
+        Le et al. (2022) credit the index to Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
 
         References:
-            Getachew and coauthors (2026). Mater. Today Commun. 53, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
-            Le and coauthors (2022). Rock Mech. Rock Eng. 55:6805-6840, eq 9. https://doi.org/10.1007/s00603-022-02992-8
+            Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
+            Le and coauthors (2022). Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks. Rock Mech. Rock Eng. 55:6805-6840, eq 9. https://doi.org/10.1007/s00603-022-02992-8
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/A10.html (the code uses the same obs / pred ratio band; the formula on its docs page does not).
         """
         return self._a_index(0.10)
@@ -999,6 +999,7 @@ class ErrorMetrics:
 
         References:
             Camargo and Sentelhas (1997). Performance evaluation of different methods of estimating potential evapotranspiration in the State of Sao Paulo, Brazil. https://www.agritempo.gov.br/publish/publicacoes/X/10.pdf
+            The recorded link no longer works; this citation was not re-checked.
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/CI.html (same formula).
         """
         # Calculate Pearson correlation (R)
@@ -1043,6 +1044,7 @@ class ErrorMetrics:
 
         References:
             Moriasi and coauthors (2007). Model evaluation guidelines for systematic quantification of accuracy in watershed simulations. Trans. ASABE 50(3):885-900. https://doi.org/10.13031/2013.23153
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 5. https://doi.org/10.1016/j.rser.2014.07.117
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/R2.html (differs: permetrics computes 1 - SSE/SST; this library uses the squared Pearson r since 0.2.0).
         """
         return float(self._pearson_r ** 2)
@@ -1077,7 +1079,7 @@ class ErrorMetrics:
 
         References:
             scikit-learn maintainers (2026). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html (nearby comparison only. No source was found that defines MNAE exactly.)
-            Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34. https://doi.org/10.1002/asl.125
+            Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, Table I. https://doi.org/10.1002/asl.125
         """
         safe_obs = np.where(self.observations == 0, np.nan, self.observations)
         return bn.nanmean(np.abs(self.diff) / safe_obs)
@@ -1233,9 +1235,11 @@ class ErrorMetrics:
         Sign: positive means predictions are higher when the observation mean is positive. A negative observation mean reverses it. Some sources use obs - pred.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
         Shares its engine with CRM (same formula; differs only in scale, 100 versus 1, and the different-sign rule: MBD has none).
+        Gueymard (2014) eq 1 prints no 1/N, which looks like a typo in the paper. This library uses the mean.
 
         References:
-            Muller et al. (2018). Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India. https://doi.org/10.3390/rs10030392
+            Riihelä and coauthors (2018). Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India. Remote Sensing 10:392. https://doi.org/10.3390/rs10030392
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 1. https://doi.org/10.1016/j.rser.2014.07.117
         """
         return self._bias_over_obs_mean(scale=100, same_sign_means=False)
 
@@ -1251,7 +1255,8 @@ class ErrorMetrics:
         The denominator is the signed mean, not its absolute value.
 
         References:
-            Muller et al. (2018). Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India. https://doi.org/10.3390/rs10030392
+            Riihelä and coauthors (2018). Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India. Remote Sensing 10:392. https://doi.org/10.3390/rs10030392
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 2. https://doi.org/10.1016/j.rser.2014.07.117
         """
         return 100 * self._over_obs_mean(np.sqrt(bn.nanmean(self.diff ** 2)))
 
@@ -1266,9 +1271,11 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
         The denominator is the signed mean, not its absolute value.
         Other names: MAD also abbreviates median absolute deviation, which this is not.
+        Gueymard (2014) eq 3 prints no 1/N, which looks like a typo in the paper. This library uses the mean.
 
         References:
-            NIST/SEMATECH (2012). Goodness of Fit Metrics. https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm
+            NIST/SEMATECH (2012). Motivation: How do we Construct a Goodness-of-fit Metric for a Model? https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 3. https://doi.org/10.1016/j.rser.2014.07.117
         """
         return 100 * self._over_obs_mean(bn.nanmean(np.abs(self.diff)))
 
@@ -1285,7 +1292,8 @@ class ErrorMetrics:
 
         References:
             NumPy maintainers (2026). numpy.std. https://numpy.org/doc/stable/reference/generated/numpy.std.html
-            NIST/SEMATECH (2012). Residual Standard Deviation. https://www.itl.nist.gov/div898/handbook/pri/section5/pri599.htm
+            NIST/SEMATECH (2012). Cumulative residual standard deviation plot. https://www.itl.nist.gov/div898/handbook/pri/section5/pri599.htm
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 4. https://doi.org/10.1016/j.rser.2014.07.117
         """
         return 100 * self._over_obs_mean(self._residual_std)
 
@@ -1302,6 +1310,7 @@ class ErrorMetrics:
 
         References:
             NIST/SEMATECH (2012). Linear Least Squares Regression. https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 6. https://doi.org/10.1016/j.rser.2014.07.117
         """
         numerator = bn.nansum((self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
         denominator = bn.nansum((self.observations - self.obs_mean) ** 2)
@@ -1319,7 +1328,8 @@ class ErrorMetrics:
         The components are signed relative values. Squaring removes the sign, so a negative observation mean still gives a nonnegative result.
 
         References:
-            Scientific Reports authors (2025). Uncertainty analysis of empirical models. https://doi.org/10.1038/s41598-025-20304-2
+            Haque and coauthors (2025). Machine learning models for mechanical properties prediction of basalt fiber-reinforced concrete incorporating graphical user interface. Scientific Reports 15:37029. https://doi.org/10.1038/s41598-025-20304-2
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 7. https://doi.org/10.1016/j.rser.2014.07.117
         """
         sd = self.standard_deviation_of_residual()
         rmsd = self.root_mean_square_difference()
@@ -1338,6 +1348,7 @@ class ErrorMetrics:
 
         References:
             Jacovides and Kontoyiannis (1995). Statistical procedures for the evaluation of evapotranspiration computing models. https://doi.org/10.1016/0378-3774(95)01152-9
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 8. https://doi.org/10.1016/j.rser.2014.07.117
         """
         mbd = self.mean_bias_difference()
         sd = self.standard_deviation_of_residual()
@@ -1356,7 +1367,7 @@ class ErrorMetrics:
 
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
         Range: (-inf, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: the observations are constant.
+        Undefined (NaN with a warning) when: the observations are constant, or a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
         Shares its engine with EC and SS (same formula; differs only in name).
 
         References:
@@ -1373,7 +1384,7 @@ class ErrorMetrics:
 
         Formula: 1 / (2 - NSE)
         Range: (0, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: NSE is undefined, which means the observations are constant.
+        Undefined (NaN with a warning) when: NSE is undefined, which means the observations are constant, or a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
 
         References:
             Smith and coauthors (2020). Hyper Resolution Modeling of Urban Flood Inundation. NOAA Technical Report NWS 56, section 8.2, which defines NNSE. https://doi.org/10.25923/9t55-tn77
@@ -1409,12 +1420,11 @@ class ErrorMetrics:
 
         Formula: 100 * (1 - var(obs - pred) / var(obs)), using population variances.
         Range: (-inf, 100]. Best value: 100. Units: percent.
-        Undefined (NaN with a warning) when: the observations are constant.
+        Undefined (NaN with a warning) when: the observations are constant, or a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
         Shares its engine with EV (same formula; differs only in scale, 100 versus 1).
 
         References:
             permetrics maintainers (2025). permetrics v1.4.3 regression.py (VAF), the code this formula follows. https://github.com/thieu1995/permetrics
-            TU Delft (undated). SIPE lecture notes (VAF). https://www.tudelft.nl
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/VAF.html (the code matches; the formula on that page does not).
         """
         return 100 * self._explained_variance_ratio()
@@ -1510,7 +1520,7 @@ class ErrorMetrics:
         Formula: 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + beta_n^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta_n = (mean(pred) - mean(obs)) / std(obs).
         Returns: the tuple (KGEdp, r, alpha, beta_n). beta_n is squared directly because its ideal value is 0.
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 0) for the tuple. Units: none.
-        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observations are constant.
+        Undefined (NaN with a warning) when: there are fewer than 2 points, or either series is constant.
 
         References:
             Tang, Clark and Papalexiou (2021). SC-Earth: A Station-Based Serially Complete Earth Dataset from 1950 to 2019. https://doi.org/10.1175/JCLI-D-21-0067.1
@@ -1657,7 +1667,7 @@ class ErrorMetrics:
 
         Formula: 1 - sum((pred - obs)^2) / sum((|pred - mean(obs)| + |obs - mean(obs)|)^2)
         Range: [0, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: no case for finite data. The denominator is 0 only for exact constant agreement, which returns 1.
+        Undefined (NaN with a warning) when: a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN). The denominator is 0 only for exact constant agreement, which returns 1.
 
         References:
             Willmott (1981). On the validation of models. https://doi.org/10.1080/02723646.1981.10642213
@@ -1726,13 +1736,15 @@ class ErrorMetrics:
 
         Formula: sum(D * dx), with D(x) = |F_obs(x) - F_pred(x)| on the pooled grid of all values. With normed=True the result is 100 * KSI / Ac, with Ac = 1.63 / sqrt(N) * (x_max - x_min) (Gueymard 2014, eq 12-14). With normed=False it is the raw area.
         Range: [0, +inf). Best value: 0. Units: percent of the critical area when normed, data units otherwise.
-        Undefined (NaN with a warning) when: normed=True and all values are equal, so the critical area is 0.
+        Undefined (NaN with a warning) when: normed=True and all values are equal, so the critical area is 0, or normed=True and the pooled value range overflows.
 
         Args:
             normed: If True (default), return the normalized KSI in percent. Other values raise ValueError.
 
         References:
             Espinar and coauthors (2009). Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations. Solar Energy 83:118-125. https://doi.org/10.1016/j.solener.2008.07.009
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 12-14. https://doi.org/10.1016/j.rser.2014.07.117
+            Solar Forecast Arbiter (2020). Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py, kolmogorov_smirnov_integral (MIT license). https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html
         """
         _reject_complex(normed, "normed")
         if not isinstance(normed, (bool, np.bool_)):
@@ -1748,8 +1760,12 @@ class ErrorMetrics:
         ksi = np.sum(D[:-1] * np.diff(x))
 
         if normed:
+            with np.errstate(over="ignore"):
+                value_range = x.max() - x.min()
+            if not np.isfinite(value_range):
+                raise _Undefined("the value range overflows")
             Vc = _safe_divide(1.63, np.sqrt(len(self.observations)))
-            a_critical = Vc * (x.max() - x.min())
+            a_critical = Vc * value_range
             return 100 * _safe_divide(ksi, a_critical)
         return ksi
 
@@ -1764,7 +1780,7 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: the value range is too large to bin.
 
         Args:
-            n_bins: Number of histogram bins, an integer >= 1 (default 10). Other values raise ValueError.
+            n_bins: Number of histogram bins, a Python int >= 1 (default 10). NumPy integers are rejected. Other values raise ValueError.
 
         References:
             Swain and Ballard (1991). Color indexing. https://doi.org/10.1007/BF00130487
@@ -1798,7 +1814,7 @@ class ErrorMetrics:
         Two different constant series both have entropy 0, so SUSE is 0 for them.
 
         Args:
-            n_bins: Number of histogram bins, an integer >= 1 (default 10). Other values raise ValueError.
+            n_bins: Number of histogram bins, a Python int >= 1 (default 10). NumPy integers are rejected. Other values raise ValueError.
 
         References:
             Pechlivanidis and coauthors (2014). Use of an entropy-based metric in multiobjective calibration to improve model performance. https://doi.org/10.1002/2013WR014537
@@ -1823,14 +1839,14 @@ class ErrorMetrics:
 
         Formula: sum(max(D - Vc, 0) * dx), with D(x) = |F_obs(x) - F_pred(x)| on the pooled grid and Vc = 1.63 / sqrt(N). With normed=True the result is 100 * OVER / Ac, with Ac = Vc * (x_max - x_min) (Gueymard 2014, eq 15). With normed=False it is the raw area (the Solar Forecast Arbiter form).
         Range: [0, +inf). Best value: 0. Units: percent of the critical area when normed, data units otherwise.
-        Undefined (NaN with a warning) when: no case for finite data. All values equal means exact agreement, which returns 0.
+        Undefined (NaN with a warning) when: normed=True and the pooled value range overflows. All values equal means exact agreement, which returns 0.
 
         Args:
             normed: If True (default), return the normalized OVER in percent. Other values raise ValueError.
 
         References:
             Espinar and coauthors (2009). Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations. Solar Energy 83:118-125. https://doi.org/10.1016/j.solener.2008.07.009
-            Gueymard (2014). A universal model for the evaluation of solar radiation estimates: the Kolmogorov-Smirnov test integral and combined performance index. https://doi.org/10.1016/j.rser.2014.07.117
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 15. https://doi.org/10.1016/j.rser.2014.07.117
             Solar Forecast Arbiter core 1.0.1 (2020, MIT license), solarforecastarbiter/metrics/deterministic.py. https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html
         """
         _reject_complex(normed, "normed")
@@ -1846,7 +1862,11 @@ class ErrorMetrics:
         over = np.sum(Dstar[:-1] * np.diff(x))
 
         if normed:
-            a_critical = Vc * (x.max() - x.min())
+            with np.errstate(over="ignore"):
+                value_range = x.max() - x.min()
+            if not np.isfinite(value_range):
+                raise _Undefined("the value range overflows")
+            a_critical = Vc * value_range
             if a_critical == 0:
                 raise _Undefined("all values are equal, so the critical area is 0")
             return 100 * over / a_critical
@@ -1856,7 +1876,7 @@ class ErrorMetrics:
     def IQR(self) -> float:
         """Interquartile Range (IQR).
 
-        Spread of the middle half of the observations. It uses the observations only and ignores the predictions.
+        Spread of the middle half of the observations. Ignores prediction values, but drops observations whose paired prediction is NaN or infinite.
 
         Formula: percentile(obs, 75) - percentile(obs, 25), with linear interpolation between ranks.
         Range: [0, +inf). Best value: none (descriptive statistic). Units: same as data.
@@ -1872,11 +1892,11 @@ class ErrorMetrics:
     def STD(self) -> float:
         """Standard Deviation (STD).
 
-        Spread of the observations around their mean. It uses the observations only and ignores the predictions.
+        Spread of the observations around their mean. Ignores prediction values, but drops observations whose paired prediction is NaN or infinite.
 
         Formula: sqrt(mean((obs - mean(obs))^2)), the population form with divisor N.
         Range: [0, +inf). Best value: none (descriptive statistic). Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
+        Undefined (NaN with a warning) when: a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
         The sample form with divisor N - 1 gives a larger value.
 
         References:
@@ -1884,7 +1904,7 @@ class ErrorMetrics:
         """
         return self._obs_std
 
-    @MetricRegistry.register("Normalized Error Skewness", "nESkew", "Skewness of normalized error (Correndo et al. 2021)")
+    @MetricRegistry.register("Normalized Error Skewness", "nESkew", "Skewness of normalized error")
     def normalized_error_skewness(self) -> float:
         """Normalized Error Skewness (nESkew).
 
@@ -1894,7 +1914,7 @@ class ErrorMetrics:
         Range: (-inf, +inf). Best value: 0 (symmetric errors). Units: none.
         Sign: a negative max(pred) reverses the sign of nE and so of the skewness.
         Undefined (NaN with a warning) when: max(pred) is 0, fewer than 3 finite nE values remain, or all nE values are equal.
-        The yaml record found no primary source for this normalization. The attribution to Correndo et al. (2021) could not be verified.
+        No primary source for this normalization was found. The attribution to Correndo et al. (2021) is unverified.
 
         References:
             SciPy developers (2026). scipy.stats.skew documentation. https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.skew.html
@@ -1904,7 +1924,7 @@ class ErrorMetrics:
             return np.nan
         return scipy_skew(ne, bias=False)
 
-    @MetricRegistry.register("Normalized Error Kurtosis", "nEKurt", "Kurtosis of normalized error (Correndo et al. 2021)")
+    @MetricRegistry.register("Normalized Error Kurtosis", "nEKurt", "Kurtosis of normalized error")
     def normalized_error_kurtosis(self) -> float:
         """Normalized Error Kurtosis (nEKurt).
 
@@ -1913,7 +1933,7 @@ class ErrorMetrics:
         Formula: excess kurtosis of nE = (pred - obs) / max(pred), with the bias-corrected sample estimator (SciPy kurtosis with fisher=True, bias=False).
         Range: (-inf, +inf). Best value: 0 (the normal distribution). Units: none.
         Undefined (NaN with a warning) when: max(pred) is 0, fewer than 4 finite nE values remain, or all nE values are equal.
-        The yaml record found no primary source for this normalization. The attribution to Correndo et al. (2021) could not be verified.
+        No primary source for this normalization was found. The attribution to Correndo et al. (2021) is unverified.
 
         References:
             SciPy developers (2026). scipy.stats.kurtosis documentation. https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kurtosis.html
@@ -1956,7 +1976,8 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: either mean is 0 or negative.
 
         References:
-            Tan and coauthors (2024). Assessing precipitation event characteristics throughout North Carolina derived from GPM IMERG data products. https://doi.org/10.3389/frwa.2024.1296586
+            Bartuska and Beighley (2024). Assessing precipitation event characteristics throughout North Carolina derived from GPM IMERG data products. https://doi.org/10.3389/frwa.2024.1296586
+            Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196, eq 10. https://doi.org/10.1007/s00703-003-0070-7
         """
         return self._mean_bias_factor_value()
 
@@ -2052,7 +2073,7 @@ class ErrorMetrics:
         Root mean square of the errors, each divided by its observation.
 
         Formula: sqrt(mean(((pred - obs) / obs)^2)), over the pairs with obs != 0.
-        This is not the three-term distance on the Solar Forecast Arbiter page, which combines percent bias, percent variance error and correlation error in quadrature.
+        No published source defines this formula. The Solar Forecast Arbiter page defines a different three-term distance under this name.
         Range: [0, +inf). Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: every observation is 0, so no pair is left. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped.
 
@@ -2073,7 +2094,7 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: the union is 0, which means all values are 0. Exact all-zero agreement returns 100.
 
         References:
-            Warner and coauthors (2004). Use of two-dimensional measures of effectiveness for the evaluation of regional-scale models. https://doi.org/10.1175/1520-0450(2004)043%3C0058:UOTDMO%3E2.0.CO;2 (intersection-over-union Figure of Merit in Space).
+            Warner and coauthors (2004). User-Oriented Two-Dimensional Measure of Effectiveness for the Evaluation of Transport and Dispersion Models. J. Appl. Meteorol. 43:58-73. https://doi.org/10.1175/1520-0450(2004)043<0058:UTMOEF>2.0.CO;2 (intersection-over-union Figure of Merit in Space).
         """
         Aov = np.minimum(self.observations, self.predictions)
         Afn = np.maximum(self.observations - Aov, 0)
@@ -2109,7 +2130,7 @@ class ErrorMetrics:
         Var is the population variance (divide by N).
         Returns: the tuple (MSD, SB, NU, LC).
         Range: each part is nonnegative. Best value: (0, 0, 0, 0). Units: squared data units.
-        Undefined (NaN with a warning) when: the predictions are constant (NU and LC are NaN). Exact agreement returns (0, 0, 0, 0).
+        Undefined (NaN with a warning) when: the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). Exact agreement returns (0, 0, 0, 0).
 
         References:
             Gauch, Hwang, and Fick (2003). Model evaluation by comparison of model-based predictions and measured values. Agronomy Journal 95(6):1442-1446. https://doi.org/10.2134/agronj2003.1442
@@ -2298,6 +2319,7 @@ class ErrorMetrics:
         RMSE relative to the root mean square of the observations.
 
         Formula: RMSE / sqrt(mean(obs^2))
+        This is the Theil (1966) form RMSE / RMS(obs). Some texts apply U2 to changes, or compare against a naive forecast. The label was not checked against the book.
         Range: [0, +inf). Best value: 0. Units: none.
         Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0.
 
@@ -2314,10 +2336,10 @@ class ErrorMetrics:
     def berry_mielke_score(self, c: float = 2.0) -> float:
         """Berry-Mielke Index (BM).
 
-        Agreement between predictions and observations: one minus the mean paired absolute difference divided by the mean absolute difference over all prediction-observation pairs.
+        Agreement between predictions and observations: one minus the mean paired absolute difference divided by mu, which is c times the mean absolute difference over all prediction-observation pairs.
 
         Formula: 1 - delta / mu, with delta = mean(|pred_i - obs_i|) and mu = (c / N^2) * sum_j sum_i |pred_j - obs_i|.
-        Range: (-inf, 1]. Best value: 1. Units: none.
+        Range: [1 - N / c, 1]. Best value: 1. Units: none.
         Undefined (NaN with a warning) when: mu is 0, which means all values are equal. Exact agreement returns 1.
 
         Args:
@@ -2396,7 +2418,7 @@ class ErrorMetrics:
         Formula (eq 13 to 15, per-n form): 1 - MSE / (Var(obs) + Var(pred) + MBE^2 + kappa), with kappa = 0 if Cov >= 0 and kappa = 2 * |Cov(obs, pred)| otherwise.
         MSE is mean((pred - obs)^2). Var and Cov are population moments. MBE is mean(obs) - mean(pred). The sign of Cov decides kappa, which matches the sign of r wherever r is defined.
         When Cov < 0, MSE equals the denominator exactly, so lambda is 0.
-        Range: [0, 1]. Best value: 1. Units: none. Before 0.2.0 kappa was missing, so the value equaled LCCC and could be negative.
+        Range: [0, 1]. Best value: 1. Units: none.
         Undefined (NaN with a warning) when: never. A zero denominator (equal constant series) returns 1.
         Shares its engine with LCCC (same formula; differs in the kappa term for a negative covariance, and at a zero denominator lambda gives 1 and LCCC gives NaN).
 
@@ -2418,7 +2440,7 @@ class ErrorMetrics:
 
         References:
             Correndo and coauthors (2021). Revisiting linear regression to test agreement in continuous predicted-observed datasets. Agricultural Systems 192:103194. https://doi.org/10.1016/j.agsy.2021.103194
-            Correndo, metrica R package (carried over from the earlier docstring). https://adriancorrendo.github.io/metrica/
+            Correndo, metrica R package. https://adriancorrendo.github.io/metrica/
         """
         rmse = self.root_mean_squared_error()
         q75 = np.percentile(self.observations, 75)
@@ -2443,7 +2465,7 @@ class ErrorMetrics:
         Returns: the tuple (slope, intercept, MSE, MLA, MLP, PLA, PLP).
         Range: slope and intercept are signed. MSE, MLA and MLP are nonnegative. PLA and PLP are percentages. Best value: (1, 0, 0, 0, 0, 0, 0).
         Units: slope is unitless, intercept is in data units, MSE, MLA and MLP are in squared data units, PLA and PLP are percent.
-        Undefined (NaN with a warning) when: r is undefined or the observations are constant (slope, intercept and MLP are NaN). Exact agreement returns the best value.
+        Undefined (NaN with a warning) when: r is undefined or the observations are constant (slope, intercept, MLP and PLP are NaN). Exact agreement returns the best value.
 
         References:
             Correndo and coauthors (2021). Revisiting linear regression to test agreement in continuous predicted-observed datasets. Agricultural Systems 192:103194. https://doi.org/10.1016/j.agsy.2021.103194
@@ -2665,7 +2687,7 @@ class ErrorMetrics:
         Formula: mean(|pred - obs|^p)^(1 / p) / |mean(obs)|
         Range: [0, +inf). Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding). Exact agreement returns 0.
-        No published definition is recorded for this metric.
+        No published source defines this metric. The NumPy page documents only the norm.
 
         Args:
             p: Order of the norm, a finite number above 0 (default 1.0). Other values raise ValueError.
@@ -2696,7 +2718,7 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: the observations sum to 0 (up to rounding) or the sum overflows.
 
         References:
-            Sen (1973). Economic Inequality and Income Distribution. https://archive.org/details/economicinequali0000sena
+            Sen (1973). On Economic Inequality. Oxford University Press. https://doi.org/10.1093/0198281935.001.0001
             Hamner, Metrics repository (2012), MATLAB gini.m. https://github.com/benhamner/Metrics/blob/master/MATLAB/metrics/gini.m
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/GINI.html (same unnormalized form).
         """
@@ -2738,8 +2760,7 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: fewer than 2 points remain. Exact agreement returns 1.
 
         References:
-            Pesaran and Timmermann (1992). Directional accuracy tests. https://doi.org/10.1080/07350015.1992.10509990
-            permetrics documentation, latest (2026). Prediction of Change in Direction (PCD). Documents the same successive-change product indicator. https://permetrics.readthedocs.io/en/latest/pages/regression/PCD.html
+            Pesaran and Timmermann (1992). A Simple Nonparametric Test of Predictive Performance. J. Bus. Econ. Stat. 10:461-465. https://doi.org/10.1080/07350015.1992.10509922
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/PCD.html (this library follows the docs, strict > 0; the permetrics code counts a flat step in both series as correct).
         """
         if self._n_dropped:
@@ -2788,14 +2809,14 @@ class ErrorMetrics:
         Range: [0, 1]. Best value: 1. Units: fraction.
         Undefined (NaN with a warning) when: no case for finite data.
         Shares its engine with A10 and A20 (same formula; differs only in tolerance).
-        Proposed by Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
+        Le et al. (2022) credit the index to Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
 
         Args:
             tolerance: Finite real number with 0 < tolerance < 1 (default 0.20). Other values raise ValueError.
 
         References:
-            Getachew and coauthors (2026). Mater. Today Commun. 53, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
-            Le and coauthors (2022). Rock Mech. Rock Eng. 55:6805-6840, eq 9. https://doi.org/10.1007/s00603-022-02992-8
+            Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
+            Le and coauthors (2022). Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks. Rock Mech. Rock Eng. 55:6805-6840, eq 9. https://doi.org/10.1007/s00603-022-02992-8
         """
         return self._a_index(self._a_index_tolerance(tolerance))
 
@@ -2810,11 +2831,11 @@ class ErrorMetrics:
         Range: [0, 1]. Best value: 1. Units: fraction.
         Undefined (NaN with a warning) when: no case for finite data.
         Shares its engine with A10 and AIndex (same formula; differs only in tolerance).
-        Proposed by Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
+        Le et al. (2022) credit the index to Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
 
         References:
-            Getachew and coauthors (2026). Mater. Today Commun. 53, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
-            Le and coauthors (2022). Rock Mech. Rock Eng. 55:6805-6840, eq 9. https://doi.org/10.1007/s00603-022-02992-8
+            Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
+            Le and coauthors (2022). Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks. Rock Mech. Rock Eng. 55:6805-6840, eq 9. https://doi.org/10.1007/s00603-022-02992-8
         """
         return self._a_index(0.20)
 

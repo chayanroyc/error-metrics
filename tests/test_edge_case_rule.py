@@ -416,3 +416,12 @@ def test_cause_text_prefers_specific_reason_and_gmb_has_one_warning():
             assert np.isnan(MetricRegistry.get_metric("__boom__").function(ErrorMetrics([1.0, 2.0], [2.0, 1.0])))
         finally:
             MetricRegistry._metrics.pop("__boom__", None)
+
+
+@pytest.mark.parametrize("method", ["ksi", "over_metric"])
+def test_normalized_distribution_integral_is_nan_when_value_range_overflows(method):
+    metrics = ErrorMetrics(np.array([1e308, -1e308, 0.0]), np.array([0.0, 1.0, 2.0]))
+    with pytest.warns(MetricWarning, match="value range overflows") as caught:
+        value = getattr(metrics, method)(normed=True)
+    assert np.isnan(value)
+    assert len(caught) == 1

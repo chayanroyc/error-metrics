@@ -6,7 +6,6 @@ Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
 ![90 metrics](https://img.shields.io/badge/metrics-90-blue)
-![70 tests](https://img.shields.io/badge/tests-70-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
@@ -283,8 +282,8 @@ supported; otherwise they are marked context-dependent.
 | `OVER` | OVER Statistic | `over_metric` | KSI area above the critical value | [0, ∞) | `0` |
 | `IQR` | Interquartile Range | `IQR` | Measure of statistical dispersion | [0, ∞) | Context-dependent |
 | `STD` | Standard Deviation | `STD` | Measure of data spread | [0, ∞) | Context-dependent |
-| `nESkew` | Normalized Error Skewness | `normalized_error_skewness` | Skewness of normalized error (Correndo et al. 2021) | Context-dependent | Context-dependent |
-| `nEKurt` | Normalized Error Kurtosis | `normalized_error_kurtosis` | Kurtosis of normalized error (Correndo et al. 2021) | Context-dependent | Context-dependent |
+| `nESkew` | Normalized Error Skewness | `normalized_error_skewness` | Skewness of normalized error | Context-dependent | Context-dependent |
+| `nEKurt` | Normalized Error Kurtosis | `normalized_error_kurtosis` | Kurtosis of normalized error | Context-dependent | Context-dependent |
 | `MBF` | Mean Bias Factor | `mean_bias_factor` | Ratio of mean prediction to mean observation; requires strictly positive prediction and observation means | (0, ∞) | `1` |
 | `RMBF` | Relative Mean Bias Factor | `relative_mean_bias_factor` | Absolute deviation of MBF from one; requires strictly positive prediction and observation means | [0, ∞) | `0` |
 | `NMBF` | Normalized Mean Bias Factor | `nmbf` | Measure of bias factor | (-∞, ∞) | `0` |

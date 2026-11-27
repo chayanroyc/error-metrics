@@ -821,8 +821,8 @@ No public parameters.
 
 - Canonical or reference definition: CRM equals Yu et al. (2006) NMB; Gustafson and Yu (2012) restrict NMB to means of the same sign. The published Loague and Green sign is observation - prediction.
 - References:
-  - [Statistical and graphical methods for evaluating solute transport models](https://doi.org/10.1016/0022-1694(91)90038-N) — Loague and Green (1991), primary. Supports: Defines conventional CRM and its sign.
-  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Defines MAGE as mean absolute gross error in data units (Table I) and the piecewise symmetric NMBF with zero ideal.
+  - [Statistical and graphical methods for evaluating solute transport models: Overview and application](https://doi.org/10.1016/0169-7722(91)90038-3) — Loague and Green (1991), primary. Supports: Defines conventional CRM and its sign.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines NMB = sum(M - O)/sum(O), which CRM computes.
   - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393) — Gustafson and Yu (2012), primary. Supports: Eq 4 extends NMBF to same-sign negative means and excludes means with opposite signs; eq 5 gives NMAEF.
   - [permetrics v1.4.3 CRM page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CRM.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; both have the opposite sign to Loague and Green.
 - Known variants:
@@ -1127,8 +1127,8 @@ No public parameters.
 
 - Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; A10 uses t = 0.10.
 - References:
-  - [Getachew et al. 2026, Mater. Today Commun. 53, eq 7](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
-  - [Le et al. 2022, Rock Mech. Rock Eng. 55:6805-6840, eq 9](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
   - [permetrics v1.4.3 A10 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/A10.html) — permetrics maintainers (2023), authoritative. Supports: Permetrics code matches (obs/pred); its docs page formula does not.
 - Known variants:
   - permetrics v1.4.3 code uses the same ratio band.
@@ -1305,6 +1305,7 @@ No public parameters.
 - References:
   - [Model evaluation guidelines for systematic quantification of accuracy in watershed simulations](https://doi.org/10.13031/2013.23153) — Moriasi and coauthors (2007), authoritative. Supports: Defines R2 as the squared Pearson correlation, range 0 to 1.
   - [permetrics v1.4.3 R2 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/R2.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics computes 1 - SSE/SST; this library uses the squared Pearson r since 0.2.0.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 5 defines R2 as the squared Pearson r (supporting). Class A indicators are in percent of the mean observation.
 - Known variants:
   - scikit-learn r2_score computes 1 - SSE/SST, which is NSE in this library.
 
@@ -1427,6 +1428,7 @@ No public parameters.
 - Canonical or reference definition: unknown: no primary or authoritative source was identified that establishes a unique cross-disciplinary definition for the exact name Mean Normalized Absolute Error; the runtime expression is therefore recorded without treating nearby MAPE nomenclature as canonical.
 - References:
   - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html) — scikit-learn maintainers (2026), authoritative. Supports: Provides only a nearby comparison: MAPE uses an absolute target denominator and relative output units; it does not establish a canonical MNAE definition.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines MNAE = (1/N) sum(|M - O|/O).
 - Known variants:
   - Normalization may use observations, an absolute mean, range, or ratio of sums.
   - Percent reporting multiplies a fractional result by 100.
@@ -1909,7 +1911,8 @@ No public parameters.
 
 - Canonical or reference definition: Dimensional MBD is the mean prediction-minus-observation difference; relative MBD divides by mean reference observation and is commonly expressed in percent.
 - References:
-  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392) — Muller et al. (2018), primary. Supports: Defines dimensional MBD and its percentage relative variant.
+  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392) — Riihelä and coauthors (2018), primary. Supports: Defines dimensional MBD and its percentage relative variant.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 1 defines MBD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Sign orientation may be observation minus prediction.
   - Unqualified MBD is dimensional rather than percent-normalized.
@@ -1969,7 +1972,8 @@ No public parameters.
 
 - Canonical or reference definition: Dimensional RMSD is the square root of mean squared paired differences; relative RMSD divides by mean reference observation and is often expressed in percent.
 - References:
-  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392) — Muller et al. (2018), primary. Supports: Defines dimensional RMSD and its percentage relative variant.
+  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392) — Riihelä and coauthors (2018), primary. Supports: Defines dimensional RMSD and its percentage relative variant.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 2 defines RMSD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Normalization may use an absolute mean or another scale.
 
@@ -2031,7 +2035,8 @@ No public parameters.
 
 - Canonical or reference definition: Mean absolute difference is the dimensional mean of absolute paired differences.
 - References:
-  - [Goodness of Fit Metrics](https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines average absolute residual in response-variable units.
+  - [Motivation: How do we Construct a Goodness-of-fit Metric for a Model?](https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines average absolute residual in response-variable units.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 3 defines MAD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - MAD can instead abbreviate median absolute deviation.
   - Relative variants divide by an observation scale and may report percent.
@@ -2096,7 +2101,8 @@ No public parameters.
 - Canonical or reference definition: Population residual standard deviation is the square root of the mean squared centered residual; regression residual standard error instead uses residual degrees of freedom.
 - References:
   - [numpy.std](https://numpy.org/doc/stable/reference/generated/numpy.std.html) — NumPy maintainers (2026), authoritative. Supports: Defines population standard deviation with divisor N when ddof is zero.
-  - [Residual Standard Deviation](https://www.itl.nist.gov/div898/handbook/pri/section5/pri599.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines fitted-model residual standard deviation with degrees-of-freedom adjustment.
+  - [Cumulative residual standard deviation plot](https://www.itl.nist.gov/div898/handbook/pri/section5/pri599.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines fitted-model residual standard deviation with degrees-of-freedom adjustment.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 4 defines SD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Regression residual SD may be uncentered and degrees-of-freedom adjusted.
 
@@ -2159,6 +2165,7 @@ No public parameters.
 - Canonical or reference definition: The OLS-with-intercept slope of predictions on observations is centered cross-product divided by centered observation sum of squares.
 - References:
   - [Linear Least Squares Regression](https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm) — NIST/SEMATECH (2012), authoritative. Supports: Derives least-squares line estimates by minimizing squared residuals.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 6 defines SBF. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Axis orientation and whether an intercept is fitted vary.
 
@@ -2220,7 +2227,8 @@ No public parameters.
 
 - Canonical or reference definition: A model-evaluation convention defines U95 as 1.96 times the square root of SD squared plus RMSE squared; it is a composite index, not a general calibrated confidence interval.
 - References:
-  - [Uncertainty analysis of empirical models](https://doi.org/10.1038/s41598-025-20304-2) — Scientific Reports authors (2025), primary. Supports: Uses U95 = 1.96 sqrt(SD^2 + RMSE^2) and describes 1.96 as the normal 95% factor.
+  - [Machine learning models for mechanical properties prediction of basalt fiber-reinforced concrete incorporating graphical user interface](https://doi.org/10.1038/s41598-025-20304-2) — Haque and coauthors (2025), primary. Supports: Uses U95 = 1.96 sqrt(SD^2 + RMSE^2) and describes 1.96 as the normal 95% factor. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 7 defines U95. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Components may be dimensional rather than percentage normalized.
 
@@ -2284,6 +2292,7 @@ No public parameters.
 - Canonical or reference definition: A specialized model-evaluation t statistic is sqrt((n-1) MBE^2 / (RMSE^2-MBE^2)).
 - References:
   - [Statistical procedures for the evaluation of evapotranspiration computing models](https://doi.org/10.1016/0378-3774(95)01152-9) — Jacovides and Kontoyiannis (1995), primary. Supports: Proposes the MBE/RMSE t-statistic formula for model evaluation.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 8 defines TS. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Generic t-statistics use other estimators and standard errors.
 
@@ -2464,7 +2473,7 @@ No public parameters.
 
 - Canonical or reference definition: Conventional RAE is sum of absolute errors divided by sum of absolute deviations of observations from their mean.
 - References:
-  - [Relative Absolute Error](https://mlr3measures.mlr-org.com/reference/rae.html) — mlr3measures maintainers (2026), authoritative. Supports: Defines RAE relative to the mean-prediction absolute-error baseline.
+  - [Relative Absolute Error](https://mlr3measures.mlr-org.com/reference/rae.html) — mlr3measures maintainers (2026), authoritative. Supports: Defines RAE relative to the absolute-error baseline that predicts the observation mean.
   - [permetrics v1.4.3 RAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RAE.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics uses sqrt(sum d^2)/sqrt(sum y^2); this library uses sum|d|/sum|y - ybar| since 0.2.0.
 - Known variants:
   - Relative L2 error uses Euclidean norms instead of absolute-error sums; earlier versions of this library and permetrics v1.4.3 used it.
@@ -2523,7 +2532,6 @@ No public parameters.
 - Canonical or reference definition: VAF = 100 * (1 - Var(observation - prediction) / Var(observation)), identical to 100 * EV.
 - References:
   - [permetrics v1.4.3 regression.py (VAF)](https://github.com/thieu1995/permetrics) — permetrics maintainers (2025), authoritative. Supports: The code computes 1 - Var(error) / Var(observation) times 100; its documentation page shows a different formula and the code is followed.
-  - [TU Delft SIPE lecture notes (VAF)](https://www.tudelft.nl) — TU Delft (unknown), secondary. Supports: Defines VAF as the percentage of output variance accounted for by the model.
   - [permetrics v1.4.3 VAF page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/VAF.html) — permetrics maintainers (2023), authoritative. Supports: Permetrics code matches this library; its docs page formula does not.
 - Known variants:
   - Some fields use squared-correlation definitions.
@@ -3158,6 +3166,8 @@ No public parameters.
 - Canonical or reference definition: KSI integrates absolute separation between two empirical CDFs; percent KSI divides by a Kolmogorov-Smirnov critical area.
 - References:
   - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009) — Espinar and coauthors (2009), primary. Supports: Introduces KSI as integrated ECDF separation and normalized critical-area percentage.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 12-14 define KSI. Class A indicators are in percent of the mean observation.
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: kolmogorov_smirnov_integral is the KSI implementation of the same library.
 - Known variants:
   - Critical constants vary with confidence level and sample-size convention; runtime fixes 1.63 and uses only observation N.
 
@@ -3342,7 +3352,7 @@ No public parameters.
 - Canonical or reference definition: OVER integrates max(abs(F_prediction-F_observation)-1.63/sqrt(N),0) over the pooled grid and, in percent, normalizes by the KS critical area Vc*(Xmax-Xmin).
 - References:
   - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009) — Espinar and coauthors (2009), primary. Supports: Introduced KSI and OVER with the 1.63/sqrt(N) critical value.
-  - [A universal model for the evaluation of solar radiation estimates: the Kolmogorov-Smirnov test integral and combined performance index](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 15 defines OVER in percent as (100/Ac) times the integral of max(Dn-Dc,0), with Ac=Dc*(Xmax-Xmin) and Dc=1.63/sqrt(N).
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 15 defines OVER in percent as (100/Ac) times the integral of max(Dn-Dc,0), with Ac=Dc*(Xmax-Xmin) and Dc=1.63/sqrt(N).
   - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: over(obs, fx) returns the raw area sum(Dstar[:-1]*diff(x)) with no normalization; this is the normed=False form.
 - Known variants:
   - The registry name and the old docstring called OVER an over-estimation metric. It is not: it measures where the ECDF gap exceeds the critical value, in either direction.
@@ -3633,7 +3643,8 @@ No public parameters.
 
 - Canonical or reference definition: Mean bias factor is a ratio of modeled and observed arithmetic means, with unity indicating equal means; orientation varies by source.
 - References:
-  - [Assessing precipitation event characteristics throughout North Carolina derived from GPM IMERG data products](https://doi.org/10.3389/frwa.2024.1296586) — Tan and coauthors (2024), primary. Supports: Defines the reciprocal observation/prediction MBF orientation, demonstrating that orientation must be explicit.
+  - [Assessing precipitation event characteristics throughout North Carolina derived from GPM IMERG data products](https://doi.org/10.3389/frwa.2024.1296586) — Bartuska and Beighley (2024), primary. Supports: Defines the reciprocal observation/prediction MBF orientation, demonstrating that orientation must be explicit.
+  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — Chang and Hanna (2004), primary. Supports: Eq 10 defines the mean bias factor as a ratio of means.
 - Known variants:
   - Runtime uses prediction/observation, the reciprocal of the cited precipitation convention.
   - Runtime deliberately restricts both means to positive values.
@@ -3869,8 +3880,8 @@ No public parameters.
 
 - Canonical or reference definition: Gueymard 2014 eq 16: CPI=(KSI+OVER+2 RMSE)/4 where all values are expressed in percent. Solar Forecast Arbiter core 1.0.1 uses the raw-unit form.
 - References:
-  - [A universal model for the evaluation of solar radiation estimates: the Kolmogorov-Smirnov test integral and combined performance index](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 16 defines CPI=(KSI+OVER+2 RMSE)/4 with all values in percent.
-  - [Site-adaptation of modeled solar radiation: Quality assessment and global performance index](https://doi.org/10.3390/rs12132127) — Fernández-Peruchena and coauthors (2020), primary. Supports: Defines CPI=(KSI+OVER+2 relRMSD)/4 with normalized components.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 16 defines CPI=(KSI+OVER+2 RMSE)/4 with all values in percent.
+  - [Site-Adaptation of Modeled Solar Radiation Data: The SiteAdapt Procedure](https://doi.org/10.3390/rs12132127) — Fernández-Peruchena and coauthors (2020), primary. Supports: Defines CPI=(KSI+OVER+2 relRMSD)/4 with normalized components. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
   - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: combined_performance_index returns (ksi_raw+over_raw+2*rmse)/4.
 - Known variants:
   - Runtime uses the Solar Forecast Arbiter raw-unit form (raw KSI, raw OVER, RMSE in data units), not the all-percent Gueymard eq 16 form.
@@ -3986,7 +3997,7 @@ No public parameters.
 
 - Canonical or reference definition: For nonnegative spatial fields, figure of merit in space is intersection area divided by union area, commonly expressed as a percentage.
 - References:
-  - [Use of two-dimensional measures of effectiveness for the evaluation of regional-scale models](https://doi.org/10.1175/1520-0450(2004)043%3C0058:UOTDMO%3E2.0.CO;2) — Warner and coauthors (2004), primary. Supports: Defines intersection-over-union Figure of Merit in Space and discusses concentration-weighted generalization.
+  - [User-Oriented Two-Dimensional Measure of Effectiveness for the Evaluation of Transport and Dispersion Models](https://doi.org/10.1175/1520-0450(2004)043<0058:UTMOEF>2.0.CO;2) — Warner and coauthors (2004), primary. Supports: Defines intersection-over-union Figure of Merit in Space and discusses concentration-weighted generalization.
 - Known variants:
   - Binary-set overlap and continuous nonnegative min/max overlap are distinct variants.
 
@@ -4789,7 +4800,7 @@ No public parameters.
 
 - Canonical or reference definition: iqRMSE normalizes root mean squared error by the observed interquartile range to provide a robust scale-relative error.
 - References:
-  - [The power of machine learning to predict crop yields and nitrogen losses](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Reports interquartile-range-normalized RMSE among model evaluation metrics.
+  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Reports interquartile-range-normalized RMSE among model evaluation metrics. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
 - Known variants:
   - Quantile interpolation conventions differ for small samples.
   - Undefined zero-IQR cases may return NaN rather than infinity.
@@ -4848,7 +4859,7 @@ No public parameters.
 
 - Canonical or reference definition: Standardized major axis regression uses the sign of correlation times the response-to-predictor standard-deviation ratio; the reported MLA/MLP decomposition separates accuracy and precision contributions to MSE.
 - References:
-  - [The power of machine learning to predict crop yields and nitrogen losses](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Uses SMA-based accuracy/precision decomposition for model evaluation.
+  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Uses SMA-based accuracy/precision decomposition for model evaluation. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
 - Known variants:
   - Regression orientation determines which standard-deviation ratio is the slope; runtime models prediction as a function of observation.
 
@@ -4906,7 +4917,7 @@ No public parameters.
 
 - Canonical or reference definition: Non-parametric KGE combines Spearman rank correlation, normalized flow-duration-curve similarity, and mean-flow bias in Euclidean component space.
 - References:
-  - [A simple and objective method for selecting rainfall-runoff model evaluation criteria](https://doi.org/10.1080/02626667.2018.1552002) — Pool, Vis, Knight, and Seibert (2018), primary. Supports: Defines the non-parametric KGE components based on Spearman correlation, flow-duration curves, and bias.
+  - [Evaluating model performance: towards a non-parametric variant of the Kling-Gupta efficiency](https://doi.org/10.1080/02626667.2018.1552002) — Pool, Vis, Knight, and Seibert (2018), primary. Supports: Defines the non-parametric KGE components based on Spearman correlation, flow-duration curves, and bias.
 - Known variants:
   - Component labels and ordering differ across software; runtime returns score, r, alpha, beta.
 
@@ -5300,7 +5311,7 @@ No public parameters.
 
 - Canonical or reference definition: The concentration/Gini ranking statistic is twice the area between a cumulative outcome curve ordered by model score and the equality line; normalized Gini divides by the perfect-order statistic.
 - References:
-  - [Economic Inequality and Income Distribution](https://archive.org/details/economicinequali0000sena) — Amartya Sen (1973), primary. Supports: Develops the Lorenz-curve and Gini-area interpretation for nonnegative distributions.
+  - [On Economic Inequality](https://doi.org/10.1093/0198281935.001.0001) — Amartya Sen (1973), primary. Supports: Develops the Lorenz-curve and Gini-area interpretation for nonnegative distributions.
   - [MATLAB Gini metric implementation](https://github.com/benhamner/Metrics/blob/master/MATLAB/metrics/gini.m) — Ben Hamner Metrics repository (2012), authoritative. Supports: Implements the exact descending-prediction cumulative-loss ranking algorithm reproduced by the runtime.
   - [permetrics v1.4.3 GINI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/GINI.html) — permetrics maintainers (2023), authoritative. Supports: Same unnormalized Hamner form.
 - Known variants:
@@ -5357,8 +5368,7 @@ No public parameters.
 
 - Canonical or reference definition: Directional accuracy counts cases where forecast and actual changes have the same sign; exact treatments of zero change vary.
 - References:
-  - [Directional accuracy tests](https://doi.org/10.1080/07350015.1992.10509990) — Pesaran and Timmermann (1992), primary. Supports: Develops evaluation of whether predictions correctly identify the direction of change.
-  - [Prediction of Change in Direction (PCD)](https://permetrics.readthedocs.io/en/latest/pages/regression/PCD.html) — Permetrics developers (2026), authoritative. Supports: Documents the successive-change product indicator used by the runtime implementation.
+  - [A Simple Nonparametric Test of Predictive Performance](https://doi.org/10.1080/07350015.1992.10509922) — Pesaran and Timmermann (1992), primary. Supports: Develops evaluation of whether predictions correctly identify the direction of change.
   - [permetrics v1.4.3 PCD page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/PCD.html) — permetrics maintainers (2023), authoritative. Supports: Same idea; this library follows the docs (strict > 0), while permetrics code counts flat-flat steps as correct.
 - Known variants:
   - Zero changes may count as agreement when both are flat, be excluded, or count as incorrect; runtime counts every zero-product transition as incorrect.
@@ -5419,8 +5429,8 @@ No public parameters.
 
 - Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; AIndex takes t as a parameter (default 0.20).
 - References:
-  - [Getachew et al. 2026, Mater. Today Commun. 53, eq 7](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
-  - [Le et al. 2022, Rock Mech. Rock Eng. 55:6805-6840, eq 9](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
 - Known variants:
   - permetrics v1.4.3 code uses the same ratio band.
 
@@ -5476,8 +5486,8 @@ No public parameters.
 
 - Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; A20 uses t = 0.20.
 - References:
-  - [Getachew et al. 2026, Mater. Today Commun. 53, eq 7](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
-  - [Le et al. 2022, Rock Mech. Rock Eng. 55:6805-6840, eq 9](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
 - Known variants:
   - permetrics v1.4.3 code uses the same ratio band.
 

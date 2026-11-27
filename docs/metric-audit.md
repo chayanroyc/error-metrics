@@ -18,7 +18,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | diagnostic and decomposition | 2 | 2 |
 | distribution and statistical comparison | 13 | 13 |
 | efficiency and environmental evaluation | 18 | 16 |
-| normalized and relative error | 20 | 22 |
+| normalized and relative error | 20 | 21 |
 | percentage error | 5 | 5 |
 | trend and direction | 2 | 2 |
 
@@ -28,10 +28,10 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
-| `possible-defect` | 1 | High |
-| `definition-variant` | 24 | Medium |
+| `possible-defect` | 0 | High |
+| `definition-variant` | 25 | Medium |
 | `validation-gap` | 13 | Medium |
-| `duplicate-or-overlap` | 3 | Low |
+| `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 3 | Low |
 | `documentation-gap` | 25 | Low |
 | `consistent` | 22 | Low |
@@ -211,6 +211,7 @@ No public parameters.
 - Canonical or reference definition: Mean signed prediction error, with the sign determined by the declared prediction-minus-observation convention.
 - References:
   - [Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT) — U.S. Environmental Protection Agency (2009), authoritative. Supports: Air-model evaluation uses prediction-minus-observation signed differences, supporting the implemented bias direction.
+  - [permetrics v1.4.3 MBE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MBE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: mean(pred - obs), sign prediction minus observation.
 - Known variants:
   - Some fields define bias with observation minus prediction, reversing the sign.
 
@@ -271,6 +272,7 @@ No public parameters.
 - Canonical or reference definition: The arithmetic mean of absolute paired residuals; a nonnegative loss minimized at zero.
 - References:
   - [Metrics and scoring: Mean absolute error](https://scikit-learn.org/stable/modules/model_evaluation.html#mean-absolute-error) — scikit-learn maintainers (unknown), authoritative. Supports: Defines MAE as the mean absolute residual with best value zero.
+  - [permetrics v1.4.3 MAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: mean absolute error.
 - Known variants:
   - Weighted and multioutput reductions are common; this implementation is unweighted and scalar.
 
@@ -331,6 +333,7 @@ No public parameters.
 - Canonical or reference definition: The median of the absolute paired residuals; a nonnegative loss minimized at zero.
 - References:
   - [median_absolute_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.median_absolute_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Defines median absolute error as the median absolute residual and identifies zero as optimal.
+  - [permetrics v1.4.3 MedAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MedAE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: median of absolute errors.
 - Known variants:
   - For even sample counts, median implementations conventionally average the two middle ordered residual magnitudes.
 
@@ -391,6 +394,7 @@ No public parameters.
 - Canonical or reference definition: The square root of the arithmetic mean of squared paired residuals; a nonnegative loss minimized at zero.
 - References:
   - [root_mean_squared_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.root_mean_squared_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Defines RMSE as a nonnegative regression loss with best value zero.
+  - [permetrics v1.4.3 RMSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RMSE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: square root of the mean squared error.
 - Known variants:
   - Weighted and multioutput reductions exist; this implementation is unweighted and scalar.
 
@@ -451,6 +455,7 @@ No public parameters.
 - Canonical or reference definition: Pearson product-moment correlation is covariance divided by the product of standard deviations.
 - References:
   - [numpy.corrcoef](https://numpy.org/doc/stable/reference/generated/numpy.corrcoef.html) — NumPy maintainers (unknown), authoritative. Supports: Defines the delegated correlation calculation and its covariance-standardization formula.
+  - [permetrics v1.4.3 R page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/R.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Pearson correlation coefficient.
 - Known variants:
   - Population and sample covariance divisors cancel in correlation when used consistently.
 
@@ -693,6 +698,7 @@ No public parameters.
 - Canonical or reference definition: Regression explained variance is one minus residual variance divided by target variance; best value is one and constant offsets are not penalized for nonconstant targets.
 - References:
   - [Metrics and scoring: Explained variance score](https://scikit-learn.org/stable/modules/model_evaluation.html#explained-variance-score) — scikit-learn maintainers (unknown), authoritative. Supports: Defines the variance-ratio score, best value, constant-offset property, and nonfinite constant-target raw cases.
+  - [permetrics v1.4.3 EVS page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/EVS.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: 1 - Var(obs - pred)/Var(obs).
 - Known variants:
   - For constant targets the raw formula is NaN when residual variance is zero, including perfect and constant-offset predictions, and negative infinity when residual variance is positive; some APIs map these cases to finite convenience scores, while this package returns NaN for every zero target variance.
 
@@ -818,6 +824,7 @@ No public parameters.
   - [Statistical and graphical methods for evaluating solute transport models](https://doi.org/10.1016/0022-1694(91)90038-N) — Loague and Green (1991), primary. Supports: Defines conventional CRM and its sign.
   - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Defines MAGE as mean absolute gross error in data units (Table I) and the piecewise symmetric NMBF with zero ideal.
   - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393) — Gustafson and Yu (2012), primary. Supports: Eq 4 extends NMBF to same-sign negative means and excludes means with opposite signs; eq 5 gives NMAEF.
+  - [permetrics v1.4.3 CRM page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CRM.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; both have the opposite sign to Loague and Green.
 - Known variants:
   - This library uses prediction - observation, so over-prediction is positive.
 
@@ -877,6 +884,7 @@ No public parameters.
 - Canonical or reference definition: Absolute relative error scales absolute residual by reference magnitude.
 - References:
   - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Documents mean absolute relative error and zero-reference sensitivity.
+  - [permetrics v1.4.3 MRE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MRE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: mean relative error.
 - Known variants:
   - Relative error may be pointwise rather than mean; zero policies vary.
 
@@ -935,8 +943,9 @@ No public parameters.
 - Canonical or reference definition: Nash-Sutcliffe efficiency compares SSE with observed deviations from their mean.
 - References:
   - [River flow forecasting through conceptual models part I](https://doi.org/10.1016/0022-1694(70)90255-6) — Nash and Sutcliffe (1970), primary. Supports: Introduces the implemented efficiency formula.
+  - [permetrics v1.4.3 EC page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/EC.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Nash-Sutcliffe efficiency, 1 - SSE/SST; shared engine with NSE and SS here.
 - Known variants:
-  - The same algebra is named NSE; R2 is identical here.
+  - The same algebra is named NSE; EC shares one engine with NSE and SS here; R2 is the squared Pearson r since 0.2.0 and differs.
 
 #### Characterization and tests
 
@@ -952,8 +961,8 @@ No public parameters.
 #### Findings and recommended future action
 
 - `duplicate-or-overlap`
-  - Evidence: EC and R2 have identical formulas.
-  - Impact: Two identities return the same number.
+  - Evidence: EC, NSE and SS share one engine and return identical values.
+  - Impact: Three identities return the same number.
   - Recommended future action: Document the overlap.
 
 <a id="metric-mase"></a>
@@ -997,6 +1006,7 @@ No public parameters.
 - Canonical or reference definition: MASE scales forecast MAE by the naive MAE at seasonal lag m (Hyndman and Koehler 2006).
 - References:
   - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Introduces MASE and seasonal scaling.
+  - [permetrics v1.4.3 MASE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MASE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: scaled by the evaluation series, as in permetrics.
 - Known variants:
   - Scale uses the evaluation observations, as in permetrics v1.4.3, not a training series.
 
@@ -1058,6 +1068,7 @@ No public parameters.
 - Canonical or reference definition: Published MAAPE is mean(arctan(abs(error/actual))), bounded by pi/2.
 - References:
   - [A new metric of absolute percentage error for intermittent demand forecasts](https://doi.org/10.1016/j.ijforecast.2015.12.003) — Kim and Kim (2016), primary. Supports: Defines bounded MAAPE and zero-actual limits.
+  - [permetrics v1.4.3 MAAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAAPE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the permetrics code.
 - Known variants:
   - None
 
@@ -1118,6 +1129,7 @@ No public parameters.
 - References:
   - [Getachew et al. 2026, Mater. Today Commun. 53, eq 7](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
   - [Le et al. 2022, Rock Mech. Rock Eng. 55:6805-6840, eq 9](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+  - [permetrics v1.4.3 A10 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/A10.html) — permetrics maintainers (2023), authoritative. Supports: Permetrics code matches (obs/pred); its docs page formula does not.
 - Known variants:
   - permetrics v1.4.3 code uses the same ratio band.
 
@@ -1174,6 +1186,7 @@ No public parameters.
 - Canonical or reference definition: Camargo-Sentelhas confidence index multiplies Pearson r by Willmott d.
 - References:
   - [Performance evaluation of different methods of estimating potential evapotranspiration in the State of Sao Paulo, Brazil](https://www.agritempo.gov.br/publish/publicacoes/X/10.pdf) — Camargo and Sentelhas (1997), primary. Supports: Defines the composite confidence index.
+  - [permetrics v1.4.3 CI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CI.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: confidence index, the product of R and WIA.
 - Known variants:
   - Interpretation bands are application-specific.
 
@@ -1233,6 +1246,7 @@ No public parameters.
 - Canonical or reference definition: Maximum error is the largest absolute paired residual.
 - References:
   - [max_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.max_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Defines scalar maximum absolute residual.
+  - [permetrics v1.4.3 ME page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/ME.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: maximum absolute error.
 - Known variants:
   - Multioutput APIs may return per-output values; inputs here are flattened.
 
@@ -1290,6 +1304,7 @@ No public parameters.
 - Canonical or reference definition: R2 is the squared Pearson correlation coefficient (Moriasi et al. 2007).
 - References:
   - [Model evaluation guidelines for systematic quantification of accuracy in watershed simulations](https://doi.org/10.13031/2013.23153) — Moriasi and coauthors (2007), authoritative. Supports: Defines R2 as the squared Pearson correlation, range 0 to 1.
+  - [permetrics v1.4.3 R2 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/R2.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics computes 1 - SSE/SST; this library uses the squared Pearson r since 0.2.0.
 - Known variants:
   - scikit-learn r2_score computes 1 - SSE/SST, which is NSE in this library.
 
@@ -1436,10 +1451,6 @@ No public parameters.
   - Evidence: The method accepts negative observations, allowing an absolute-error score below zero.
   - Impact: The implemented range and interpretation differ outside the positive concentration domain.
   - Recommended future action: Document or validate the positive-observation domain.
-- `duplicate-or-overlap`
-  - Evidence: MNAE and MAGE execute the same expression.
-  - Impact: Two registry names return identical values for every accepted input.
-  - Recommended future action: Document the alias-like overlap.
 
 <a id="metric-fb"></a>
 ### `FB` — Fractional Bias
@@ -1478,7 +1489,9 @@ No public parameters.
 - Canonical or reference definition: Air-dispersion FB compares predicted and observed means as 2(mean observation - mean prediction)/(mean observation + mean prediction).
 - References:
   - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — Chang and Hanna (2004), primary. Supports: Defines ratio-of-means fractional bias with observation-minus-prediction sign.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines FB as the pointwise mean of 2(M-O)/(M+O), citing Seigneur et al. 2000; matches the implemented model-minus-observation sign.
 - Known variants:
+  - Chang and Hanna 2004 eq 1 is the ratio-of-means form with observation-minus-prediction sign; the implementation follows Yu et al. 2006 Table I instead.
   - Pointwise mean fractional bias averages per-pair fractions.
   - Sign orientation can be reversed by swapping model and observation.
 
@@ -1499,10 +1512,10 @@ No public parameters.
   - Evidence: Signed inputs are accepted although the bounded interpretation assumes nonnegative concentrations.
   - Impact: Values can exceed [-2,2].
   - Recommended future action: Document or validate the nonnegative domain.
-- `possible-defect`
-  - Evidence: Runtime uses a prediction-minus-observation pointwise mean, while cited FB is an observation-minus-prediction ratio of means.
-  - Impact: Both aggregation and sign differ from canonical FB.
-  - Recommended future action: Confirm intended convention before changing runtime behavior.
+- `definition-variant`
+  - Evidence: Runtime follows Yu et al. 2006 Table I (pointwise mean of 2(M-O)/(M+O), model minus observation). Chang and Hanna 2004 eq 1 is the other published version (ratio of means, observation minus prediction).
+  - Impact: Aggregation and sign differ between the two published definitions.
+  - Recommended future action: Document the Yu et al. 2006 convention and the Chang and Hanna alternative.
 
 <a id="metric-fae"></a>
 ### `FAE` — Fractional Absolute Error
@@ -2330,6 +2343,7 @@ No public parameters.
 - Canonical or reference definition: NSE is one minus residual sum of squares divided by observed deviations from their mean.
 - References:
   - [River flow forecasting through conceptual models part I](https://doi.org/10.1016/0022-1694(70)90255-6) — Nash and Sutcliffe (1970), primary. Supports: Introduces the efficiency based on squared model errors relative to observed variance.
+  - [permetrics v1.4.3 NSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/NSE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Nash-Sutcliffe efficiency.
 - Known variants:
   - None
 
@@ -2388,6 +2402,7 @@ No public parameters.
 - Canonical or reference definition: NNSE is the monotone transform 1/(2-NSE), mapping finite NSE at most one into (0,1].
 - References:
   - [Hyper Resolution Modeling of Urban Flood Inundation](https://doi.org/10.25923/9t55-tn77) — Michael Smith, Nathan Patrick, Nels Frazier, Jongkwan Kim, Trey Flowers, and Fred Ogden; United States National Weather Service (2020), authoritative. Supports: NOAA Technical Report NWS 56, section 8.2 on report pages 13-14 (PDF pages 18-19), explicitly defines NNSE as 1/(2-NSE), states its 0-to-1 range, and maps NSE=0 to NNSE=0.5.
+  - [permetrics v1.4.3 NNSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/NNSE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: normalized NSE, 1/(2 - NSE).
 - Known variants:
   - Other normalizations of efficiency exist.
 
@@ -2450,6 +2465,7 @@ No public parameters.
 - Canonical or reference definition: Conventional RAE is sum of absolute errors divided by sum of absolute deviations of observations from their mean.
 - References:
   - [Relative Absolute Error](https://mlr3measures.mlr-org.com/reference/rae.html) — mlr3measures maintainers (2026), authoritative. Supports: Defines RAE relative to the mean-prediction absolute-error baseline.
+  - [permetrics v1.4.3 RAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RAE.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics uses sqrt(sum d^2)/sqrt(sum y^2); this library uses sum|d|/sum|y - ybar| since 0.2.0.
 - Known variants:
   - Relative L2 error uses Euclidean norms instead of absolute-error sums; earlier versions of this library and permetrics v1.4.3 used it.
 
@@ -2508,6 +2524,7 @@ No public parameters.
 - References:
   - [permetrics v1.4.3 regression.py (VAF)](https://github.com/thieu1995/permetrics) — permetrics maintainers (2025), authoritative. Supports: The code computes 1 - Var(error) / Var(observation) times 100; its documentation page shows a different formula and the code is followed.
   - [TU Delft SIPE lecture notes (VAF)](https://www.tudelft.nl) — TU Delft (unknown), secondary. Supports: Defines VAF as the percentage of output variance accounted for by the model.
+  - [permetrics v1.4.3 VAF page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/VAF.html) — permetrics maintainers (2023), authoritative. Supports: Permetrics code matches this library; its docs page formula does not.
 - Known variants:
   - Some fields use squared-correlation definitions.
 
@@ -2566,6 +2583,7 @@ No public parameters.
 - Canonical or reference definition: Residual standard error is sqrt(RSS/(n-k)); with p predictors and an intercept, k=p+1.
 - References:
   - [Residual standard deviation](https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines residual standard deviation using residual sum of squares and n minus fitted coefficients.
+  - [permetrics v1.4.3 RSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RSE.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics default p = N/2, this library uses p = 1.
 - Known variants:
   - Some APIs define p as total fitted coefficients rather than predictors excluding intercept.
 
@@ -2625,6 +2643,7 @@ No public parameters.
 - Canonical or reference definition: The 2009 KGE uses correlation r, variability ratio alpha=sigma_s/sigma_o, and bias ratio beta=mu_s/mu_o in Euclidean distance from (1,1,1).
 - References:
   - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003) — Gupta, Kling, Yilmaz, and Martinez (2009), primary. Supports: Introduces the three-component KGE construction.
+  - [permetrics v1.4.3 KGE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: permetrics KGE is the 2012 form, which is KGE2012 in this library; this KGE is the 2009 form.
 - Known variants:
   - KGE2012 replaces the standard-deviation ratio with a coefficient-of-variation ratio; KGE double prime replaces the mean ratio with normalized additive bias.
 
@@ -2682,6 +2701,7 @@ No public parameters.
 - Canonical or reference definition: KGE prime retains r and beta but uses gamma=CV_s/CV_o as its variability component.
 - References:
   - [Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios](https://doi.org/10.1016/j.jhydrol.2012.01.011) — Kling, Fuchs, and Paulin (2012), primary. Supports: Defines modified KGE with coefficient-of-variation ratio gamma.
+  - [permetrics v1.4.3 KGE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: the permetrics KGE page is the 2012 form (variability ratio of coefficients of variation).
 - Known variants:
   - The implementation calls the third tuple member alpha although the source commonly denotes this CV ratio gamma.
 
@@ -2961,6 +2981,7 @@ No public parameters.
 - Canonical or reference definition: Willmott's original d is one minus squared error divided by squared potential error about the observed mean.
 - References:
   - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213) — Willmott (1981), primary. Supports: Introduces the index of agreement and potential-error denominator.
+  - [permetrics v1.4.3 WI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/WI.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Willmott index of agreement.
 - Known variants:
   - Absolute-error modified and refined indices reduce squared-error sensitivity.
 
@@ -3671,7 +3692,7 @@ No public parameters.
 
 - Canonical or reference definition: Runtime defines RMBF locally as unsigned absolute distance of the mean ratio from unity.
 - References:
-  - [ErrorMetrics public API and source](https://github.com/chayandatta/error-metrics) — error-metrics maintainers (2026), authoritative. Supports: Owns the RMBF identity and defines it as abs(MBF-1).
+  - [ErrorMetrics public API and source](https://github.com/chayanroyc/error-metrics) — error-metrics maintainers (2026), authoritative. Supports: Owns the RMBF identity and defines it as abs(MBF-1).
 - Known variants:
   - Relative bias factor may instead preserve direction or symmetrize reciprocal over- and underprediction; no independent primary source was established for this exact RMBF name.
 
@@ -3792,7 +3813,7 @@ No public parameters.
 
 - Canonical or reference definition: No published source defines RNMBF. It is the absolute distance of the mean ratio from one and equals RMBF without the positive-mean requirement.
 - References:
-  - [ErrorMetrics public API and source](https://github.com/chayandatta/error-metrics) — error-metrics maintainers (2026), authoritative. Supports: Owns the RNMBF identity and local transformation.
+  - [ErrorMetrics public API and source](https://github.com/chayanroyc/error-metrics) — error-metrics maintainers (2026), authoritative. Supports: Owns the RNMBF identity and local transformation.
 - Known variants:
   - Canonical NMBF (Gustafson and Yu 2012) is piecewise symmetric with ideal zero, so RNMBF is not derived from it.
 
@@ -4196,6 +4217,7 @@ No public parameters.
 - References:
   - [On information and sufficiency](https://doi.org/10.1214/aoms/1177729694) — Kullback and Leibler (1951), primary. Supports: Introduces the directional information divergence.
   - [scipy.special.rel_entr documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.special.rel_entr.html) — SciPy developers (2026), authoritative. Supports: Defines elementwise x*log(x/y) and boundary behavior used by runtime.
+  - [permetrics v1.4.3 KLD page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KLD.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics uses raw arrays and log base 2; this library normalizes each vector and uses the natural log.
 - Known variants:
   - Raw samples normally require density estimation or binning before KLD; runtime treats array positions as categories and discards signs.
 
@@ -4253,6 +4275,7 @@ No public parameters.
 - Canonical or reference definition: Mean percentage error averages signed forecast error divided by actual value and is undefined when an actual value is zero.
 - References:
   - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Reviews percentage-error measures and their degeneracy at zero actual values.
+  - [permetrics v1.4.3 MPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MPE.html) — permetrics maintainers (2023), authoritative. Supports: Differs in sign: permetrics uses obs - pred, this library uses pred - obs.
 - Known variants:
   - Libraries may raise, return infinity, add an epsilon, or omit zero actuals; runtime omits them.
 
@@ -4310,6 +4333,7 @@ No public parameters.
 - Canonical or reference definition: MAPE is the arithmetic mean of absolute errors divided by actual values, usually multiplied by 100; it is undefined for zero actuals and asymmetric under over/underforecasting.
 - References:
   - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Reviews MAPE, its zero-value undefinedness, and asymmetry limitations.
+  - [permetrics v1.4.3 MAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAPE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the docs page and reports percent (x100).
 - Known variants:
   - Zero actuals may be rejected, omitted, epsilon-clipped, or handled by symmetric alternatives; runtime omits them.
 
@@ -4367,6 +4391,7 @@ No public parameters.
 - Canonical or reference definition: The common sMAPE form averages 2|forecast-actual|/(|actual|+|forecast|), usually as a percentage, but published naming and scaling conventions vary.
 - References:
   - [The M3-Competition: results, conclusions and implications](https://doi.org/10.1016/S0169-2070(00)00057-1) — Makridakis and Hibon (2000), primary. Supports: Uses symmetric absolute percentage error in forecast-comparison practice.
+  - [permetrics v1.4.3 SMAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/SMAPE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the docs page and reports percent (x100).
 - Known variants:
   - Factors of 100 versus 200 and signed versus absolute denominators occur in the literature.
   - Undefined 0/0 pairs may be rejected, assigned zero, or omitted; runtime omits them.
@@ -5160,6 +5185,7 @@ No public parameters.
 - Canonical or reference definition: MSLE averages squared differences of log(1+prediction) and log(1+observation) and therefore requires both values to be nonnegative in standard regression APIs.
 - References:
   - [mean_squared_log_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_squared_log_error.html) — scikit-learn developers (2026), authoritative. Supports: Documents the log(1+x) squared-error definition and rejects negative targets or predictions.
+  - [permetrics v1.4.3 MSLE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MSLE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; differs in that permetrics drops zero rows by default.
 - Known variants:
   - Some log errors use log values without the +1 shift or explicitly validate nonnegative inputs; runtime uses log1p without validation.
 
@@ -5276,6 +5302,7 @@ No public parameters.
 - References:
   - [Economic Inequality and Income Distribution](https://archive.org/details/economicinequali0000sena) — Amartya Sen (1973), primary. Supports: Develops the Lorenz-curve and Gini-area interpretation for nonnegative distributions.
   - [MATLAB Gini metric implementation](https://github.com/benhamner/Metrics/blob/master/MATLAB/metrics/gini.m) — Ben Hamner Metrics repository (2012), authoritative. Supports: Implements the exact descending-prediction cumulative-loss ranking algorithm reproduced by the runtime.
+  - [permetrics v1.4.3 GINI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/GINI.html) — permetrics maintainers (2023), authoritative. Supports: Same unnormalized Hamner form.
 - Known variants:
   - Competition Gini is often normalized by the perfect ranking; runtime returns an unnormalized discrete area.
   - Tie handling can average ranks or preserve input order; runtime relies on argsort ordering.
@@ -5332,6 +5359,7 @@ No public parameters.
 - References:
   - [Directional accuracy tests](https://doi.org/10.1080/07350015.1992.10509990) — Pesaran and Timmermann (1992), primary. Supports: Develops evaluation of whether predictions correctly identify the direction of change.
   - [Prediction of Change in Direction (PCD)](https://permetrics.readthedocs.io/en/latest/pages/regression/PCD.html) — Permetrics developers (2026), authoritative. Supports: Documents the successive-change product indicator used by the runtime implementation.
+  - [permetrics v1.4.3 PCD page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/PCD.html) — permetrics maintainers (2023), authoritative. Supports: Same idea; this library follows the docs (strict > 0), while permetrics code counts flat-flat steps as correct.
 - Known variants:
   - Zero changes may count as agreement when both are flat, be excluded, or count as incorrect; runtime counts every zero-product transition as incorrect.
 

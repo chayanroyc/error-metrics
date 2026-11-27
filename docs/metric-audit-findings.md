@@ -8,15 +8,14 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 
 | Priority | Findings |
 | --- | ---: |
-| High | 1 |
-| Medium | 37 |
-| Low | 53 |
+| High | 0 |
+| Medium | 38 |
+| Low | 52 |
 
 ## Evidence-backed possible defects
 
 | Metric record | Evidence | Impact | Reviewed future action |
 | --- | --- | --- | --- |
-| [ `FB` ](metric-audit.md#metric-fb) | Runtime uses a prediction-minus-observation pointwise mean, while cited FB is an observation-minus-prediction ratio of means. | Both aggregation and sign differ from canonical FB. | Confirm intended convention before changing runtime behavior. |
 
 ## Definition variants
 
@@ -29,6 +28,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `MASE` ](metric-audit.md#metric-mase) | Scaling uses evaluation observations rather than a training series. | Results can differ from forecast MASE. | Document the available-data variant. |
 | [ `R2` ](metric-audit.md#metric-r2) | scikit-learn r2_score computes 1 - SSE/SST, which is NSE here; R2 is the squared correlation. | Values differ from scikit-learn whenever predictions are biased or scaled. | Document the variant; use NSE for the scikit-learn value. |
 | [ `MNB` ](metric-audit.md#metric-mnb) | Runtime returns a fraction rather than percent units. | Values differ by factor 100 from percent reports. | Document units. |
+| [ `FB` ](metric-audit.md#metric-fb) | Runtime follows Yu et al. 2006 Table I (pointwise mean of 2(M-O)/(M+O), model minus observation). Chang and Hanna 2004 eq 1 is the other published version (ratio of means, observation minus prediction). | Aggregation and sign differ between the two published definitions. | Document the Yu et al. 2006 convention and the Chang and Hanna alternative. |
 | [ `MFB` ](metric-audit.md#metric-mfb) | A (0,0) pair contributes zero and remains in N, unlike legacy FB which omits it. | MFB and FB differ when zero pairs occur despite sharing the ordinary-data formula. | Document zero-pair weighting and naming distinction. |
 | [ `MFE` ](metric-audit.md#metric-mfe) | A (0,0) pair counts as zero, whereas FAE omits it. | MFE and FAE differ only for zero pairs or negative-domain validation. | Document the distinction. |
 | [ `MBD` ](metric-audit.md#metric-mbd) | The implementation is percentage relative MBD despite the unqualified dimensional name. | Output units and scale differ from MBD by division by the observation mean and factor 100. | Rename or document the normalization and units. |
@@ -69,8 +69,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 
 | Metric record | Evidence | Impact | Reviewed future action |
 | --- | --- | --- | --- |
-| [ `EC` ](metric-audit.md#metric-ec) | EC and R2 have identical formulas. | Two identities return the same number. | Document the overlap. |
-| [ `MNAE` ](metric-audit.md#metric-mnae) | MNAE and MAGE execute the same expression. | Two registry names return identical values for every accepted input. | Document the alias-like overlap. |
+| [ `EC` ](metric-audit.md#metric-ec) | EC, NSE and SS share one engine and return identical values. | Three identities return the same number. | Document the overlap. |
 | [ `NMBF` ](metric-audit.md#metric-nmbf) | For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. | NMBF and MBF carry related information with different symmetry and domain handling. | Cross-reference the overlap and domain distinction. |
 
 ## Test gaps
@@ -128,6 +127,6 @@ Every proposal below requires separate approval. Ordering reflects scientific ri
 
 | Tier | Proposal | Scientific risk | Compatibility impact | Dependency | Approval |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Resolve the intended identity/formula for `FB`. | High: reviewed records identify possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |
+| 1 | No open possible defects remain; `FB` is recorded as a definition variant (Yu et al. 2006 versus Chang and Hanna 2004). | High if one is found: possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |
 | 2 | Define shared domain and denominator policies, then address metric-specific validation gaps such as positive-domain ratios, zero means, constant series, sample size, boolean flags, and degrees of freedom. | Medium: invalid inputs can still yield misleading values or NaN. | Medium to high: new validation or explicit edge results can break callers. | Tier 1 decisions plus a package-wide compatibility policy. | Separate approval required |
 | 3 | Document standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, `MBF`/`NMBF`/`RMBF`/`RNMBF`, and `NSE`/`SS`; retain the new characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |

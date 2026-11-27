@@ -262,7 +262,8 @@ def test_final_inventory_uses_every_controlled_finding_type():
         for finding in record["findings"]
     }
 
-    assert observed == audit_metrics.FINDING_TYPES
+    # No metric has an open possible-defect since FB became a definition variant.
+    assert observed == audit_metrics.FINDING_TYPES - {"possible-defect"}
 
 
 def test_synthesis_reports_are_deterministic_and_committed():
@@ -276,8 +277,8 @@ def test_synthesis_reports_are_deterministic_and_committed():
 
     assert first_audit == second_audit == REPORT_PATH.read_text()
     assert first_findings == second_findings == FINDINGS_PATH.read_text()
-    assert "| `possible-defect` | 1 | High |" in first_audit
-    assert "| High | 1 |" in first_findings
+    assert "| `possible-defect` | 0 | High |" in first_audit
+    assert "| High | 0 |" in first_findings
     assert "requires separate approval" in first_findings
 
 

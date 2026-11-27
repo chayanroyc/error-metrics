@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics
+from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,7 +34,7 @@ def test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations():
 
 
 def test_cpi_is_unscaled_average_of_ksi_over_and_double_rmse(monkeypatch):
-    metrics = ErrorMetrics([1, 2], [1, 2])
+    metrics = ErrorMetrics([1, 2], [1, 3])
     calls = []
 
     def ksi(normed=True):
@@ -106,8 +106,12 @@ def test_constant_and_zero_denominators_expose_metric_specific_behavior():
         warnings.simplefilter("ignore", RuntimeWarning)
         constant = ErrorMetrics([2, 2, 2], [1, 1, 1])
         assert np.isnan(constant.skill_score_against_climatology())
-        assert np.isnan(ErrorMetrics([0, 0], [0, 0]).figure_of_merit())
-        assert ErrorMetrics([0, 0], [0, 0]).kullback_leibler_divergence() == pytest.approx(0)
+        assert ErrorMetrics([0, 0], [1, 1]).figure_of_merit() == pytest.approx(0)
+        # A perfect all-zero forecast takes the best value by rule.
+        with pytest.warns(MetricWarning, match="perfect forecast"):
+            assert ErrorMetrics([0, 0], [0, 0]).figure_of_merit() == 100.0
+        with pytest.warns(MetricWarning, match="perfect forecast"):
+            assert ErrorMetrics([0, 0], [0, 0]).kullback_leibler_divergence() == 0.0
 
 
 def test_reviewed_edge_behaviors_are_executable():
@@ -127,7 +131,8 @@ def test_reviewed_edge_behaviors_are_executable():
 
     separated = ErrorMetrics([1, 1], [0, 0]).anderson_darling_distance()
     assert separated == pytest.approx(1e10)
-    assert np.isinf(ErrorMetrics([0, 1], [1, 1]).kullback_leibler_divergence())
+    with pytest.warns(MetricWarning, match="returning NaN"):
+        assert np.isnan(ErrorMetrics([0, 1], [1, 1]).kullback_leibler_divergence())
 
 
 def test_reviewed_edge_characterizations_are_linked_from_inventory():

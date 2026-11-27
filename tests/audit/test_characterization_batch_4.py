@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics
+from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -46,7 +46,8 @@ def test_perfect_varying_series_reach_implemented_ideals():
     for method in ("slope_of_best_fit_line", "nash_sutcliffe_efficiency", "normalized_nse"):
         assert getattr(metrics, method)() == pytest.approx(1.0)
     assert metrics.variance_accounted_for() == pytest.approx(100.0)
-    assert np.isnan(metrics.t_statistic())
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert metrics.t_statistic() == 0.0
 
 
 def test_constant_observations_make_centered_denominators_undefined():
@@ -102,9 +103,9 @@ def test_residual_standard_error_degrees_of_freedom_are_unvalidated():
     metrics = ErrorMetrics([2.0, 4.0, 3.0], [1.0, 2.0, 4.0])
     assert metrics.residual_standard_error(p=0) == pytest.approx(np.sqrt(3.0))
     assert metrics.residual_standard_error(p=1) == pytest.approx(np.sqrt(6.0))
-    with pytest.warns(RuntimeWarning, match="divide by zero"):
-        assert metrics.residual_standard_error(p=2) == np.inf
-    with pytest.warns(RuntimeWarning, match="invalid value"):
+    with pytest.warns(MetricWarning, match="too few points"):
+        assert np.isnan(metrics.residual_standard_error(p=2))
+    with pytest.warns(MetricWarning, match="too few points"):
         assert np.isnan(metrics.residual_standard_error(p=3))
 
 
@@ -115,7 +116,7 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     with np.errstate(all="ignore"):
         for method in methods:
             assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
-    with pytest.warns(RuntimeWarning, match="divide by zero"):
-        assert filtered.residual_standard_error() == np.inf
+    with pytest.warns(MetricWarning, match="too few points"):
+        assert np.isnan(filtered.residual_standard_error())
     with pytest.raises(ValueError, match="No valid data points after preprocessing"):
         ErrorMetrics([np.nan, np.inf], [1.0, 2.0])

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from error_metrics import ErrorMetrics
+from error_metrics import ErrorMetrics, MetricWarning
 import numpy.ma as ma
 import numpy.random as rn
 from scipy.stats import skew as scipy_skew, kurtosis as scipy_kurtosis
@@ -80,8 +80,11 @@ def test_zero_values(zero_data):
     assert np.isclose(em.mean_absolute_error(), 0.0)
     assert np.isclose(em.root_mean_squared_error(), 0.0)
     # Test metrics that might have issues with zeros
-    assert np.isnan(em.mean_normalized_bias())
-    assert np.isnan(em.mean_normalized_absolute_error())
+    # Predictions equal observations (all zero): best value by rule, with a warning.
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert em.mean_normalized_bias() == 0.0
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert em.mean_normalized_absolute_error() == 0.0
 
 def test_negative_values(negative_data):
     obs, pred = negative_data
@@ -127,7 +130,10 @@ def test_single_value_handling(single_value):
     # Test metrics with single value
     assert not np.isnan(em.mean_bias())
     assert not np.isnan(em.mean_absolute_error())
-    assert np.isnan(em.correlation_coefficient())  # Correlation undefined for single value
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert em.correlation_coefficient() == 1.0  # a single perfect pair takes the best value by rule
+    with pytest.warns(MetricWarning, match="too few points"):
+        assert np.isnan(ErrorMetrics([1.0], [2.0]).correlation_coefficient())  # undefined for one point
 
 def test_large_numbers(large_numbers):
     obs, pred = large_numbers
@@ -250,11 +256,14 @@ def test_interquartile_rmse(sample_data):
     iqrmse = em.interquartile_rmse()
     assert iqrmse >= 0
 
-    # If IQR is zero, metric should return inf
+    # If IQR is zero the metric is undefined: NaN with a warning, never infinity
     obs_flat = np.ones(5)
-    pred_flat = np.ones(5)
-    em_flat = ErrorMetrics(pred_flat, obs_flat)
-    assert np.isinf(em_flat.interquartile_rmse())
+    em_flat = ErrorMetrics(np.full(5, 2.0), obs_flat)
+    with pytest.warns(MetricWarning, match="observations do not vary"):
+        assert np.isnan(em_flat.interquartile_rmse())
+    # A perfect flat forecast takes the best value by rule
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert ErrorMetrics(obs_flat, obs_flat).interquartile_rmse() == 0.0
 
 def test_normalized_error_skewness_kurtosis(sample_data):
     obs, pred = sample_data
@@ -570,8 +579,9 @@ def test_prediction_of_change_in_direction():
     assert np.isclose(pcd_mixed, 1.0/3.0)  # 1 out of 3 correct
     
     # Test edge case: insufficient data
-    short_metrics = ErrorMetrics([1.0], [1.0])
-    pcd_short = short_metrics.prediction_of_change_in_direction()
+    short_metrics = ErrorMetrics([1.0], [2.0])
+    with pytest.warns(MetricWarning, match="too few points"):
+        pcd_short = short_metrics.prediction_of_change_in_direction()
     assert np.isnan(pcd_short)  # Should return NaN for < 2 points
     
     # Test range validation

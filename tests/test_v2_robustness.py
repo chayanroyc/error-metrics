@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricRegistry
+from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 
 def test_rejects_same_size_arrays_with_different_shapes():
@@ -25,10 +25,15 @@ def test_duplicate_abbreviations_use_documented_scalar_methods():
 
 
 def test_normalized_error_shape_metrics_return_nan_for_zero_predictions():
-    metrics = ErrorMetrics([0, 0, 0, 0], [0, 0, 0, 0])
+    metrics = ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4])
 
-    assert np.isnan(metrics.normalized_error_skewness())
-    assert np.isnan(metrics.normalized_error_kurtosis())
+    with pytest.warns(MetricWarning, match="returning NaN"):
+        assert np.isnan(metrics.normalized_error_skewness())
+    with pytest.warns(MetricWarning, match="returning NaN"):
+        assert np.isnan(metrics.normalized_error_kurtosis())
+    perfect = ErrorMetrics([0, 0, 0, 0], [0, 0, 0, 0])
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert perfect.normalized_error_skewness() == 0.0
 
 
 def test_linear_regression_is_undefined_for_constant_predictions():
@@ -67,7 +72,7 @@ def test_registry_allows_same_qualified_method_to_reregister():
         replacement.__qualname__ = original.__qualname__
         MetricRegistry.register("Original", abbreviation)(original)
         MetricRegistry.register("Replacement", abbreviation)(replacement)
-        assert MetricRegistry.get_metric(abbreviation).function is replacement
+        assert MetricRegistry.get_metric(abbreviation).function.__wrapped__ is replacement
     finally:
         MetricRegistry._metrics.pop(abbreviation, None)
 
@@ -106,11 +111,10 @@ def test_safe_divide_returns_nan_for_zero_denominator():
 
 
 def test_zero_denominator_metrics_return_nan():
-    metrics = ErrorMetrics([0.0, 0.0], [0.0, 0.0])
-    with np.errstate(all="ignore"):
-        assert np.isnan(metrics.lccc())
-        assert np.isnan(metrics.ev())
-        assert np.isnan(metrics.nmse())
-        assert np.isnan(metrics.coefficient_of_residual_mass())
-        assert np.isnan(metrics.efficiency_coefficient())
-        assert np.isnan(metrics.coefficient_of_determination())
+    metrics = ErrorMetrics([1.0, 2.0], [0.0, 0.0])
+    # LCCC uses population moments, so flat observations give 0 rather than NaN.
+    assert metrics.lccc() == 0.0
+    for method in ("ev", "nmse", "coefficient_of_residual_mass",
+                   "efficiency_coefficient", "coefficient_of_determination"):
+        with pytest.warns(MetricWarning, match="returning NaN"):
+            assert np.isnan(getattr(metrics, method)())

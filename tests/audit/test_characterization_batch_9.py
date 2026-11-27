@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricRegistry
+from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,11 +51,14 @@ def test_msle_matches_log1p_hand_calculation_and_preserves_negative_domain_warni
     expected = ((np.log(2) - np.log(1)) ** 2 + (np.log(4) - np.log(2)) ** 2) / 2
     assert metrics.mean_squared_logarithmic_error() == pytest.approx(expected)
 
-    with pytest.warns(RuntimeWarning):
-        # The invalid first contribution is silently omitted by nanmean.
-        assert ErrorMetrics([-2, 0], [0, 0]).mean_squared_logarithmic_error() == pytest.approx(0)
-    with pytest.warns(RuntimeWarning):
-        assert np.isnan(ErrorMetrics([-1], [-1]).mean_squared_logarithmic_error())
+    # Any value below 0 makes MSLE undefined; no term is silently skipped.
+    with pytest.warns(MetricWarning, match="MSLE needs values of 0 or more"):
+        assert np.isnan(ErrorMetrics([-2, 0], [0, 0]).mean_squared_logarithmic_error())
+    with pytest.warns(MetricWarning, match="MSLE needs values of 0 or more"):
+        assert np.isnan(ErrorMetrics([1, 2, -3], [1, 2, 5]).mean_squared_logarithmic_error())
+    # A perfect forecast takes the best value by rule.
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert ErrorMetrics([-1], [-1]).mean_squared_logarithmic_error() == 0.0
 
 
 def test_nmaep_parameter_and_zero_mean_validation():
@@ -66,8 +69,10 @@ def test_nmaep_parameter_and_zero_mean_validation():
     for invalid in (True, 0, -1, np.inf, np.nan):
         with pytest.raises(ValueError, match="finite and > 0"):
             metrics.nmaep(invalid)
-    with pytest.raises(ValueError, match="observation mean is zero"):
-        ErrorMetrics([1, 2], [-1, 1]).nmaep()
+    with pytest.raises(ValueError, match="p must be a positive number"):
+        metrics.nmaep(None)
+    with pytest.warns(MetricWarning, match="observation mean is zero"):
+        assert np.isnan(ErrorMetrics([1, 2], [-1, 1]).nmaep())
     assert ErrorMetrics([1, 2], [-1, 1 + 1e-12]).nmaep() > 1e12
 
 
@@ -77,8 +82,10 @@ def test_nae_uses_signed_pairwise_half_sum_denominators():
     assert ErrorMetrics([-3, -6], [-1, -2]).normalized_absolute_error() == pytest.approx(-1)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
-        assert np.isinf(ErrorMetrics([1, 2], [-1, 1]).normalized_absolute_error())
-        assert np.isnan(ErrorMetrics([0, 0], [0, 0]).normalized_absolute_error())
+        with pytest.warns(MetricWarning, match="returning NaN"):
+            assert np.isnan(ErrorMetrics([1, 2], [-1, 1]).normalized_absolute_error())
+        with pytest.warns(MetricWarning, match="perfect forecast"):
+            assert ErrorMetrics([0, 0], [0, 0]).normalized_absolute_error() == 0.0
 
 
 def test_gini_depends_on_descending_prediction_order_and_observation_total():
@@ -93,8 +100,12 @@ def test_gini_depends_on_descending_prediction_order_and_observation_total():
 
 def test_pcd_short_flat_and_strict_direction_behavior():
     assert ErrorMetrics([1, 2, 1, 3], [1, 3, 2, 4]).prediction_of_change_in_direction() == pytest.approx(1)
-    assert np.isnan(ErrorMetrics([1], [1]).prediction_of_change_in_direction())
-    assert ErrorMetrics([1, 1, 2], [1, 1, 2]).prediction_of_change_in_direction() == pytest.approx(0.5)
+    with pytest.warns(MetricWarning, match="too few points"):
+        assert np.isnan(ErrorMetrics([1], [2]).prediction_of_change_in_direction())
+    # Perfect forecasts take the best value by rule, even when the series has flat steps.
+    with pytest.warns(MetricWarning, match="perfect forecast"):
+        assert ErrorMetrics([1, 1, 2], [1, 1, 2]).prediction_of_change_in_direction() == 1.0
+    assert ErrorMetrics([1, 1, 2], [3, 3, 4]).prediction_of_change_in_direction() == pytest.approx(0.5)
     assert ErrorMetrics([1, 1, 1], [2, 2, 2]).prediction_of_change_in_direction() == pytest.approx(0)
 
 

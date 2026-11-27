@@ -44,16 +44,68 @@ bn = _NanReductions()
 from typing import Dict, List, Tuple, Union, Callable, Optional
 from dataclasses import dataclass
 from functools import cached_property, wraps
+import threading
 import warnings
 from statsmodels.distributions.empirical_distribution import ECDF
 from scipy.spatial.distance import pdist, squareform
 from scipy.stats import skew as scipy_skew, kurtosis as scipy_kurtosis
+
+_EPS = float(np.finfo(float).eps)
+_LARGE_VALUE = 1e150  # squares of larger values overflow double precision
+
+
+class MetricWarning(RuntimeWarning):
+    """Warning about a metric value that is undefined or set by rule."""
+
+
+class _Undefined(Exception):
+    """Raised inside a metric when its result is undefined for the inputs."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class _ArgumentError(ValueError):
+    """Raised for invalid metric arguments; never converted to NaN."""
+
 
 def _safe_divide(numerator: float, denominator: float) -> float:
     """Return numerator divided by denominator, or NaN for a zero denominator."""
     if denominator == 0:
         return np.nan
     return numerator / denominator
+
+
+def _sum_is_zero(values) -> bool:
+    """True when the sum of signed data is zero up to rounding error (4*sqrt(n)*eps*sum|x|)."""
+    values = np.asarray(values, dtype=float)
+    if values.size == 0:
+        return True
+    total = np.sum(values)
+    scale = np.sum(np.abs(values))
+    return bool(abs(total) <= 4 * np.sqrt(values.size) * _EPS * scale)
+
+
+def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:
+    """Histogram bin edges; undefined when the data range cannot be binned."""
+    try:
+        return np.histogram_bin_edges(data, bins=n_bins)
+    except ValueError as exc:
+        raise _Undefined(f"histogram bins cannot be built (values too large): {exc}") from exc
+
+
+def _mean(x: np.ndarray) -> float:
+    """Mean that is exactly the common value for a constant array."""
+    if x.size and x.min() == x.max():
+        return x[0]
+    return bn.nanmean(x)
+
+
+def _std(x: np.ndarray, mean: float) -> float:
+    """Population standard deviation by the two-pass formula."""
+    return np.sqrt(bn.nanmean((x - mean) ** 2))
+
 
 @dataclass
 class MetricInfo:
@@ -63,13 +115,140 @@ class MetricInfo:
     description: str
     abbreviation: str
 
+
+# Best value of every metric that has a fixed ideal (source: output.ideal_value in
+# audit/metrics.yaml). IQR, STD, MEAN, MEDIAN and Gini have no fixed ideal and are exempt.
+_BEST_VALUES = {
+    "MB": 0.0, "MAE": 0.0, "MedAE": 0.0, "RMSE": 0.0,
+    "R": 1.0, "SpearmanR": 1.0, "KendallTau": 1.0, "LCCC": 1.0, "EV": 1.0,
+    "NMSE": 0.0, "CRM": 0.0, "RE": 0.0, "EC": 1.0, "MASE": 0.0, "MAAPE": 0.0,
+    "A10": 1.0, "CI": 1.0, "ME": 0.0, "R2": 1.0, "MNB": 0.0, "MNAE": 0.0,
+    "FB": 0.0, "FAE": 0.0, "MFB": 0.0, "MFE": 0.0, "MAGE": 0.0, "GMB": 1.0,
+    "FAC2": 100.0, "MBD": 0.0, "RMSD": 0.0, "MAD": 0.0, "SD": 0.0, "SBF": 1.0,
+    "U95": 0.0, "TS": 0.0, "NSE": 1.0, "NNSE": 1.0, "RAE": 0.0, "VAF": 100.0,
+    "RSE": 0.0,
+    "KGE": (1.0, 1.0, 1.0, 1.0), "KGE2012": (1.0, 1.0, 1.0, 1.0),
+    "KGEdp": (1.0, 1.0, 1.0, 0.0), "DE": (1.0, 1.0, 0.0, 0.0),
+    "LME": (1.0,) * 5, "LCEf": (1.0,) * 6,
+    "WIA": 1.0, "WIAr": 1.0, "LCE": 1.0, "KSI": 0.0, "PHI": 1.0, "SUSE": 0.0,
+    "OVER": 0.0, "nESkew": 0.0, "nEKurt": 0.0, "MBF": 1.0, "RMBF": 0.0,
+    "NMBF": 1.0, "RNMBF": 0.0, "CPI": 0.0, "RED": 0.0, "FoM": 100.0,
+    "MSDdec": (0.0, 0.0, 0.0, 0.0), "SS": 1.0, "AD": 0.0, "KLD": 0.0,
+    "MPE": 0.0, "MAPE": 0.0, "sMAPE": 0.0, "CRPS": 0.0, "TAcc": 1.0, "U2": 0.0,
+    "BM": 1.0, "dCor": 1.0, "lambda": 1.0, "iqRMSE": 0.0,
+    "SMA": (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), "RNP": (1.0, 1.0, 1.0, 1.0),
+    "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "NAE": 0.0, "PCD": 1.0,
+}
+# Length of tuple results of exempt metrics (needed to build all-NaN tuples).
+_EXEMPT_TUPLE_LENGTHS = {"MEAN": 2, "MEDIAN": 2}
+
+_state = threading.local()
+
+
+def _is_finite(value) -> bool:
+    try:
+        return bool(np.isfinite(value))
+    except TypeError:
+        return True
+
+
+def _is_undefined_value(value) -> bool:
+    if isinstance(value, tuple):
+        return any(not _is_finite(v) for v in value)
+    return not _is_finite(value)
+
+
+def _without_infinities(value):
+    if isinstance(value, tuple):
+        return tuple(np.nan if np.isinf(v) else v for v in value)
+    return np.nan if np.isinf(value) else value
+
+
+def _matches_best(value, best) -> bool:
+    if isinstance(best, tuple):
+        if not isinstance(value, tuple) or len(value) != len(best):
+            return False
+        return bool(np.allclose(value, best, rtol=1e-9, atol=1e-9))
+    if isinstance(value, tuple):
+        return False
+    return bool(np.isclose(value, best, rtol=1e-9, atol=1e-9))
+
+
+def _best_output(best):
+    if isinstance(best, tuple):
+        return tuple(float(b) for b in best)
+    return float(best)
+
+
+def _apply_edge_case_rule(self, abbr, func, args, kwargs):
+    """Compute one metric and apply the edge-case rule to its result."""
+    undefined_reason = None
+    undefined = False
+    value = None
+    with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
+        warnings.simplefilter("always")
+        try:
+            value = func(self, *args, **kwargs)
+        except _ArgumentError:
+            raise
+        except _Undefined as exc:
+            undefined, undefined_reason = True, exc.reason
+        except ArithmeticError as exc:
+            undefined = True
+            undefined_reason = f"{type(exc).__name__}: {exc}"
+        if not undefined and _is_undefined_value(value):
+            undefined = True
+
+    # Pass through our own and non-RuntimeWarning warnings; drop NumPy/SciPy noise.
+    for item in caught:
+        category = item.category
+        if issubclass(category, RuntimeWarning) and not issubclass(category, MetricWarning):
+            continue
+        warnings.warn(item.message, stacklevel=3)
+
+    best = _BEST_VALUES.get(abbr)
+    if best is not None and self._is_perfect:
+        if not undefined and _matches_best(value, best):
+            return _best_output(best)
+        if undefined:
+            why = undefined_reason or self._undefined_causes_text()
+            detail = f"the formula is undefined here ({why})"
+        else:
+            detail = f"the formula itself gives {value!r} here"
+        warnings.warn(
+            f"{abbr}: value set to {best} by rule for a perfect forecast; {detail}.",
+            MetricWarning,
+            stacklevel=3,
+        )
+        return _best_output(best)
+
+    if undefined:
+        why = undefined_reason or self._undefined_causes_text()
+        warnings.warn(
+            f"{abbr}: result is undefined for these inputs ({why}); returning NaN.",
+            MetricWarning,
+            stacklevel=3,
+        )
+        if isinstance(value, tuple):
+            return _without_infinities(value)
+        length = (len(best) if isinstance(best, tuple)
+                  else _EXEMPT_TUPLE_LENGTHS.get(abbr))
+        return (np.nan,) * length if length else np.nan
+    return value
+
+
 class MetricRegistry:
     """Registry for error metrics to make the system extensible."""
     _metrics: Dict[str, MetricInfo] = {}
 
     @classmethod
     def register(cls, name: str, abbreviation: str, description: str = ""):
-        """Decorator to register a new metric."""
+        """Decorator to register a new metric.
+
+        The registered function is wrapped so that the edge-case rule (perfect
+        forecast value, NaN plus one MetricWarning when undefined, never inf)
+        is applied once, by the outermost metric call.
+        """
         def decorator(func):
             if abbreviation in cls._metrics:
                 existing = cls._metrics[abbreviation]
@@ -79,13 +258,24 @@ class MetricRegistry:
                         f"'{existing.name}' ({existing.function.__qualname__}); cannot also "
                         f"register '{name}' ({func.__qualname__}) under the same abbreviation."
                     )
+
+            @wraps(func)
+            def wrapper(self, *args, **kwargs):
+                if getattr(_state, "depth", 0):
+                    return func(self, *args, **kwargs)
+                _state.depth = 1
+                try:
+                    return _apply_edge_case_rule(self, abbreviation, func, args, kwargs)
+                finally:
+                    _state.depth = 0
+
             cls._metrics[abbreviation] = MetricInfo(
                 name=name,
-                function=func,
+                function=wrapper,
                 description=description,
                 abbreviation=abbreviation
             )
-            return func
+            return wrapper
         return decorator
 
     @classmethod
@@ -112,8 +302,8 @@ class ErrorMetrics:
             predictions: Array-like of predicted values
             observations: Array-like of observed values
         """
-        predictions = np.asarray(predictions, dtype=float)
-        observations = np.asarray(observations, dtype=float)
+        predictions = self._as_float_array(predictions)
+        observations = self._as_float_array(observations)
         if predictions.shape != observations.shape:
             raise ValueError(
                 "predictions and observations must have the same shape; got "
@@ -129,15 +319,90 @@ class ErrorMetrics:
             
         self.diff = self.predictions - self.observations
         self.sum_ = self.predictions + self.observations
-        self.pred_mean = bn.nanmean(self.predictions)
-        self.obs_mean = bn.nanmean(self.observations)
+        self.pred_mean = _mean(self.predictions)
+        self.obs_mean = _mean(self.observations)
 
-    def _normalized_error(self) -> np.ndarray:
-        """Compute normalized error nE = (pred - obs) / max(pred)."""
-        max_pred = np.nanmax(self.predictions) if self.N > 0 else np.nan
-        if np.isnan(max_pred) or np.isclose(max_pred, 0):
-            return np.full_like(self.predictions, np.nan, dtype=float)
-        return (self.predictions - self.observations) / max_pred
+    @staticmethod
+    def _as_float_array(values) -> np.ndarray:
+        if values is None:
+            raise ValueError("inputs contain no numeric values")
+        array = np.asarray(values, dtype=float)
+        if array.size and np.isnan(array).all():
+            raw = np.asarray(values, dtype=object).ravel()
+            if all(item is None for item in raw):
+                raise ValueError("inputs contain no numeric values")
+        return array
+
+    @cached_property
+    def _is_perfect(self) -> bool:
+        """True when predictions exactly equal observations after preprocessing."""
+        return bool(np.array_equal(self.predictions, self.observations))
+
+    @cached_property
+    def _obs_var(self) -> float:
+        return bn.nanmean((self.observations - self.obs_mean) ** 2)
+
+    @cached_property
+    def _pred_var(self) -> float:
+        return bn.nanmean((self.predictions - self.pred_mean) ** 2)
+
+    @cached_property
+    def _obs_std(self) -> float:
+        return np.sqrt(self._obs_var)
+
+    @cached_property
+    def _pred_std(self) -> float:
+        return np.sqrt(self._pred_var)
+
+    @cached_property
+    def _obs_mean_is_zero(self) -> bool:
+        return _sum_is_zero(self.observations)
+
+    @cached_property
+    def _pred_mean_is_zero(self) -> bool:
+        return _sum_is_zero(self.predictions)
+
+    def _over_obs_mean(self, numerator: float) -> float:
+        """Divide by the observation mean; NaN when the mean is zero up to rounding."""
+        if self._obs_mean_is_zero:
+            return np.nan
+        return numerator / self.obs_mean
+
+    @cached_property
+    def _residual_mean(self) -> float:
+        return _mean(self.diff)
+
+    @cached_property
+    def _residual_std(self) -> float:
+        """Two-pass standard deviation of the residual."""
+        return _std(self.diff, self._residual_mean)
+
+    def _undefined_causes(self) -> List[str]:
+        """Cheaply detect why a metric may be undefined for these inputs."""
+        p, o = self.predictions, self.observations
+        causes = []
+        if self.N < 2:
+            causes.append("too few points")
+        else:
+            if o.min() == o.max():
+                causes.append("observations do not vary")
+            if p.min() == p.max():
+                causes.append("predictions do not vary")
+        if not np.any(o):
+            causes.append("all observations are zero")
+        elif self._obs_mean_is_zero:
+            causes.append("observation mean is zero")
+        elif np.any(o == 0):
+            causes.append("zero observations present")
+        if np.any(p < 0) or np.any(o < 0):
+            causes.append("negative values present")
+        if max(np.max(np.abs(p)), np.max(np.abs(o))) > _LARGE_VALUE:
+            causes.append("values too large (overflow)")
+        return causes
+
+    def _undefined_causes_text(self) -> str:
+        causes = self._undefined_causes()
+        return ", ".join(causes) if causes else "a divisor is zero or the result is not finite"
 
     def _preprocess_data(self):
         """Remove NaNs and infinities from predictions and observations."""
@@ -164,8 +429,8 @@ class ErrorMetrics:
     def _linreg(self) -> Tuple[float, float]:
         x = self.predictions
         y = self.observations
-        x_mean = bn.nanmean(x)
-        y_mean = bn.nanmean(y)
+        x_mean = self.pred_mean
+        y_mean = self.obs_mean
         denominator = bn.nansum((x - x_mean) ** 2)
         if denominator == 0 or not np.isfinite(denominator):
             return np.nan, np.nan
@@ -245,28 +510,23 @@ class ErrorMetrics:
     @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement")
     def lccc(self) -> float:
         """Calculate Lin's Concordance Correlation Coefficient."""
-        r = self.correlation_coefficient()
-        pred_std = bn.nanstd(self.predictions)
-        obs_std = bn.nanstd(self.observations)
-        pred_mean = bn.nanmean(self.predictions)
-        obs_mean = bn.nanmean(self.observations)
-        
-        numerator = 2 * r * pred_std * obs_std
-        denominator = pred_std**2 + obs_std**2 + (pred_mean - obs_mean)**2
-        return _safe_divide(numerator, denominator)
+        covariance = bn.nanmean(
+            (self.predictions - self.pred_mean) * (self.observations - self.obs_mean)
+        )
+        denominator = self._pred_var + self._obs_var + (self.pred_mean - self.obs_mean) ** 2
+        return _safe_divide(2 * covariance, denominator)
 
     @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained")
     def ev(self) -> float:
         """Calculate Explained Variance."""
-        return 1 - _safe_divide(bn.nanvar(self.diff), bn.nanvar(self.observations))
+        return 1 - _safe_divide(bn.nanvar(self.diff), self._obs_var)
 
     @MetricRegistry.register("Normalized Mean Square Error", "NMSE", "Normalized mean square error")
     def nmse(self) -> float:
         """Calculate Normalized Mean Square Error."""
-        return _safe_divide(
-            bn.nanmean(self.diff**2),
-            bn.nanmean(self.predictions) * bn.nanmean(self.observations),
-        )
+        if self._obs_mean_is_zero or self._pred_mean_is_zero:
+            return np.nan
+        return _safe_divide(bn.nanmean(self.diff**2), self.pred_mean * self.obs_mean)
 
     @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass")
     def coefficient_of_residual_mass(self) -> float:
@@ -290,6 +550,8 @@ class ErrorMetrics:
         sum_observations = bn.nansum(self.observations)
         
         # Calculate CRM using the formula (∑Ŷ - ∑Y)/∑Y
+        if self._obs_mean_is_zero:
+            return np.nan
         return _safe_divide(sum_predictions - sum_observations, sum_observations)
 
     @MetricRegistry.register("Relative Error", "RE", "Relative Error")
@@ -354,11 +616,13 @@ class ErrorMetrics:
         Returns:
             float: MASE value
         """
+        if isinstance(m, (bool, np.bool_)) or not isinstance(m, (int, np.integer)) or m < 1:
+            raise _ArgumentError("m must be an integer >= 1")
         if self._n_dropped:
             warnings.warn(
                 f"MASE assumes evenly-spaced, time-ordered data, but {self._n_dropped} "
                 "invalid pair(s) were removed before calculating lags.",
-                RuntimeWarning,
+                MetricWarning,
                 stacklevel=2,
             )
 
@@ -510,7 +774,7 @@ class ErrorMetrics:
     def mean_fractional_bias(self) -> float:
         """Return pointwise mean fractional bias for nonnegative data."""
         if np.any(self.predictions < 0) or np.any(self.observations < 0):
-            raise ValueError("MFB requires nonnegative predictions and observations.")
+            raise _Undefined("MFB requires nonnegative predictions and observations (negative values present)")
         denominator = self.predictions + self.observations
         ratio = np.divide(2.0 * self.diff, denominator, out=np.zeros_like(self.diff), where=denominator != 0)
         return float(bn.nanmean(ratio))
@@ -519,7 +783,7 @@ class ErrorMetrics:
     def mean_fractional_error(self) -> float:
         """Return pointwise mean fractional absolute error for nonnegative data."""
         if np.any(self.predictions < 0) or np.any(self.observations < 0):
-            raise ValueError("MFE requires nonnegative predictions and observations.")
+            raise _Undefined("MFE requires nonnegative predictions and observations (negative values present)")
         denominator = self.predictions + self.observations
         ratio = np.divide(2.0 * np.abs(self.diff), denominator, out=np.zeros_like(self.diff), where=denominator != 0)
         return float(bn.nanmean(ratio))
@@ -554,8 +818,15 @@ class ErrorMetrics:
         Note: Requires positive values for both predictions and observations.
         """
         # Check for non-positive values
-        if np.any(self.predictions <= 0) or np.any(self.observations <= 0):
-            warnings.warn("GMB requires positive values. Non-positive values will be treated as NaN.")
+        nonpositive = (self.predictions <= 0) | (self.observations <= 0)
+        if np.all(nonpositive):
+            raise _Undefined("GMB requires positive values and no positive pair remains")
+        if np.any(nonpositive):
+            warnings.warn(
+                "GMB requires positive values. Non-positive values will be treated as NaN.",
+                MetricWarning,
+                stacklevel=2,
+            )
         
         # Calculate ratio, handling non-positive values
         ratio = self.predictions / self.observations
@@ -575,26 +846,22 @@ class ErrorMetrics:
     @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference")
     def mean_bias_difference(self) -> float:
         """Calculate mean bias difference."""
-        return 100 * _safe_divide(bn.nanmean(self.diff), self.obs_mean)
+        return 100 * self._over_obs_mean(bn.nanmean(self.diff))
 
     @MetricRegistry.register("Root Mean Square Difference", "RMSD", "Root Mean Square Difference")
     def root_mean_square_difference(self) -> float:
         """Calculate root mean square difference."""
-        return 100 * _safe_divide(np.sqrt(bn.nanmean(self.diff ** 2)), self.obs_mean)
+        return 100 * self._over_obs_mean(np.sqrt(bn.nanmean(self.diff ** 2)))
 
     @MetricRegistry.register("Mean Absolute Difference", "MAD", "Mean Absolute Difference")
     def mean_absolute_difference(self) -> float:
         """Calculate mean absolute difference."""
-        return 100 * _safe_divide(bn.nanmean(np.abs(self.diff)), self.obs_mean)
+        return 100 * self._over_obs_mean(bn.nanmean(np.abs(self.diff)))
 
     @MetricRegistry.register("Standard Deviation of Residual", "SD", "Standard Deviation of Residual")
     def standard_deviation_of_residual(self) -> float:
         """Calculate standard deviation of the residual."""
-        residual = self.diff
-        return 100 * _safe_divide(
-            np.sqrt(bn.nanmean(residual ** 2) - (bn.nanmean(residual) ** 2)),
-            self.obs_mean,
-        )
+        return 100 * self._over_obs_mean(self._residual_std)
 
     @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line")
     def slope_of_best_fit_line(self) -> float:
@@ -614,8 +881,13 @@ class ErrorMetrics:
     def t_statistic(self) -> float:
         """Calculate t-statistic."""
         mbd = self.mean_bias_difference()
-        rmsd = self.root_mean_square_difference()
-        return np.sqrt(_safe_divide((self.N - 1) * (mbd ** 2), rmsd ** 2 - mbd ** 2))
+        sd = self.standard_deviation_of_residual()
+        if np.isnan(mbd) or np.isnan(sd):
+            return np.nan
+        bias = self._residual_mean
+        if bias != 0 and self._residual_std <= self.N * _EPS * abs(bias):
+            raise _Undefined("residual spread is zero relative to the bias")
+        return _safe_divide(np.sqrt(self.N - 1) * abs(mbd), abs(sd))
 
     @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency")
     def nash_sutcliffe_efficiency(self) -> float:
@@ -665,9 +937,8 @@ class ErrorMetrics:
         Returns:
             float: VAF value as a percentage
         """
-        # Calculate means
-        obs_mean = bn.nanmean(self.observations)
-        pred_mean = bn.nanmean(self.predictions)
+        obs_mean = self.obs_mean
+        pred_mean = self.pred_mean
         
         # Calculate numerator: sum of cross-products of centered values
         numerator = bn.nansum((self.observations - obs_mean) * (self.predictions - pred_mean))
@@ -693,11 +964,15 @@ class ErrorMetrics:
         Returns:
             float: RSE value
         """
+        if isinstance(p, (bool, np.bool_)) or not isinstance(p, (int, np.integer)) or p < 0:
+            raise _ArgumentError("p must be an integer >= 0")
         # Calculate sum of squared residuals
         ss_res = bn.nansum(self.diff ** 2)
         
         # Calculate degrees of freedom (n - p - 1)
         df = self.N - p - 1
+        if df <= 0:
+            raise _Undefined("too few points for the residual degrees of freedom")
         
         # Calculate RSE
         return np.sqrt(ss_res / df)
@@ -713,11 +988,11 @@ class ErrorMetrics:
         Returns:
             Tuple[float, float, float, float]: (KGE value, r component, alpha component, beta component)
         """
-        std_obs = bn.nanstd(self.observations)
-        std_pred = bn.nanstd(self.predictions)
-        r = np.corrcoef(self.observations, self.predictions)[0, 1]
+        std_obs = self._obs_std
+        std_pred = self._pred_std
+        r = self._pearson_r
         alpha = _safe_divide(std_pred, std_obs)
-        beta = _safe_divide(self.pred_mean, self.obs_mean)
+        beta = self._over_obs_mean(self.pred_mean)
         kge = 1 - np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + (beta - 1) ** 2)
         return kge, r, alpha, beta
 
@@ -739,14 +1014,14 @@ class ErrorMetrics:
         Returns:
             Tuple[float, float, float, float]: (KGE value, r component, alpha component, beta component)
         """
-        std_obs = bn.nanstd(self.observations)
-        std_pred = bn.nanstd(self.predictions)
-        r = np.corrcoef(self.observations, self.predictions)[0, 1]
+        std_obs = self._obs_std
+        std_pred = self._pred_std
+        r = self._pearson_r
         # Alpha is ratio of coefficients of variation (CV)
-        cv_pred = std_pred / self.pred_mean
-        cv_obs = std_obs / self.obs_mean
-        alpha = cv_pred / cv_obs
-        beta = self.pred_mean / self.obs_mean
+        cv_pred = np.nan if self._pred_mean_is_zero else std_pred / self.pred_mean
+        cv_obs = self._over_obs_mean(std_obs)
+        alpha = _safe_divide(cv_pred, cv_obs)
+        beta = self._over_obs_mean(self.pred_mean)
         kge = 1 - np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + (beta - 1) ** 2)
         return kge, r, alpha, beta
 
@@ -771,12 +1046,12 @@ class ErrorMetrics:
         Returns:
             Tuple[float, float, float, float]: (KGE'' value, r component, alpha component, beta_n component)
         """
-        std_obs = bn.nanstd(self.observations)
-        std_pred = bn.nanstd(self.predictions)
-        r = np.corrcoef(self.observations, self.predictions)[0, 1]
-        alpha = std_pred / std_obs
+        std_obs = self._obs_std
+        std_pred = self._pred_std
+        r = self._pearson_r
+        alpha = _safe_divide(std_pred, std_obs)
         # Normalized bias: (mean_pred - mean_obs) / std_obs
-        beta_n = (self.pred_mean - self.obs_mean) / std_obs
+        beta_n = _safe_divide(self.pred_mean - self.obs_mean, std_obs)
         # Note: beta_n is squared directly, not (beta_n - 1)²
         kge_dp = 1 - np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + beta_n ** 2)
         return kge_dp, r, alpha, beta_n
@@ -807,10 +1082,10 @@ class ErrorMetrics:
         
         # --- 1. Timing Error (r) ---
         # Check for constant arrays (zero variance)
-        if np.std(obs) == 0 or np.std(sim) == 0:
+        if self._obs_std == 0 or self._pred_std == 0:
             r = np.nan
         else:
-            r = np.corrcoef(obs, sim)[0, 1]
+            r = self._pearson_r
         
         # --- Pre-processing: Remove zeros before FDC construction ---
         valid = obs > 0
@@ -836,7 +1111,8 @@ class ErrorMetrics:
         # Integrate using trapezoidal rule over normalized domain [0, 1]
         n = len(b_res)
         exceedance_prob = np.linspace(0, 1, n)
-        b_area = np.trapz(np.abs(b_res), exceedance_prob)
+        integrate = getattr(np, "trapezoid", None) or np.trapz
+        b_area = integrate(np.abs(b_res), exceedance_prob)
         
         # --- Final Calculation ---
         de = 1 - np.sqrt(b_rel_mean**2 + b_area**2 + (r - 1)**2)
@@ -869,22 +1145,11 @@ class ErrorMetrics:
         Returns:
             Tuple[float, float, float, float, float]: (LME value, r component, alpha component, beta component, slope_term component)
         """
-        std_obs = bn.nanstd(self.observations)
-        std_pred = bn.nanstd(self.predictions)
-        r = np.corrcoef(self.observations, self.predictions)[0, 1]
+        r = self._pearson_r
         
-        # Beta (Bias ratio)
-        if self.obs_mean == 0:
-            # If both are 0, beta is 1 (perfect). If only obs is 0, beta is inf.
-            beta = 1.0 if self.pred_mean == 0 else np.inf
-        else:
-            beta = self.pred_mean / self.obs_mean
-        
-        # Alpha (Variability ratio)
-        if std_obs == 0:
-            alpha = 1.0 if std_pred == 0 else np.inf
-        else:
-            alpha = std_pred / std_obs
+        # Beta (Bias ratio) and alpha (variability ratio); NaN when undefined
+        beta = self._over_obs_mean(self.pred_mean)
+        alpha = _safe_divide(self._pred_std, self._obs_std)
         
         # Slope Term (r * alpha)
         # This represents the slope of the regression line (sim = k * obs + c)
@@ -923,44 +1188,23 @@ class ErrorMetrics:
         Returns:
             Tuple[float, float, float, float, float, float]: (LCEf value, r component, alpha component, beta component, slope_1 component, slope_2 component)
         """
-        std_obs = bn.nanstd(self.observations)
-        std_pred = bn.nanstd(self.predictions)
-        r = np.corrcoef(self.observations, self.predictions)[0, 1]
+        r = self._pearson_r
         
-        # Beta (Bias ratio)
-        if self.obs_mean == 0:
-            beta = 1.0 if self.pred_mean == 0 else np.inf
-        else:
-            beta = self.pred_mean / self.obs_mean
-        
-        # Alpha (Variability ratio)
-        if std_obs == 0:
-            alpha = 1.0 if std_pred == 0 else np.inf
-        else:
-            alpha = std_pred / std_obs
+        # Beta (Bias ratio) and alpha (variability ratio); NaN when undefined
+        beta = self._over_obs_mean(self.pred_mean)
+        alpha = _safe_divide(self._pred_std, self._obs_std)
         
         # Slope Terms
         slope_1 = r * alpha  # Sim vs Obs slope
+        slope_2 = _safe_divide(r, alpha)  # Obs vs Sim slope term (NaN for flat simulation)
         
-        # Handle division by zero for slope_2
-        if alpha == 0:
-            # If alpha is 0 (flat simulation), slope_2 is undefined/infinite
-            slope_2 = np.inf
-        else:
-            slope_2 = r / alpha  # Obs vs Sim slope term
-        
-        # LCEf Calculation
-        # LCEf  = 1 - Euclidean distance of components from (1, 1, 1)
-        # If any component is inf, LCEf is -inf
-        if np.isinf(slope_2) or np.isinf(beta) or np.isinf(alpha):
-            lcef = -np.inf
-        else:
-            euclidean_dist = np.sqrt(
-                (slope_1 - 1) ** 2 +
-                (slope_2 - 1) ** 2 +
-                (beta - 1) ** 2
-            )
-            lcef = 1 - euclidean_dist
+        # LCEf = 1 - Euclidean distance of components from (1, 1, 1)
+        euclidean_dist = np.sqrt(
+            (slope_1 - 1) ** 2 +
+            (slope_2 - 1) ** 2 +
+            (beta - 1) ** 2
+        )
+        lcef = 1 - euclidean_dist
         
         return lcef, r, alpha, beta, slope_1, slope_2
 
@@ -970,7 +1214,7 @@ class ErrorMetrics:
         numerator = bn.nansum((self.predictions - self.observations) ** 2)
         denominator = bn.nansum((np.abs(self.predictions - self.obs_mean) + 
                                np.abs(self.observations - self.obs_mean)) ** 2)
-        return 1 - (numerator / denominator)
+        return 1 - _safe_divide(numerator, denominator)
 
     @MetricRegistry.register("Refined Index of Agreement", "WIAr", "Refined Index of Agreement (Willmott et al. 2012)")
     def refined_index_of_agreement(self) -> float:
@@ -1008,9 +1252,9 @@ class ErrorMetrics:
         B = c * bn.nansum(np.abs(self.observations - Om))
         
         if A <= B:
-            dr = 1 - A / B
+            dr = 1 - _safe_divide(A, B)
         else:
-            dr = 1 - B / A
+            dr = 1 - _safe_divide(B, A)
         
         return dr
 
@@ -1032,6 +1276,8 @@ class ErrorMetrics:
         Returns:
             KSI value
         """
+        if not isinstance(normed, (bool, np.bool_)):
+            raise _ArgumentError("normed must be a bool")
         ecdf_obs = self._ecdf_obs
         ecdf_fx = self._ecdf_pred
 
@@ -1052,8 +1298,8 @@ class ErrorMetrics:
     def phi(self, n_bins: int = 10) -> float:
         """Return normalized histogram intersection as a fraction in [0, 1]."""
         if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
-            raise ValueError("n_bins must be an integer >= 1")
-        edges = np.histogram_bin_edges(np.concatenate((self.predictions, self.observations)), bins=n_bins)
+            raise _ArgumentError("n_bins must be an integer >= 1")
+        edges = _bin_edges(np.concatenate((self.predictions, self.observations)), n_bins)
         pred_counts, _ = np.histogram(self.predictions, bins=edges)
         obs_counts, _ = np.histogram(self.observations, bins=edges)
         pred_probability = pred_counts / pred_counts.sum()
@@ -1071,11 +1317,11 @@ class ErrorMetrics:
     def suse(self, n_bins: int = 10) -> float:
         """Return the maximum scaled or unscaled Shannon entropy difference."""
         if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
-            raise ValueError("n_bins must be an integer >= 1")
-        common = np.histogram_bin_edges(np.concatenate((self.predictions, self.observations)), bins=n_bins)
+            raise _ArgumentError("n_bins must be an integer >= 1")
+        common = _bin_edges(np.concatenate((self.predictions, self.observations)), n_bins)
         scaled = abs(self._shannon_entropy(self.predictions, common) - self._shannon_entropy(self.observations, common))
-        pred_edges = np.histogram_bin_edges(self.predictions, bins=n_bins)
-        obs_edges = np.histogram_bin_edges(self.observations, bins=n_bins)
+        pred_edges = _bin_edges(self.predictions, n_bins)
+        obs_edges = _bin_edges(self.observations, n_bins)
         unscaled = abs(self._shannon_entropy(self.predictions, pred_edges) - self._shannon_entropy(self.observations, obs_edges))
         return float(max(scaled, unscaled))
 
@@ -1090,6 +1336,8 @@ class ErrorMetrics:
         Returns:
             Over-estimation value
         """
+        if not isinstance(normed, (bool, np.bool_)):
+            raise _ArgumentError("normed must be a bool")
         ecdf_obs = self._ecdf_obs
         ecdf_fx = self._ecdf_pred
 
@@ -1114,29 +1362,36 @@ class ErrorMetrics:
     @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread")
     def STD(self) -> float:
         """Calculate Standard Deviation."""
-        return bn.nanstd(self.observations)
+        return self._obs_std
 
     @MetricRegistry.register("Normalized Error Skewness", "nESkew", "Skewness of normalized error (Correndo et al. 2021)")
     def normalized_error_skewness(self) -> float:
         """Calculate skewness of the normalized error."""
-        ne = self._normalized_error()
+        ne = self._usable_normalized_error(3)
         if ne is None:
-            return np.nan
-        ne = ne[np.isfinite(ne)]
-        if len(ne) < 3:
             return np.nan
         return scipy_skew(ne, bias=False)
 
     @MetricRegistry.register("Normalized Error Kurtosis", "nEKurt", "Kurtosis of normalized error (Correndo et al. 2021)")
     def normalized_error_kurtosis(self) -> float:
         """Calculate kurtosis of the normalized error."""
-        ne = self._normalized_error()
+        ne = self._usable_normalized_error(4)
         if ne is None:
             return np.nan
-        ne = ne[np.isfinite(ne)]
-        if len(ne) < 4:
-            return np.nan
         return scipy_kurtosis(ne, fisher=True, bias=False)
+
+    def _usable_normalized_error(self, min_points: int) -> Optional[np.ndarray]:
+        """Finite normalized errors, or None when shape statistics are undefined."""
+        ne = self._normalized_error()
+        if ne is None:
+            return None
+        ne = ne[np.isfinite(ne)]
+        if len(ne) < min_points:
+            return None
+        center = _mean(ne)
+        if _std(ne, center) <= len(ne) * _EPS * abs(center):
+            return None  # constant normalized errors: shape statistics are noise
+        return ne
 
     def msd(self) -> float:
         """Calculate Mean Square Deviation. Available through msd_decomposition()."""
@@ -1149,8 +1404,9 @@ class ErrorMetrics:
     @MetricRegistry.register("Mean Bias Factor", "MBF", "Ratio of mean prediction to mean observation")
     def mean_bias_factor(self) -> float:
         """Return mean prediction divided by mean observation."""
-        if self.pred_mean <= 0 or self.obs_mean <= 0:
-            raise ValueError("MBF requires strictly positive prediction and observation means.")
+        if (self._pred_mean_is_zero or self._obs_mean_is_zero
+                or self.pred_mean <= 0 or self.obs_mean <= 0):
+            raise _Undefined("MBF requires strictly positive prediction and observation means")
         return float(self.pred_mean / self.obs_mean)
 
     @MetricRegistry.register("Relative Mean Bias Factor", "RMBF", "Absolute deviation of MBF from one")
@@ -1161,7 +1417,7 @@ class ErrorMetrics:
     @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor")
     def nmbf(self) -> float:
         """Calculate Normalized Mean Bias Factor."""
-        return _safe_divide(bn.nanmean(self.predictions), bn.nanmean(self.observations))
+        return self._over_obs_mean(self.pred_mean)
 
     @MetricRegistry.register("Relative Normalized Mean Bias Factor", "RNMBF", "Measure of relative bias factor")
     def rnmbf(self) -> float:
@@ -1207,12 +1463,12 @@ class ErrorMetrics:
     def nu(self) -> float:
         """Calculate Non-uniformity. Available through msd_decomposition()."""
         b1, _ = self.linear_regression()
-        return (1 - b1) ** 2 * bn.nanmean((self.predictions - bn.nanmean(self.predictions)) ** 2)
+        return (1 - b1) ** 2 * self._pred_var
 
     def lc(self) -> float:
         """Calculate Lack of Correlation. Available through msd_decomposition()."""
         _, r2 = self.linear_regression()
-        return (1 - r2) * bn.nanmean((self.observations - bn.nanmean(self.observations)) ** 2)
+        return (1 - r2) * self._obs_var
 
     @MetricRegistry.register("MSD Decomposition", "MSDdec", "Mean Square Deviation decomposition (Gauche)")
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
@@ -1240,7 +1496,7 @@ class ErrorMetrics:
     @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology")
     def skill_score_against_climatology(self) -> float:
         """Calculate skill score against climatology."""
-        climatology = np.full_like(self.observations, bn.nanmean(self.observations))
+        climatology = np.full_like(self.observations, self.obs_mean)
         ss_res = bn.nansum((self.predictions - self.observations) ** 2)
         ss_clim = bn.nansum((climatology - self.observations) ** 2)
         return 1 - _safe_divide(ss_res, ss_clim)
@@ -1269,8 +1525,12 @@ class ErrorMetrics:
         pred = np.abs(pred)
         obs = np.abs(obs)
         
-        pred = pred / bn.nansum(pred)
-        obs = obs / bn.nansum(obs)
+        pred_total = bn.nansum(pred)
+        obs_total = bn.nansum(obs)
+        if pred_total == 0 or obs_total == 0 or not np.isfinite(pred_total * obs_total):
+            return np.nan
+        pred = pred / pred_total
+        obs = obs / obs_total
     
         return bn.nansum(rel_entr(np.abs(obs), pred))
 
@@ -1317,12 +1577,18 @@ class ErrorMetrics:
             warnings.warn(
                 f"trend_accuracy fits a trend against sample index, but {self._n_dropped} "
                 "invalid pair(s) were removed and the index was compressed.",
-                RuntimeWarning,
+                MetricWarning,
                 stacklevel=2,
             )
-        obs_trend = np.polyfit(np.arange(len(self.observations)), self.observations, 1)[0]
-        pred_trend = np.polyfit(np.arange(len(self.predictions)), self.predictions, 1)[0]
-        return 1 - abs(obs_trend - pred_trend) / (abs(obs_trend) + 1e-10)
+        if self.N < 2:
+            raise _Undefined("TAcc needs at least 2 points to fit a trend")
+        index = np.arange(self.N) - (self.N - 1) / 2.0
+        spread = np.sum(index * index)
+        obs_trend = np.sum(index * (self.observations - self.obs_mean)) / spread
+        pred_trend = np.sum(index * (self.predictions - self.pred_mean)) / spread
+        if obs_trend == 0:
+            raise _Undefined("the observed trend is flat")
+        return 1 - abs(obs_trend - pred_trend) / abs(obs_trend)
 
     @MetricRegistry.register("Theil's Inequality Coefficient", "U2", "Theil's U2 coefficient")
     def theils_u2(self) -> float:
@@ -1349,6 +1615,9 @@ class ErrorMetrics:
         Args:
             c: Scaling constant (default=2) balancing numerator and denominator.
         """
+        if isinstance(c, (bool, np.bool_)) or not np.isscalar(c) or isinstance(c, str) \
+                or not np.isfinite(c) or c <= 0:
+            raise _ArgumentError("c must be finite and > 0")
         if self.N == 0:
             return np.nan
 
@@ -1403,7 +1672,7 @@ class ErrorMetrics:
         dcov2_yy = max(np.mean(B * B), 0.0)
 
         if dcov2_xx == 0 or dcov2_yy == 0:
-            return 0.0
+            return np.nan
 
         dcov_xy = np.sqrt(dcov2_xy)
         dcov_xx = np.sqrt(dcov2_xx)
@@ -1458,7 +1727,7 @@ class ErrorMetrics:
         q25 = np.percentile(self.observations, 25)
         iqr = q75 - q25
         if iqr == 0:
-            return np.inf
+            return np.nan
         return rmse / iqr
 
     @MetricRegistry.register("SMA Regression Metrics", "SMA", "SMA regression and error decomposition (Correndo et al. 2021)")
@@ -1482,14 +1751,14 @@ class ErrorMetrics:
         mean_obs = self.obs_mean
         mean_sim = self.pred_mean
 
-        std_obs = bn.nanstd(self.observations)
-        std_sim = bn.nanstd(self.predictions)
+        std_obs = self._obs_std
+        std_sim = self._pred_std
 
-        r = self.correlation_coefficient()
-        if np.isnan(r):
-            r = 0.0
-
-        slope_sma = np.sign(r) * (std_sim / std_obs) if std_obs != 0 else 0.0
+        r = self._pearson_r
+        if np.isnan(r) or std_obs == 0:
+            slope_sma = np.nan
+        else:
+            slope_sma = np.sign(r) * (std_sim / std_obs)
         intercept_sma = mean_sim - (slope_sma * mean_obs)
 
         mse = bn.nanmean(self.diff ** 2)
@@ -1525,18 +1794,20 @@ class ErrorMetrics:
             Tuple[float, float, float, float]: (RNP value, r component, alpha component, beta component)
         """
         # Calculate means
-        mean_sim = bn.nanmean(self.predictions)
-        mean_obs = bn.nanmean(self.observations)
+        mean_sim = self.pred_mean
+        mean_obs = self.obs_mean
         
-        # Calculate normalized flow duration curves
-        fdc_sim = np.sort(self.predictions / (mean_sim * self.N))
-        fdc_obs = np.sort(self.observations / (mean_obs * self.N))
-        
-        # Calculate alpha component (flow duration curve similarity)
-        rnp_alpha = 1 - 0.5 * bn.nansum(np.abs(fdc_sim - fdc_obs))
+        # Calculate normalized flow duration curves (undefined for a zero mean)
+        if self._pred_mean_is_zero or self._obs_mean_is_zero:
+            rnp_alpha = np.nan
+        else:
+            fdc_sim = np.sort(self.predictions / (mean_sim * self.N))
+            fdc_obs = np.sort(self.observations / (mean_obs * self.N))
+            # Calculate alpha component (flow duration curve similarity)
+            rnp_alpha = 1 - 0.5 * bn.nansum(np.abs(fdc_sim - fdc_obs))
         
         # Calculate beta component (mean ratio)
-        rnp_beta = _safe_divide(mean_sim, mean_obs)
+        rnp_beta = self._over_obs_mean(mean_sim)
         
         # Calculate r component (Spearman correlation)
         from scipy.stats import spearmanr
@@ -1553,7 +1824,7 @@ class ErrorMetrics:
             return self._normalized_error_cache
 
         max_pred = bn.nanmax(self.predictions)
-        if not np.isfinite(max_pred) or np.isclose(max_pred, 0.0):
+        if not np.isfinite(max_pred) or max_pred == 0:
             self._normalized_error_cache = None
             return self._normalized_error_cache
 
@@ -1564,7 +1835,7 @@ class ErrorMetrics:
     def taylor_skill_score(self) -> float:
         """Calculate Taylor skill score."""
         r = self.correlation_coefficient()
-        std_ratio = _safe_divide(np.std(self.predictions), np.std(self.observations))
+        std_ratio = _safe_divide(self._pred_std, self._obs_std)
         return _safe_divide(
             4 * (1 + r)**4,
             (_safe_divide(1, std_ratio) + std_ratio)**2 * (1 + 1)**4,
@@ -1614,8 +1885,8 @@ class ErrorMetrics:
         return np.sqrt(
             np.mean(
                 (
-                    (self.predictions - np.mean(self.predictions))
-                    - (self.observations - np.mean(self.observations))
+                    (self.predictions - self.pred_mean)
+                    - (self.observations - self.obs_mean)
                 )
                 ** 2
             )
@@ -1632,6 +1903,8 @@ class ErrorMetrics:
         Returns:
             float: The MSLE value
         """
+        if np.any(self.predictions < 0) or np.any(self.observations < 0):
+            raise _Undefined("MSLE needs values of 0 or more")
         # Add 1 to avoid log(0)
         log_pred = np.log1p(self.predictions)
         log_obs = np.log1p(self.observations)
@@ -1640,10 +1913,12 @@ class ErrorMetrics:
     @MetricRegistry.register("Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation")
     def nmaep(self, p: float = 1.0) -> float:
         """Return generalized absolute p-error normalized by mean observation."""
+        if p is None or isinstance(p, str) or not np.isscalar(p):
+            raise _ArgumentError("p must be a positive number")
         if isinstance(p, (bool, np.bool_)) or not np.isfinite(p) or p <= 0:
-            raise ValueError("p must be finite and > 0")
-        if self.obs_mean == 0:
-            raise ValueError("NMAEp is undefined when the observation mean is zero.")
+            raise _ArgumentError("p must be finite and > 0")
+        if self._obs_mean_is_zero:
+            raise _Undefined("NMAEp is undefined when the observation mean is zero")
         lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
         return float(lp_norm / np.abs(self.obs_mean))
 
@@ -1694,8 +1969,10 @@ class ErrorMetrics:
         score = 0.0
         total_losses = bn.nansum(self.observations)
         
-        if total_losses == 0:
-            return np.nan
+        if _sum_is_zero(self.observations):
+            raise _Undefined("the observations sum to zero, so there is nothing to rank")
+        if not np.isfinite(total_losses):
+            raise _Undefined("the observation total is not finite (values too large)")
             
         for i in range(self.N):
             loc = sort_indices[i]
@@ -1729,6 +2006,13 @@ class ErrorMetrics:
         
         Note: Requires at least 2 data points for calculation.
         """
+        if self._n_dropped:
+            warnings.warn(
+                f"PCD compares consecutive points, but {self._n_dropped} invalid "
+                "pair(s) were removed and the neighbors were compressed.",
+                MetricWarning,
+                stacklevel=2,
+            )
         if self.N < 2:
             return np.nan
             

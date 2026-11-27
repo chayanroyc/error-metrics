@@ -14,7 +14,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | --- | ---: | ---: |
 | bias | 10 | 11 |
 | core error | 9 | 10 |
-| correlation and agreement | 11 | 12 |
+| correlation and agreement | 11 | 11 |
 | diagnostic and decomposition | 2 | 2 |
 | distribution and statistical comparison | 13 | 13 |
 | efficiency and environmental evaluation | 18 | 18 |
@@ -29,7 +29,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
 | `possible-defect` | 1 | High |
-| `definition-variant` | 25 | Medium |
+| `definition-variant` | 24 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 7 | Low |
 | `test-gap` | 3 | Low |
@@ -4691,12 +4691,12 @@ No public parameters.
 - Registered method: `duveiller_agreement_coefficient`
 - Category: correlation and agreement
 - Return shape: scalar
-- Implemented range: nominally [-1, 1] with runtime roundoff possible
+- Implemented range: [0, 1]
 - Ideal value: 1
 
 #### Implemented behavior
 
-- Formula: 1-MSE/(population variance(observation)+population variance(prediction)+(mean(observation)-mean(prediction))^2).
+- Formula: 1-MSE/(population variance(observation)+population variance(prediction)+(mean(observation)-mean(prediction))^2+kappa), kappa = 0 if the population covariance >= 0, otherwise 2|covariance|; exactly 0 when the covariance is negative.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
@@ -4722,24 +4722,23 @@ No public parameters.
   - [Revisiting the concept of a symmetric index of agreement for continuous datasets](https://doi.org/10.1038/srep19401) — Duveiller, Fasbender, and Meroni (2016), primary. Supports: Defines the symmetric lambda agreement coefficient including the negative-covariance correction.
   - [Author Correction: Revisiting the concept of a symmetric index of agreement for continuous datasets](https://doi.org/10.1038/s41598-022-23771-z) — Duveiller, Fasbender, and Meroni (2022), primary. Supports: Corrects the published kappa equation and confirms that kappa is not divided by sample size.
 - Known variants:
-  - Runtime omits kappa and is algebraically Lin's CCC when its denominator is nonzero.
+  - With nonnegative covariance lambda equals Lin's CCC (LCCC); with negative covariance lambda is 0 and LCCC is negative. Versions before 0.2.0 omitted kappa.
 
 #### Characterization and tests
 
 - Ordinary case: [1,3,5] versus [2,3,4] has MSE 2/3, variance sum 10/3, zero bias, and lambda 0.8.
-- Edge case: Perfect negative association [1,2,3] versus [3,2,1] returns -1 rather than corrected lambda zero; identical constants return one.
+- Edge case: Perfect negative association [1,2,3] versus [3,2,1] returns exactly 0 (LCCC returns -1); identical constants return one.
 - Existing tests:
   - tests/test_error_metrics.py::test_duveiller_agreement_coefficient
 - Characterization tests:
   - tests/audit/test_characterization_batch_8.py::test_duveiller_coefficient_uses_population_variances_and_bias
   - tests/audit/test_characterization_batch_8.py::test_zero_short_constant_and_regression_failure_behaviors
+  - tests/test_formula_fixes.py::test_lambda_adds_kappa_and_is_zero_for_negative_covariance
+  - tests/test_formula_fixes.py::test_lambda_equals_lccc_for_nonnegative_covariance
 
 #### Findings and recommended future action
 
-- `definition-variant`
-  - Evidence: Runtime omits Duveiller's kappa correction and therefore equals CCC; perfect negative association returns -1 while corrected lambda is zero.
-  - Impact: Negative-covariance datasets leave canonical lambda's [0,1] range and have a different interpretation.
-  - Recommended future action: Document the CCC-like runtime formula and consider the corrected coefficient only as a separately approved compatibility change.
+- No reviewed findings.
 
 <a id="metric-iqrmse"></a>
 ### `iqRMSE` — Inter-Quartile RMSE

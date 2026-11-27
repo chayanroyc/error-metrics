@@ -1936,17 +1936,33 @@ class ErrorMetrics:
             Revisiting the concept of a symmetric index of agreement for continuous datasets.
             Scientific Reports, 6, 19401. https://doi.org/10.1038/srep19401
 
-        Formula:
-            lambda = 1 - MSE / (Var(obs) + Var(pred) + MBE^2)
+        Formula (eqs 13 to 15, per-n form):
+            lambda = 1 - MSE / (Var(obs) + Var(pred) + MBE^2 + kappa)
+            kappa = 0 if r >= 0, otherwise 2 * |Cov(obs, pred)|
 
         Where:
             MSE = mean squared error between predictions and observations
-            Var(obs) and Var(pred) are population variances (mean of squared deviations)
+            Var(obs), Var(pred) and Cov are population moments (means of products of deviations)
             MBE = mean(obs) - mean(pred) (mean bias error)
+            r >= 0 is decided by the sign of the covariance, which gives the same answer
+            whenever r is defined (r is NaN for a constant series, where Cov is 0).
+
+        When Cov < 0, MSE = Var(obs) + Var(pred) + MBE^2 - 2 Cov = Var(obs) + Var(pred)
+        + MBE^2 + kappa, so the numerator equals the denominator and lambda is exactly 0.
+        When Cov >= 0, kappa = 0 and lambda equals Lin's CCC (LCCC).
+
+        Range = [0, 1]. Best value is 1. Bigger is better. Before 0.2.0 kappa was
+        missing, so the value equaled LCCC and could be negative.
 
         Returns:
-            float: Duveiller's agreement coefficient in (-inf, 1], where 1 indicates perfect agreement.
+            float: Duveiller's agreement coefficient in [0, 1], where 1 indicates perfect agreement.
         """
+        covariance = bn.nanmean(
+            (self.predictions - self.pred_mean) * (self.observations - self.obs_mean)
+        )
+        if covariance < 0:
+            # With kappa = 2|Cov| the denominator equals MSE exactly; return 0.0, not a rounding residue.
+            return 0.0
         mse = bn.nanmean(self.diff ** 2)
         var_obs = bn.nanmean((self.observations - self.obs_mean) ** 2)
         var_pred = bn.nanmean((self.predictions - self.pred_mean) ** 2)

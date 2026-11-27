@@ -299,3 +299,37 @@ def test_ratio_share_zero_pair_rules():
     assert metrics._ratio_share(0.5, 2.0) == pytest.approx(2 / 5)
     assert metrics.a_index(0.2) == pytest.approx(2 / 5)
     assert ErrorMetrics([0, 0], [0, 0]).a_index() == 1.0
+
+
+def test_lambda_adds_kappa_and_is_zero_for_negative_covariance():
+    # Obs [1, 2, 3], pred [3, 2, 1]: covariance -2/3, kappa 4/3, MSE = denominator = 8/3, so lambda is 0.
+    metrics = ErrorMetrics([3, 2, 1], [1, 2, 3])
+    assert metrics.duveiller_agreement_coefficient() == 0.0
+    assert metrics.lccc() == pytest.approx(-1.0)  # LCCC is unchanged
+    rng = np.random.default_rng(3)
+    for _ in range(50):
+        obs = rng.normal(size=8)
+        pred = -obs + rng.normal(scale=0.3, size=8) + rng.normal()
+        em = ErrorMetrics(pred, obs)
+        if np.cov(obs, pred, bias=True)[0, 1] < 0:
+            assert em.duveiller_agreement_coefficient() == 0.0
+            assert em.lccc() < 0
+
+
+def test_lambda_equals_lccc_for_nonnegative_covariance():
+    assert ErrorMetrics([1, 3, 5], [2, 3, 4]).duveiller_agreement_coefficient() == pytest.approx(0.8)
+    rng = np.random.default_rng(4)
+    for _ in range(50):
+        obs = rng.normal(size=10)
+        pred = obs + rng.normal(scale=0.5, size=10) + 0.3
+        em = ErrorMetrics(pred, obs)
+        assert em.duveiller_agreement_coefficient() == pytest.approx(em.lccc())
+        assert 0.0 <= em.duveiller_agreement_coefficient() <= 1.0
+    # Covariance exactly 0 (constant prediction): kappa is 0, lambda equals LCCC.
+    flat = ErrorMetrics([2, 2, 2], [1, 2, 3])
+    assert flat.duveiller_agreement_coefficient() == pytest.approx(flat.lccc())
+
+
+def test_lambda_constant_series():
+    assert ErrorMetrics([2, 2, 2], [1, 1, 1]).duveiller_agreement_coefficient() == pytest.approx(0.0)
+    assert ErrorMetrics([1, 1], [1, 1]).duveiller_agreement_coefficient() == 1.0

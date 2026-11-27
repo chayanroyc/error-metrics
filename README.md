@@ -304,7 +304,7 @@ supported; otherwise they are marked context-dependent.
 | `U2` | Theil's Inequality Coefficient | `theils_u2` | Theil's U2 coefficient | [0, ∞) | `0` |
 | `BM` | Berry-Mielke Index | `berry_mielke_score` | Berry & Mielke's agreement score | Context-dependent | `1` |
 | `dCor` | Distance Correlation | `distance_correlation` | Distance correlation (Székely et al. 2007) | [0, 1] | `1` |
-| `lambda` | Duveiller Agreement Coefficient | `duveiller_agreement_coefficient` | Symmetric agreement coefficient (Duveiller et al. 2016) | (-∞, 1] | `1` |
+| `lambda` | Duveiller Agreement Coefficient | `duveiller_agreement_coefficient` | Symmetric agreement coefficient with the kappa correction (Duveiller et al. 2016) | [0, 1] | `1` |
 | `iqRMSE` | Inter-Quartile RMSE | `interquartile_rmse` | Inter-Quartile Root Mean Squared Error | [0, ∞) | `0` |
 | `SMA` | SMA Regression Metrics | `sma_metrics` | SMA regression and error decomposition (Correndo et al. 2021) | Context-dependent | Context-dependent |
 | `RNP` | Non-parametric KGE | `rnp` | Non-parametric Kling-Gupta efficiency | Context-dependent | `1` |

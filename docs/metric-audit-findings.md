@@ -9,7 +9,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 1 |
-| Medium | 38 |
+| Medium | 37 |
 | Low | 57 |
 
 ## Evidence-backed possible defects
@@ -44,7 +44,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `CPI` ](metric-audit.md#metric-cpi) | Gueymard 2014 eq 16 expresses KSI, OVER and RMSE in percent; runtime requests raw KSI and raw OVER and uses raw RMSE (Solar Forecast Arbiter form). | Runtime CPI has data units and is not comparable to the all-percent index. | Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval. |
 | [ `RED` ](metric-audit.md#metric-red) | Runtime computes RMS pointwise relative error; the cited EPRI RED instead takes the quadrature of normalized mean difference, normalized spread difference, and correlation discrepancy. | Runtime measures paired pointwise relative residuals, while cited RED summarizes differences in mean, variability, and association; their values and interpretation are not interchangeable. | Document the exact RMS-relative formula or rename before any runtime change. |
 | [ `U2` ](metric-audit.md#metric-u2) | Runtime normalizes by observation RMS rather than by the error of a lagged naive forecast. | Zero and one do not carry canonical U2's naive-benchmark interpretation. | Rename or document the implemented normalized RMSE; change behavior only with compatibility approval. |
-| [ `lambda` ](metric-audit.md#metric-lambda) | Runtime omits Duveiller's kappa correction and therefore equals CCC; perfect negative association returns -1 while corrected lambda is zero. | Negative-covariance datasets leave canonical lambda's [0,1] range and have a different interpretation. | Document the CCC-like runtime formula and consider the corrected coefficient only as a separately approved compatibility change. |
 | [ `NMAEp` ](metric-audit.md#metric-nmaep) | No located primary source establishes the exact name NMAEp with normalization by absolute observation mean. | The metric can be mistaken for a standard Lp norm or for other normalized p-error denominators. | Document the exact power-mean numerator and mean-observation denominator without implying a universal convention. |
 | [ `Gini` ](metric-audit.md#metric-gini) | Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. | Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative. | Document unnormalized signed scale, outcome-domain restrictions, and tie behavior; do not claim range [0,1]. |
 

@@ -55,11 +55,11 @@ def test_distance_correlation_matches_biased_double_centered_distance_matrices()
     assert ErrorMetrics(predictions, observations).distance_correlation() == pytest.approx(expected)
 
 
-def test_duveiller_coefficient_uses_population_variances_and_bias():
+def test_duveiller_coefficient_uses_population_variances_bias_and_kappa():
     metrics = ErrorMetrics([1, 3, 5], [2, 3, 4])
     # MSE=2/3, both population variances sum to 10/3, and mean bias is zero.
     assert metrics.duveiller_agreement_coefficient() == pytest.approx(1 - (2 / 3) / (10 / 3))
-    assert ErrorMetrics([1, 2, 3], [3, 2, 1]).duveiller_agreement_coefficient() == pytest.approx(-1)
+    assert ErrorMetrics([1, 2, 3], [3, 2, 1]).duveiller_agreement_coefficient() == 0.0  # kappa makes it 0; LCCC is -1
 
 
 def test_sma_tuple_order_and_component_meanings_are_executable():

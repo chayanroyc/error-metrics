@@ -124,5 +124,5 @@ def test_registry_is_exact_89_metric_superset():
     assert set(BASELINE_MAPPINGS) == BASELINE_ABBREVIATIONS
     assert {key: mappings[key] for key in BASELINE_MAPPINGS} == BASELINE_MAPPINGS
     assert {key: mappings[key] for key in RECOVERED_MAPPINGS} == RECOVERED_MAPPINGS
-    assert len(registry) == len(set(registry)) == 89
+    assert len(registry) == len(set(registry)) == len(BASELINE_ABBREVIATIONS) + len(RECOVERED_MAPPINGS)
     assert not {"MSD", "SB", "NU", "LC"} & registry.keys()

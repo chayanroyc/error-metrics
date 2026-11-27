@@ -73,11 +73,13 @@ def test_constant_identical_series_expose_denominator_failures():
         assert np.isnan(metrics.least_squares_combined_efficiency()[0])
         assert np.isnan(metrics.legates_coefficient_of_efficiency())
         assert np.isnan(metrics.ksi())
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        for method in ("modified_kling_gupta_efficiency", "kling_gupta_efficiency_double_prime", "willmotts_index_of_agreement", "refined_index_of_agreement"):
-            with pytest.raises(ZeroDivisionError):
-                getattr(metrics, method)()
+    with pytest.warns(RuntimeWarning):
+        assert metrics.modified_kling_gupta_efficiency() == pytest.approx((np.nan, np.nan, np.nan, 1.0), nan_ok=True)
+    with pytest.warns(RuntimeWarning):
+        assert metrics.kling_gupta_efficiency_double_prime() == pytest.approx((np.nan,) * 4, nan_ok=True)
+    for method in ("willmotts_index_of_agreement", "refined_index_of_agreement"):
+        with pytest.warns(RuntimeWarning):
+            assert np.isnan(getattr(metrics, method)())
 
 
 def test_zero_observation_mean_distinguishes_ratio_and_normalized_bias_variants():
@@ -87,8 +89,8 @@ def test_zero_observation_mean_distinguishes_ratio_and_normalized_bias_variants(
         assert metrics.kling_gupta_efficiency_double_prime() == pytest.approx((1 - np.sqrt(6), 1, 1, np.sqrt(6)))
         assert metrics.liu_model_efficiency()[0] == -np.inf
         assert metrics.least_squares_combined_efficiency()[0] == -np.inf
-    with pytest.raises(ZeroDivisionError):
-        metrics.modified_kling_gupta_efficiency()
+    with pytest.warns(RuntimeWarning, match="divide by zero"):
+        assert metrics.modified_kling_gupta_efficiency() == (-np.inf, 1.0, 0.0, np.inf)
 
 
 def test_diagnostic_efficiency_requires_two_positive_observations():

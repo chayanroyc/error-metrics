@@ -3,7 +3,6 @@ import pytest
 from error_metrics import ErrorMetrics
 import numpy.ma as ma
 import numpy.random as rn
-import bottleneck as bn
 from scipy.stats import skew as scipy_skew, kurtosis as scipy_kurtosis
 
 @pytest.fixture

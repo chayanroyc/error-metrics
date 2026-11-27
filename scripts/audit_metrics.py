@@ -519,7 +519,7 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
     lines = [
         "# Metric Audit Findings and Phase 2 Proposal",
         "",
-        "This synthesis is generated from the 89 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.",
+        f"This synthesis is generated from the {len(metrics)} reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.",
         "",
         "## Review-priority summary",
         "",
@@ -597,12 +597,13 @@ def _live_registry() -> Mapping[str, Any]:
 
 
 def _validate_command() -> int:
-    errors = validate_inventory(load_inventory(INVENTORY_PATH), _live_registry())
+    inventory = load_inventory(INVENTORY_PATH)
+    errors = validate_inventory(inventory, _live_registry())
     if errors:
         for error in errors:
             print(error)
         return 1
-    print("Inventory valid: 89 metrics")
+    print(f"Inventory valid: {len(inventory['metrics'])} metrics")
     return 0
 
 

@@ -2,9 +2,45 @@
 
 import numpy as np
 try:
-    import bottleneck as bn
+    import bottleneck as _bottleneck
+    _HAS_BOTTLENECK = True
 except ImportError:
-    bn = np
+    _bottleneck = None
+    _HAS_BOTTLENECK = False
+
+
+def _make_nan_reducer(name):
+    """Wrap a nan-reduction so results do not depend on bottleneck.
+
+    bottleneck returns Python scalars for 0-d results while NumPy returns
+    NumPy scalars. Python floats raise on division by zero or overflow, so
+    0-d results are normalized to NumPy scalars; array results are unchanged.
+    """
+    backend = _bottleneck if _HAS_BOTTLENECK else np
+    func = getattr(backend, name)
+
+    def reducer(a, *args, **kwargs):
+        result = func(a, *args, **kwargs)
+        if np.ndim(result) == 0 and not isinstance(result, np.generic):
+            result = np.asarray(result)[()]
+        return result
+
+    reducer.__name__ = name
+    reducer.__qualname__ = name
+    return reducer
+
+
+class _NanReductions:
+    """Internal shim exposing the nan-reductions used by this module."""
+    nanmean = staticmethod(_make_nan_reducer("nanmean"))
+    nansum = staticmethod(_make_nan_reducer("nansum"))
+    nanstd = staticmethod(_make_nan_reducer("nanstd"))
+    nanmedian = staticmethod(_make_nan_reducer("nanmedian"))
+    nanmax = staticmethod(_make_nan_reducer("nanmax"))
+    nanvar = staticmethod(_make_nan_reducer("nanvar"))
+
+
+bn = _NanReductions()
 from typing import Dict, List, Tuple, Union, Callable, Optional
 from dataclasses import dataclass
 from functools import cached_property, wraps

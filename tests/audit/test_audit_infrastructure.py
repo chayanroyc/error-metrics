@@ -94,7 +94,7 @@ def test_inventory_matches_live_registry_order_and_identity():
     registry = MetricRegistry.get_all_metrics()
 
     assert list(inventory["metrics"]) == list(registry)
-    assert len(inventory["metrics"]) == 89
+    assert len(inventory["metrics"]) == len(registry)
     assert [
         (abbreviation, record["name"], record["method"])
         for abbreviation, record in inventory["metrics"].items()
@@ -190,7 +190,7 @@ def test_renderer_emits_a_complete_anchored_section_for_every_metric():
     inventory = audit_metrics.load_inventory(INVENTORY_PATH)
     rendered = audit_metrics.render_markdown(inventory)
 
-    assert rendered.count('<a id="metric-') == 89
+    assert rendered.count('<a id="metric-') == len(inventory["metrics"]) == len(MetricRegistry.get_all_metrics())
     assert '<a id="metric-mb"></a>\n### `MB` — Mean Bias' in rendered
     assert "#### Scientific basis" in rendered
     canonical_definition = inventory["metrics"]["MB"]["scientific_basis"][
@@ -233,7 +233,7 @@ def test_final_inventory_is_complete_and_characterized():
     inventory = load_audit_module().load_inventory(INVENTORY_PATH)
     records = inventory["metrics"].values()
 
-    assert len(inventory["metrics"]) == 89
+    assert len(inventory["metrics"]) == len(MetricRegistry.get_all_metrics())
     assert all(record["status"] == "complete" for record in records)
     assert all(record["verification"]["ordinary_case"].strip() for record in records)
     assert all(record["verification"]["edge_case"].strip() for record in records)
@@ -290,7 +290,7 @@ def test_validate_cli_runs_from_repository_root():
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout == "Inventory valid: 89 metrics\n"
+    assert result.stdout == f"Inventory valid: {len(MetricRegistry.get_all_metrics())} metrics\n"
 
 
 def test_validator_is_total_for_non_object_scientific_basis():

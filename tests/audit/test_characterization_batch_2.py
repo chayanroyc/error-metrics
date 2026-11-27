@@ -67,8 +67,8 @@ def test_maape_uses_canonical_zero_actual_contributions():
         for method in ("coefficient_of_residual_mass", "relative_error", "mean_absolute_scaled_error", "efficiency_coefficient", "coefficient_of_determination", "mean_normalized_bias"):
             assert np.isnan(getattr(zeros, method)())
     assert zeros.mean_arctangent_absolute_percentage_error() == pytest.approx(0.0)
-    with pytest.warns(RuntimeWarning), pytest.raises(ZeroDivisionError):
-        zeros.confidence_index()
+    with pytest.warns(RuntimeWarning):
+        assert np.isnan(zeros.confidence_index())
     assert zeros.a10_index() == pytest.approx(0.0)
     assert zeros.max_error() == pytest.approx(0.0)
 

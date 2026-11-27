@@ -107,6 +107,15 @@ Each metric now computes its published formula. Example values are old -> new.
   `ValueError` that says the value must be a real number. `BM(c=1j)` and
   `NMAEp(p=1j)` raised `TypeError` before.
 
+### Documentation
+
+- Every metric docstring states its formula, range, best value, NaN cases
+  and sources. Each source in `audit/metrics.yaml` was checked against
+  Crossref, and `tests/test_docstring_sources.py` fails if a docstring
+  drops one.
+- `KSI` and `OVER` with `normed=True` return NaN with a warning when the
+  pooled value range overflows. They returned 0.0 before.
+
 ### Internal
 
 - Metrics with the same formula now share one private engine (NSE/EC/SS, MAE/CRPS/MAGE, MFE/FAE, MAPE/RE, MPE/MNB, MBD/CRM, RMBF/RNMBF, EV/VAF, LCCC/lambda); values are unchanged, and the only warning text that changed is RNMBF with a zero observation mean, which now names its reason.

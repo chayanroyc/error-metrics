@@ -83,6 +83,10 @@ def _points(n: int) -> str:
     return f"{n} point" if n == 1 else f"{n} points"
 
 
+def _steps(n: int) -> str:
+    return f"{n} step" if n == 1 else f"{n} steps"
+
+
 def _because_of(exc: BaseException) -> str:
     """Clause "of a {Type}: {text}" for an exception, with no double period."""
     kind = type(exc).__name__
@@ -155,11 +159,11 @@ _BEST_VALUES = {
     "U95": 0.0, "TS": 0.0, "NSE": 1.0, "NNSE": 1.0, "RAE": 0.0, "VAF": 100.0,
     "RSE": 0.0,
     "KGE": (1.0, 1.0, 1.0, 1.0), "KGE2012": (1.0, 1.0, 1.0, 1.0),
-    "KGEdp": (1.0, 1.0, 1.0, 0.0), "DE": (1.0, 1.0, 0.0, 0.0),
+    "KGEdp": (1.0, 1.0, 1.0, 0.0), "DE": (0.0, 1.0, 0.0, 0.0),
     "LME": (1.0,) * 5, "LCEf": (1.0,) * 6,
     "WIA": 1.0, "WIAr": 1.0, "LCE": 1.0, "KSI": 0.0, "PHI": 1.0, "SUSE": 0.0,
     "OVER": 0.0, "nESkew": 0.0, "nEKurt": 0.0, "MBF": 1.0, "RMBF": 0.0,
-    "NMBF": 1.0, "RNMBF": 0.0, "CPI": 0.0, "RED": 0.0, "FoM": 100.0,
+    "NMBF": 0.0, "RNMBF": 0.0, "CPI": 0.0, "RED": 0.0, "FoM": 100.0,
     "MSDdec": (0.0, 0.0, 0.0, 0.0), "SS": 1.0, "AD": 0.0, "KLD": 0.0,
     "MPE": 0.0, "MAPE": 0.0, "sMAPE": 0.0, "CRPS": 0.0, "TAcc": 1.0, "U2": 0.0,
     "BM": 1.0, "dCor": 1.0, "lambda": 1.0, "iqRMSE": 0.0,
@@ -549,10 +553,14 @@ class ErrorMetrics:
         denominator = self._pred_var + self._obs_var + (self.pred_mean - self.obs_mean) ** 2
         return _safe_divide(2 * covariance, denominator)
 
+    def _explained_variance_ratio(self) -> float:
+        """Return 1 - Var(obs - pred) / Var(obs); shared by EV and VAF."""
+        return 1 - _safe_divide(bn.nanvar(self.diff), self._obs_var)
+
     @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained")
     def ev(self) -> float:
         """Calculate Explained Variance."""
-        return 1 - _safe_divide(bn.nanvar(self.diff), self._obs_var)
+        return self._explained_variance_ratio()
 
     @MetricRegistry.register("Normalized Mean Square Error", "NMSE", "Normalized mean square error")
     def nmse(self) -> float:
@@ -565,26 +573,27 @@ class ErrorMetrics:
     def coefficient_of_residual_mass(self) -> float:
         """
         Calculate Coefficient of Residual Mass (CRM).
-        
-        CRM is a measure of model accuracy in predicting values, commonly used in
-        environmental engineering and hydrology. Best possible value is 0,
-        smaller value is better. Range = (-inf, +inf)
-        
-        Formula: CRM = (∑Ŷ - ∑Y)/∑Y
-        where Ŷ are the predictions and Y are the observations
-        
+
+        Formula: CRM = (sum(pred) - sum(obs)) / sum(obs)
+
+        This is the normalized mean bias (NMB) of Yu et al. (2006, Atmos. Sci.
+        Lett. 7:26-34, doi:10.1002/asl.125). Gustafson and Yu (2012, Atmos. Sci.
+        Lett. 13:262-267, doi:10.1002/asl.393) restrict NMB to prediction and
+        observation means of the same sign, so CRM is undefined when the signs
+        differ. The published Loague and Green sign is obs - pred; this library
+        uses pred - obs, so over-prediction gives a positive value.
+
+        Range = (-inf, +inf). Best value is 0. Smaller absolute value is better.
+
         Returns:
             float: CRM value
         """
-        # Calculate sum of predictions
-        sum_predictions = bn.nansum(self.predictions)
-        
-        # Calculate sum of observations
-        sum_observations = bn.nansum(self.observations)
-        
-        # Calculate CRM using the formula (∑Ŷ - ∑Y)/∑Y
         if self._obs_mean_is_zero:
             return np.nan
+        if self.pred_mean * self.obs_mean < 0:
+            raise _Undefined("the prediction and observation means have different signs")
+        sum_predictions = bn.nansum(self.predictions)
+        sum_observations = bn.nansum(self.observations)
         return _safe_divide(sum_predictions - sum_observations, sum_observations)
 
     @MetricRegistry.register("Relative Error", "RE", "Relative Error")
@@ -635,22 +644,24 @@ class ErrorMetrics:
     def mean_absolute_scaled_error(self, m: int = 1) -> float:
         """
         Calculate Mean Absolute Scaled Error (MASE).
-        
-        MASE is a scale-independent error metric that can be used to compare
-        forecast methods on a single series and also to compare forecast accuracy
-        between series. Best possible score is 0.0, smaller value is better.
-        Range = [0, +inf)
-        
-        Formula: MASE = (1/N ∑|y_i - ŷ_i|) / (1/(N-1) ∑|y_i - y_{i-1}|)
-        
+
+        Formula: MASE = mean(|obs_t - pred_t|) / mean(|obs_t - obs_{t-m}|)
+        where the scale is the mean over t = m+1..N of the evaluation series
+        itself (Hyndman and Koehler 2006, Int. J. Forecast. 22:679-688,
+        doi:10.1016/j.ijforecast.2006.03.001; same scaling as permetrics v1.4.3).
+        Undefined when N <= m or when the scale is 0.
+
+        Range = [0, +inf). Best value is 0. Smaller is better.
+
         Args:
-            m: Seasonality period (default=1 for non-seasonal data)
-            
+            m: Seasonal lag (default=1 for non-seasonal data)
+
         Returns:
             float: MASE value
         """
         if isinstance(m, (bool, np.bool_)) or not isinstance(m, (int, np.integer)) or m < 1:
             raise _ArgumentError("m must be an integer >= 1")
+        m = int(m)
         if self._n_dropped:
             warnings.warn(
                 f"MASE skipped {_points(self._n_dropped)} with NaN or infinite values."
@@ -658,15 +669,15 @@ class ErrorMetrics:
                 MetricWarning,
                 stacklevel=2,
             )
+        if self.N <= m:
+            verb = "is" if self.N == 1 else "are"
+            raise _Undefined(f"{_points(self.N)} {verb} too few for m = {m}")
 
-        # Calculate mean absolute error
         mae = bn.nanmean(np.abs(self.diff))
-        
-        # Calculate mean absolute difference of observations
-        mad = bn.nanmean(np.abs(np.diff(self.observations)))
-        
-        # Calculate MASE
-        return _safe_divide(mae, mad)
+        scale = bn.nanmean(np.abs(self.observations[m:] - self.observations[:-m]))
+        if scale == 0:
+            raise _Undefined(f"each observation equals the observation {_steps(m)} before")
+        return _safe_divide(mae, scale)
 
     @MetricRegistry.register("Mean Arctangent Absolute Percentage Error", "MAAPE", "Mean Arctangent Absolute Percentage Error")
     def mean_arctangent_absolute_percentage_error(self) -> float:
@@ -694,31 +705,39 @@ class ErrorMetrics:
 
         return float(bn.nanmean(contributions))
 
+    def _a_index(self, tolerance: float) -> float:
+        """Share of points with obs / pred in [1 - tolerance, 1 + tolerance].
+
+        A (0, 0) pair is a hit. A zero prediction with a nonzero observation,
+        or a zero observation with a nonzero prediction, is a miss.
+        """
+        obs, pred = self.observations, self.predictions
+        both_nonzero = (obs != 0) & (pred != 0)
+        ratio = np.divide(obs, pred, out=np.zeros_like(obs), where=both_nonzero)
+        hit = both_nonzero & (ratio >= 1 - tolerance) & (ratio <= 1 + tolerance)
+        hit = hit | ((obs == 0) & (pred == 0))
+        return float(np.mean(hit))
+
     @MetricRegistry.register("A10 Index", "A10", "A10 Index")
     def a10_index(self) -> float:
         """
-        Calculate A10 Index.
-        
-        A10 index is an engineering metric for evaluating AI models by showing the
-        proportion of predictions within ±10% of the actual values.
-        Best possible score is 1.0, bigger value is better. Range = [0, 1]
-        
-        Formula: A10 = (1/n) ∑{1 if |ŷ_i - y_i|/y_i ≤ 0.1 else 0}
-        
+        Calculate A10 Index (a-index with tolerance 0.10).
+
+        Formula: A10 = (1/n) * count(1 - 0.10 <= obs_i / pred_i <= 1 + 0.10)
+
+        The ratio is observation over prediction, as published by Getachew et al.
+        (2026, Mater. Today Commun. 53, doi:10.1016/j.mtcomm.2026.115277, eq 7)
+        and Le et al. (2022, Rock Mech. Rock Eng. 55:6805-6840,
+        doi:10.1007/s00603-022-02992-8, eq 9). Proposed by Apostolopoulou et al.
+        (2019, 2020) and Asteris and Mokos (2019). A (0, 0) pair is a hit. A zero
+        on one side only is a miss.
+
+        Range = [0, 1]. Best value is 1. Bigger is better.
+
         Returns:
             float: A10 index value
         """
-        # Handle zero values in observations
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        
-        # Calculate relative errors
-        rel_errors = np.abs(self.diff / safe_obs)
-        
-        # Count predictions within 10% of actual values
-        within_threshold = rel_errors <= 0.1
-        
-        # Calculate A10 index
-        return bn.nanmean(within_threshold)
+        return self._a_index(0.10)
 
     @MetricRegistry.register("Confidence Index", "CI", "Confidence Index")
     def confidence_index(self) -> float:
@@ -776,10 +795,16 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Coefficient of Determination", "R2", "R-squared")
     def coefficient_of_determination(self) -> float:
-        """Calculate coefficient of determination (R²)."""
-        ss_tot = bn.nansum((self.observations - self.obs_mean) ** 2)
-        ss_res = bn.nansum((self.observations - self.predictions) ** 2)
-        return 1 - _safe_divide(ss_res, ss_tot)
+        """
+        Calculate coefficient of determination (R2) as the squared Pearson correlation.
+
+        Formula: R2 = r^2, where r is the Pearson correlation of predictions and
+        observations (Moriasi et al. 2007, Trans. ASABE 50(3):885-900).
+        Range = [0, 1]. Best value is 1. Undefined for a constant series.
+
+        Note: scikit-learn r2_score computes 1 - SSE/SST, which is NSE in this library.
+        """
+        return float(self._pearson_r ** 2)
 
     @MetricRegistry.register("Mean Normalized Bias", "MNB", "Mean Normalized Bias")
     def mean_normalized_bias(self) -> float:
@@ -825,13 +850,15 @@ class ErrorMetrics:
     def mean_absolute_gross_error(self) -> float:
         """
         Calculate Mean Absolute Gross Error (MAGE).
-        
-        Formula: MAGE = mean(|predictions - observations| / observations)
-        
-        This is the normalized version of MAE, expressing error as a fraction of observations.
+
+        Formula: MAGE = mean(|pred - obs|)
+
+        Yu et al. (2006, Atmos. Sci. Lett. 7:26-34, doi:10.1002/asl.125, Table I);
+        also used by the US EPA. It has the same value as MAE.
+
+        Range = [0, +inf). Best value is 0. Smaller is better.
         """
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return bn.nanmean(np.abs(self.diff) / safe_obs)
+        return self.mean_absolute_error()
 
     @MetricRegistry.register("Geometric Mean Bias", "GMB", "Geometric Mean Bias")
     def geometric_mean_bias(self) -> float:
@@ -948,39 +975,37 @@ class ErrorMetrics:
         """
         Calculate Relative Absolute Error (RAE).
         
-        RAE measures the ratio of the root mean squared error to the root sum of squared observations.
+        Formula: RAE = sum|pred - obs| / sum|obs - mean(obs)|
+
+        This is the mlr3measures definition
+        (https://mlr3measures.mlr-org.com/reference/rae.html), which is
+        undefined for constant observations. Earlier versions of this library
+        returned sqrt(sum(diff^2)) / sqrt(sum(obs^2)), the uncentered L2 form
+        used by permetrics v1.4.3.
         Best possible score is 0.0, smaller value is better. Range = [0, +inf)
         
         Returns:
             float: RAE value
         """
-        numerator = np.sqrt(bn.nansum(self.diff ** 2))
-        denominator = np.sqrt(bn.nansum(self.observations ** 2))
+        numerator = bn.nansum(np.abs(self.diff))
+        denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
         return _safe_divide(numerator, denominator)
 
     @MetricRegistry.register("Variance Accounted For", "VAF", "Variance Accounted For")
     def variance_accounted_for(self) -> float:
         """
         Calculate Variance Accounted For (VAF).
-        
-        VAF measures the proportion of the total variance in the actual values that is accounted for
-        by the variance in the predicted values. Best possible score is 100% (identical signals),
-        bigger value is better. Range = (-inf, 100%]
-        
+
+        Formula: VAF = 100 * (1 - Var(obs - pred) / Var(obs))
+
+        This is EV times 100. Sources: permetrics v1.4.3 code (its documentation
+        page shows a different formula; the code matches this one) and the TU Delft
+        SIPE lecture notes. Range = (-inf, 100]. Best value is 100. Bigger is better.
+
         Returns:
             float: VAF value as a percentage
         """
-        obs_mean = self.obs_mean
-        pred_mean = self.pred_mean
-        
-        # Calculate numerator: sum of cross-products of centered values
-        numerator = bn.nansum((self.observations - obs_mean) * (self.predictions - pred_mean))
-        
-        # Calculate denominator: sum of squared centered observations
-        denominator = bn.nansum((self.observations - obs_mean) ** 2)
-        
-        # Calculate VAF as percentage
-        return 100 * _safe_divide(numerator, denominator)
+        return 100 * self._explained_variance_ratio()
 
     @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error")
     def residual_standard_error(self, p: int = 1) -> float:
@@ -1106,7 +1131,13 @@ class ErrorMetrics:
         Formula:
             DE = sqrt(B_rel_mean² + B_area² + (r - 1)²)
         
-        Note: Lower values are better, with 0 being perfect.
+        Schwemmle et al. (2021, Hydrol. Earth Syst. Sci. 25:2187-2198,
+        doi:10.5194/hess-25-2187-2021, eq 1-6). Range = [0, +inf). Best value
+        is 0. Lower values are better.
+
+        Note: eq 3 applies to perennial streamflow and gives no rule for zero
+        flows. This library drops pairs whose observation is 0 or less before it
+        builds the flow duration curves.
         
         Returns:
             Tuple[float, float, float, float]: (DE, r, B_area, B_rel_mean)
@@ -1149,7 +1180,7 @@ class ErrorMetrics:
         b_area = integrate(np.abs(b_res), exceedance_prob)
         
         # --- Final Calculation ---
-        de = 1 - np.sqrt(b_rel_mean**2 + b_area**2 + (r - 1)**2)
+        de = np.sqrt(b_rel_mean**2 + b_area**2 + (r - 1)**2)
         
         return de, r, b_area, b_rel_mean
 
@@ -1261,13 +1292,14 @@ class ErrorMetrics:
         
         In contrast to the original Index of Agreement (d), which ranges from 0 to 1.0,
         the Refined Index of Agreement (dr) is bounded by -1.0 and 1.0. The closer to 1
-        the better the performance of the model.
-        
+        the better the performance of the model. The A > B branch is B / A - 1
+        (Willmott et al. 2012, eq 5).
+
         Formula:
             A = sum(|predictions - observations|)
             B = c * sum(|observations - mean_obs|)  where c = 2
             if A <= B: dr = 1 - A / B
-            else: dr = 1 - B / A
+            else: dr = B / A - 1
         
         Range: [-1.0, 1.0]
         Perfect score: 1.0
@@ -1288,7 +1320,7 @@ class ErrorMetrics:
         if A <= B:
             dr = 1 - _safe_divide(A, B)
         else:
-            dr = 1 - _safe_divide(B, A)
+            dr = _safe_divide(B, A) - 1
         
         return dr
 
@@ -1448,15 +1480,50 @@ class ErrorMetrics:
         """Return the absolute deviation of MBF from one."""
         return float(np.abs(self.mean_bias_factor() - 1.0))
 
+    def _nmbf_value(self) -> float:
+        """Return NMBF by Gustafson and Yu (2012) eq 4 from the two means."""
+        m, o = self.pred_mean, self.obs_mean
+        if self._obs_mean_is_zero:
+            raise _Undefined("the observation mean is 0")
+        if self._pred_mean_is_zero:
+            raise _Undefined("the prediction mean is 0")
+        if m * o < 0:
+            raise _Undefined("the prediction and observation means have different signs")
+        if abs(m) >= abs(o):
+            return abs(m) / abs(o) - 1
+        return 1 - abs(o) / abs(m)
+
     @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor")
     def nmbf(self) -> float:
-        """Calculate Normalized Mean Bias Factor."""
-        return self._over_obs_mean(self.pred_mean)
+        """
+        Calculate Normalized Mean Bias Factor (NMBF).
+
+        With M the mean prediction and O the mean observation
+        (Gustafson and Yu 2012, Atmos. Sci. Lett. 13:262-267, doi:10.1002/asl.393, eq 4):
+            |M| >= |O|, same sign: |M| / |O| - 1
+            |M| <  |O|, same sign: 1 - |O| / |M|
+        Undefined when the signs differ or the divisor mean is 0.
+        Equal to Yu et al. (2006) eq 3 for positive means.
+
+        Range = (-inf, inf). Best value is 0.
+        """
+        return self._nmbf_value()
 
     @MetricRegistry.register("Relative Normalized Mean Bias Factor", "RNMBF", "Measure of relative bias factor")
     def rnmbf(self) -> float:
-        """Calculate Relative Normalized Mean Bias Factor."""
-        return np.abs(self.nmbf() - 1)
+        """
+        Calculate Relative Normalized Mean Bias Factor (RNMBF).
+
+        Formula: RNMBF = |mean(pred) / mean(obs) - 1|
+
+        No published source defines this metric. It equals RMBF without the
+        positive-mean requirement. Undefined when the observation mean is 0.
+
+        Range = [0, inf). Best value is 0.
+        """
+        if self._obs_mean_is_zero:
+            return np.nan
+        return float(np.abs(self.pred_mean / self.obs_mean - 1))
 
     @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure")
     def cpi(self) -> float:
@@ -1897,21 +1964,21 @@ class ErrorMetrics:
         return nmbf, nmaef
 
     def revised_nmbf(self) -> Tuple[float, float]:
-        """Calculate Revised Normed Mean Bias Factor and Normalized Mean Absolute Error Factor."""
-        mage = self.mean_absolute_gross_error()
-        pred_ratio = _safe_divide(self.pred_mean, np.abs(self.pred_mean))
-        obs_ratio = _safe_divide(self.obs_mean, np.abs(self.obs_mean))
+        """Return NMBF and NMAEF from Gustafson and Yu (2012) eq 4 and eq 5.
 
-        if self.pred_mean >= self.obs_mean and np.allclose(pred_ratio, obs_ratio):
-            nmbf = np.abs(_safe_divide(bn.nansum(self.predictions), bn.nansum(self.observations))) - 1
-            nmaef = _safe_divide(mage, np.abs(self.obs_mean))
-        elif self.pred_mean < self.obs_mean and np.allclose(pred_ratio, obs_ratio):
-            nmbf = 1 - np.abs(_safe_divide(bn.nansum(self.observations), bn.nansum(self.predictions)))
-            nmaef = _safe_divide(mage, np.abs(self.pred_mean))
+        NMAEF = sum|M_i - O_i| / |sum O_i| if |M| >= |O|,
+        sum|M_i - O_i| / |sum M_i| if |M| < |O|. NaN when the means differ in sign.
+        """
+        try:
+            nmbf = self._nmbf_value()
+        except _Undefined:
+            return np.nan, np.nan
+        sum_abs_error = bn.nansum(np.abs(self.diff))
+        if abs(self.pred_mean) >= abs(self.obs_mean):
+            divisor = abs(bn.nansum(self.observations))
         else:
-            nmbf, nmaef = np.nan, np.nan
-
-        return nmbf, nmaef
+            divisor = abs(bn.nansum(self.predictions))
+        return nmbf, _safe_divide(sum_abs_error, divisor)
 
     @MetricRegistry.register("Centered Root Mean Square", "CRMSE", "Centered root mean square error")
     def centered_root_mean_square(self) -> float:

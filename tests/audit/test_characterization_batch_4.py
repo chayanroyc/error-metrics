@@ -29,8 +29,10 @@ def test_batch_4_metrics_match_ordinary_hand_calculations():
         "t_statistic": 2.0 / np.sqrt(7.0),
         "nash_sutcliffe_efficiency": -2.0 / 7.0,
         "normalized_nse": 7.0 / 16.0,
-        "relative_absolute_error": np.sqrt(2.0 / 7.0),
-        "variance_accounted_for": 150.0 / 7.0,
+        # RAE = sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures) = 4 / (10/3); was sqrt(2/7).
+        "relative_absolute_error": 6.0 / 5.0,
+        # VAF = 100 * (1 - Var(obs - pred) / Var(obs)); here both variances are 14/9. Was 150/7.
+        "variance_accounted_for": 0.0,
         "residual_standard_error": np.sqrt(6.0),
     }
     for method, expected_value in expected.items():
@@ -60,7 +62,7 @@ def test_constant_observations_make_centered_denominators_undefined():
 
     scaled = ErrorMetrics([2.0, 4.0, 6.0], [1.0, 2.0, 3.0])
     assert scaled.slope_of_best_fit_line() == pytest.approx(2.0)
-    assert scaled.variance_accounted_for() == pytest.approx(200.0)
+    assert scaled.variance_accounted_for() == pytest.approx(0.0, abs=1e-9)  # was 200.0
 
 
 def test_percent_residual_metrics_use_signed_observation_mean():
@@ -96,7 +98,7 @@ def test_efficiency_and_relative_error_denominator_failures():
     shifted = ErrorMetrics([2.0, 3.0, 4.0], [1.0, 2.0, 3.0])
     assert shifted.nash_sutcliffe_efficiency() == pytest.approx(-0.5)
     assert shifted.normalized_nse() == pytest.approx(0.4)
-    assert shifted.relative_absolute_error() == pytest.approx(np.sqrt(3.0 / 14.0))
+    assert shifted.relative_absolute_error() == pytest.approx(1.5)  # was sqrt(3/14)
 
 
 def test_residual_standard_error_degrees_of_freedom_are_unvalidated():

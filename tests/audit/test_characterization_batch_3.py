@@ -25,7 +25,8 @@ def test_batch_3_metrics_match_ordinary_hand_calculations():
         "fae": 34.0 / 63.0,
         "mean_fractional_bias": 22.0 / 63.0,
         "mean_fractional_error": 34.0 / 63.0,
-        "mean_absolute_gross_error": 3.0 / 4.0,
+        # MAGE is mean(|pred - obs|) (Yu et al. 2006); it was a normalized 3/4.
+        "mean_absolute_gross_error": 4.0 / 3.0,
         "geometric_mean_bias": np.cbrt(3.0),
         "factor_of_observations2": 100.0,
         "mean_bias_difference": 200.0 / 7.0,
@@ -84,12 +85,18 @@ def test_fb_and_fae_retain_nonzero_cancellation_infinities():
 def test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominators():
     mixed = ErrorMetrics([5.0, -1.0, 2.0], [0.0, -2.0, 1.0])
     assert mixed.mean_normalized_absolute_error() == pytest.approx(0.25)
-    assert mixed.mean_absolute_gross_error() == pytest.approx(0.25)
 
     zeros = ErrorMetrics([1.0, 0.0], [0.0, 0.0])
     with np.errstate(all="ignore"):
         assert np.isnan(zeros.mean_normalized_absolute_error())
-        assert np.isnan(zeros.mean_absolute_gross_error())
+
+
+def test_mage_is_mean_absolute_error_including_zero_observations():
+    # MAGE = mean(|pred - obs|) (Yu et al. 2006); it no longer divides by observations.
+    mixed = ErrorMetrics([5.0, -1.0, 2.0], [0.0, -2.0, 1.0])
+    assert mixed.mean_absolute_gross_error() == pytest.approx(7.0 / 3.0)  # was 0.25
+    zeros = ErrorMetrics([1.0, 0.0], [0.0, 0.0])
+    assert zeros.mean_absolute_gross_error() == pytest.approx(0.5)  # was NaN
 
 
 def test_gmb_omits_nonpositive_pairs_and_requires_one_positive_pair():

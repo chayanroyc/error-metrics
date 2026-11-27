@@ -216,8 +216,7 @@ def test_renderer_includes_parameters_output_and_all_edge_case_labels():
     )
     assert (
         "| `m` | `1` | int excluding bool | "
-        "Must be an integer >= 1 (bool and numpy bool are rejected); "
-        "the value is not otherwise used."
+        "Must be an integer >= 1 (bool and numpy bool are rejected)."
     ) in rendered
     assert "- Return shape: scalar" in rendered
     for label in (
@@ -277,8 +276,8 @@ def test_synthesis_reports_are_deterministic_and_committed():
 
     assert first_audit == second_audit == REPORT_PATH.read_text()
     assert first_findings == second_findings == FINDINGS_PATH.read_text()
-    assert "| `possible-defect` | 11 | High |" in first_audit
-    assert "| High | 11 |" in first_findings
+    assert "| `possible-defect` | 4 | High |" in first_audit
+    assert "| High | 4 |" in first_findings
     assert "requires separate approval" in first_findings
 
 

@@ -61,6 +61,22 @@
   structure rules (no semicolons, at most 20 words per sentence). iqRMSE now
   names a zero IQR as the cause.
 
+### Changed (formulas)
+
+Each metric now computes its published formula. Example values are old -> new.
+
+- `VAF`: now 100 * (1 - Var(obs - pred) / Var(obs)), equal to `EV` * 100. It was 100 * the regression slope. Obs 1 to 5, pred 2, 4, 6, 8, 10: 200.0 -> 0.0.
+- `MAGE`: now mean(|pred - obs|), equal to `MAE` (Yu et al. 2006). It was normalized by the observation. Obs 1, 2, 4, pred 2, 2, 2: 0.5 -> 1.0.
+- `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0; mean pred 1, mean obs 5: 0.2 -> -4.0; mean pred 1, mean obs -5: -0.2 -> NaN.
+- `RNMBF`: value unchanged. It is now computed as |mean(pred) / mean(obs) - 1| directly.
+- `R2`: now the squared Pearson correlation (Moriasi et al. 2007), range [0, 1]. It was 1 - SSE/SST, which is `NSE`. Obs 1 to 5, pred 2, 4, 6, 8, 10: -4.5 -> 1.0.
+- `MASE`: the argument `m` now sets the lag of the scale. Obs 1, 3, 2, 4, 3, 5, pred = obs + 1: m = 2 gives 0.625 -> 1.0; m = 1 is unchanged at 0.625. `N <= m` gives NaN.
+- `WIAr`: the A > B branch is now B/A - 1 (Willmott et al. 2012). Obs 1, 2, 3, pred 3, 0, 5: 0.3333 -> -0.3333.
+- `A10`: now the share of points with obs/pred in [0.9, 1.1]. It was |error/obs| <= 0.1. Obs 100, pred 111: 0.0 -> 1.0; obs 100, pred 90.5: 1.0 -> 0.0. A (0, 0) pair is a hit.
+- `CRM`: formula unchanged. Means of different signs now give NaN (Gustafson and Yu 2012). Pred 1, 1, obs -2, -3: -1.4 -> NaN.
+- `DE`: now returns sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
+- `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures); constant observations are undefined. It was the uncentered L2 ratio. Same input: 0.2320 -> 0.4167.
+
 ### Known limitations
 
 - Warning capture inside metrics uses `warnings.catch_warnings`, which is not

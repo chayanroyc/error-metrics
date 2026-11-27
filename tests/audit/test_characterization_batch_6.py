@@ -108,14 +108,15 @@ def test_bias_factors_distinguish_positive_domain_from_unrestricted_ratio():
     metrics = ErrorMetrics([2, 4], [1, 2])
     assert metrics.mean_bias_factor() == pytest.approx(2)
     assert metrics.relative_mean_bias_factor() == pytest.approx(1)
-    assert metrics.nmbf() == pytest.approx(2)
+    assert metrics.nmbf() == pytest.approx(1)  # Gustafson and Yu 2012 eq 4: |M| / |O| - 1; was 2
 
     negative = ErrorMetrics([-2, -4], [1, 2])
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(negative.mean_bias_factor())
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(negative.relative_mean_bias_factor())
-    assert negative.nmbf() == pytest.approx(-2)
+    with pytest.warns(MetricWarning, match="means have different signs"):
+        assert np.isnan(negative.nmbf())  # was -2
 
     zero_observation_mean = ErrorMetrics([1, 3], [-1, 1])
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
@@ -128,14 +129,14 @@ def test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_mean
     underprediction = ErrorMetrics([1, 2], [2, 4])
     assert underprediction.mean_bias_factor() == pytest.approx(1 / 2)
     assert underprediction.relative_mean_bias_factor() == pytest.approx(1 / 2)
-    assert underprediction.nmbf() == pytest.approx(1 / 2)
+    assert underprediction.nmbf() == pytest.approx(-1)  # 1 - |O| / |M|; was 1/2
 
     both_negative = ErrorMetrics([-1, -2], [-2, -4])
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(both_negative.mean_bias_factor())
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(both_negative.relative_mean_bias_factor())
-    assert both_negative.nmbf() == pytest.approx(1 / 2)
+    assert both_negative.nmbf() == pytest.approx(-1)  # was 1/2
 
 
 def test_review_characterizations_are_linked_from_inventory_records():

@@ -154,7 +154,7 @@ def test_small_numbers(small_numbers):
 def test_correlation_metrics(error_metrics):
     # Test correlation-based metrics
     assert np.isclose(error_metrics.correlation_coefficient(), 0.993383264459765)
-    assert np.isclose(error_metrics.coefficient_of_determination(), 0.986)
+    assert np.isclose(error_metrics.coefficient_of_determination(), 0.9868103101087394)  # r^2; was 0.986
     # Both sample vectors have identical increasing rank order.
     assert np.isclose(error_metrics.spearman_r(), 1.0)
     assert np.isclose(error_metrics.lccc(), 0.9929789368104314)
@@ -193,8 +193,8 @@ def test_efficiency_metrics(error_metrics):
     assert not np.isnan(de)
     assert not np.isnan(b_area)
     assert not np.isnan(b_rel_mean)
-    # DE should be <= 1 (higher is better, 1 is perfect)
-    assert de <= 1
+    # DE is sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2): nonnegative, 0 is perfect
+    assert de >= 0
     
     # Test Liu Model Efficiency (Liu 2020)
     lme, r_lme, alpha_lme, beta_lme, slope_term = error_metrics.liu_model_efficiency()

@@ -233,14 +233,14 @@ supported; otherwise they are marked context-dependent.
 | `A10` | A10 Index | `a10_index` | A10 Index | [0, 1] | `1` |
 | `CI` | Confidence Index | `confidence_index` | Confidence Index | [-1, 1] | `1` |
 | `ME` | Max Error | `max_error` | Max Error | [0, ∞) | `0` |
-| `R2` | Coefficient of Determination | `coefficient_of_determination` | R-squared | (-∞, 1] | `1` |
+| `R2` | Coefficient of Determination | `coefficient_of_determination` | R-squared | [0, 1] | `1` |
 | `MNB` | Mean Normalized Bias | `mean_normalized_bias` | Mean Normalized Bias | Unbounded | `0` |
 | `MNAE` | Mean Normalized Absolute Error | `mean_normalized_absolute_error` | Mean Normalized Absolute Error | Context-dependent | `0` |
 | `FB` | Fractional Bias | `fb` | Measure of relative bias | Unbounded | `0` |
 | `FAE` | Fractional Absolute Error | `fae` | Measure of relative absolute error | Context-dependent | Context-dependent |
 | `MFB` | Mean Fractional Bias | `mean_fractional_bias` | Pointwise mean fractional bias; requires nonnegative paired inputs | [-2, 2] | `0` |
 | `MFE` | Mean Fractional Error | `mean_fractional_error` | Pointwise mean fractional absolute error; requires nonnegative paired inputs | [0, 2] | `0` |
-| `MAGE` | Mean Absolute Gross Error | `mean_absolute_gross_error` | Mean Absolute Gross Error | Context-dependent | `0` |
+| `MAGE` | Mean Absolute Gross Error | `mean_absolute_gross_error` | Mean Absolute Gross Error | [0, ∞) | `0` |
 | `GMB` | Geometric Mean Bias | `geometric_mean_bias` | Geometric Mean Bias | (0, ∞) | `1` |
 | `FAC2` | Factor of Observations 2 | `factor_of_observations2` | Factor of Observations 2 | [0, 100] | `100` |
 | `MBD` | Mean Bias Difference | `mean_bias_difference` | Mean Bias Difference | Unbounded | `0` |
@@ -258,7 +258,7 @@ supported; otherwise they are marked context-dependent.
 | `KGE` | Kling-Gupta Efficiency | `kling_gupta_efficiency` | Kling-Gupta Efficiency (2009 version) | (-∞, 1] | `1` |
 | `KGE2012` | Modified Kling-Gupta Efficiency | `modified_kling_gupta_efficiency` | Kling-Gupta Efficiency (2012 version) | (-∞, 1] | `1` |
 | `KGEdp` | Kling-Gupta Efficiency Double Prime | `kling_gupta_efficiency_double_prime` | Kling-Gupta Efficiency (Tang et al. 2021) | (-∞, 1] | `1` |
-| `DE` | Diagnostic Efficiency | `diagnostic_efficiency` | Diagnostic Efficiency (Schwemmle et al. 2021) | (-∞, 1] | `1` |
+| `DE` | Diagnostic Efficiency | `diagnostic_efficiency` | Diagnostic Efficiency (Schwemmle et al. 2021) | [0, ∞) | `0` |
 | `LME` | Liu Model Efficiency | `liu_model_efficiency` | Liu Model Efficiency (Liu 2020) | (-∞, 1] | `1` |
 | `LCEf` | Least-squares Combined Efficiency | `least_squares_combined_efficiency` | Least-squares Combined Efficiency (Lee & Choi 2022) | (-∞, 1] | `1` |
 | `WIA` | Willmott's Index of Agreement | `willmotts_index_of_agreement` | Willmott's Index of Agreement | [0, 1] | `1` |
@@ -274,7 +274,7 @@ supported; otherwise they are marked context-dependent.
 | `nEKurt` | Normalized Error Kurtosis | `normalized_error_kurtosis` | Kurtosis of normalized error (Correndo et al. 2021) | Context-dependent | Context-dependent |
 | `MBF` | Mean Bias Factor | `mean_bias_factor` | Ratio of mean prediction to mean observation; requires strictly positive prediction and observation means | (0, ∞) | `1` |
 | `RMBF` | Relative Mean Bias Factor | `relative_mean_bias_factor` | Absolute deviation of MBF from one; requires strictly positive prediction and observation means | [0, ∞) | `0` |
-| `NMBF` | Normalized Mean Bias Factor | `nmbf` | Measure of bias factor | Context-dependent | `1` |
+| `NMBF` | Normalized Mean Bias Factor | `nmbf` | Measure of bias factor | (-∞, ∞) | `0` |
 | `RNMBF` | Relative Normalized Mean Bias Factor | `rnmbf` | Measure of relative bias factor | [0, ∞) | `0` |
 | `CPI` | Combined Performance Index | `cpi` | Overall performance measure | [0, ∞) | `0` |
 | `RED` | Relative Euclidean Distance | `red` | Measure of relative distance | [0, ∞) | `0` |

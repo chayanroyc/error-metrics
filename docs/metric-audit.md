@@ -12,13 +12,13 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 | Category | Metrics | Findings |
 | --- | ---: | ---: |
-| bias | 10 | 12 |
+| bias | 10 | 11 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 12 |
 | diagnostic and decomposition | 2 | 2 |
 | distribution and statistical comparison | 13 | 15 |
-| efficiency and environmental evaluation | 18 | 22 |
-| normalized and relative error | 19 | 30 |
+| efficiency and environmental evaluation | 18 | 18 |
+| normalized and relative error | 19 | 24 |
 | percentage error | 5 | 6 |
 | trend and direction | 2 | 2 |
 
@@ -28,13 +28,13 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
-| `possible-defect` | 11 | High |
-| `definition-variant` | 25 | Medium |
-| `validation-gap` | 14 | Medium |
-| `duplicate-or-overlap` | 8 | Low |
+| `possible-defect` | 4 | High |
+| `definition-variant` | 26 | Medium |
+| `validation-gap` | 13 | Medium |
+| `duplicate-or-overlap` | 7 | Low |
 | `test-gap` | 3 | Low |
-| `documentation-gap` | 27 | Low |
-| `consistent` | 23 | Low |
+| `documentation-gap` | 25 | Low |
+| `consistent` | 22 | Low |
 
 ## bias
 
@@ -788,7 +788,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: (sum(predictions) - sum(observations)) / sum(observations)
+- Formula: (sum(predictions) - sum(observations)) / sum(observations); NaN when the prediction and observation means have different signs
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
@@ -806,34 +806,37 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed.
 - Zero inputs or denominators: A zero observation sum (up to rounding) returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted.
+- Negative inputs: Same-sign negative values are accepted; means with different signs return NaN with a MetricWarning.
 - Constant series: Defined for nonzero observation constants.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Conventional CRM is (sum observations - sum predictions) / sum observations.
+- Canonical or reference definition: CRM equals Yu et al. (2006) NMB; Gustafson and Yu (2012) restrict NMB to means of the same sign. The published Loague and Green sign is observation - prediction.
 - References:
   - [Statistical and graphical methods for evaluating solute transport models](https://doi.org/10.1016/0022-1694(91)90038-N) — Loague and Green (1991), primary. Supports: Defines conventional CRM and its sign.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Defines MAGE as mean absolute gross error in data units (Table I) and the piecewise symmetric NMBF with zero ideal.
+  - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393) — Gustafson and Yu (2012), primary. Supports: Eq 4 extends NMBF to same-sign negative means and excludes means with opposite signs; eq 5 gives NMAEF.
 - Known variants:
-  - The implementation reverses the conventional numerator sign.
+  - This library uses prediction - observation, so over-prediction is positive.
 
 #### Characterization and tests
 
 - Ordinary case: Sums 9 and 7 give implemented CRM 2/7.
-- Edge case: All-zero observations with nonzero predictions return NaN; exact all-zero agreement returns 0 by rule.
+- Edge case: All-zero observations with nonzero predictions return NaN; means with different signs return NaN; exact all-zero agreement returns 0 by rule.
 - Existing tests:
   - tests/test_v2_robustness.py::test_zero_denominator_metrics_return_nan
 - Characterization tests:
   - tests/audit/test_characterization_batch_2.py::test_batch_2_metrics_match_hand_calculations_and_return_scalars
   - tests/audit/test_characterization_batch_2.py::test_zero_observations_are_omitted_or_counted_as_documented_by_runtime
+  - tests/test_formula_fixes.py::test_crm_is_undefined_for_means_with_different_signs
 
 #### Findings and recommended future action
 
 - `definition-variant`
   - Evidence: The numerator sign is opposite Loague and Green.
   - Impact: Bias direction is reversed.
-  - Recommended future action: Document the sign or change it only in a versioned fix.
+  - Recommended future action: Document the sign.
 
 <a id="metric-re"></a>
 ### `RE` — Relative Error
@@ -943,7 +946,7 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_2.py::test_batch_2_metrics_match_hand_calculations_and_return_scalars
   - tests/audit/test_characterization_batch_2.py::test_constant_observations_make_scaled_and_efficiency_denominators_undefined
-  - tests/audit/test_characterization_batch_2.py::test_r2_and_ec_do_not_fit_a_regression_and_match_each_other
+  - tests/audit/test_characterization_batch_2.py::test_r2_is_squared_correlation_and_ec_is_nse
 
 #### Findings and recommended future action
 
@@ -963,14 +966,14 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: MAE / mean(abs(diff(observations))); m is validated but its value is ignored (lag 1 is always used)
+- Formula: MAE / mean(abs(observations[t] - observations[t-m])) for t = m+1..N, scaled with the evaluation series
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs, warning that spacing changed.
   - Raise ValueError if no finite pair remains.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - NumPy diff
+  - NumPy slicing
   - Bottleneck nanmean
   - _safe_divide
 
@@ -978,41 +981,39 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `m` | `1` | int excluding bool | Must be an integer >= 1 (bool and numpy bool are rejected); the value is not otherwise used. | Raises ValueError for any value that is not an integer >= 1; every valid value is ignored and lag 1 is used. |
+| `m` | `1` | int excluding bool | Must be an integer >= 1 (bool and numpy bool are rejected). | Raises ValueError for any value that is not an integer >= 1; a valid m sets the lag of the scale. |
 
 #### Edge cases
 
 - NaN and infinity: Pairs are dropped and a MetricWarning is emitted.
-- Zero inputs or denominators: Constant observations give zero scale and NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
+- Zero inputs or denominators: A zero scale returns NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted.
 - Constant series: Returns NaN with a MetricWarning; exact constant agreement returns 0 by rule.
-- No data after preprocessing: Construction raises ValueError.
+- No data after preprocessing: Construction raises ValueError; N <= m returns NaN with a MetricWarning.
 
 #### Scientific basis
 
-- Canonical or reference definition: MASE scales forecast MAE by in-sample naive MAE, using seasonal lag m when applicable.
+- Canonical or reference definition: MASE scales forecast MAE by the naive MAE at seasonal lag m (Hyndman and Koehler 2006).
 - References:
   - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Introduces MASE and seasonal scaling.
 - Known variants:
-  - Runtime uses evaluation observations and always lag 1.
+  - Scale uses the evaluation observations, as in permetrics v1.4.3, not a training series.
 
 #### Characterization and tests
 
 - Ordinary case: MAE 4/3 divided by scale 3/2 gives 8/9.
-- Edge case: m=2 returns the same value as m=1; m=0, a negative m, a non-integer, a bool or a string raises ValueError.
+- Edge case: Observations 1, 3, 2, 4, 3, 5 with predictions one higher give 0.625 for m=1 and 1.0 for m=2; m=0, a negative m, a non-integer, a bool or a string raises ValueError.
 - Existing tests:
   - tests/test_v2_robustness.py::test_time_ordered_metric_warns_after_pairs_are_dropped
 - Characterization tests:
   - tests/audit/test_characterization_batch_2.py::test_batch_2_metrics_match_hand_calculations_and_return_scalars
-  - tests/audit/test_characterization_batch_2.py::test_mase_seasonality_parameter_is_accepted_but_ignored
+  - tests/audit/test_characterization_batch_2.py::test_mase_seasonality_parameter_sets_the_lag
   - tests/audit/test_characterization_batch_2.py::test_nonfinite_pairs_are_removed_and_mase_warns_about_broken_spacing
+  - tests/test_formula_fixes.py::test_mase_honors_m
+  - tests/test_formula_fixes.py::test_mase_is_undefined_for_too_few_points_or_zero_scale
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: The public m parameter is validated as an integer >= 1 but its value is ignored.
-  - Impact: Seasonal requests silently use lag 1.
-  - Recommended future action: Implement m separately once its contract is fixed.
 - `definition-variant`
   - Evidence: Scaling uses evaluation observations rather than a training series.
   - Impact: Results can differ from forecast MASE.
@@ -1088,7 +1089,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: mean(abs(error/observation) <= 0.1), with zero observations producing False
+- Formula: mean(1 - 0.1 <= observation/prediction <= 1 + 0.1), with (0, 0) a hit and a zero on one side only a miss
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
@@ -1096,7 +1097,7 @@ No public parameters.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy comparison
-  - Bottleneck nanmean
+  - ErrorMetrics._a_index
 
 #### Parameters
 
@@ -1105,39 +1106,34 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-reference pairs count as misses in mixed data; a fully exact forecast, including all zeros, returns 1 by the perfect-forecast rule.
-- Negative inputs: Accepted using signed observation division before absolute value.
-- Constant series: Exact constants return 1 (zero constants by rule, with a MetricWarning); unequal constants return 0 for a zero reference.
+- Zero inputs or denominators: A (0, 0) pair is a hit; a zero prediction with a nonzero observation, or the reverse, is a miss.
+- Negative inputs: Accepted; a ratio below zero is a miss.
+- Constant series: Exact constants return 1; unequal constants return the share inside the ratio band.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: unknown: no primary or authoritative source was established that uniquely defines an A10 index; the implemented rule is the fraction of pairs with absolute relative error at most 0.1.
+- Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; A10 uses t = 0.10.
 - References:
-  - [numpy.isclose](https://numpy.org/doc/stable/reference/generated/numpy.isclose.html) — NumPy maintainers (unknown), authoritative. Supports: Provides tolerance-comparison and near-zero context only; it does not define or validate a canonical A10 index.
+  - [Getachew et al. 2026, Mater. Today Commun. 53, eq 7](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Le et al. 2022, Rock Mech. Rock Eng. 55:6805-6840, eq 9](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
 - Known variants:
-  - Symmetric denominators, absolute tolerance, and zero omission are alternatives.
+  - permetrics v1.4.3 code uses the same ratio band.
 
 #### Characterization and tests
 
-- Ordinary case: Ratios [1,1,1/4] all exceed 0.1, giving 0.
-- Edge case: Exact all-zero pairs return 1 by the perfect-forecast rule (with a MetricWarning because the formula gives 0).
+- Ordinary case: Observation 100 with prediction 111 gives ratio 0.901 and is a hit; prediction 90.5 gives 1.105 and is a miss.
+- Edge case: Exact all-zero pairs are hits and return 1 without a warning; zero on one side only is a miss.
 - Existing tests:
   - None
 - Characterization tests:
   - tests/audit/test_characterization_batch_2.py::test_batch_2_metrics_match_hand_calculations_and_return_scalars
   - tests/audit/test_characterization_batch_2.py::test_zero_observations_are_omitted_or_counted_as_documented_by_runtime
+  - tests/test_formula_fixes.py::test_a10_uses_the_observation_over_prediction_ratio_band
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: No primary or authoritative source was established that uniquely owns the A10 name or definition.
-  - Impact: The abbreviation cannot support a universal canonical interpretation.
-  - Recommended future action: Document the exact implemented threshold rule and application domain; add a domain source only when provenance is established.
-- `validation-gap`
-  - Evidence: Undefined zero-reference ratios silently count as failures unless the whole forecast is exact.
-  - Impact: Exact zero predictions are penalized.
-  - Recommended future action: Define and document a zero policy.
+- No reviewed findings.
 
 <a id="metric-ci"></a>
 ### `CI` — Confidence Index
@@ -1262,20 +1258,19 @@ No public parameters.
 - Registered method: `coefficient_of_determination`
 - Category: efficiency and environmental evaluation
 - Return shape: scalar
-- Implemented range: (-infinity, 1], or NaN
+- Implemented range: [0, 1], or NaN
 - Ideal value: 1
 
 #### Implemented behavior
 
-- Formula: 1 - SSE / sum((observations - mean(observations))^2); no regression is fitted
+- Formula: r^2, the squared Pearson correlation of predictions and observations
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - Bottleneck nansum
-  - _safe_divide
+  - ErrorMetrics._pearson_r
 
 #### Parameters
 
@@ -1284,40 +1279,37 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero target variance returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
+- Zero inputs or denominators: A constant series makes the correlation undefined and returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted.
-- Constant series: Constant observations return NaN, except equal constants (exact agreement), which return 1 by rule.
+- Constant series: Constant predictions or observations return NaN, except equal constants (exact agreement), which return 1 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Prediction-score R2 compares supplied SSE with target total sum of squares.
+- Canonical or reference definition: R2 is the squared Pearson correlation coefficient (Moriasi et al. 2007).
 - References:
-  - [r2_score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.r2_score.html) — scikit-learn maintainers (unknown), authoritative. Supports: Defines prediction-score R2, negative scores, and constant-target cases.
+  - [Model evaluation guidelines for systematic quantification of accuracy in watershed simulations](https://doi.org/10.13031/2013.23153) — Moriasi and coauthors (2007), authoritative. Supports: Defines R2 as the squared Pearson correlation, range 0 to 1.
 - Known variants:
-  - Fitted OLS R-squared is related but distinct; constant-target policies vary.
+  - scikit-learn r2_score computes 1 - SSE/SST, which is NSE in this library.
 
 #### Characterization and tests
 
-- Ordinary case: SSE 6 and target total 14/3 give -2/7.
-- Edge case: Predictions twice observations score -6 although a fitted line has R2=1.
+- Ordinary case: Observations 1 to 5 and predictions 2, 4, 6, 8, 10 are perfectly correlated and give 1.
+- Edge case: Constant observations or predictions return NaN with a MetricWarning.
 - Existing tests:
   - tests/test_error_metrics.py::test_correlation_metrics
 - Characterization tests:
   - tests/audit/test_characterization_batch_2.py::test_batch_2_metrics_match_hand_calculations_and_return_scalars
   - tests/audit/test_characterization_batch_2.py::test_constant_observations_make_scaled_and_efficiency_denominators_undefined
-  - tests/audit/test_characterization_batch_2.py::test_r2_and_ec_do_not_fit_a_regression_and_match_each_other
+  - tests/audit/test_characterization_batch_2.py::test_r2_is_squared_correlation_and_ec_is_nse
+  - tests/test_formula_fixes.py::test_r2_is_squared_pearson_correlation
 
 #### Findings and recommended future action
 
-- `consistent`
-  - Evidence: Prediction-score formula permits negative values and fits no line.
-  - Impact: The generic name can imply regression fitting.
-  - Recommended future action: Document that no fit occurs.
-- `duplicate-or-overlap`
-  - Evidence: R2 and EC are identical.
-  - Impact: Two identities duplicate results.
-  - Recommended future action: Document the overlap.
+- `definition-variant`
+  - Evidence: scikit-learn r2_score computes 1 - SSE/SST, which is NSE here; R2 is the squared correlation.
+  - Impact: Values differ from scikit-learn whenever predictions are biased or scaled.
+  - Recommended future action: Document the variant; use NSE for the scikit-learn value.
 
 <a id="metric-mnb"></a>
 ### `MNB` — Mean Normalized Bias
@@ -1697,20 +1689,19 @@ No public parameters.
 - Registered method: `mean_absolute_gross_error`
 - Category: normalized and relative error
 - Return shape: scalar
-- Implemented range: (-infinity, infinity), or NaN; nonnegative for positive observations
+- Implemented range: [0, infinity), or NaN
 - Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: mean(abs(prediction - observation) / observation), omitting zero observations
+- Formula: mean(abs(prediction - observation)), computed by the MAE engine
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - NumPy where
-  - Bottleneck nanmean
+  - mean_absolute_error
 
 #### Parameters
 
@@ -1719,38 +1710,36 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; negative observations yield negative contributions.
-- Constant series: Defined for nonzero observation constants.
+- Zero inputs or denominators: No division occurs; all-zero exact agreement returns 0.
+- Negative inputs: Accepted; the absolute residual is nonnegative.
+- Constant series: Defined.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: EPA's MAGE is the unnormalized mean absolute residual in the data units; normalized percentage gross error is separately named MANGE or MNGE.
+- Canonical or reference definition: MAGE = mean(|prediction - observation|) in data units (Yu et al. 2006 Table I; US EPA).
 - References:
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Defines MAGE as mean absolute gross error in data units (Table I) and the piecewise symmetric NMBF with zero ideal.
   - [Meteorological Model Evaluation Protocol](https://www.epa.gov/sites/default/files/2020-10/documents/tesche_2002_evaluation_protocol.pdf) — U.S. EPA (2002), authoritative. Supports: Defines dimensional MAGE separately from mean absolute normalized gross error.
 - Known variants:
-  - Normalized gross-error metrics use an observation denominator and may report percent.
+  - Normalized gross-error metrics use an observation denominator and may report percent; see MNAE.
 
 #### Characterization and tests
 
-- Ordinary case: The three normalized absolute terms average to 3/4.
-- Edge case: Zero observations are omitted and negative observations contribute negative terms.
+- Ordinary case: Observations 1, 2, 4 and predictions 2, 2, 2 give residuals 1, 0, 2 and MAGE 1.
+- Edge case: Zero observations are no longer omitted; the value equals MAE.
 - Existing tests:
   - None
 - Characterization tests:
   - tests/audit/test_characterization_batch_3.py::test_batch_3_metrics_match_ordinary_hand_calculations
-  - tests/audit/test_characterization_batch_3.py::test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominators
+  - tests/audit/test_characterization_batch_3.py::test_mage_is_mean_absolute_error_including_zero_observations
+  - tests/test_formula_fixes.py::test_mage_is_mean_absolute_error
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Runtime divides each absolute residual by observation, while authoritative MAGE is unnormalized.
-  - Impact: The method implements a fractional normalized metric rather than dimensional MAGE.
-  - Recommended future action: Confirm the intended registry name and formula before changing behavior.
 - `duplicate-or-overlap`
-  - Evidence: Implementation is exactly identical to MNAE.
-  - Impact: The two names cannot distinguish scientific conventions at runtime.
+  - Evidence: MAGE is exactly identical to MAE, as in Yu et al. 2006.
+  - Impact: Two names return the same value.
   - Recommended future action: Document the overlap.
 
 <a id="metric-gmb"></a>
@@ -2440,14 +2429,13 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: sqrt(sum((prediction - observation)^2)) / sqrt(sum(observation^2))
+- Formula: sum(abs(prediction - observation)) / sum(abs(observation - mean(observation)))
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - NumPy sqrt
   - Bottleneck nansum
   - _safe_divide
 
@@ -2458,9 +2446,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: An all-zero observation vector makes the denominator zero and returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; squares remove sign.
-- Constant series: Defined for nonzero constant observations.
+- Zero inputs or denominators: Constant observations make the denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
+- Negative inputs: Accepted; absolute values remove sign.
+- Constant series: Constant observations are undefined (NaN with a MetricWarning), as in mlr3measures; exact constant agreement returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -2469,28 +2457,22 @@ No public parameters.
 - References:
   - [Relative Absolute Error](https://mlr3measures.mlr-org.com/reference/rae.html) — mlr3measures maintainers (2026), authoritative. Supports: Defines RAE relative to the mean-prediction absolute-error baseline.
 - Known variants:
-  - Relative L2 error uses Euclidean norms instead of absolute-error sums.
+  - Relative L2 error uses Euclidean norms instead of absolute-error sums; earlier versions of this library and permetrics v1.4.3 used it.
 
 #### Characterization and tests
 
-- Ordinary case: Euclidean error norm sqrt(6) divided by observation norm sqrt(21) gives sqrt(2/7).
-- Edge case: An all-zero observation vector returns NaN regardless of nonzero errors; exact all-zero agreement returns 0.
+- Ordinary case: Absolute errors sum to 4 and absolute deviations from the observation mean sum to 10/3, giving 6/5.
+- Edge case: Constant observations return NaN; exact constant agreement returns 0.
 - Existing tests:
   - None
 - Characterization tests:
   - tests/audit/test_characterization_batch_4.py::test_batch_4_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_4.py::test_efficiency_and_relative_error_denominator_failures
+  - tests/test_formula_fixes.py::test_rae_is_sum_abs_error_over_sum_abs_deviation
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Runtime computes relative L2 error, not conventional relative absolute error against the observed-mean baseline.
-  - Impact: Ranking, denominator failure, and numeric values differ from RAE.
-  - Recommended future action: Confirm intended metric before any separately approved rename or formula change.
-- `documentation-gap`
-  - Evidence: The docstring says RMSE over root sum of squared observations, while the numerator is root sum of squares.
-  - Impact: The stated formula differs by a factor involving sample size.
-  - Recommended future action: Correct the formula description separately.
+- No reviewed findings.
 
 <a id="metric-vaf"></a>
 ### `VAF` — Variance Accounted For
@@ -2498,20 +2480,21 @@ No public parameters.
 - Registered method: `variance_accounted_for`
 - Category: efficiency and environmental evaluation
 - Return shape: scalar
-- Implemented range: (-infinity, infinity), or NaN
+- Implemented range: (-infinity, 100], or NaN
 - Ideal value: 100
 
 #### Implemented behavior
 
-- Formula: 100 * sum((observation - mean(observation)) * (prediction - mean(prediction))) / sum((observation - mean(observation))^2)
+- Formula: 100 * (1 - Var(observation - prediction) / Var(observation)); shares one helper with EV
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 100, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - Bottleneck nanmean and nansum
+  - Bottleneck nanvar and nanmean
   - _safe_divide
+  - ErrorMetrics._explained_variance_ratio
 
 #### Parameters
 
@@ -2520,39 +2503,37 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: Constant observations make the denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 100 by rule.
-- Negative inputs: Accepted; negative fitted slopes produce negative values.
-- Constant series: Constant observations return NaN, except equal constants (exact agreement), which return 100 by rule; constant predictions with varying observations return zero.
+- Zero inputs or denominators: Constant observations make the variance zero and return NaN with a MetricWarning, except exact agreement, which returns 100 by rule.
+- Negative inputs: Accepted.
+- Constant series: Constant observations return NaN, except equal constants (exact agreement), which return 100 by rule; constant predictions with varying observations give 100 * (1 - (Var(obs) + Var(pred) - 2 Cov) / Var(obs)).
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Variance accounted for is commonly 100 times one minus residual variance divided by observed variance.
+- Canonical or reference definition: VAF = 100 * (1 - Var(observation - prediction) / Var(observation)), identical to 100 * EV.
 - References:
-  - [explained_variance_score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.explained_variance_score.html) — scikit-learn maintainers (2026), authoritative. Supports: Defines explained variance as 1 - Var(y_true-y_pred)/Var(y_true) and documents constant-target behavior.
+  - [permetrics v1.4.3 regression.py (VAF)](https://github.com/thieu1995/permetrics) — permetrics maintainers (2025), authoritative. Supports: The code computes 1 - Var(error) / Var(observation) times 100; its documentation page shows a different formula and the code is followed.
+  - [TU Delft SIPE lecture notes (VAF)](https://www.tudelft.nl) — TU Delft (unknown), secondary. Supports: Defines VAF as the percentage of output variance accounted for by the model.
 - Known variants:
-  - Some fields use related R-squared or squared-correlation definitions.
+  - Some fields use squared-correlation definitions.
 
 #### Characterization and tests
 
-- Ordinary case: Centered cross-product 1 divided by observed centered sum 14/3 and multiplied by 100 gives 150/7.
+- Ordinary case: Observations 1 to 5 and predictions 2, 4, 6, 8, 10 give error variance equal to observation variance and VAF 0.
 - Edge case: Constant observations make the denominator zero and return NaN; exact constant agreement returns 100 by rule.
 - Existing tests:
   - None
 - Characterization tests:
   - tests/audit/test_characterization_batch_4.py::test_batch_4_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_4.py::test_constant_observations_make_centered_denominators_undefined
+  - tests/test_formula_fixes.py::test_vaf_is_100_times_explained_variance
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Runtime equals 100 times SBF rather than 100 * (1 - Var(error)/Var(observation)).
-  - Impact: It can exceed 100 and measures regression slope, not accounted variance.
-  - Recommended future action: Confirm intended convention before any separately approved formula change.
 - `duplicate-or-overlap`
-  - Evidence: For every accepted input, VAF is algebraically exactly 100 * SBF.
-  - Impact: Two names expose the same slope information on different scales.
-  - Recommended future action: Document the overlap and review registry intent.
+  - Evidence: VAF is algebraically exactly 100 * EV.
+  - Impact: Two names expose the same explained-variance information on different scales.
+  - Recommended future action: Document the overlap.
 
 <a id="metric-rse"></a>
 ### `RSE` — Residual Standard Error
@@ -2793,17 +2774,17 @@ No public parameters.
 - Registered method: `diagnostic_efficiency`
 - Category: efficiency and environmental evaluation
 - Return shape: 4-tuple (score, correlation, dynamic FDC bias, mean FDC bias)
-- Implemented range: (-infinity, 1] score, or NaN
-- Ideal value: 1 after the implementation-specific 1-DE transformation; canonical DE ideal is 0
+- Implemented range: [0, infinity) score, or NaN
+- Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: 1 - sqrt(B_rel_mean^2 + B_area^2 + (r-1)^2), with independently descending positive-observation FDCs and trapezoidal integration of absolute residual relative bias (np.trapezoid, falling back to np.trapz on older NumPy)
+- Formula: sqrt(B_rel_mean^2 + B_area^2 + (r-1)^2), with independently descending positive-observation FDCs and trapezoidal integration of absolute residual relative bias (np.trapezoid, falling back to np.trapz on older NumPy)
 - Preprocessing:
   - Shared finite-pair filtering.
   - Keep only positions with positive observations for FDC components.
   - Sort retained predictions and observations independently descending.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 1, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy corrcoef, sort, linspace, trapz
 
@@ -2814,35 +2795,33 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before all calculations.
-- Zero inputs or denominators: Zero/nonpositive observations are excluded from the FDC; fewer than two positive observations returns NaN components except r.
+- Zero inputs or denominators: Observations of 0 or less are dropped before the FDCs are built (eq 3 of the paper covers perennial flow only and has no zero-flow rule); fewer than two positive observations returns NaN components except r.
 - Negative inputs: Negative observations are excluded from FDC components but remain in timing correlation.
-- Constant series: A constant input makes r NaN and therefore the score NaN with a MetricWarning; exact constant agreement returns (1, 1, 0, 0) by rule.
+- Constant series: A constant input makes r NaN and therefore the score NaN with a MetricWarning; exact constant agreement returns (0, 1, 0, 0) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Schwemmle DE is the unbounded Euclidean error distance of constant, dynamic, and timing errors and has ideal zero.
+- Canonical or reference definition: DE = sqrt(B_rel_mean^2 + |B_area|^2 + (r-1)^2), the unbounded Euclidean distance of constant, dynamic and timing errors; ideal 0 (Schwemmle et al. 2021 eq 1-6).
 - References:
   - [Technical note: Diagnostic efficiency – specific evaluation of model performance](https://doi.org/10.5194/hess-25-2187-2021) — Schwemmle, Demand, and Weiler (2021), primary. Supports: Defines DE, its FDC components, unbounded error range, and zero optimum.
 - Known variants:
-  - Runtime applies an implementation-specific 1-DE transformation; no primary source was established for naming that transformed score DE.
+  - Some users report 1 - DE; this library returns DE itself.
 
 #### Characterization and tests
 
-- Ordinary case: The ordinary sample gives B_rel_mean=23/45, B_area=13/45, r=1, and implemented score 1-sqrt((23/45)^2+(13/45)^2).
+- Ordinary case: The ordinary sample gives B_rel_mean=23/45, B_area=13/45, r=1, and DE sqrt((23/45)^2+(13/45)^2).
 - Edge case: Only one positive observation returns (NaN, r, NaN, NaN).
 - Existing tests:
   - tests/test_error_metrics.py::test_efficiency_metrics
 - Characterization tests:
   - tests/audit/test_characterization_batch_5.py::test_composite_efficiencies_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_5.py::test_diagnostic_efficiency_requires_two_positive_observations
+  - tests/test_formula_fixes.py::test_de_is_the_euclidean_distance_with_zero_ideal
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: The primary paper defines unbounded DE as a distance with ideal zero; runtime silently returns the implementation-specific transformation 1-DE under the same DE identity, and no primary support was established for that naming.
-  - Impact: The score's direction, ideal, numeric value, and range differ from canonical DE although its components are recognizable.
-  - Recommended future action: Confirm intent before either restoring canonical DE or explicitly renaming and documenting the transformed score in a separately approved runtime change.
+- No reviewed findings.
 
 <a id="metric-lme"></a>
 ### `LME` — Liu Model Efficiency
@@ -3018,12 +2997,12 @@ No public parameters.
 - Registered method: `refined_index_of_agreement`
 - Category: efficiency and environmental evaluation
 - Return shape: scalar
-- Implemented range: [0, 1] for finite nondegenerate data; source range is [-1, 1]
+- Implemented range: [-1, 1] for finite nondegenerate data
 - Ideal value: 1
 
 #### Implemented behavior
 
-- Formula: A=sum(abs(prediction-observation)); B=2*sum(abs(observation-mean(observation))); if A<=B return 1-A/B, else return 1-B/A
+- Formula: A=sum(abs(prediction-observation)); B=2*sum(abs(observation-mean(observation))); if A<=B return 1-A/B, else return B/A-1
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
@@ -3039,7 +3018,7 @@ No public parameters.
 - NaN and infinity: Nonfinite pairs are removed.
 - Zero inputs or denominators: A=B=0 occurs only for exact constant agreement, which returns 1 by the perfect-forecast rule (with a MetricWarning); no arithmetic exception is raised.
 - Negative inputs: Accepted without domain restriction.
-- Constant series: Exact constant agreement returns 1 by rule; imperfect constants enter the second branch and return one.
+- Constant series: Exact constant agreement returns 1 by rule; imperfect constants enter the second branch and return -1.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -3052,21 +3031,19 @@ No public parameters.
 
 #### Characterization and tests
 
-- Ordinary case: A=3 and B=8 use the first branch and return 5/8.
-- Edge case: Exact constant agreement returns 1 by the perfect-forecast rule; A>B cases have the opposite sign from the source formula.
+- Ordinary case: A=3 and B=8 use the first branch and return 5/8; A=6 and B=4 return -1/3.
+- Edge case: Exact constant agreement returns 1 by the perfect-forecast rule; A>B cases are negative as in the source formula.
 - Existing tests:
   - tests/test_error_metrics.py::test_msd_decomposition
 - Characterization tests:
   - tests/audit/test_characterization_batch_5.py::test_agreement_efficiencies_match_ordinary_hand_calculations
-  - tests/audit/test_characterization_batch_5.py::test_refined_index_poor_fit_branch_has_implemented_positive_sign
+  - tests/audit/test_characterization_batch_5.py::test_refined_index_poor_fit_branch_has_published_negative_sign
   - tests/audit/test_characterization_batch_5.py::test_constant_identical_series_expose_denominator_failures
+  - tests/test_formula_fixes.py::test_wiar_poor_fit_branch_is_negative
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: The source's A>B branch is B/A-1, but runtime returns 1-B/A.
-  - Impact: Poor fits that should be negative are reported positive, collapsing implemented range to nonnegative values.
-  - Recommended future action: Correct the branch only in a separately approved behavior change with migration notes.
+- No reviewed findings.
 
 <a id="metric-lce"></a>
 ### `LCE` — Legates Coefficient of Efficiency
@@ -3731,19 +3708,19 @@ No public parameters.
 - Registered method: `nmbf`
 - Category: bias
 - Return shape: scalar
-- Implemented range: unbounded signed scalar or NaN
-- Ideal value: 1
+- Implemented range: (-infinity, infinity), or NaN
+- Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: mean(predictions)/mean(observations), with zero denominator mapped to NaN and no sign restriction.
+- Formula: M = mean(predictions), O = mean(observations): |M|/|O| - 1 if |M| >= |O| and M*O > 0; 1 - |O|/|M| if |M| < |O| and M*O > 0; NaN if M*O < 0 (Gustafson and Yu 2012 eq 4)
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Compute arithmetic means on filtered pairs.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - Bottleneck nanmean
-  - _safe_divide
+  - ErrorMetrics._nmbf_value
 
 #### Parameters
 
@@ -3752,41 +3729,41 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before means.
-- Zero inputs or denominators: A zero observation mean (up to rounding) returns NaN with a MetricWarning, including 0/0, except exact all-zero agreement, which returns 1 by rule.
-- Negative inputs: Accepted; result can be negative or positive according to mean signs.
-- Constant series: Returns the constant ratio when the observation is nonzero; a zero observation constant returns NaN, except exact agreement, which returns 1 by rule.
+- Zero inputs or denominators: A zero divisor mean (up to rounding) returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Negative inputs: Same-sign negative means are accepted through absolute values; means with different signs return NaN with a MetricWarning.
+- Constant series: Defined for nonzero same-sign constants; exact agreement returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Yu NMBF is a piecewise symmetric positive-domain factor bias with ideal zero: prediction/observation-1 for overprediction and 1-observation/prediction for underprediction.
+- Canonical or reference definition: Gustafson and Yu NMBF is piecewise symmetric with ideal zero: |M|/|O| - 1 for overprediction and 1 - |O|/|M| for underprediction, for means of the same sign.
 - References:
   - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Defines the piecewise symmetric NMBF and its zero ideal.
   - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393) — Gustafson and Yu (2012), primary. Supports: Extends the original positive-domain metric to same-sign negative means and excludes opposite signs.
 - Known variants:
-  - Runtime instead returns the raw prediction/observation ratio with ideal one and no sign-domain validation.
+  - Yu et al. 2006 eq 3 is the positive-mean case.
 
 #### Characterization and tests
 
-- Ordinary case: Prediction mean 3 divided by observation mean 1.5 returns 2; reciprocal twofold underprediction returns the raw ratio 1/2 rather than canonical NMBF -1.
-- Edge case: Both-negative means -1.5 and -3 return raw ratio 1/2. Gustafson-Yu instead treats same-sign negatives through an absolute-magnitude extension of canonical piecewise NMBF; runtime does not implement that extension. Zero observation mean returns NaN with a MetricWarning.
+- Ordinary case: Prediction mean 5 and observation mean 1 give 4; mean 1 and 5 give -4; means -5 and -1 give 4.
+- Edge case: Means 1 and -5 return NaN with a MetricWarning; a zero divisor mean returns NaN with a MetricWarning.
 - Existing tests:
   - tests/test_v2_robustness.py::test_duplicate_abbreviations_use_documented_scalar_methods
   - tests/test_v2_robustness.py::test_zero_denominator_metrics_return_nan
 - Characterization tests:
   - tests/audit/test_characterization_batch_6.py::test_bias_factors_distinguish_positive_domain_from_unrestricted_ratio
   - tests/audit/test_characterization_batch_6.py::test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_means
+  - tests/test_formula_fixes.py::test_nmbf_follows_gustafson_and_yu_eq4
+  - tests/test_formula_fixes.py::test_nmbf_is_undefined_for_means_with_different_signs
+  - tests/test_formula_fixes.py::test_nmbf_is_undefined_when_the_divisor_mean_is_zero
+  - tests/test_formula_fixes.py::test_revised_nmbf_uses_eq4_and_eq5
 
 #### Findings and recommended future action
 
 - `duplicate-or-overlap`
-  - Evidence: For positive means NMBF and MBF execute the same mean ratio; they differ only because MBF validates positive means.
-  - Impact: Two registry identities return identical ordinary-domain values but advertise different domain behavior.
+  - Evidence: For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise.
+  - Impact: NMBF and MBF carry related information with different symmetry and domain handling.
   - Recommended future action: Cross-reference the overlap and domain distinction.
-- `possible-defect`
-  - Evidence: Runtime NMBF returns a raw ratio with ideal one; Yu et al. define a piecewise symmetric factor bias with ideal zero.
-  - Impact: Runtime values, ideal, symmetry, and domain handling differ from the named primary-source metric.
-  - Recommended future action: Confirm intent before restoring the canonical piecewise formula or renaming in a separately approved runtime change.
 
 <a id="metric-rnmbf"></a>
 ### `RNMBF` — Relative Normalized Mean Bias Factor
@@ -3799,13 +3776,13 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: abs(mean(predictions)/mean(observations)-1).
+- Formula: abs(mean(predictions)/mean(observations) - 1), computed directly from the means
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Delegate zero-denominator handling to NMBF.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - nmbf
+  - Bottleneck nanmean
   - NumPy abs
 
 #### Parameters
@@ -3815,35 +3792,36 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before means.
-- Zero inputs or denominators: A zero observation mean (up to rounding) returns NaN with a MetricWarning through NMBF, except exact all-zero agreement, which returns 0 by rule.
+- Zero inputs or denominators: A zero observation mean (up to rounding) returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted without sign-domain validation.
 - Constant series: Returns absolute ratio distance from one unless observation is zero.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Runtime defines RNMBF locally as absolute distance of its raw mean ratio from unity; no independent canonical source was established for this exact name.
+- Canonical or reference definition: No published source defines RNMBF. It is the absolute distance of the mean ratio from one and equals RMBF without the positive-mean requirement.
 - References:
   - [ErrorMetrics public API and source](https://github.com/chayandatta/error-metrics) — error-metrics maintainers (2026), authoritative. Supports: Owns the RNMBF identity and local transformation.
 - Known variants:
-  - Canonical Yu NMBF is piecewise symmetric with ideal zero, so applying this transformation to it would have a different meaning.
+  - Canonical NMBF (Gustafson and Yu 2012) is piecewise symmetric with ideal zero, so RNMBF is not derived from it.
 
 #### Characterization and tests
 
-- Ordinary case: Prediction mean 4 and observation mean 2 give raw NMBF 2 and RNMBF 1.
+- Ordinary case: Prediction mean 4 and observation mean 2 give 1.
 - Edge case: Zero observation mean returns NaN with a MetricWarning; exact all-zero agreement returns 0 by rule.
 - Existing tests:
   - tests/test_v2_robustness.py::test_duplicate_abbreviations_use_documented_scalar_methods
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
   - tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable
+  - tests/test_formula_fixes.py::test_rnmbf_keeps_its_value_as_absolute_ratio_distance_from_one
 
 #### Findings and recommended future action
 
 - `duplicate-or-overlap`
-  - Evidence: RNMBF is exactly abs(NMBF-1), while runtime NMBF is the unrestricted raw mean ratio.
-  - Impact: It overlaps RMBF on positive means but inherits a different domain policy.
-  - Recommended future action: Cross-reference RNMBF, RMBF, and NMBF and document their domain distinction.
+  - Evidence: RNMBF equals RMBF on positive means but has no positive-mean requirement.
+  - Impact: Two names return identical values on the positive domain.
+  - Recommended future action: Cross-reference RNMBF and RMBF.
 
 <a id="metric-cpi"></a>
 ### `CPI` — Combined Performance Index

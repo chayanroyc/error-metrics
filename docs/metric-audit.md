@@ -16,7 +16,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 12 |
 | diagnostic and decomposition | 2 | 2 |
-| distribution and statistical comparison | 13 | 15 |
+| distribution and statistical comparison | 13 | 14 |
 | efficiency and environmental evaluation | 18 | 18 |
 | normalized and relative error | 19 | 24 |
 | percentage error | 5 | 6 |
@@ -28,7 +28,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
-| `possible-defect` | 4 | High |
+| `possible-defect` | 3 | High |
 | `definition-variant` | 26 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 7 | Low |
@@ -145,7 +145,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`KSI`](#metric-ksi) | Kolmogorov-Smirnov Test Integral | `ksi` | complete |
 | [`PHI`](#metric-phi) | Percentage of Histogram Intersection | `phi` | complete |
 | [`SUSE`](#metric-suse) | Scaled and Unscaled Shannon Entropy Difference | `suse` | complete |
-| [`OVER`](#metric-over) | Over-estimation Metric | `over_metric` | complete |
+| [`OVER`](#metric-over) | OVER Statistic | `over_metric` | complete |
 | [`IQR`](#metric-iqr) | Interquartile Range | `IQR` | complete |
 | [`STD`](#metric-std) | Standard Deviation | `STD` | complete |
 | [`nESkew`](#metric-neskew) | Normalized Error Skewness | `normalized_error_skewness` | complete |
@@ -3292,17 +3292,17 @@ No public parameters.
   - Recommended future action: Document bin-count sensitivity without changing runtime behavior.
 
 <a id="metric-over"></a>
-### `OVER` — Over-estimation Metric
+### `OVER` — OVER Statistic
 
 - Registered method: `over_metric`
 - Category: distribution and statistical comparison
 - Return shape: scalar
-- Implemented range: [0, infinity) raw or normalized percent; NaN when normalized pooled range is zero
+- Implemented range: [0, infinity) raw or normalized percent; best value 0
 - Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: Left-rectangle integral over the pooled unique grid of max(ECDF_prediction-ECDF_observation,0); normalized as 100*area/(1.63/sqrt(N)*pooled range).
+- Formula: Over the pooled unique grid, D=|ECDF_observation-ECDF_prediction|, Vc=1.63/sqrt(N), Dstar=D-Vc where D>Vc else 0, and raw OVER=sum(Dstar[:-1]*diff(x)). normed=True returns 100*raw/(Vc*pooled range) (Gueymard 2014 eq 15); normed=False returns the raw area (Solar Forecast Arbiter form).
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Construct paired-sample marginal ECDFs.
@@ -3310,7 +3310,6 @@ No public parameters.
 - Dependencies:
   - Statsmodels ECDF
   - NumPy unique and diff
-  - _safe_divide
 
 #### Parameters
 
@@ -3321,36 +3320,37 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before ECDF construction.
-- Zero inputs or denominators: Zero pooled range returns NaN normalized (with a MetricWarning) and zero raw; exact agreement returns 0 by rule.
+- Zero inputs or denominators: A zero pooled range means all values are equal, which is exact agreement, so the result is 0 by rule. The normalized path raises an undefined result for a zero critical area, which cannot occur without exact agreement.
 - Negative inputs: Accepted; only ECDF ordering and spacing matter.
-- Constant series: Identical constants (exact agreement) return 0 by rule; distinct constants can return positive directional area.
+- Constant series: Identical constants (exact agreement) return 0 by rule. Distinct constants have one ECDF step of size 1 and return a positive area.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Espinar OVER integrates max(abs(F_prediction-F_observation)-1.63/sqrt(N),0) and normalizes by the corresponding KS critical area.
+- Canonical or reference definition: OVER integrates max(abs(F_prediction-F_observation)-1.63/sqrt(N),0) over the pooled grid and, in percent, normalizes by the KS critical area Vc*(Xmax-Xmin).
 - References:
-  - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009) — Espinar and coauthors (2009), primary. Supports: Defines absolute ECDF-gap OVER, the subtracted 1.63/sqrt(N) threshold, and critical-area normalization.
+  - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009) — Espinar and coauthors (2009), primary. Supports: Introduced KSI and OVER with the 1.63/sqrt(N) critical value.
+  - [A universal model for the evaluation of solar radiation estimates: the Kolmogorov-Smirnov test integral and combined performance index](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 15 defines OVER in percent as (100/Ac) times the integral of max(Dn-Dc,0), with Ac=Dc*(Xmax-Xmin) and Dc=1.63/sqrt(N).
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: over(obs, fx) returns the raw area sum(Dstar[:-1]*diff(x)) with no normalization; this is the normed=False form.
 - Known variants:
-  - Runtime instead integrates the directional positive prediction-minus-observation ECDF gap and does not subtract the KS threshold.
+  - The registry name and the old docstring called OVER an over-estimation metric. It is not: it measures where the ECDF gap exceeds the critical value, in either direction.
 
 #### Characterization and tests
 
-- Ordinary case: Predictions [0,2,4] and observations [1,3,5] give runtime raw area one, while swapping the arrays gives zero. Every absolute ECDF gap is at most 1/3, below canonical Vc=1.63/sqrt(3), so Espinar's thresholded OVER is zero in both orientations.
+- Ordinary case: Predictions [11,12,13,14] and observations [1,2,3,4] give raw OVER 1.295 and normalized 12.2227 percent. Predictions [0,2,4] and observations [1,3,5] have every ECDF gap (1/3) below Vc=1.63/sqrt(3), so OVER is zero in both orientations.
 - Edge case: Identical constants give raw 0 and normalized 0 by the perfect-forecast rule (with a MetricWarning); a non-bool normed raises ValueError.
 - Existing tests:
   - tests/test_error_metrics.py::test_distribution_metrics
+  - tests/test_formula_fixes.py::test_over_integrates_ecdf_gap_above_critical_value
+  - tests/test_formula_fixes.py::test_over_raw_matches_solar_forecast_arbiter_reference
 - Characterization tests:
-  - tests/audit/test_characterization_batch_6.py::test_over_uses_directional_left_rectangle_area_and_fixed_normalizer
-  - tests/audit/test_characterization_batch_6.py::test_over_is_directional_while_canonical_thresholded_gap_is_zero
+  - tests/audit/test_characterization_batch_6.py::test_over_integrates_gap_above_critical_value_and_normalizes_by_critical_area
+  - tests/audit/test_characterization_batch_6.py::test_over_is_zero_when_every_gap_is_below_the_critical_value
   - tests/audit/test_characterization_batch_6.py::test_constant_distributions_expose_metric_specific_behavior
 
 #### Findings and recommended future action
 
-- `possible-defect`
-  - Evidence: Espinar OVER uses max(abs(F_prediction-F_observation)-Vc,0); runtime omits Vc and uses max(F_prediction-F_observation,0).
-  - Impact: Runtime is directional and reports area for gaps below the canonical threshold, so it is not canonical OVER.
-  - Recommended future action: Confirm intent before correcting or renaming in a separately approved runtime change.
+- No reviewed findings.
 
 <a id="metric-iqr"></a>
 ### `IQR` — Interquartile Range
@@ -3834,7 +3834,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: (KSI(normed=False)+OVER(normed=False)+2*RMSE)/4.
+- Formula: (KSI(normed=False)+OVER(normed=False)+2*RMSE)/4, with OVER the Gueymard 2014 eq 15 statistic (gap above 1.63/sqrt(N)) in raw data units.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Evaluate KSI and OVER on the pooled empirical-CDF grid.
@@ -3858,18 +3858,20 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: Published solar-resource CPI combines normalized-percentage KSI, OVER, and twice relative RMSD with weights 1:1:2.
+- Canonical or reference definition: Gueymard 2014 eq 16: CPI=(KSI+OVER+2 RMSE)/4 where all values are expressed in percent. Solar Forecast Arbiter core 1.0.1 uses the raw-unit form.
 - References:
+  - [A universal model for the evaluation of solar radiation estimates: the Kolmogorov-Smirnov test integral and combined performance index](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 16 defines CPI=(KSI+OVER+2 RMSE)/4 with all values in percent.
   - [Site-adaptation of modeled solar radiation: Quality assessment and global performance index](https://doi.org/10.3390/rs12132127) — Fernández-Peruchena and coauthors (2020), primary. Supports: Defines CPI=(KSI+OVER+2 relRMSD)/4 with normalized components.
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: combined_performance_index returns (ksi_raw+over_raw+2*rmse)/4.
 - Known variants:
-  - Runtime preserves the weights but uses raw unit-bearing KSI, OVER, and RMSE.
+  - Runtime uses the Solar Forecast Arbiter raw-unit form (raw KSI, raw OVER, RMSE in data units), not the all-percent Gueymard eq 16 form.
 
 #### Characterization and tests
 
-- Ordinary case: Stubbed KSI=2, OVER=4, RMSE=3 yields CPI=(2+4+6)/4=3 and proves both distribution components receive normed=False.
+- Ordinary case: Stubbed KSI=2, OVER=4, RMSE=3 yields CPI=(2+4+6)/4=3 and proves both distribution components receive normed=False. Predictions [11,12,13,14] and observations [1,2,3,4] give KSI raw 10.0, OVER raw 1.295, RMSE 10.0 and CPI 7.82375 (was 7.5 when OVER was 0).
 - Edge case: Identical all-zero and identical nonzero constant series yield zero because all three unnormalized dependencies are zero.
 - Existing tests:
-  - None
+  - tests/test_formula_fixes.py::test_cpi_includes_the_over_area
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_cpi_is_unscaled_average_of_ksi_over_and_double_rmse
   - tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable
@@ -3877,9 +3879,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Published CPI uses normalized KSI/OVER and relative RMSD; runtime explicitly requests raw KSI/OVER and raw RMSE.
-  - Impact: Runtime CPI has data units and is not comparable to the published percentage index.
-  - Recommended future action: Document the raw-unit variant and dependency settings before considering any separately approved change.
+  - Evidence: Gueymard 2014 eq 16 expresses KSI, OVER and RMSE in percent; runtime requests raw KSI and raw OVER and uses raw RMSE (Solar Forecast Arbiter form).
+  - Impact: Runtime CPI has data units and is not comparable to the all-percent index.
+  - Recommended future action: Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval.
 
 <a id="metric-red"></a>
 ### `RED` — Relative Euclidean Distance

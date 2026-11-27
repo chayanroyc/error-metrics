@@ -267,7 +267,7 @@ supported; otherwise they are marked context-dependent.
 | `KSI` | Kolmogorov-Smirnov Test Integral | `ksi` | Measure of distribution similarity | [0, ∞) | `0` |
 | `PHI` | Percentage of Histogram Intersection | `phi` | Histogram-overlap distribution similarity; requires integer `n_bins >= 1` | [0, 1] | `1` |
 | `SUSE` | Scaled and Unscaled Shannon Entropy Difference | `suse` | Entropy-based variability similarity; requires integer `n_bins >= 1` | [0, ∞) | `0` |
-| `OVER` | Over-estimation Metric | `over_metric` | Measure of over-estimation | [0, ∞) | `0` |
+| `OVER` | OVER Statistic | `over_metric` | KSI area above the critical value | [0, ∞) | `0` |
 | `IQR` | Interquartile Range | `IQR` | Measure of statistical dispersion | [0, ∞) | Context-dependent |
 | `STD` | Standard Deviation | `STD` | Measure of data spread | [0, ∞) | Context-dependent |
 | `nESkew` | Normalized Error Skewness | `normalized_error_skewness` | Skewness of normalized error (Correndo et al. 2021) | Context-dependent | Context-dependent |

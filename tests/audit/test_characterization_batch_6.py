@@ -62,18 +62,20 @@ def test_normalized_moments_use_prediction_max_and_unbiased_fisher_conventions()
     assert np.isnan(ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4]).normalized_error_skewness())
 
 
-def test_over_uses_directional_left_rectangle_area_and_fixed_normalizer():
-    metrics = ErrorMetrics([0, 2, 4], [1, 3, 5])
-    assert metrics.over_metric(normed=False) == pytest.approx(1)
-    assert metrics.over_metric() == pytest.approx(100 / (1.63 * 5 / np.sqrt(3)))
+def test_over_integrates_gap_above_critical_value_and_normalizes_by_critical_area():
+    # Gueymard 2014 eq 15. Old values (directional, no cutoff): raw 0.0 and normalized 0.0.
+    metrics = ErrorMetrics([11, 12, 13, 14], [1, 2, 3, 4])
+    assert metrics.over_metric(normed=False) == pytest.approx(1.295)
+    assert metrics.over_metric() == pytest.approx(100 * 1.295 / (1.63 / 2 * 13))
     with pytest.raises(ValueError, match="normed must be a bool"):
         metrics.over_metric(normed="normalized")
 
 
-def test_over_is_directional_while_canonical_thresholded_gap_is_zero():
+def test_over_is_zero_when_every_gap_is_below_the_critical_value():
+    # Old values (directional): 1.0 for this orientation, 0.0 when swapped.
     predictions = np.array([0.0, 2.0, 4.0])
     observations = np.array([1.0, 3.0, 5.0])
-    assert ErrorMetrics(predictions, observations).over_metric(normed=False) == pytest.approx(1)
+    assert ErrorMetrics(predictions, observations).over_metric(normed=False) == pytest.approx(0)
     assert ErrorMetrics(observations, predictions).over_metric(normed=False) == pytest.approx(0)
 
     pooled = np.unique(np.r_[predictions, observations])
@@ -141,7 +143,7 @@ def test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_mean
 
 def test_review_characterizations_are_linked_from_inventory_records():
     inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
-    over_test = "tests/audit/test_characterization_batch_6.py::test_over_is_directional_while_canonical_thresholded_gap_is_zero"
+    over_test = "tests/audit/test_characterization_batch_6.py::test_over_is_zero_when_every_gap_is_below_the_critical_value"
     bias_test = "tests/audit/test_characterization_batch_6.py::test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_means"
     assert over_test in inventory["OVER"]["verification"]["characterization_tests"]
     for abbreviation in ("MBF", "RMBF", "NMBF"):

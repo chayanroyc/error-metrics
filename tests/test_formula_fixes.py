@@ -132,3 +132,55 @@ def test_nmbf_zero_mean_up_to_rounding_reports_the_zero_mean_reason():
         assert np.isnan(ErrorMetrics([1.0, 2.0, 3.0], obs).nmbf())
     with pytest.warns(MetricWarning, match="NMBF is NaN because the prediction mean is 0"):
         assert np.isnan(ErrorMetrics([0.1, 0.2, -0.3], [1.0, 2.0, 3.0]).nmbf())
+
+
+def test_over_integrates_ecdf_gap_above_critical_value():
+    # Gueymard 2014 eq 15. Old values (one-sided, no cutoff): raw 0.0, normalized 0.0, CPI 7.5.
+    obs = [1, 2, 3, 4]
+    metrics = ErrorMetrics([o + 10 for o in obs], obs)
+    assert metrics.over_metric(normed=False) == pytest.approx(1.295)
+    assert metrics.over_metric() == pytest.approx(12.222746578574803)
+    assert metrics.ksi(normed=False) == pytest.approx(10.0)
+    assert metrics.root_mean_squared_error() == pytest.approx(10.0)
+
+
+def test_cpi_includes_the_over_area():
+    # CPI = (KSI raw + OVER raw + 2 RMSE) / 4 = (10 + 1.295 + 20) / 4. Old value: 7.5.
+    obs = [1, 2, 3, 4]
+    assert ErrorMetrics([o + 10 for o in obs], obs).cpi() == pytest.approx(7.82375)
+
+
+def test_over_is_two_sided():
+    # Under-prediction gives the same area as over-prediction: OVER is not an over-estimation score.
+    obs = [1, 2, 3, 4]
+    assert ErrorMetrics([o - 10 for o in obs], obs).over_metric(normed=False) == pytest.approx(1.295)
+
+
+def _sfa_over(obs, fx):
+    """Independent copy of Solar Forecast Arbiter core 1.0.1 over() (MIT license)."""
+    from statsmodels.distributions.empirical_distribution import ECDF
+
+    obs = np.asarray(obs, dtype=float)
+    fx = np.asarray(fx, dtype=float)
+    x = np.unique(np.concatenate((obs, fx)))
+    D = np.abs(ECDF(obs)(x) - ECDF(fx)(x))
+    Vc = 1.63 / np.sqrt(len(obs))
+    Dstar = D - Vc
+    Dstar[D <= Vc] = 0
+    return np.sum(Dstar[:-1] * np.diff(x))
+
+
+def test_over_raw_matches_solar_forecast_arbiter_reference():
+    rng = np.random.default_rng(20260101)
+    cases = []
+    for shift in (8.0, -8.0, 0.0):  # over-prediction, under-prediction, no shift
+        for n in (5, 20, 60):
+            obs = rng.normal(10, 3, n)
+            cases.append((obs + shift + rng.normal(0, 0.5, n), obs))
+    for n in (10, 40):  # mixed: some points high, some low
+        obs = rng.normal(10, 3, n)
+        sign = rng.choice([-1.0, 1.0], n)
+        cases.append((obs + sign * 6 + rng.normal(0, 0.5, n), obs))
+    assert any(_sfa_over(f, o) > 0 for f, o in cases)
+    for pred, obs in cases:
+        assert ErrorMetrics(pred, obs).over_metric(normed=False) == pytest.approx(_sfa_over(obs, pred), rel=1e-9, abs=1e-12)

@@ -1336,11 +1336,19 @@ class ErrorMetrics:
         """
         Calculate Kolmogorov-Smirnov Test Integral (KSI).
         
+        Formula: KSI = sum(D * dx) with D(x) = |F_obs(x) - F_pred(x)| on the
+        pooled grid. normed=True returns 100 * KSI / Ac with
+        Ac = 1.63 / sqrt(N) * (x_max - x_min) (Gueymard 2014 eqs 12-14, in
+        percent). normed=False returns the raw area in data units.
+
+        Range = [0, inf). Best value is 0.
+
+        Sources: Espinar et al. 2009, Solar Energy 83:118-125,
+        doi:10.1016/j.solener.2008.07.009. Gueymard 2014, Renew. Sustain.
+        Energy Rev. 39:1024-1034, doi:10.1016/j.rser.2014.07.117.
+
         Args:
             normed: If True, return the normalized KSI [%]
-            
-        Returns:
-            KSI value
         """
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
@@ -1391,16 +1399,30 @@ class ErrorMetrics:
         unscaled = abs(self._shannon_entropy(self.predictions, pred_edges) - self._shannon_entropy(self.observations, obs_edges))
         return float(max(scaled, unscaled))
 
-    @MetricRegistry.register("Over-estimation Metric", "OVER", "Measure of over-estimation")
+    @MetricRegistry.register("OVER Statistic", "OVER", "KSI area above the critical value")
     def over_metric(self, normed: bool = True) -> float:
         """
-        Calculate Over-estimation (oVER) Metric.
-        
+        Calculate the OVER statistic.
+
+        Formula: with D(x) = |F_obs(x) - F_pred(x)| on the pooled grid and
+        Vc = 1.63 / sqrt(N), OVER = sum(max(D - Vc, 0) * dx).
+        normed=True returns 100 * OVER / Ac with Ac = Vc * (x_max - x_min)
+        (Gueymard 2014 eq 15, in percent). normed=False returns the raw area
+        in data units (the Solar Forecast Arbiter form).
+
+        OVER does not measure over-estimation. It measures where the gap
+        between the two distributions exceeds the Kolmogorov-Smirnov critical
+        value 1.63 / sqrt(N).
+
+        Range = [0, inf). Best value is 0.
+
+        Sources: Espinar et al. 2009, Solar Energy 83:118-125,
+        doi:10.1016/j.solener.2008.07.009. Gueymard 2014, Renew. Sustain.
+        Energy Rev. 39:1024-1034, doi:10.1016/j.rser.2014.07.117.
+        Solar Forecast Arbiter core 1.0.1 (MIT), metrics/deterministic.py.
+
         Args:
             normed: If True, return the normalized OVER [%]
-            
-        Returns:
-            Over-estimation value
         """
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
@@ -1408,16 +1430,16 @@ class ErrorMetrics:
         ecdf_fx = self._ecdf_pred
 
         x = np.unique(np.concatenate((self.observations, self.predictions)))
-        y_o = ecdf_obs(x)
-        y_f = ecdf_fx(x)
-
-        D = np.maximum(y_f - y_o, 0)
-        over = np.sum(D[:-1] * np.diff(x))
+        D = np.abs(ecdf_obs(x) - ecdf_fx(x))
+        Vc = 1.63 / np.sqrt(len(self.observations))
+        Dstar = np.where(D > Vc, D - Vc, 0.0)
+        over = np.sum(Dstar[:-1] * np.diff(x))
 
         if normed:
-            Vc = _safe_divide(1.63, np.sqrt(len(self.observations)))
             a_critical = Vc * (x.max() - x.min())
-            return 100 * _safe_divide(over, a_critical)
+            if a_critical == 0:
+                raise _Undefined("all values are equal, so the critical area is 0")
+            return 100 * over / a_critical
         return over
 
     @MetricRegistry.register("Interquartile Range", "IQR", "Measure of statistical dispersion")
@@ -1530,12 +1552,17 @@ class ErrorMetrics:
         """
         Calculate Combined Performance Index.
         
-        Formula: CPI = (KSI + OVER + 2*RMSE) / 4
-        
+        Formula: CPI = (KSI + OVER + 2*RMSE) / 4, with KSI and OVER raw
+        (normed=False) and RMSE, all in data units. This is the Solar
+        Forecast Arbiter form (core 1.0.1). Gueymard 2014 eq 16 is the
+        published all-percent version, where every term is a percentage.
+
         Where:
             KSI: Kolmogorov-Smirnov Test Integral
-            OVER: Over-estimation Metric
+            OVER: OVER statistic (KSI area above the critical value)
             RMSE: Root Mean Squared Error
+
+        Range = [0, inf). Best value is 0.
         """
         ksi_val = self.ksi(normed=False)
         over_val = self.over_metric(normed=False)

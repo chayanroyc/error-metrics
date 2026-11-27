@@ -73,16 +73,16 @@ def test_constant_series_characterizes_undefined_association_and_agreement():
     metrics = ErrorMetrics([3.0, 3.0, 3.0], [2.0, 2.0, 2.0])
 
     for method in ("correlation_coefficient", "spearman_r", "kendall_tau", "ev"):
-        with pytest.warns(MetricWarning, match="observations do not vary"):
+        with pytest.warns(MetricWarning, match="all observations are equal"):
             assert np.isnan(getattr(metrics, method)())
     # LCCC uses population moments, so a flat series that misses gives 0, not NaN.
     assert metrics.lccc() == pytest.approx(0.0)
     assert metrics.nmse() == pytest.approx(1.0 / 6.0)
 
     identical = ErrorMetrics([2.0, 2.0, 2.0], [2.0, 2.0, 2.0])
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.correlation_coefficient() == 1.0
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.ev() == 1.0
     assert identical.lccc() == 1.0
     assert identical.nmse() == pytest.approx(0.0)

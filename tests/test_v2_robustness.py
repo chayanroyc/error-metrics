@@ -27,12 +27,12 @@ def test_duplicate_abbreviations_use_documented_scalar_methods():
 def test_normalized_error_shape_metrics_return_nan_for_zero_predictions():
     metrics = ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4])
 
-    with pytest.warns(MetricWarning, match="returning NaN"):
+    with pytest.warns(MetricWarning, match=r"^nESkew is NaN"):
         assert np.isnan(metrics.normalized_error_skewness())
-    with pytest.warns(MetricWarning, match="returning NaN"):
+    with pytest.warns(MetricWarning, match=r"^nEKurt is NaN"):
         assert np.isnan(metrics.normalized_error_kurtosis())
     perfect = ErrorMetrics([0, 0, 0, 0], [0, 0, 0, 0])
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert perfect.normalized_error_skewness() == 0.0
 
 
@@ -99,7 +99,7 @@ def test_pearson_calculation_is_cached(monkeypatch):
 )
 def test_time_ordered_metric_warns_after_pairs_are_dropped(method_name):
     metrics = ErrorMetrics([1.0, np.nan, 3.0, 4.0], [1.0, 2.0, 2.5, 4.2])
-    with pytest.warns(RuntimeWarning, match="time|trend|ordered"):
+    with pytest.warns(RuntimeWarning, match="uneven"):
         getattr(metrics, method_name)()
 
 
@@ -114,7 +114,7 @@ def test_zero_denominator_metrics_return_nan():
     metrics = ErrorMetrics([1.0, 2.0], [0.0, 0.0])
     # LCCC uses population moments, so flat observations give 0 rather than NaN.
     assert metrics.lccc() == 0.0
-    for method in ("ev", "nmse", "coefficient_of_residual_mass",
-                   "efficiency_coefficient", "coefficient_of_determination"):
-        with pytest.warns(MetricWarning, match="returning NaN"):
+    for method, abbr in (("ev", "EV"), ("nmse", "NMSE"), ("coefficient_of_residual_mass", "CRM"),
+                         ("efficiency_coefficient", "EC"), ("coefficient_of_determination", "R2")):
+        with pytest.warns(MetricWarning, match=rf"^{abbr} is NaN"):
             assert np.isnan(getattr(metrics, method)())

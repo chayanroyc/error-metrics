@@ -71,14 +71,14 @@ def test_maape_uses_canonical_zero_actual_contributions():
         "confidence_index": 1.0, "a10_index": 1.0,
     }
     for method, value in expected.items():
-        with pytest.warns(MetricWarning, match="perfect forecast"):
+        with pytest.warns(MetricWarning, match="predictions equal the observations"):
             assert getattr(zeros, method)() == value
     assert zeros.mean_arctangent_absolute_percentage_error() == pytest.approx(0.0)
     assert zeros.max_error() == pytest.approx(0.0)
 
     zero_observations = ErrorMetrics([1.0, 2.0], [0.0, 0.0])
     for method in ("coefficient_of_residual_mass", "relative_error", "mean_normalized_bias"):
-        with pytest.warns(MetricWarning, match="all observations are zero"):
+        with pytest.warns(MetricWarning, match="all observations are 0"):
             assert np.isnan(getattr(zero_observations, method)())
 
 
@@ -123,7 +123,7 @@ def test_nonfinite_pairs_are_removed_and_mase_warns_about_broken_spacing():
     with np.errstate(all="ignore"):
         for method in methods:
             assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
-    with pytest.warns(RuntimeWarning, match="time-ordered"):
+    with pytest.warns(RuntimeWarning, match="uneven"):
         assert filtered.mean_absolute_scaled_error() == pytest.approx(direct.mean_absolute_scaled_error())
 
 

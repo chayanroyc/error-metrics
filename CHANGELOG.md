@@ -57,6 +57,9 @@
 - GMB's nonpositive-value warning is now a `MetricWarning`.
 - `ErrorMetrics(None, None)` raises `ValueError("inputs contain no numeric values")`.
 - DE looks up `np.trapezoid` at call time (falls back to `np.trapz`).
+- `MetricWarning` text is now short plain sentences that follow ASD-STE100
+  structure rules (no semicolons, at most 20 words per sentence). iqRMSE now
+  names a zero IQR as the cause.
 
 ### Known limitations
 

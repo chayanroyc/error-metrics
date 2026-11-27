@@ -59,11 +59,36 @@ class MetricWarning(RuntimeWarning):
 
 
 class _Undefined(Exception):
-    """Raised inside a metric when its result is undefined for the inputs."""
+    """Raised inside a metric when its result is undefined for the inputs.
+
+    The reason is a short clause that completes "X is NaN because ...".
+    """
 
     def __init__(self, reason: str):
         super().__init__(reason)
         self.reason = reason
+
+
+def _fmt(value) -> str:
+    """Format a float or a tuple of floats without NumPy type names."""
+    if isinstance(value, tuple):
+        return "(" + ", ".join(_fmt(v) for v in value) + ")"
+    try:
+        return repr(float(value))
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _points(n: int) -> str:
+    return f"{n} point" if n == 1 else f"{n} points"
+
+
+def _because_of(exc: BaseException) -> str:
+    """Clause "of a {Type}: {text}" for an exception, with no double period."""
+    kind = type(exc).__name__
+    article = "an" if kind[:1].upper() in "AEIOU" else "a"
+    text = str(exc).strip().rstrip(".")
+    return f"of {article} {kind}: {text}" if text else f"of {article} {kind}"
 
 
 class _ArgumentError(ValueError):
@@ -92,7 +117,9 @@ def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:
     try:
         return np.histogram_bin_edges(data, bins=n_bins)
     except ValueError as exc:
-        raise _Undefined(f"histogram bins cannot be built (values too large): {exc}") from exc
+        raise _Undefined(
+            f"the values are too large for histogram bins. NumPy says: {str(exc).rstrip('.')}"
+        ) from exc
 
 
 def _mean(x: np.ndarray) -> float:
@@ -195,7 +222,7 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
             undefined, undefined_reason = True, exc.reason
         except ArithmeticError as exc:
             undefined = True
-            undefined_reason = f"{type(exc).__name__}: {exc}"
+            undefined_reason = _because_of(exc)
         if not undefined and _is_undefined_value(value):
             undefined = True
 
@@ -211,24 +238,23 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         if not undefined and _matches_best(value, best):
             return _best_output(best)
         if undefined:
-            why = undefined_reason or self._undefined_causes_text()
-            detail = f"the formula is undefined here ({why})"
+            formula = "NaN"
         else:
-            detail = f"the formula itself gives {value!r} here"
+            formula = _fmt(value)
         warnings.warn(
-            f"{abbr}: value set to {best} by rule for a perfect forecast; {detail}.",
+            f"{abbr} is set to {_fmt(best)} because the predictions equal the observations. "
+            f"The formula alone gives {formula}.",
             MetricWarning,
             stacklevel=3,
         )
         return _best_output(best)
 
     if undefined:
-        why = undefined_reason or self._undefined_causes_text()
-        warnings.warn(
-            f"{abbr}: result is undefined for these inputs ({why}); returning NaN.",
-            MetricWarning,
-            stacklevel=3,
-        )
+        if undefined_reason:
+            text = f"{abbr} is NaN because {undefined_reason}."
+        else:
+            text = f"{abbr} is NaN. {self._undefined_causes_text()}"
+        warnings.warn(text, MetricWarning, stacklevel=3)
         if isinstance(value, tuple):
             return _without_infinities(value)
         length = (len(best) if isinstance(best, tuple)
@@ -381,33 +407,40 @@ class ErrorMetrics:
         """Cheaply detect why a metric may be undefined for these inputs."""
         p, o = self.predictions, self.observations
         causes = []
+        all_zero = not np.any(o)
         if self.N < 2:
-            causes.append("too few points")
+            return ["there are fewer than 2 points"]
         else:
-            if o.min() == o.max():
-                causes.append("observations do not vary")
+            if o.min() == o.max() and not all_zero:
+                causes.append("all observations are equal")
             if p.min() == p.max():
-                causes.append("predictions do not vary")
-        if not np.any(o):
-            causes.append("all observations are zero")
+                causes.append("all predictions are equal")
+        if all_zero:
+            causes.append("all observations are 0")
         elif self._obs_mean_is_zero:
-            causes.append("observation mean is zero")
+            causes.append("the observation mean is 0")
         elif np.any(o == 0):
-            causes.append("zero observations present")
+            causes.append("some observations are 0")
         if np.any(p < 0) or np.any(o < 0):
-            causes.append("negative values present")
+            causes.append("some values are negative")
         if max(np.max(np.abs(p)), np.max(np.abs(o))) > _LARGE_VALUE:
-            causes.append("values too large (overflow)")
+            causes.append("some values are above 1e150")
         return causes
 
     def _undefined_causes_text(self) -> str:
-        causes = self._undefined_causes()
-        return ", ".join(causes) if causes else "a divisor is zero or the result is not finite"
+        causes = self._undefined_causes() or ["the formula divides by 0 or overflows"]
+        label = "Possible cause" if len(causes) == 1 else "Possible causes"
+        return f"{label}: {', '.join(causes)}."
+
+    def _gap_sentence(self) -> str:
+        return " Inner gaps make the time steps uneven." if self._inner_gap else ""
 
     def _preprocess_data(self):
         """Remove NaNs and infinities from predictions and observations."""
         mask = np.isfinite(self.predictions) & np.isfinite(self.observations)
         self._n_dropped = int((~mask).sum())
+        kept = np.flatnonzero(mask)
+        self._inner_gap = bool(kept.size and (~mask[kept[0]:kept[-1] + 1]).any())
         self.predictions = self.predictions[mask]
         self.observations = self.observations[mask]
 
@@ -620,8 +653,8 @@ class ErrorMetrics:
             raise _ArgumentError("m must be an integer >= 1")
         if self._n_dropped:
             warnings.warn(
-                f"MASE assumes evenly-spaced, time-ordered data, but {self._n_dropped} "
-                "invalid pair(s) were removed before calculating lags.",
+                f"MASE skipped {_points(self._n_dropped)} with NaN or infinite values."
+                + self._gap_sentence(),
                 MetricWarning,
                 stacklevel=2,
             )
@@ -774,7 +807,7 @@ class ErrorMetrics:
     def mean_fractional_bias(self) -> float:
         """Return pointwise mean fractional bias for nonnegative data."""
         if np.any(self.predictions < 0) or np.any(self.observations < 0):
-            raise _Undefined("MFB requires nonnegative predictions and observations (negative values present)")
+            raise _Undefined("some values are negative")
         denominator = self.predictions + self.observations
         ratio = np.divide(2.0 * self.diff, denominator, out=np.zeros_like(self.diff), where=denominator != 0)
         return float(bn.nanmean(ratio))
@@ -783,7 +816,7 @@ class ErrorMetrics:
     def mean_fractional_error(self) -> float:
         """Return pointwise mean fractional absolute error for nonnegative data."""
         if np.any(self.predictions < 0) or np.any(self.observations < 0):
-            raise _Undefined("MFE requires nonnegative predictions and observations (negative values present)")
+            raise _Undefined("some values are negative")
         denominator = self.predictions + self.observations
         ratio = np.divide(2.0 * np.abs(self.diff), denominator, out=np.zeros_like(self.diff), where=denominator != 0)
         return float(bn.nanmean(ratio))
@@ -820,10 +853,10 @@ class ErrorMetrics:
         # Check for non-positive values
         nonpositive = (self.predictions <= 0) | (self.observations <= 0)
         if np.all(nonpositive):
-            raise _Undefined("GMB requires positive values and no positive pair remains")
+            raise _Undefined("no point has both values above 0")
         if np.any(nonpositive):
             warnings.warn(
-                "GMB requires positive values. Non-positive values will be treated as NaN.",
+                f"GMB skipped {_points(int(nonpositive.sum()))} with a value of 0 or less.",
                 MetricWarning,
                 stacklevel=2,
             )
@@ -886,7 +919,7 @@ class ErrorMetrics:
             return np.nan
         bias = self._residual_mean
         if bias != 0 and self._residual_std <= self.N * _EPS * abs(bias):
-            raise _Undefined("residual spread is zero relative to the bias")
+            raise _Undefined("all prediction errors are equal")
         return _safe_divide(np.sqrt(self.N - 1) * abs(mbd), abs(sd))
 
     @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency")
@@ -972,7 +1005,8 @@ class ErrorMetrics:
         # Calculate degrees of freedom (n - p - 1)
         df = self.N - p - 1
         if df <= 0:
-            raise _Undefined("too few points for the residual degrees of freedom")
+            verb = "is" if self.N == 1 else "are"
+            raise _Undefined(f"{_points(self.N)} {verb} too few for p = {int(p)}")
         
         # Calculate RSE
         return np.sqrt(ss_res / df)
@@ -1406,7 +1440,7 @@ class ErrorMetrics:
         """Return mean prediction divided by mean observation."""
         if (self._pred_mean_is_zero or self._obs_mean_is_zero
                 or self.pred_mean <= 0 or self.obs_mean <= 0):
-            raise _Undefined("MBF requires strictly positive prediction and observation means")
+            raise _Undefined("the prediction or observation mean is 0 or negative")
         return float(self.pred_mean / self.obs_mean)
 
     @MetricRegistry.register("Relative Mean Bias Factor", "RMBF", "Absolute deviation of MBF from one")
@@ -1575,19 +1609,19 @@ class ErrorMetrics:
         """Calculate trend accuracy."""
         if self._n_dropped:
             warnings.warn(
-                f"trend_accuracy fits a trend against sample index, but {self._n_dropped} "
-                "invalid pair(s) were removed and the index was compressed.",
+                f"TAcc skipped {_points(self._n_dropped)} with NaN or infinite values."
+                + self._gap_sentence(),
                 MetricWarning,
                 stacklevel=2,
             )
         if self.N < 2:
-            raise _Undefined("TAcc needs at least 2 points to fit a trend")
+            raise _Undefined("there are fewer than 2 points")
         index = np.arange(self.N) - (self.N - 1) / 2.0
         spread = np.sum(index * index)
         obs_trend = np.sum(index * (self.observations - self.obs_mean)) / spread
         pred_trend = np.sum(index * (self.predictions - self.pred_mean)) / spread
         if obs_trend == 0:
-            raise _Undefined("the observed trend is flat")
+            raise _Undefined("the observations have a flat trend")
         return 1 - abs(obs_trend - pred_trend) / abs(obs_trend)
 
     @MetricRegistry.register("Theil's Inequality Coefficient", "U2", "Theil's U2 coefficient")
@@ -1727,7 +1761,7 @@ class ErrorMetrics:
         q25 = np.percentile(self.observations, 25)
         iqr = q75 - q25
         if iqr == 0:
-            return np.nan
+            raise _Undefined("the IQR of the observations is 0")
         return rmse / iqr
 
     @MetricRegistry.register("SMA Regression Metrics", "SMA", "SMA regression and error decomposition (Correndo et al. 2021)")
@@ -1904,7 +1938,7 @@ class ErrorMetrics:
             float: The MSLE value
         """
         if np.any(self.predictions < 0) or np.any(self.observations < 0):
-            raise _Undefined("MSLE needs values of 0 or more")
+            raise _Undefined("some values are negative")
         # Add 1 to avoid log(0)
         log_pred = np.log1p(self.predictions)
         log_obs = np.log1p(self.observations)
@@ -1918,7 +1952,7 @@ class ErrorMetrics:
         if isinstance(p, (bool, np.bool_)) or not np.isfinite(p) or p <= 0:
             raise _ArgumentError("p must be finite and > 0")
         if self._obs_mean_is_zero:
-            raise _Undefined("NMAEp is undefined when the observation mean is zero")
+            raise _Undefined("the observation mean is 0")
         lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
         return float(lp_norm / np.abs(self.obs_mean))
 
@@ -1970,9 +2004,9 @@ class ErrorMetrics:
         total_losses = bn.nansum(self.observations)
         
         if _sum_is_zero(self.observations):
-            raise _Undefined("the observations sum to zero, so there is nothing to rank")
+            raise _Undefined("the observations sum to 0")
         if not np.isfinite(total_losses):
-            raise _Undefined("the observation total is not finite (values too large)")
+            raise _Undefined("the observation sum overflows")
             
         for i in range(self.N):
             loc = sort_indices[i]
@@ -2008,8 +2042,8 @@ class ErrorMetrics:
         """
         if self._n_dropped:
             warnings.warn(
-                f"PCD compares consecutive points, but {self._n_dropped} invalid "
-                "pair(s) were removed and the neighbors were compressed.",
+                f"PCD skipped {_points(self._n_dropped)} with NaN or infinite values."
+                + self._gap_sentence(),
                 MetricWarning,
                 stacklevel=2,
             )
@@ -2049,7 +2083,7 @@ class ErrorMetrics:
                 else:
                     results[name] = round(value, round_factor) if isinstance(value, float) else value
             except Exception as e:
-                warnings.warn(f"Failed to calculate {name}: {str(e)}")
+                warnings.warn(f"{name} is NaN because {_because_of(e)}")
                 results[name] = np.nan
         return results
 

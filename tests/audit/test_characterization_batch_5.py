@@ -69,31 +69,31 @@ def test_constant_identical_series_expose_denominator_failures():
     for method in ("kling_gupta_efficiency", "modified_kling_gupta_efficiency",
                    "kling_gupta_efficiency_double_prime", "liu_model_efficiency",
                    "least_squares_combined_efficiency"):
-        with pytest.warns(MetricWarning, match="observations do not vary"):
+        with pytest.warns(MetricWarning, match="all observations are equal"):
             assert np.isnan(getattr(metrics, method)()[0])
-    with pytest.warns(MetricWarning, match="observations do not vary"):
+    with pytest.warns(MetricWarning, match="all observations are equal"):
         assert np.isnan(metrics.legates_coefficient_of_efficiency())
     # KSI stays defined: it only divides by the pooled range, which is nonzero here.
     assert metrics.ksi() == pytest.approx(106.26078574042192)
 
     # A perfect constant forecast takes the best value, with a warning.
     identical = ErrorMetrics([1.0, 1.0, 1.0], [1.0, 1.0, 1.0])
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.kling_gupta_efficiency() == (1.0, 1.0, 1.0, 1.0)
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.kling_gupta_efficiency_double_prime() == (1.0, 1.0, 1.0, 0.0)
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.diagnostic_efficiency() == (1.0, 1.0, 0.0, 0.0)
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.liu_model_efficiency() == (1.0,) * 5
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.least_squares_combined_efficiency() == (1.0,) * 6
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.legates_coefficient_of_efficiency() == 1.0
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.ksi() == 0.0
     for method in ("willmotts_index_of_agreement", "refined_index_of_agreement"):
-        with pytest.warns(MetricWarning, match="perfect forecast"):
+        with pytest.warns(MetricWarning, match="predictions equal the observations"):
             assert getattr(identical, method)() == 1.0
 
 
@@ -103,7 +103,7 @@ def test_zero_observation_mean_distinguishes_ratio_and_normalized_bias_variants(
     # Ratio variants divide by the zero observation mean: NaN, never infinity.
     for method in ("kling_gupta_efficiency", "modified_kling_gupta_efficiency",
                    "liu_model_efficiency", "least_squares_combined_efficiency"):
-        with pytest.warns(MetricWarning, match="observation mean is zero"):
+        with pytest.warns(MetricWarning, match="observation mean is 0"):
             assert np.isnan(getattr(metrics, method)()[0])
 
 

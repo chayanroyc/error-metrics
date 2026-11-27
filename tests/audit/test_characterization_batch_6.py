@@ -95,11 +95,11 @@ def test_constant_distributions_expose_metric_specific_behavior():
     assert identical.IQR() == pytest.approx(0)
     assert identical.STD() == pytest.approx(0)
     # Perfect forecast: best values by rule (0 for the error-shape scores and OVER).
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.normalized_error_skewness() == 0.0
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.normalized_error_kurtosis() == 0.0
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.over_metric() == 0.0
     assert identical.over_metric(normed=False) == pytest.approx(0)
 
@@ -111,16 +111,16 @@ def test_bias_factors_distinguish_positive_domain_from_unrestricted_ratio():
     assert metrics.nmbf() == pytest.approx(2)
 
     negative = ErrorMetrics([-2, -4], [1, 2])
-    with pytest.warns(MetricWarning, match="strictly positive"):
+    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(negative.mean_bias_factor())
-    with pytest.warns(MetricWarning, match="strictly positive"):
+    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(negative.relative_mean_bias_factor())
     assert negative.nmbf() == pytest.approx(-2)
 
     zero_observation_mean = ErrorMetrics([1, 3], [-1, 1])
-    with pytest.warns(MetricWarning, match="strictly positive"):
+    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(zero_observation_mean.mean_bias_factor())
-    with pytest.warns(MetricWarning, match="observation mean is zero"):
+    with pytest.warns(MetricWarning, match="observation mean is 0"):
         assert np.isnan(zero_observation_mean.nmbf())
 
 
@@ -131,9 +131,9 @@ def test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_mean
     assert underprediction.nmbf() == pytest.approx(1 / 2)
 
     both_negative = ErrorMetrics([-1, -2], [-2, -4])
-    with pytest.warns(MetricWarning, match="strictly positive"):
+    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(both_negative.mean_bias_factor())
-    with pytest.warns(MetricWarning, match="strictly positive"):
+    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(both_negative.relative_mean_bias_factor())
     assert both_negative.nmbf() == pytest.approx(1 / 2)
 

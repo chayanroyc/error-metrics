@@ -91,28 +91,28 @@ def test_zero_short_constant_and_regression_failure_behaviors():
         ("interquartile_rmse", 0.0),
         ("trend_accuracy", 1.0),
     ):
-        with pytest.warns(MetricWarning, match="perfect forecast"):
+        with pytest.warns(MetricWarning, match="predictions equal the observations"):
             assert getattr(zeros, method)() == best
 
     # A single point cannot define a trend or a distance correlation: NaN, never LinAlgError.
     one = ErrorMetrics([1], [2])
-    with pytest.warns(MetricWarning, match="at least 2 points"):
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
         assert np.isnan(one.trend_accuracy())
-    with pytest.warns(MetricWarning, match="too few points"):
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
         assert np.isnan(one.distance_correlation())
 
     constant = ErrorMetrics([2, 2, 2], [1, 1, 1])
-    with pytest.warns(MetricWarning, match="observations do not vary"):
+    with pytest.warns(MetricWarning, match="all observations are equal"):
         assert np.isnan(constant.distance_correlation())
     assert constant.duveiller_agreement_coefficient() == pytest.approx(0)
-    with pytest.warns(MetricWarning, match="observations do not vary"):
+    with pytest.warns(MetricWarning, match="the IQR of the observations is 0"):
         assert np.isnan(constant.interquartile_rmse())
 
 
 def test_constant_regression_and_rnp_components_preserve_runtime_nans():
-    with pytest.warns(MetricWarning, match="observations do not vary"):
+    with pytest.warns(MetricWarning, match="all observations are equal"):
         sma = ErrorMetrics([2, 2, 2], [1, 1, 1]).sma_metrics()
-    with pytest.warns(MetricWarning, match="observations do not vary"):
+    with pytest.warns(MetricWarning, match="all observations are equal"):
         rnp = ErrorMetrics([2, 2, 2], [1, 1, 1]).rnp()
     # The SMA slope, intercept and lack of precision are undefined; MSE, MLA and PLA remain.
     assert sma == pytest.approx((np.nan, np.nan, 1, 1, np.nan, 100, np.nan), nan_ok=True)
@@ -135,7 +135,7 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     )
     for method in methods:
         assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
-    with pytest.warns(RuntimeWarning, match="index was compressed"):
+    with pytest.warns(RuntimeWarning, match="uneven"):
         assert filtered.trend_accuracy() == pytest.approx(direct.trend_accuracy())
     assert filtered.sma_metrics() == pytest.approx(direct.sma_metrics())
     assert filtered.rnp() == pytest.approx(direct.rnp())

@@ -81,9 +81,9 @@ def test_zero_values(zero_data):
     assert np.isclose(em.root_mean_squared_error(), 0.0)
     # Test metrics that might have issues with zeros
     # Predictions equal observations (all zero): best value by rule, with a warning.
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert em.mean_normalized_bias() == 0.0
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert em.mean_normalized_absolute_error() == 0.0
 
 def test_negative_values(negative_data):
@@ -130,9 +130,9 @@ def test_single_value_handling(single_value):
     # Test metrics with single value
     assert not np.isnan(em.mean_bias())
     assert not np.isnan(em.mean_absolute_error())
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert em.correlation_coefficient() == 1.0  # a single perfect pair takes the best value by rule
-    with pytest.warns(MetricWarning, match="too few points"):
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
         assert np.isnan(ErrorMetrics([1.0], [2.0]).correlation_coefficient())  # undefined for one point
 
 def test_large_numbers(large_numbers):
@@ -259,10 +259,10 @@ def test_interquartile_rmse(sample_data):
     # If IQR is zero the metric is undefined: NaN with a warning, never infinity
     obs_flat = np.ones(5)
     em_flat = ErrorMetrics(np.full(5, 2.0), obs_flat)
-    with pytest.warns(MetricWarning, match="observations do not vary"):
+    with pytest.warns(MetricWarning, match="the IQR of the observations is 0"):
         assert np.isnan(em_flat.interquartile_rmse())
     # A perfect flat forecast takes the best value by rule
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert ErrorMetrics(obs_flat, obs_flat).interquartile_rmse() == 0.0
 
 def test_normalized_error_skewness_kurtosis(sample_data):
@@ -580,7 +580,7 @@ def test_prediction_of_change_in_direction():
     
     # Test edge case: insufficient data
     short_metrics = ErrorMetrics([1.0], [2.0])
-    with pytest.warns(MetricWarning, match="too few points"):
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
         pcd_short = short_metrics.prediction_of_change_in_direction()
     assert np.isnan(pcd_short)  # Should return NaN for < 2 points
     

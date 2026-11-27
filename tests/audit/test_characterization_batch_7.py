@@ -108,9 +108,9 @@ def test_constant_and_zero_denominators_expose_metric_specific_behavior():
         assert np.isnan(constant.skill_score_against_climatology())
         assert ErrorMetrics([0, 0], [1, 1]).figure_of_merit() == pytest.approx(0)
         # A perfect all-zero forecast takes the best value by rule.
-        with pytest.warns(MetricWarning, match="perfect forecast"):
+        with pytest.warns(MetricWarning, match="predictions equal the observations"):
             assert ErrorMetrics([0, 0], [0, 0]).figure_of_merit() == 100.0
-        with pytest.warns(MetricWarning, match="perfect forecast"):
+        with pytest.warns(MetricWarning, match="predictions equal the observations"):
             assert ErrorMetrics([0, 0], [0, 0]).kullback_leibler_divergence() == 0.0
 
 
@@ -131,7 +131,7 @@ def test_reviewed_edge_behaviors_are_executable():
 
     separated = ErrorMetrics([1, 1], [0, 0]).anderson_darling_distance()
     assert separated == pytest.approx(1e10)
-    with pytest.warns(MetricWarning, match="returning NaN"):
+    with pytest.warns(MetricWarning, match=r"^KLD is NaN"):
         assert np.isnan(ErrorMetrics([0, 1], [1, 1]).kullback_leibler_divergence())
 
 

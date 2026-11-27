@@ -56,9 +56,9 @@ def test_fractional_metrics_distinguish_zero_pair_and_negative_policies():
     negative = ErrorMetrics([-0.5, 2.0], [1.0, 1.0])
     assert negative.fb() == pytest.approx(-8.0 / 3.0)
     assert negative.fae() == pytest.approx(10.0 / 3.0)
-    with pytest.warns(MetricWarning, match="nonnegative"):
+    with pytest.warns(MetricWarning, match="some values are negative"):
         assert np.isnan(negative.mean_fractional_bias())
-    with pytest.warns(MetricWarning, match="nonnegative"):
+    with pytest.warns(MetricWarning, match="some values are negative"):
         assert np.isnan(negative.mean_fractional_error())
 
 
@@ -69,7 +69,7 @@ def test_fb_and_fae_retain_nonzero_cancellation_infinities():
     # Zero pair sums used to give signed infinities; infinities are never returned now.
     for metrics in (positive, negative, mixed):
         for method in ("fb", "fae"):
-            with pytest.warns(MetricWarning, match="returning NaN"):
+            with pytest.warns(MetricWarning, match=rf"^{method.upper()} is NaN"):
                 assert np.isnan(getattr(metrics, method)())
 
     inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
@@ -94,10 +94,10 @@ def test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominat
 
 def test_gmb_omits_nonpositive_pairs_and_requires_one_positive_pair():
     mixed = ErrorMetrics([2.0, 0.0, -3.0], [1.0, 4.0, 2.0])
-    with pytest.warns(MetricWarning, match="positive"):
+    with pytest.warns(MetricWarning, match="GMB skipped 2 points with a value of 0 or less"):
         assert mixed.geometric_mean_bias() == pytest.approx(2.0)
     nonpositive = ErrorMetrics([0.0, -1.0], [1.0, 2.0])
-    with pytest.warns(MetricWarning, match="positive") as record:
+    with pytest.warns(MetricWarning, match="no point has both values above 0") as record:
         assert np.isnan(nonpositive.geometric_mean_bias())
     assert len(record) == 1
 

@@ -87,7 +87,7 @@ def test_perfect_varying_forecast_gives_best_value_without_warning(abbr):
     assert tuple(_values(result)) == (tuple(float(b) for b in best) if isinstance(best, tuple) else (float(best),))
     if abbr in UNDEFINED_ON_PERFECT_VARYING:
         assert [w.category for w in caught] == [MetricWarning]
-        assert "perfect forecast" in str(caught[0].message)
+        assert "predictions equal the observations" in str(caught[0].message)
     else:
         assert caught == []
 
@@ -137,7 +137,7 @@ def test_degenerate_warnings_name_the_metric_and_detected_cause():
     assert np.isnan(result[0])
     assert len(record) == 1
     assert str(record[0].message) == (
-        "KGE2012: result is undefined for these inputs (observations do not vary); returning NaN."
+        "KGE2012 is NaN. Possible cause: all observations are equal."
     )
 
 
@@ -148,11 +148,11 @@ def test_zero_mean_observations_give_nan_not_huge_numbers():
                    "mean_absolute_difference", "standard_deviation_of_residual",
                    "uncertainty_95", "t_statistic", "nmse", "coefficient_of_residual_mass",
                    "nmbf", "mean_bias_factor", "relative_mean_bias_factor", "nmaep"):
-        with pytest.warns(MetricWarning, match="observation mean is zero|strictly positive"):
+        with pytest.warns(MetricWarning, match="observation mean is 0|mean is 0 or negative"):
             assert np.isnan(getattr(em, method)()), method
     for method in ("kling_gupta_efficiency", "modified_kling_gupta_efficiency",
                    "liu_model_efficiency", "least_squares_combined_efficiency", "rnp"):
-        with pytest.warns(MetricWarning, match="observation mean is zero"):
+        with pytest.warns(MetricWarning, match="observation mean is 0"):
             assert np.isnan(getattr(em, method)()[0]), method
 
 
@@ -177,9 +177,9 @@ def test_sd_of_constant_offset_forecast_is_zero_not_nan():
 
 def test_t_statistic_of_constant_offset_is_nan_with_warning_and_perfect_is_zero():
     em = ErrorMetrics(VARYING + 1, VARYING)
-    with pytest.warns(MetricWarning, match="residual spread is zero relative to the bias"):
+    with pytest.warns(MetricWarning, match="all prediction errors are equal"):
         assert np.isnan(em.t_statistic())
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert ErrorMetrics(VARYING, VARYING).t_statistic() == 0.0
     # Ordinary data keeps the documented formula.
     ordinary = ErrorMetrics([2.0, 4.0, 3.0], [1.0, 2.0, 4.0])
@@ -203,8 +203,8 @@ def test_normalized_error_shape_metrics_work_in_units_of_1e_minus_12():
 
 def test_constant_normalized_errors_are_nan_with_warning():
     em = ErrorMetrics(VARYING + 1, VARYING)
-    for method in ("normalized_error_skewness", "normalized_error_kurtosis"):
-        with pytest.warns(MetricWarning, match="returning NaN"):
+    for method, abbr in (("normalized_error_skewness", "nESkew"), ("normalized_error_kurtosis", "nEKurt")):
+        with pytest.warns(MetricWarning, match=rf"^{abbr} is NaN"):
             assert np.isnan(getattr(em, method)())
 
 
@@ -222,7 +222,7 @@ def test_lccc_of_flat_observations_that_miss_is_zero():
 
 def test_msle_rejects_any_value_below_zero_with_warning():
     em = ErrorMetrics([1, 2, -3], [1, 2, 5])
-    with pytest.warns(MetricWarning, match="MSLE needs values of 0 or more"):
+    with pytest.warns(MetricWarning, match="some values are negative"):
         assert np.isnan(em.mean_squared_logarithmic_error())
     assert ErrorMetrics([0, 1], [0, 3]).mean_squared_logarithmic_error() == pytest.approx(
         (np.log(2) - np.log(4)) ** 2 / 2)
@@ -235,7 +235,7 @@ def test_data_problems_do_not_raise_but_argument_errors_do():
             assert np.isnan(getattr(zero_mean, method)())
     mixed = ErrorMetrics([-0.5, 2.0], [1.0, 1.0])
     for method in ("mean_fractional_bias", "mean_fractional_error"):
-        with pytest.warns(MetricWarning, match="nonnegative"):
+        with pytest.warns(MetricWarning, match="some values are negative"):
             assert np.isnan(getattr(mixed, method)())
     em = ErrorMetrics([2.0, 4.0], [1.0, 2.0])
     with pytest.raises(ValueError, match="p must be a positive number"):
@@ -248,7 +248,7 @@ def test_data_problems_do_not_raise_but_argument_errors_do():
             getattr(em, method)(n_bins=0)
     # A raised argument error leaves the nesting depth reset: later calls still apply the rule.
     assert getattr(core._state, "depth", 0) == 0
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert ErrorMetrics([3.0, 3.0], [3.0, 3.0]).correlation_coefficient() == 1.0
 
 
@@ -264,13 +264,13 @@ def test_construction_errors():
 
 
 def test_trend_accuracy_short_flat_and_perfect_series():
-    with pytest.warns(MetricWarning, match="at least 2 points"):
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
         assert np.isnan(ErrorMetrics([1.0], [2.0]).trend_accuracy())
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert ErrorMetrics([1.0], [1.0]).trend_accuracy() == 1.0
-    with pytest.warns(MetricWarning, match="observed trend is flat"):
+    with pytest.warns(MetricWarning, match="flat trend"):
         assert np.isnan(ErrorMetrics([1.0, 2.0, 3.0], [4.0, 4.0, 4.0]).trend_accuracy())
-    with pytest.warns(MetricWarning, match="perfect forecast"):
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert ErrorMetrics([4.0, 4.0, 4.0], [4.0, 4.0, 4.0]).trend_accuracy() == 1.0
     # No stabilizer: the exact ratio is returned.
     assert ErrorMetrics([2.0, 4.0, 6.0], [1.0, 2.0, 3.0]).trend_accuracy() == pytest.approx(0.0, abs=1e-15)
@@ -279,7 +279,7 @@ def test_trend_accuracy_short_flat_and_perfect_series():
 
 def test_pcd_warns_when_nan_pairs_were_dropped():
     em = ErrorMetrics([0, np.nan, 2, 1], [0, 10, 1, 3])
-    with pytest.warns(MetricWarning, match="removed"):
+    with pytest.warns(MetricWarning, match="PCD skipped 1 point with NaN or infinite values"):
         assert em.prediction_of_change_in_direction() == pytest.approx(0.5)
 
 
@@ -293,7 +293,7 @@ def test_overflowing_values_give_nan_with_warning_not_errors_or_infinity(case):
         assert not np.isinf(value)
         if np.isnan(value):
             assert len([w for w in caught if w.category is MetricWarning]) == 1
-    with pytest.warns(MetricWarning, match="values too large"):
+    with pytest.warns(MetricWarning, match="some values are above 1e150"):
         assert np.isnan(ErrorMetrics([1e300, 3e300], [2e300, 1e300]).root_mean_squared_error())
 
 
@@ -335,7 +335,7 @@ def test_nested_metric_calls_emit_a_single_warning():
     result, caught = _records("CI", constant_obs)
     assert np.isnan(result)
     assert [w.category for w in caught] == [MetricWarning]
-    assert str(caught[0].message).startswith("CI: ")
+    assert str(caught[0].message).startswith("CI is NaN")
 
 
 def test_get_metrics_applies_the_rule_and_returns_no_infinities():
@@ -376,7 +376,7 @@ def test_invalid_arguments_raise_value_error():
     for m in (0, -1, 1.5, True, None):
         with pytest.raises(ValueError, match="m must be an integer >= 1"):
             em.mean_absolute_scaled_error(m=m)
-    with pytest.warns(MetricWarning, match="too few points"):
+    with pytest.warns(MetricWarning, match="4 points are too few for p = 3"):
         assert np.isnan(em.residual_standard_error(p=3))
 
 
@@ -400,10 +400,10 @@ def test_value_errors_from_programming_mistakes_are_not_swallowed(monkeypatch):
 
 
 def test_cause_text_prefers_specific_reason_and_gmb_has_one_warning():
-    with pytest.warns(MetricWarning, match="nothing to rank") as record:
+    with pytest.warns(MetricWarning, match="sum to 0") as record:
         assert np.isnan(ErrorMetrics([3.0, 2.0, 1.0], [0.0, 0.0, 0.0]).gini_coefficient())
     assert len(record) == 1
-    assert "predictions do not vary" not in str(record[0].message)
+    assert "all predictions are equal" not in str(record[0].message)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         assert np.isnan(ErrorMetrics([-1.0, -2.0], [1.0, 2.0]).geometric_mean_bias())

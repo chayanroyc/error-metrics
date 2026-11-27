@@ -343,6 +343,7 @@ fails if no valid pairs remain.
 - A zero denominator may produce `NaN` or trigger a metric-specific validation
   error. Check the selected method's requirements, especially for constant
   series, zero means, percentage metrics, and normalized metrics.
+- `NaN` means the score cannot be computed for that data. It does not mean the predictions are bad.
 - Some parameterized methods validate their parameters. For example, `PHI` and
   `SUSE` require an integer `n_bins >= 1`, and `NMAEp` requires a finite
   `p > 0`.

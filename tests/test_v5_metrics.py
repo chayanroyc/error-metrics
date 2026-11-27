@@ -19,9 +19,9 @@ def test_mean_bias_factors_match_hand_calculation():
 ])
 def test_mean_bias_factors_require_positive_means(predictions, observations):
     metrics = ErrorMetrics(predictions, observations)
-    with pytest.warns(MetricWarning, match="strictly positive"):
+    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(metrics.mean_bias_factor())
-    with pytest.warns(MetricWarning, match="strictly positive"):
+    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(metrics.relative_mean_bias_factor())
 
 
@@ -45,9 +45,9 @@ def test_mean_fractional_metrics_handle_identical_zero_pair():
 def test_mean_fractional_metrics_reject_negatives_without_mutation():
     metrics = ErrorMetrics([-0.5, 2.0], [1.0, 1.0])
     pred, obs = metrics.predictions.copy(), metrics.observations.copy()
-    with pytest.warns(MetricWarning, match="nonnegative"):
+    with pytest.warns(MetricWarning, match="some values are negative"):
         assert np.isnan(metrics.mean_fractional_bias())
-    with pytest.warns(MetricWarning, match="nonnegative"):
+    with pytest.warns(MetricWarning, match="some values are negative"):
         assert np.isnan(metrics.mean_fractional_error())
     assert np.array_equal(metrics.predictions, pred)
     assert np.array_equal(metrics.observations, obs)
@@ -92,7 +92,7 @@ def test_nmaep_validation(p):
 
 
 def test_nmaep_zero_mean_and_registry():
-    with pytest.warns(MetricWarning, match="observation mean is zero"):
+    with pytest.warns(MetricWarning, match="observation mean is 0"):
         assert np.isnan(ErrorMetrics([1, 2], [-1, 1]).nmaep())
     assert MetricRegistry.get_metric("NMAEp").function.__name__ == "nmaep"
 

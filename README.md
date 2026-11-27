@@ -5,13 +5,13 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![89 metrics](https://img.shields.io/badge/metrics-89-blue)
+![88 metrics](https://img.shields.io/badge/metrics-88-blue)
 ![70 tests](https://img.shields.io/badge/tests-70-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 89 registered
+Error Metrics compares paired predictions and observations through 88 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -69,11 +69,12 @@ print(metrics.get_metrics(["MAE", "RMSE", "MBF"]))
 ```
 
 ```text
-{'MAE': 0.16, 'RMSE': 0.17, 'MBF': 1.01}
+{'MAE': 0.15999999999999998, 'RMSE': 0.16733200530681508, 'MBF': 1.0133333333333334}
 ```
 
-`get_metrics` returns a dictionary keyed by abbreviation and rounds values to
-two decimal places by default.
+`get_metrics` returns a dictionary keyed by abbreviation at full precision by
+default, as plain Python floats. An unknown
+abbreviation raises `ValueError` and names the closest matches.
 
 ## Which metric should I use?
 
@@ -83,7 +84,7 @@ question, then check that its assumptions fit your data.
 | Goal | Start with | Tradeoff |
 | --- | --- | --- |
 | Error in original units | `MAE`, `RMSE`, `MedAE` | `RMSE` emphasizes large errors; `MedAE` is robust to isolated outliers but can hide their magnitude. |
-| Scale-independent error | `MASE`, `NMAEp`, `iqRMSE`, `NAE` | Normalization changes interpretation; `MASE` needs a valid lag baseline, `NMAEp` and `iqRMSE` need nonzero normalizers, and `NAE` is unstable when paired sums approach zero. |
+| Scale-independent error | `MASE`, `NMAEp`, `iqRMSE`, `FAE` | Normalization changes interpretation; `MASE` needs a valid lag baseline, `NMAEp` and `iqRMSE` need nonzero normalizers, and `FAE` is unstable when paired sums approach zero. |
 | Relative or percentage error | `MAPE`, `sMAPE`, `MAAPE`, `MPE` | Ratios are unstable around zero; `MAPE` and `MPE` divide by observations, while `sMAPE` can still encounter zero paired sums. |
 | Bias | `MB`, `MBF`, `RMBF`, `MFB`, `MFE` | Signed measures can cancel errors; `MBF`/`RMBF` require positive means and `MFB`/`MFE` require nonnegative pairs. |
 | Hydrology or environmental performance | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | Efficiency and agreement scores depend on variance or component denominators and can be undefined for constant series. |
@@ -133,8 +134,8 @@ Direct methods use Python method names and return raw floating-point values.
 
 ### 2. Dispatch several metrics by abbreviation
 
-The quick start shows the default multi-metric dispatch. Set `round_factor` to
-choose another precision:
+The quick start shows the default multi-metric dispatch at full precision. Set
+`round_factor` to an integer of 0 or more to round float results:
 
 ```python
 print(metrics.get_metrics(["MAE", "RMSE"], round_factor=3))
@@ -144,7 +145,19 @@ print(metrics.get_metrics(["MAE", "RMSE"], round_factor=3))
 {'MAE': 0.16, 'RMSE': 0.167}
 ```
 
-`get_metrics` does not accept arbitrary metric-specific keywords.
+Pass metric-specific keywords with `params`, a dictionary of
+`{abbreviation: {keyword: value}}`. Every key must also be in `metric_names`, and every keyword must be one the
+metric accepts:
+
+```python
+print(metrics.get_metrics(["MAE", "NMAEp", "PHI"], params={"NMAEp": {"p": 2.0}, "PHI": {"n_bins": 5}}))
+```
+
+```text
+{'MAE': 0.15999999999999998, 'NMAEp': 0.055777335102271695, 'PHI': 0.8}
+```
+
+`NAE` was removed in 0.2.0. Use `FAE`, which computes the same formula.
 
 ### 3. Pass parameters and inspect the registry
 
@@ -165,25 +178,25 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-89
+88
 mean_absolute_error
 ```
 
-`get_metrics` cannot forward `n_bins`, `p`, or other metric-specific keyword
-arguments, so use direct calls when changing those defaults.
+`get_metrics` forwards `params` to the matching metrics, so direct calls and
+`get_metrics` give the same values for the same keywords.
 
 ### Tuple-valued metrics
 
-Some direct methods return several related components. For example, `rnp`
+Some metrics return several related components. For example, `RNP`
 returns the overall non-parametric KGE followed by its rank-correlation,
 flow-duration-curve, and mean-ratio components:
 
 ```python
-print(metrics.rnp())
+print(metrics.get_metrics(["RNP"]))
 ```
 
 ```text
-(0.9716666666666666, 0.9999999999999999, 0.975, 1.0133333333333334)
+{'RNP': (0.9716666666666666, 0.9999999999999999, 0.975, 1.0133333333333334)}
 ```
 
 The tuple is `(RNP, r, alpha, beta)`. Abbreviation dispatch preserves a tuple
@@ -197,7 +210,7 @@ method's requirements:
 | Family | Relevant abbreviations |
 | --- | --- |
 | Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS` |
-| Normalized / relative | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `NAE`, `U2` |
+| Normalized / relative | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2` |
 | Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `RMBF`, `NMBF`, `RNMBF` |
 | Correlation / agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `BM`, `dCor`, `lambda` |
 | Efficiency / environmental | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS` |
@@ -301,7 +314,6 @@ supported; otherwise they are marked context-dependent.
 | `CRMSE` | Centered Root Mean Square | `centered_root_mean_square` | Centered root mean square error | [0, ∞) | `0` |
 | `MSLE` | Mean Squared Logarithmic Error | `mean_squared_logarithmic_error` | Mean squared logarithmic error | [0, ∞) | `0` |
 | `NMAEp` | Normalized Mean Absolute p-Error | `nmaep` | Lp-norm accuracy normalized by mean observation; requires finite `p > 0` and nonzero observation mean | [0, ∞) | `0` |
-| `NAE` | Normalized Absolute Error | `normalized_absolute_error` | Normalized Absolute Error | Context-dependent | `0` |
 | `Gini` | Gini Coefficient | `gini_coefficient` | Gini coefficient for ranking evaluation | Context-dependent | `1` |
 | `PCD` | Prediction of Change in Direction | `prediction_of_change_in_direction` | Prediction of Change in Direction | [0, 1] | `1` |
 <!-- metric-reference:end -->

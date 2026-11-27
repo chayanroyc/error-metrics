@@ -41,7 +41,9 @@ class _NanReductions:
 
 
 bn = _NanReductions()
-from typing import Dict, List, Tuple, Union, Callable, Optional
+import difflib
+import inspect
+from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from dataclasses import dataclass
 from functools import cached_property, wraps
 import threading
@@ -97,6 +99,17 @@ def _because_of(exc: BaseException) -> str:
 
 class _ArgumentError(ValueError):
     """Raised for invalid metric arguments; never converted to NaN."""
+
+
+_REMOVED_METRICS = {
+    "NAE": "NAE was removed in 0.2.0. Use FAE, which computes the same formula.",
+}
+
+
+def _reject_complex(value, name: str) -> None:
+    """Raise _ArgumentError when a numeric argument is a complex number."""
+    if isinstance(value, (complex, np.complexfloating)):
+        raise _ArgumentError(f"{name} must be a real number, not a complex number")
 
 
 def _safe_divide(numerator: float, denominator: float) -> float:
@@ -216,7 +229,7 @@ _BEST_VALUES = {
     "MPE": 0.0, "MAPE": 0.0, "sMAPE": 0.0, "CRPS": 0.0, "TAcc": 1.0, "U2": 0.0,
     "BM": 1.0, "dCor": 1.0, "lambda": 1.0, "iqRMSE": 0.0,
     "SMA": (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), "RNP": (1.0, 1.0, 1.0, 1.0),
-    "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "NAE": 0.0, "PCD": 1.0,
+    "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "PCD": 1.0,
 }
 # Length of tuple results of exempt metrics (needed to build all-NaN tuples).
 _EXEMPT_TUPLE_LENGTHS = {"MEAN": 2, "MEDIAN": 2}
@@ -318,6 +331,7 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
 class MetricRegistry:
     """Registry for error metrics to make the system extensible."""
     _metrics: Dict[str, MetricInfo] = {}
+    _removed: Dict[str, str] = _REMOVED_METRICS
 
     @classmethod
     def register(cls, name: str, abbreviation: str, description: str = ""):
@@ -359,6 +373,8 @@ class MetricRegistry:
     @classmethod
     def get_metric(cls, abbreviation: str) -> MetricInfo:
         """Get metric information by abbreviation."""
+        if abbreviation in cls._removed:
+            raise ValueError(cls._removed[abbreviation])
         if abbreviation not in cls._metrics:
             raise KeyError(f"Metric {abbreviation} not found in registry")
         return cls._metrics[abbreviation]
@@ -707,6 +723,7 @@ class ErrorMetrics:
         Returns:
             float: MASE value
         """
+        _reject_complex(m, "m")
         if isinstance(m, (bool, np.bool_)) or not isinstance(m, (int, np.integer)) or m < 1:
             raise _ArgumentError("m must be an integer >= 1")
         m = int(m)
@@ -873,7 +890,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Fractional Absolute Error", "FAE", "Measure of relative absolute error")
     def fae(self) -> float:
-        """Calculate Fractional Absolute Error."""
+        """Calculate Fractional Absolute Error.
+
+        Formula: FAE = 2 * mean(|pred - obs| / (pred + obs)).
+        NAE, removed in 0.2.0, was the same formula.
+        """
         return 2 * bn.nanmean(np.abs(self.diff) / self.sum_)
 
     @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias")
@@ -887,7 +908,11 @@ class ErrorMetrics:
 
     @MetricRegistry.register("Mean Fractional Error", "MFE", "Pointwise mean fractional absolute error")
     def mean_fractional_error(self) -> float:
-        """Return pointwise mean fractional absolute error for nonnegative data."""
+        """Return pointwise mean fractional absolute error for nonnegative data.
+
+        On nonnegative data this is the formula that the removed NAE (0.2.0)
+        and FAE use, apart from the zero-denominator rule.
+        """
         if np.any(self.predictions < 0) or np.any(self.observations < 0):
             raise _Undefined("some values are negative")
         denominator = self.predictions + self.observations
@@ -1070,6 +1095,7 @@ class ErrorMetrics:
         Returns:
             float: RSE value
         """
+        _reject_complex(p, "p")
         if isinstance(p, (bool, np.bool_)) or not isinstance(p, (int, np.integer)) or p < 0:
             raise _ArgumentError("p must be an integer >= 0")
         # Calculate sum of squared residuals
@@ -1398,6 +1424,7 @@ class ErrorMetrics:
         Args:
             normed: If True, return the normalized KSI [%]
         """
+        _reject_complex(normed, "normed")
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
         ecdf_obs = self._ecdf_obs
@@ -1419,6 +1446,7 @@ class ErrorMetrics:
     @MetricRegistry.register("Percentage of Histogram Intersection", "PHI", "Histogram-overlap distribution similarity")
     def phi(self, n_bins: int = 10) -> float:
         """Return normalized histogram intersection as a fraction in [0, 1]."""
+        _reject_complex(n_bins, "n_bins")
         if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
             raise _ArgumentError("n_bins must be an integer >= 1")
         edges = _bin_edges(np.concatenate((self.predictions, self.observations)), n_bins)
@@ -1438,6 +1466,7 @@ class ErrorMetrics:
     @MetricRegistry.register("Scaled and Unscaled Shannon Entropy Difference", "SUSE", "Entropy-based variability similarity")
     def suse(self, n_bins: int = 10) -> float:
         """Return the maximum scaled or unscaled Shannon entropy difference."""
+        _reject_complex(n_bins, "n_bins")
         if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
             raise _ArgumentError("n_bins must be an integer >= 1")
         common = _bin_edges(np.concatenate((self.predictions, self.observations)), n_bins)
@@ -1472,6 +1501,7 @@ class ErrorMetrics:
         Args:
             normed: If True, return the normalized OVER [%]
         """
+        _reject_complex(normed, "normed")
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
         ecdf_obs = self._ecdf_obs
@@ -1814,6 +1844,7 @@ class ErrorMetrics:
         Args:
             c: Scaling constant (default=2) balancing numerator and denominator.
         """
+        _reject_complex(c, "c")
         if isinstance(c, (bool, np.bool_)) or not np.isscalar(c) or isinstance(c, str) \
                 or not np.isfinite(c) or c <= 0:
             raise _ArgumentError("c must be finite and > 0")
@@ -2112,6 +2143,7 @@ class ErrorMetrics:
     @MetricRegistry.register("Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation")
     def nmaep(self, p: float = 1.0) -> float:
         """Return generalized absolute p-error normalized by mean observation."""
+        _reject_complex(p, "p")
         if p is None or isinstance(p, str) or not np.isscalar(p):
             raise _ArgumentError("p must be a positive number")
         if isinstance(p, (bool, np.bool_)) or not np.isfinite(p) or p <= 0:
@@ -2120,20 +2152,6 @@ class ErrorMetrics:
             raise _Undefined("the observation mean is 0")
         lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
         return float(lp_norm / np.abs(self.obs_mean))
-
-    @MetricRegistry.register("Normalized Absolute Error", "NAE", "Normalized Absolute Error")
-    def normalized_absolute_error(self) -> float:
-        """
-        Calculate the Normalized Absolute Error (NAE) between predictions and observations.
-        
-        NAE is calculated as the mean of absolute differences divided by the mean of the sum
-        of predictions and observations.
-        
-        Returns:
-            float: Normalized Absolute Error (NAE)
-        """
-        nae = np.abs(self.diff) / (0.5 * (self.predictions + self.observations))
-        return bn.nanmean(nae)
 
     @MetricRegistry.register("Gini Coefficient", "Gini", "Gini coefficient for ranking evaluation")
     def gini_coefficient(self) -> float:
@@ -2226,43 +2244,103 @@ class ErrorMetrics:
         # Calculate PCD as proportion of correct direction predictions
         return np.sum(direction_matches) / (self.N - 1)
 
-    def get_metrics(self, metric_names: List[str], round_factor: int = 2) -> Dict[str, float]:
+    def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
+                    params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
         """
         Calculate specified metrics.
-        
+
+        Every argument is validated before any metric is computed. Data
+        problems give NaN plus a MetricWarning. Argument errors raise.
+
         Args:
             metric_names: List of metric abbreviations to calculate
-            round_factor: Number of decimal places to round results
-            
+            round_factor: None for full precision, or an int >= 0 giving the
+                number of decimal places for float results
+            params: Optional {abbreviation: {keyword: value}}; each inner dict
+                is passed as keyword arguments to that metric. Every key must
+                appear in metric_names.
+
         Returns:
-            Dictionary of metric names and their values
+            Dictionary of metric abbreviations and their values
+
+        Raises:
+            ValueError: unknown or removed metric name, bad round_factor, or
+                bad params.
         """
+        if isinstance(metric_names, str):
+            raise ValueError("metric_names must be a list of abbreviations, not a single string")
+        metric_names = list(metric_names)
+        registry = MetricRegistry.get_all_metrics()
+        for name in metric_names:
+            if not isinstance(name, str):
+                raise ValueError(f"Metric names must be strings, got {type(name).__name__}.")
+            if name in _REMOVED_METRICS:
+                raise ValueError(_REMOVED_METRICS[name])
+            if name not in registry:
+                close = difflib.get_close_matches(str(name), list(registry), n=3)
+                hint = f" Close matches: {', '.join(close)}." if close else ""
+                raise ValueError(f"Unknown metric {name!r}.{hint}")
+        if round_factor is not None and (
+                isinstance(round_factor, (bool, np.bool_))
+                or not isinstance(round_factor, (int, np.integer))
+                or round_factor < 0):
+            raise ValueError("round_factor must be None or an integer >= 0")
+        if params is None:
+            params = {}
+        elif not isinstance(params, dict):
+            raise ValueError("params must be None or a dict of {abbreviation: dict}")
+        for key, kwargs in params.items():
+            if key not in metric_names:
+                raise ValueError(f"params has a key {key!r} that is not in metric_names")
+            if not isinstance(kwargs, dict):
+                raise ValueError(f"params[{key!r}] must be a dict of keyword arguments")
+            accepted = [
+                p.name for p in list(inspect.signature(registry[key].function).parameters.values())[1:]
+                if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+            ]
+            for keyword in kwargs:
+                if keyword not in accepted:
+                    raise ValueError(
+                        f"{key} does not accept {keyword!r}. "
+                        f"Accepted: {', '.join(accepted) if accepted else 'none'}."
+                    )
+
+        def _plain(value):
+            if isinstance(value, np.floating):
+                return float(value)
+            if isinstance(value, np.bool_):
+                return bool(value)
+            if isinstance(value, np.integer):
+                return int(value)
+            return value
+
+        def _round(value):
+            if isinstance(value, tuple):
+                return tuple(_round(v) for v in value)
+            value = _plain(value)
+            if round_factor is not None and isinstance(value, float):
+                return round(value, int(round_factor))
+            return value
+
         results = {}
         for name in metric_names:
-            try:
-                metric_info = MetricRegistry.get_metric(name)
-                value = metric_info.function(self)
-                if isinstance(value, tuple):
-                    results[name] = tuple(round(v, round_factor) if isinstance(v, float) else v 
-                                        for v in value)
-                else:
-                    results[name] = round(value, round_factor) if isinstance(value, float) else value
-            except Exception as e:
-                warnings.warn(f"{name} is NaN because {_because_of(e)}")
-                results[name] = np.nan
+            value = registry[name].function(self, **params.get(name, {}))
+            results[name] = _round(value)
         return results
 
-    def all_metrics(self, round_factor: int = 2) -> Dict[str, float]:
+    def all_metrics(self, round_factor: Optional[int] = None,
+                    params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
         """
         Calculate all available metrics.
-        
+
         Args:
-            round_factor: Number of decimal places to round results
-            
+            round_factor: None for full precision, or an int >= 0
+            params: Optional {abbreviation: {keyword: value}}
+
         Returns:
-            Dictionary of all metric names and their values
+            Dictionary of all metric abbreviations and their values
         """
-        return self.get_metrics(list(MetricRegistry.get_all_metrics().keys()), round_factor)
+        return self.get_metrics(list(MetricRegistry.get_all_metrics().keys()), round_factor, params)
 
     def print_abbreviations(self, verbose: bool = False) -> None:
         """

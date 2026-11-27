@@ -39,7 +39,6 @@ def _collect(case):
         except ValueError:
             return messages
         names = sorted(MetricRegistry.get_all_metrics())
-        em.get_metrics(names)
         for name in names:
             try:
                 MetricRegistry.get_metric(name).function(em)
@@ -99,17 +98,6 @@ def test_exception_text_has_article_and_no_double_period():
     with pytest.raises(_Undefined) as info:
         _bin_edges(np.array([-1.7e308, 1.7e308]), 10)
     _check(f"X is NaN because {info.value.reason}.")
-
-
-def test_get_metrics_exception_warning_style():
-    name = "__style_boom__"
-    MetricRegistry.register("Boom", name)(lambda self: (_ for _ in ()).throw(KeyError("k")))
-    try:
-        with pytest.warns(UserWarning) as record:
-            ErrorMetrics([1.0, 2.0], [2.0, 1.0]).get_metrics([name])
-    finally:
-        MetricRegistry._metrics.pop(name, None)
-    assert str(record[0].message) == f"{name} is NaN because of a KeyError: 'k'"
 
 
 def test_inner_gap_sentence_only_for_interior_gaps():

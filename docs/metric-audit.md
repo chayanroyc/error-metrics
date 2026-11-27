@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 89
-- Completed: 89
+- Total registered metrics: 88
+- Completed: 88
 - Pending: 0
 
 ### Metrics by category
@@ -18,7 +18,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | diagnostic and decomposition | 2 | 2 |
 | distribution and statistical comparison | 13 | 13 |
 | efficiency and environmental evaluation | 18 | 18 |
-| normalized and relative error | 19 | 24 |
+| normalized and relative error | 18 | 23 |
 | percentage error | 5 | 6 |
 | trend and direction | 2 | 2 |
 
@@ -28,7 +28,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
-| `possible-defect` | 2 | High |
+| `possible-defect` | 1 | High |
 | `definition-variant` | 26 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 7 | Low |
@@ -126,7 +126,6 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`U2`](#metric-u2) | Theil's Inequality Coefficient | `theils_u2` | complete |
 | [`iqRMSE`](#metric-iqrmse) | Inter-Quartile RMSE | `interquartile_rmse` | complete |
 | [`NMAEp`](#metric-nmaep) | Normalized Mean Absolute p-Error | `nmaep` | complete |
-| [`NAE`](#metric-nae) | Normalized Absolute Error | `normalized_absolute_error` | complete |
 
 ## percentage error
 
@@ -5253,62 +5252,6 @@ No public parameters.
   - Evidence: No located primary source establishes the exact name NMAEp with normalization by absolute observation mean.
   - Impact: The metric can be mistaken for a standard Lp norm or for other normalized p-error denominators.
   - Recommended future action: Document the exact power-mean numerator and mean-observation denominator without implying a universal convention.
-
-<a id="metric-nae"></a>
-### `NAE` — Normalized Absolute Error
-
-- Registered method: `normalized_absolute_error`
-- Category: normalized and relative error
-- Return shape: scalar
-- Implemented range: unbounded signed real, or NaN
-- Ideal value: 0
-
-#### Implemented behavior
-
-- Formula: nanmean(|prediction-observation| / (0.5*(prediction+observation))).
-- Preprocessing:
-  - Drop nonfinite pairs.
-  - Form a signed pairwise arithmetic-mean denominator.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
-- Dependencies:
-  - NumPy abs
-  - Bottleneck nanmean
-
-#### Parameters
-
-No public parameters.
-
-#### Edge cases
-
-- NaN and infinity: Nonfinite input pairs are removed; an infinite term makes the result NaN with a MetricWarning, and NaN terms (0/0) are omitted by nanmean.
-- Zero inputs or denominators: Opposite-signed pairs with zero sum yield an infinite term and the result is NaN with a MetricWarning; (0,0) yields NaN and is omitted; all-zero data return 0 by the perfect-forecast rule.
-- Negative inputs: A negative pair sum creates a negative contribution despite the absolute numerator.
-- Constant series: Equal constants return zero, including both zero (by rule, with a MetricWarning).
-- No data after preprocessing: Construction raises ValueError.
-
-#### Scientific basis
-
-- Canonical or reference definition: Normalized absolute-error names cover multiple denominators; a symmetric relative difference commonly uses absolute magnitudes in the denominator to retain nonnegativity.
-- References:
-  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Reviews scale-free absolute and symmetric percentage errors and their denominator pathologies.
-- Known variants:
-  - Normalization may use mean observation, observation range, L1 observation total, or the sum of absolute prediction and observation; runtime uses each pair's signed half-sum.
-
-#### Characterization and tests
-
-- Ordinary case: Predictions [3,6] versus observations [1,2] yield two contributions equal to one and score one.
-- Edge case: All-negative proportional pairs return -1; opposite-signed zero-sum pairs return NaN with a MetricWarning; exact all-zero pairs return 0 by rule.
-- Existing tests:
-  - None
-- Characterization tests:
-  - tests/audit/test_characterization_batch_9.py::test_nae_uses_signed_pairwise_half_sum_denominators
-
-#### Findings and recommended future action
-
-- `possible-defect`
-  - Evidence: The denominator is the signed half-sum rather than a magnitude, so a named absolute error can be negative and can diverge at opposite-signed pairs.
-  - Impact: The documented nonnegative error interpretation and comparisons across signed data are unreliable.
-  - Recommended future action: Document the signed denominator immediately; evaluate an absolute-denominator alternative only as a separately approved compatibility change.
 
 <a id="metric-gini"></a>
 ### `Gini` — Gini Coefficient

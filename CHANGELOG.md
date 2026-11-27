@@ -79,10 +79,30 @@ Each metric now computes its published formula. Example values are old -> new.
 - `OVER`: now integrates max(|F_obs - F_pred| - 1.63/sqrt(N), 0) (Gueymard 2014 eq 15; Espinar et al. 2009). It was the one-sided area max(F_pred - F_obs, 0) with no cutoff. The name is now "OVER Statistic" (was "Over-estimation Metric"). Obs 1, 2, 3, 4, pred = obs + 10: raw 0.0 -> 1.295, normalized 0.0 -> 12.2227. `CPI` follows: 7.5 -> 7.82375.
 - `AD`: now the two-sample Anderson-Darling rank statistic A2akN, midrank form (Scholz and Stephens 1987 eq 7), range [0, inf), best 0. It weighted only by the observation ECDF with a 1e-10 stabilizer and came from no published source. `scipy.stats.anderson_ksamp` reports the standardized T = (A2 - 1)/sigma_N instead. Pred 2, 2, 4, 3, 12, obs 1, 2, 3, 4, 10: 400000000.25 -> 0.282.
 
+### Changed (get_metrics)
+
+- `get_metrics` and `all_metrics` return full precision by default
+  (`round_factor=None`). Pass an integer of 0 or more to round floats,
+  including floats inside tuples.
+- Results are plain Python floats (tuple elements too), not NumPy scalars.
+- Unknown metric names raise `ValueError` and list the closest matches.
+  Arguments are checked before any metric is computed.
+- New `params` argument: `{abbreviation: {keyword: value}}` is passed to that
+  metric. A key that is not in `metric_names`, or a keyword the metric does not
+  accept, raises `ValueError` before anything is computed.
+- `get_metrics` no longer catches exceptions. Data problems still give NaN and
+  a `MetricWarning`. Argument errors and bugs now raise.
+- `NAE` is removed. Use `FAE`, which computes the same formula. The registry
+  and `get_metrics` raise `ValueError` for `NAE`.
+- Complex values for `c`, `p`, `m`, `n_bins` and `normed` raise a
+  `ValueError` that says the value must be a real number. `BM(c=1j)` and
+  `NMAEp(p=1j)` raised `TypeError` before.
+
 ### Known limitations
 
 - Warning capture inside metrics uses `warnings.catch_warnings`, which is not
   thread-safe in Python; results are unaffected.
+- `BM` and `dCor` build N x N arrays, so their memory use grows with N squared.
 
 ### Testing
 

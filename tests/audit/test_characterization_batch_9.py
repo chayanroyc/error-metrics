@@ -9,7 +9,7 @@ from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("TSS", "MEAN", "MEDIAN", "CRMSE", "MSLE", "NMAEp", "NAE", "Gini", "PCD")
+BATCH = ("TSS", "MEAN", "MEDIAN", "CRMSE", "MSLE", "NMAEp", "Gini", "PCD")
 
 
 def test_batch_9_inventory_records_are_complete():
@@ -76,18 +76,6 @@ def test_nmaep_parameter_and_zero_mean_validation():
     assert ErrorMetrics([1, 2], [-1, 1 + 1e-12]).nmaep() > 1e12
 
 
-def test_nae_uses_signed_pairwise_half_sum_denominators():
-    assert ErrorMetrics([3, 6], [1, 2]).normalized_absolute_error() == pytest.approx(1)
-    # Contributions are 2/(0.5*(-4))=-1 and 4/(0.5*(-8))=-1.
-    assert ErrorMetrics([-3, -6], [-1, -2]).normalized_absolute_error() == pytest.approx(-1)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        with pytest.warns(MetricWarning, match=r"^NAE is NaN"):
-            assert np.isnan(ErrorMetrics([1, 2], [-1, 1]).normalized_absolute_error())
-        with pytest.warns(MetricWarning, match="predictions equal the observations"):
-            assert ErrorMetrics([0, 0], [0, 0]).normalized_absolute_error() == 0.0
-
-
 def test_gini_depends_on_descending_prediction_order_and_observation_total():
     observations = [1, 1, 0, 0, 0]
     assert ErrorMetrics([5, 4, 3, 2, 1], observations).gini_coefficient() == pytest.approx(0.3)
@@ -143,7 +131,6 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
         "centered_root_mean_square",
         "mean_squared_logarithmic_error",
         "nmaep",
-        "normalized_absolute_error",
         "gini_coefficient",
         "prediction_of_change_in_direction",
     ):

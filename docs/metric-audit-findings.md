@@ -9,8 +9,8 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 35 |
-| Low | 54 |
+| Medium | 22 |
+| Low | 67 |
 
 ## Evidence-backed possible defects
 
@@ -48,19 +48,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 
 | Metric record | Evidence | Impact | Reviewed future action |
 | --- | --- | --- | --- |
-| [ `NMSE` ](metric-audit.md#metric-nmse) | The implementation accepts opposite-sign means and returns a negative normalized squared error, while zero means return NaN with a MetricWarning. | Without a positive-mean domain, lower-is-better and nonnegative-error interpretations break down. | Documented in the 0.2.0 docstring. Consider explicit domain validation only in a separately reviewed behavior change. |
-| [ `MNB` ](metric-audit.md#metric-mnb) | Zero observations are silently omitted. | Effective sample size changes. | Zero omission is documented in the 0.2.0 docstring. Whether to warn about or reject zero observations is still open. |
-| [ `FB` ](metric-audit.md#metric-fb) | Signed inputs are accepted although the bounded interpretation assumes nonnegative concentrations. | Values can exceed [-2,2]. | Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain is still open. |
-| [ `FAE` ](metric-audit.md#metric-fae) | Negative inputs are accepted although nonnegativity is needed for the advertised bounded absolute-error interpretation. | FAE can be negative or exceed 2. | Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the input domain is still open. |
-| [ `GMB` ](metric-audit.md#metric-gmb) | Nonpositive pairs are omitted after a warning instead of rejecting the input. | The statistic may describe only a subset of the pairs. The docstring says pairs with a value of 0 or less are skipped with a warning. | Effective-sample behavior is documented in the 0.2.0 docstring. Whether to require strictly positive inputs is still open. |
-| [ `FAC2` ](metric-audit.md#metric-fac2) | Zero-observation and negative pairs remain in N rather than enforcing a positive ratio domain. | Pairs with one zero fail and negative ratios fail. | Zero-pair handling is documented in the 0.2.0 docstring. Negative pairs are not mentioned. Whether to validate the positive domain is still open. |
-| [ `RMSD` ](metric-audit.md#metric-rmsd) | The denominator is signed rather than absolute. | Negative-mean observations produce a negative error magnitude. | The signed denominator is documented in the 0.2.0 docstring. Whether to restrict the reference domain is still open. |
-| [ `MAD` ](metric-audit.md#metric-mad) | The normalizer is the signed observation mean. | Negative means make an absolute error negative and zero means are undefined. | The signed denominator is documented in the 0.2.0 docstring. Whether to validate the positive-mean domain is still open. |
-| [ `SD` ](metric-audit.md#metric-sd) | The denominator is the signed observation mean. | Negative means reverse sign and zero means return NaN. | The signed denominator is documented in the 0.2.0 docstring. Whether to validate the positive-mean domain is still open. |
-| [ `SUSE` ](metric-audit.md#metric-suse) | n_bins is validated but no sample-size suitability rule is enforced. | Many empty bins can make small-sample entropy unstable while still returning a value. | Document bin-count sensitivity without changing runtime behavior. |
-| [ `FoM` ](metric-audit.md#metric-fom) | Negative values are accepted although the min/max overlap is only bounded and area-like for nonnegative fields. | FoM may be outside 0-100 or misleading for signed data. | Behavior for negative data is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain needs separate approval. |
-| [ `KLD` ](metric-audit.md#metric-kld) | Runtime silently converts signed arbitrary vectors to categorical distributions by absolute value and normalization. | Sign information is discarded and ordering semantics are easy to misread. | Document D(observation\|\|prediction), positional-category semantics, absolute conversion, and zero-sum behavior. |
-| [ `MAPE` ](metric-audit.md#metric-mape) | Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE and MNAE share the engine and the zero rule, so the open decision covers all three. | Errors at zeros are invisible and the averaging population changes. | Zero omission and asymmetry are documented in the 0.2.0 docstring. Whether to treat zero observations as undefined is still open. |
 
 ## Duplicate and overlap groups
 
@@ -95,5 +82,5 @@ Every proposal below requires separate approval. Ordering reflects scientific ri
 | Tier | Proposal | Scientific risk | Compatibility impact | Dependency | Approval |
 | --- | --- | --- | --- | --- | --- |
 | 1 | No open possible defects remain; `FB` is recorded as a definition variant (Yu et al. 2006 versus Chang and Hanna 2004). | High if one is found: possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |
-| 2 | Define shared domain and denominator policies, then address metric-specific validation gaps such as positive-domain ratios, zero means, constant series, sample size, boolean flags, and degrees of freedom. | Medium: invalid inputs can still yield misleading values or NaN. | Medium to high: new validation or explicit edge results can break callers. | Tier 1 decisions plus a package-wide compatibility policy. | Separate approval required |
+| 2 | Done for the validation gaps: since 0.2.0 each metric returns the same value for data outside its domain and adds a `MetricWarning` (user decision 2026-11-28). Values are unchanged. | Low: values are unchanged and only warnings are new. | Low: callers that turn warnings into errors see new errors. | None. | Done |
 | 3 | Done in the 0.2.0 docstrings for most metrics: standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, and `NSE`/`SS`. Still open: the findings that stay as documentation gaps or variants (for example `KSI` and the `MBF`/`NMBF` cross-reference). Keep the characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |

@@ -36,6 +36,8 @@
   and the cause (a separate warning may also report dropped invalid pairs). Infinities are never returned, and
   `ZeroDivisionError`/`OverflowError` never escape. Descriptive metrics (IQR,
   STD, MEAN, MEDIAN) and Gini are exempt from the perfect-forecast value.
+  Values outside a metric's intended domain return the formula's number plus a
+  `MetricWarning`.
 - Signed means and sums that are zero up to rounding (`|sum| <= 4*sqrt(n)*eps*sum|x|`)
   are treated as zero.
 
@@ -91,6 +93,11 @@ Each metric now computes its published formula. Example values are old -> new.
 
 ### Added
 
+- Warnings when a metric gets data it is not made for: negative values (FB,
+  FAE, FAC2, FoM, KLD), opposite-sign means (NMSE), a negative observation mean
+  (RMSD, MAD, SD), skipped zero observations (MAPE, RE, MNAE, MPE, MNB), fewer
+  points than bins (SUSE). Values are unchanged. Example: FB with obs 1, pred
+  -0.5 still gives -6.0, now with a warning.
 - `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in
   [1 - tolerance, 1 + tolerance]; tolerance must satisfy 0 < tolerance < 1.
   `A20` is `AIndex` with tolerance 0.20. Obs 100, pred 85: ratio 1.176, a hit
@@ -132,7 +139,7 @@ Each metric now computes its published formula. Example values are old -> new.
   iqRMSE now cites the metrica and HydroErr definitions.
 - Audit findings: 26 documentation and test findings already covered by the
   0.2.0 docstrings are marked consistent. Variant and overlap findings now say
-  where both forms are documented. Open: 13 validation gaps, 22 definition
+  where both forms are documented. Open: 0 validation gaps, 22 definition
   variants, 2 overlaps, 0 documentation gaps.
 - Help text for SBF, U95, PHI, dCor, TSS and CRMSE now states the limits the
   audit found (e.g. SBF: pred = obs + 10 still scores 1).

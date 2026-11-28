@@ -1,4 +1,6 @@
 """Examples for the published-formula fixes (VAF, MAGE, NMBF, R2, MASE, WIAr, A10, CRM, RED)."""
+import re
+
 import numpy as np
 import pytest
 
@@ -397,7 +399,11 @@ def test_histogram_metrics_accept_numpy_integer_bins(method):
     result = em.get_metrics([abbr], params={abbr: {"n_bins": np.int64(4)}})
     assert result[abbr] == expected
     # The largest uint8 bin count gives the same result as the plain int.
-    assert getattr(em, method)(n_bins=np.uint8(255)) == getattr(em, method)(n_bins=255)
+    if method == "suse":
+        with pytest.warns(MetricWarning, match=re.escape("SUSE has 4 points but 255 bins, so at least 251 bins are empty.")):
+            assert em.suse(n_bins=np.uint8(255)) == em.suse(n_bins=255)
+    else:
+        assert getattr(em, method)(n_bins=np.uint8(255)) == getattr(em, method)(n_bins=255)
 
 
 def test_numpy_ecdf_matches_statsmodels_exactly():
@@ -631,9 +637,15 @@ def test_mnae_equals_re_and_the_numpy_reference():
     keep = obs != 0
     expected = np.mean(np.abs(pred[keep] - obs[keep]) / np.abs(obs[keep]))
     metrics = ErrorMetrics(pred, obs)
-    assert metrics.mean_normalized_absolute_error() == pytest.approx(expected, rel=1e-12)
-    assert metrics.mean_normalized_absolute_error() == metrics.relative_error()
-    assert 100 * metrics.mean_normalized_absolute_error() == pytest.approx(metrics.mean_absolute_percentage_error(), rel=1e-12)
+    skipped = int((obs == 0).sum())
+    values = {}
+    for abbr, call in (("MNAE", metrics.mean_normalized_absolute_error), ("RE", metrics.relative_error),
+                       ("MAPE", metrics.mean_absolute_percentage_error)):
+        with pytest.warns(MetricWarning, match=re.escape(f"{abbr} skipped {skipped} points where the observation is 0.")):
+            values[abbr] = call()
+    assert values["MNAE"] == pytest.approx(expected, rel=1e-12)
+    assert values["MNAE"] == values["RE"]
+    assert 100 * values["MNAE"] == pytest.approx(values["MAPE"], rel=1e-12)
 
 
 def test_mnae_is_never_negative():

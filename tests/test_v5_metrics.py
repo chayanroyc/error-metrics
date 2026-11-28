@@ -55,8 +55,10 @@ def test_mean_fractional_metrics_reject_negatives_without_mutation():
 
 def test_existing_fb_fae_and_new_registry_mappings_are_distinct():
     metrics = ErrorMetrics([-0.5, 2.0], [1.0, 1.0])
-    assert np.isclose(metrics.fb(), -8.0 / 3.0)
-    assert np.isclose(metrics.fae(), 10.0 / 3.0)
+    with pytest.warns(MetricWarning, match="FB got negative values"):
+        assert np.isclose(metrics.fb(), -8.0 / 3.0)
+    with pytest.warns(MetricWarning, match="FAE got negative values"):
+        assert np.isclose(metrics.fae(), 10.0 / 3.0)
     mappings = {k: v.function.__name__ for k, v in MetricRegistry.get_all_metrics().items()}
     assert {k: mappings[k] for k in ("MFB", "MFE", "FB", "FAE")} == {
         "MFB": "mean_fractional_bias", "MFE": "mean_fractional_error",

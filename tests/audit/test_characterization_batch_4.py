@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -67,8 +68,10 @@ def test_constant_observations_make_centered_denominators_undefined():
 
 def test_percent_residual_metrics_use_signed_observation_mean():
     negative = ErrorMetrics([2.0, 4.0], [-1.0, -3.0])
-    assert negative.mean_absolute_difference() == pytest.approx(-250.0)
-    assert negative.standard_deviation_of_residual() == pytest.approx(-100.0)
+    with pytest.warns(MetricWarning, match=re.escape("MAD is negative because the observation mean is negative.")):
+        assert negative.mean_absolute_difference() == pytest.approx(-250.0)
+    with pytest.warns(MetricWarning, match=re.escape("SD is negative because the observation mean is negative.")):
+        assert negative.standard_deviation_of_residual() == pytest.approx(-100.0)
     assert negative.uncertainty_95() == pytest.approx(98.0 * np.sqrt(33.0))
     assert negative.t_statistic() == pytest.approx(5.0 / 2.0)
 

@@ -1,3 +1,4 @@
+import re
 import warnings
 import json
 from pathlib import Path
@@ -57,11 +58,13 @@ def test_perfect_varying_predictions_reach_implemented_ideals():
 def test_maape_uses_canonical_zero_actual_contributions():
     mixed = ErrorMetrics([5.0, 2.0], [0.0, 1.0])
     assert mixed.coefficient_of_residual_mass() == pytest.approx(6.0)
-    assert mixed.relative_error() == pytest.approx(1.0)
+    with pytest.warns(MetricWarning, match=re.escape("RE skipped 1 point where the observation is 0.")):
+        assert mixed.relative_error() == pytest.approx(1.0)
     assert mixed.mean_arctangent_absolute_percentage_error() == pytest.approx(
         (np.pi / 2 + np.pi / 4) / 2
     )
-    assert mixed.mean_normalized_bias() == pytest.approx(1.0)
+    with pytest.warns(MetricWarning, match=re.escape("MNB skipped 1 point where the observation is 0.")):
+        assert mixed.mean_normalized_bias() == pytest.approx(1.0)
     assert mixed.a10_index() == pytest.approx(0.0)
 
     zeros = ErrorMetrics([0.0, 0.0], [0.0, 0.0])

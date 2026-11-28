@@ -30,11 +30,11 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
 | `definition-variant` | 22 | Medium |
-| `validation-gap` | 13 | Medium |
+| `validation-gap` | 0 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 52 | Low |
+| `consistent` | 65 | Low |
 
 ## bias
 
@@ -748,7 +748,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed before means and mean square error are computed.
 - Zero inputs or denominators: A zero prediction or observation mean (up to rounding) makes the product denominator zero and returns NaN with a MetricWarning, except exact agreement (including exact zero-mean agreement), which returns 0 by rule.
-- Negative inputs: Accepted; opposite-sign means produce a negative value despite the squared numerator.
+- Negative inputs: Accepted; opposite-sign means produce a negative value despite the squared numerator, with a MetricWarning.
 - Constant series: Defined when both constants are nonzero; exact equal constants return 0, while an imperfect zero-mean constant denominator returns NaN with a MetricWarning.
 - No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
 
@@ -772,6 +772,8 @@ No public parameters.
   - tests/audit/test_characterization_batch_1.py::test_association_agreement_and_normalized_metrics_match_hand_calculations
   - tests/audit/test_characterization_batch_1.py::test_nmse_zero_mean_denominator_returns_nan
   - tests/audit/test_characterization_batch_1.py::test_perfect_predictions_reach_implemented_ideal_values
+  - tests/test_domain_warnings.py::test_nmse_opposite_sign_means_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_nmse_same_sign_and_perfect_do_not_warn
 
 #### Findings and recommended future action
 
@@ -779,10 +781,10 @@ No public parameters.
   - Evidence: The generic name NMSE does not identify the implemented air-quality product-of-means normalization among several established normalizations. The docstring names the air-quality form, gives the product-of-means denominator, and says other fields normalize by variance, energy, or range.
   - Impact: Users can compare incompatible quantities under the same abbreviation.
   - Recommended future action: None. The exact denominator and application domain are documented in the 0.2.0 docstring.
-- `validation-gap`
-  - Evidence: The implementation accepts opposite-sign means and returns a negative normalized squared error, while zero means return NaN with a MetricWarning.
-  - Impact: Without a positive-mean domain, lower-is-better and nonnegative-error interpretations break down.
-  - Recommended future action: Documented in the 0.2.0 docstring. Consider explicit domain validation only in a separately reviewed behavior change.
+- `consistent`
+  - Evidence: Opposite-sign means give a negative NMSE. NMSE now warns: NMSE is negative because the prediction and observation means have opposite signs.
+  - Impact: The value is unchanged. The warning flags a result that is not a nonnegative error.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-crm"></a>
 ### `CRM` — Coefficient of Residual Mass
@@ -874,7 +876,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Zero inputs or denominators: Zero-observation pairs are omitted with a MetricWarning when some but not all are zero; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted using absolute denominators.
 - Constant series: Defined for nonzero constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -897,6 +899,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_2.py::test_batch_2_metrics_match_hand_calculations_and_return_scalars
   - tests/audit/test_characterization_batch_2.py::test_zero_observations_are_omitted_or_counted_as_documented_by_runtime
+  - tests/test_domain_warnings.py::test_skipped_zero_observations_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_all_zero_observations_keep_the_single_nan_warning
 
 #### Findings and recommended future action
 
@@ -1357,7 +1361,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Zero inputs or denominators: Zero-observation pairs are omitted with a MetricWarning when some but not all are zero; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted.
 - Constant series: Defined for nonzero constants.
 - No data after preprocessing: Construction raises ValueError.
@@ -1379,6 +1383,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_2.py::test_batch_2_metrics_match_hand_calculations_and_return_scalars
   - tests/audit/test_characterization_batch_2.py::test_zero_observations_are_omitted_or_counted_as_documented_by_runtime
+  - tests/test_domain_warnings.py::test_skipped_zero_observations_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_all_zero_observations_keep_the_single_nan_warning
 
 #### Findings and recommended future action
 
@@ -1386,10 +1392,10 @@ No public parameters.
   - Evidence: Runtime returns a fraction rather than percent units. The docstring gives the units as fraction and says to multiply by 100 for percent.
   - Impact: Values differ by factor 100 from percent reports.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
-- `validation-gap`
-  - Evidence: Zero observations are silently omitted.
-  - Impact: Effective sample size changes.
-  - Recommended future action: Zero omission is documented in the 0.2.0 docstring. Whether to warn about or reject zero observations is still open.
+- `consistent`
+  - Evidence: Zero observations are skipped. MNB now warns when some are 0: MNB skipped 2 points where the observation is 0.
+  - Impact: The value is unchanged. The warning shows that the averaging population shrank.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mnae"></a>
 ### `MNAE` — Mean Normalized Absolute Error
@@ -1419,7 +1425,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Zero inputs or denominators: Zero-observation pairs are omitted with a MetricWarning when some but not all are zero; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted. The denominator is |obs|, so every term is nonnegative.
 - Constant series: Defined when the constant observation is nonzero.
 - No data after preprocessing: Construction raises ValueError.
@@ -1449,6 +1455,8 @@ No public parameters.
   - tests/test_formula_fixes.py::test_mnae_equals_re_and_the_numpy_reference
   - tests/test_formula_fixes.py::test_mnae_is_never_negative
   - tests/test_formula_fixes.py::test_mnae_all_zero_observations_is_nan_with_warning
+  - tests/test_domain_warnings.py::test_skipped_zero_observations_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_all_zero_observations_keep_the_single_nan_warning
 
 #### Findings and recommended future action
 
@@ -1489,7 +1497,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields an infinite term, so the result is NaN with a MetricWarning, also in mixed data. Exact all-zero agreement returns 0 by rule.
-- Negative inputs: Accepted; signed cancellation denominators make the result NaN.
+- Negative inputs: Accepted with a MetricWarning when any value is negative and the result is finite; signed cancellation denominators make the result NaN.
 - Constant series: Equal zero constants are exact agreement and return 0 by rule; nonzero prediction and observation constants that cancel return NaN; other constant pairs are defined.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -1514,13 +1522,15 @@ No public parameters.
   - tests/audit/test_characterization_batch_3.py::test_batch_3_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_3.py::test_fractional_metrics_distinguish_zero_pair_and_negative_policies
   - tests/audit/test_characterization_batch_3.py::test_fb_and_fae_retain_nonzero_cancellation_infinities
+  - tests/test_domain_warnings.py::test_negative_values_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_fb_worked_example_from_the_changelog
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Signed inputs are accepted although the bounded interpretation assumes nonnegative concentrations.
-  - Impact: Values can exceed [-2,2].
-  - Recommended future action: Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain is still open.
+- `consistent`
+  - Evidence: Negative values are accepted. FB now warns: FB got negative values. FB is meant for values of 0 or more, where it lies in [-2, 2].
+  - Impact: The value is unchanged. The warning flags values that can leave [-2, 2].
+  - Recommended future action: None. Warns since 0.2.0.
 - `definition-variant`
   - Evidence: Runtime follows Yu et al. 2006 Table I (pointwise mean of 2(M-O)/(M+O), model minus observation). Chang and Hanna 2004 eq 1 is the other published version (ratio of means, observation minus prediction).
   - Impact: Aggregation and sign differ between the two published definitions.
@@ -1554,7 +1564,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields an infinite term, so the result is NaN with a MetricWarning, also in mixed data. Exact all-zero agreement returns 0 by rule.
-- Negative inputs: Accepted; a negative pair sum can produce negative finite terms, while a nonzero cancellation makes the result NaN.
+- Negative inputs: Accepted with a MetricWarning when any value is negative and the result is finite; a negative pair sum can produce negative finite terms, while a nonzero cancellation makes the result NaN.
 - Constant series: Equal zero constants are exact agreement and return 0 by rule; nonzero prediction and observation constants that cancel return NaN; other constant pairs are defined.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -1576,13 +1586,15 @@ No public parameters.
   - tests/audit/test_characterization_batch_3.py::test_batch_3_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_3.py::test_fractional_metrics_distinguish_zero_pair_and_negative_policies
   - tests/audit/test_characterization_batch_3.py::test_fb_and_fae_retain_nonzero_cancellation_infinities
+  - tests/test_domain_warnings.py::test_negative_values_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_fb_and_fae_give_one_warning_only_when_mixed_signs_make_them_nan
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Negative inputs are accepted although nonnegativity is needed for the advertised bounded absolute-error interpretation.
-  - Impact: FAE can be negative or exceed 2.
-  - Recommended future action: Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the input domain is still open.
+- `consistent`
+  - Evidence: Negative values are accepted. FAE now warns: FAE got negative values. FAE is meant for values of 0 or more, where it lies in [0, 2].
+  - Impact: The value is unchanged. The warning flags values that can be negative or exceed 2.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mfb"></a>
 ### `MFB` — Mean Fractional Bias
@@ -1817,10 +1829,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Nonpositive pairs are omitted after a warning instead of rejecting the input.
-  - Impact: The statistic may describe only a subset of the pairs. The docstring says pairs with a value of 0 or less are skipped with a warning.
-  - Recommended future action: Effective-sample behavior is documented in the 0.2.0 docstring. Whether to require strictly positive inputs is still open.
+- `consistent`
+  - Evidence: Nonpositive pairs are omitted with a warning. GMB already warns: GMB skipped 2 points with a value of 0 or less.
+  - Impact: The value is unchanged. The warning shows that the statistic describes only a subset of the pairs.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-fac2"></a>
 ### `FAC2` — Factor of Observations 2
@@ -1851,7 +1863,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite input pairs are removed.
 - Zero inputs or denominators: A (0, 0) pair is a hit; a zero on one side only is a miss; a fully exact forecast, including all zeros, returns 1.
-- Negative inputs: Accepted; a negative ratio is a miss.
+- Negative inputs: Accepted with a MetricWarning; a negative ratio is a miss.
 - Constant series: Defined, including constant-zero series; unequal constants return the share inside the ratio band.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -1873,13 +1885,15 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_3.py::test_fac2_includes_boundaries_and_counts_zero_divisions_as_failures
   - tests/audit/test_characterization_batch_3.py::test_perfect_positive_predictions_reach_implemented_ideals
+  - tests/test_domain_warnings.py::test_negative_values_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_fac2_zeros_keep_their_rule_without_warning
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Zero-observation and negative pairs remain in N rather than enforcing a positive ratio domain.
-  - Impact: Pairs with one zero fail and negative ratios fail.
-  - Recommended future action: Zero-pair handling is documented in the 0.2.0 docstring. Negative pairs are not mentioned. Whether to validate the positive domain is still open.
+- `consistent`
+  - Evidence: Negative values are accepted. FAC2 now warns: FAC2 got negative values. FAC2 is meant for values of 0 or more.
+  - Impact: The value is unchanged. The warning flags pairs that count as misses because their ratio is negative.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mbd"></a>
 ### `MBD` — Mean Bias Difference
@@ -1971,7 +1985,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed.
 - Zero inputs or denominators: An observation mean of zero up to rounding returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; a negative observation mean makes the result negative.
+- Negative inputs: Accepted; a negative observation mean makes the result negative, with a MetricWarning.
 - Constant series: Defined for nonzero observation constants.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -1993,6 +2007,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_3.py::test_batch_3_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_3.py::test_percent_normalized_differences_follow_signed_observation_mean
+  - tests/test_domain_warnings.py::test_negative_observation_mean_warns_and_keeps_the_value
+  - tests/test_domain_warnings.py::test_positive_observation_mean_does_not_warn
 
 #### Findings and recommended future action
 
@@ -2000,10 +2016,10 @@ No public parameters.
   - Evidence: The implementation returns percentage relative RMSD despite the unqualified dimensional name.
   - Impact: Scale and units differ from canonical RMSD.
   - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
-- `validation-gap`
-  - Evidence: The denominator is signed rather than absolute.
-  - Impact: Negative-mean observations produce a negative error magnitude.
-  - Recommended future action: The signed denominator is documented in the 0.2.0 docstring. Whether to restrict the reference domain is still open.
+- `consistent`
+  - Evidence: The denominator is the signed observation mean. RMSD now warns: RMSD is negative because the observation mean is negative.
+  - Impact: The value is unchanged. The warning flags a negative error magnitude.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mad"></a>
 ### `MAD` — Mean Absolute Difference
@@ -2034,7 +2050,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite input pairs are removed.
 - Zero inputs or denominators: An observation mean of zero up to rounding returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; a negative observation mean makes the result negative.
+- Negative inputs: Accepted; a negative observation mean makes the result negative, with a MetricWarning.
 - Constant series: Defined for a nonzero observation constant.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -2057,6 +2073,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_4.py::test_batch_4_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_4.py::test_percent_residual_metrics_use_signed_observation_mean
+  - tests/test_domain_warnings.py::test_negative_observation_mean_warns_and_keeps_the_value
+  - tests/test_domain_warnings.py::test_positive_observation_mean_does_not_warn
 
 #### Findings and recommended future action
 
@@ -2064,10 +2082,10 @@ No public parameters.
   - Evidence: Runtime adds signed-mean normalization and factor 100 to dimensional mean absolute difference.
   - Impact: Output units, scale, and range differ from the registered name.
   - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
-- `validation-gap`
-  - Evidence: The normalizer is the signed observation mean.
-  - Impact: Negative means make an absolute error negative and zero means are undefined.
-  - Recommended future action: The signed denominator is documented in the 0.2.0 docstring. Whether to validate the positive-mean domain is still open.
+- `consistent`
+  - Evidence: The denominator is the signed observation mean. MAD now warns: MAD is negative because the observation mean is negative.
+  - Impact: The value is unchanged. The warning flags a negative error magnitude.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-sd"></a>
 ### `SD` — Standard Deviation of Residual
@@ -2099,7 +2117,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite input pairs are removed.
 - Zero inputs or denominators: An observation mean of zero up to rounding returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; a negative observation mean reverses the sign.
+- Negative inputs: Accepted. A negative observation mean reverses the sign, with a MetricWarning when the result is below 0.
 - Constant series: Constant residuals have zero spread because the two-pass formula does not cancel a constant offset (up to rounding of the residuals themselves) when the observation mean is nonzero.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -2122,6 +2140,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_4.py::test_batch_4_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_4.py::test_percent_residual_metrics_use_signed_observation_mean
+  - tests/test_domain_warnings.py::test_negative_observation_mean_warns_and_keeps_the_value
+  - tests/test_domain_warnings.py::test_sd_of_constant_offset_with_negative_mean_gives_no_warning
 
 #### Findings and recommended future action
 
@@ -2129,10 +2149,10 @@ No public parameters.
   - Evidence: Runtime computes percent-normalized population residual spread without a degrees-of-freedom correction. The docstring says the divisor is N and that the NIST regression residual SD divides by the degrees of freedom.
   - Impact: It differs from fitted-model residual standard deviation and is insensitive to constant bias.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
-- `validation-gap`
-  - Evidence: The denominator is the signed observation mean.
-  - Impact: Negative means reverse sign and zero means return NaN.
-  - Recommended future action: The signed denominator is documented in the 0.2.0 docstring. Whether to validate the positive-mean domain is still open.
+- `consistent`
+  - Evidence: The denominator is the signed observation mean. SD now warns: SD is negative because the observation mean is negative.
+  - Impact: The value is unchanged. The warning flags a negative spread.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-sbf"></a>
 ### `SBF` — Slope of Best-Fit Line
@@ -3285,7 +3305,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before entropy calculation.
-- Zero inputs or denominators: Nonempty count totals prevent division by zero.
+- Zero inputs or denominators: Nonempty count totals prevent division by zero. Fewer points than bins gives a MetricWarning.
 - Negative inputs: Accepted; entropy depends on bin occupancy.
 - Constant series: Each constant series has entropy zero, so even distinct constants return zero.
 - No data after preprocessing: Construction raises ValueError.
@@ -3311,6 +3331,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_6.py::test_histogram_metrics_match_hand_calculation_and_validate_bins
   - tests/audit/test_characterization_batch_6.py::test_histogram_entropy_distinguishes_common_and_separate_edges
+  - tests/test_domain_warnings.py::test_suse_fewer_points_than_bins_warns_and_keeps_the_value
+  - tests/test_domain_warnings.py::test_suse_enough_points_does_not_warn
 
 #### Findings and recommended future action
 
@@ -3318,10 +3340,10 @@ No public parameters.
   - Evidence: Runtime uses the natural log and equal-width bins, as the authors code does. Wu et al. (2026) treat the number of bins as a sensitivity parameter, with 10 as the default. The docstring gives nats, common bins spanning all values, and separate bins over each series' own range.
   - Impact: Values are resolution- and convention-dependent.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
-- `validation-gap`
-  - Evidence: n_bins is validated but no sample-size suitability rule is enforced.
-  - Impact: Many empty bins can make small-sample entropy unstable while still returning a value.
-  - Recommended future action: Document bin-count sensitivity without changing runtime behavior.
+- `consistent`
+  - Evidence: There is no sample-size rule for the bins. SUSE now warns: SUSE has 5 points but 10 bins, so at least 5 bins are empty.
+  - Impact: The value is unchanged. The warning flags entropies that rest on mostly empty bins.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-over"></a>
 ### `OVER` — OVER Statistic
@@ -4009,7 +4031,7 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed first.
 - Zero inputs or denominators: All-zero inputs have a zero union and return NaN with a MetricWarning formula result, but exact all-zero agreement returns 100 by rule.
-- Negative inputs: Accepted but violate the area interpretation and can leave the nominal range.
+- Negative inputs: Accepted with a MetricWarning, but violate the area interpretation and can leave the nominal range.
 - Constant series: Positive constants return the smaller/larger ratio times 100.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -4030,13 +4052,15 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
   - tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable
+  - tests/test_domain_warnings.py::test_negative_values_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_non_negative_values_do_not_warn
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Negative values are accepted although the min/max overlap is only bounded and area-like for nonnegative fields.
-  - Impact: FoM may be outside 0-100 or misleading for signed data.
-  - Recommended future action: Behavior for negative data is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain needs separate approval.
+- `consistent`
+  - Evidence: Negative values are accepted. FoM now warns: FoM got negative values. FoM is meant for values of 0 or more, where it lies in [0, 100].
+  - Impact: The value is unchanged. The warning flags values that can leave [0, 100].
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-msddec"></a>
 ### `MSDdec` — MSD Decomposition
@@ -4238,7 +4262,7 @@ No public parameters.
 
 - NaN and infinity: Input nonfinite pairs are removed; a zero total in either vector returns NaN with a MetricWarning.
 - Zero inputs or denominators: Positive observation mass where prediction mass is zero gives an infinite value, which is returned as NaN with a MetricWarning; an all-zero vector returns NaN, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Signs are discarded before normalization.
+- Negative inputs: Signs are discarded before normalization, with a MetricWarning.
 - Constant series: Nonzero constants normalize uniformly and return zero even when magnitudes differ.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -4261,13 +4285,15 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_kld_normalizes_absolute_magnitudes_and_orders_observations_first
   - tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable
+  - tests/test_domain_warnings.py::test_negative_values_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_non_negative_values_do_not_warn
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Runtime silently converts signed arbitrary vectors to categorical distributions by absolute value and normalization.
-  - Impact: Sign information is discarded and ordering semantics are easy to misread.
-  - Recommended future action: Document D(observation||prediction), positional-category semantics, absolute conversion, and zero-sum behavior.
+- `consistent`
+  - Evidence: Signs are discarded by the absolute-value conversion. KLD now warns: KLD got negative values. KLD uses their absolute values, so the signs are lost.
+  - Impact: The value is unchanged. The warning shows that sign information was dropped.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mpe"></a>
 ### `MPE` — Mean Percentage Error
@@ -4296,7 +4322,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed and zero-observation ratios omitted.
-- Zero inputs or denominators: Zero observations are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Zero inputs or denominators: Zero observations are omitted with a MetricWarning when some but not all are zero; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; denominator sign affects error direction.
 - Constant series: Returns the constant relative bias percentage when observation is nonzero.
 - No data after preprocessing: Construction raises ValueError.
@@ -4319,6 +4345,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
   - tests/audit/test_characterization_batch_7.py::test_zero_observations_are_omitted_from_mpe_and_mape
+  - tests/test_domain_warnings.py::test_skipped_zero_observations_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_all_zero_observations_keep_the_single_nan_warning
 
 #### Findings and recommended future action
 
@@ -4354,7 +4382,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed and zero-observation ratios omitted.
-- Zero inputs or denominators: Zero observations are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Zero inputs or denominators: Zero observations are omitted with a MetricWarning when some but not all are zero; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; absolute value makes each contribution nonnegative but negative actuals retain magnitude scaling.
 - Constant series: Returns the absolute constant relative error percentage when observation is nonzero.
 - No data after preprocessing: Construction raises ValueError.
@@ -4377,13 +4405,15 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
   - tests/audit/test_characterization_batch_7.py::test_zero_observations_are_omitted_from_mpe_and_mape
+  - tests/test_domain_warnings.py::test_skipped_zero_observations_warn_and_keep_the_value
+  - tests/test_domain_warnings.py::test_all_zero_observations_keep_the_single_nan_warning
 
 #### Findings and recommended future action
 
-- `validation-gap`
-  - Evidence: Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE and MNAE share the engine and the zero rule, so the open decision covers all three.
-  - Impact: Errors at zeros are invisible and the averaging population changes.
-  - Recommended future action: Zero omission and asymmetry are documented in the 0.2.0 docstring. Whether to treat zero observations as undefined is still open.
+- `consistent`
+  - Evidence: Zero observations are skipped. MAPE now warns when some are 0: MAPE skipped 2 points where the observation is 0. RE, MNAE, MPE and MNB warn the same way.
+  - Impact: The value is unchanged. The warning shows that the averaging population shrank.
+  - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-smape"></a>
 ### `sMAPE` — Symmetric Mean Absolute Percentage Error

@@ -46,6 +46,27 @@ DEGENERATE_CASES = {
 }
 
 
+_SKIP = "{} skipped 1 point where the observation is 0."
+# Defined results that carry exactly one domain warning (see _DOMAIN_NOTES in core.py).
+DOMAIN_WARNINGS = {
+    ("FAC2", "zero_mean_obs"): "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
+    ("FAC2", "negative"): "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
+    ("FAE", "zero_mean_obs"): "FAE got negative values. FAE is meant for values of 0 or more, where it lies in [0, 2].",
+    ("FB", "zero_mean_obs"): "FB got negative values. FB is meant for values of 0 or more, where it lies in [-2, 2].",
+    ("FoM", "zero_mean_obs"): "FoM got negative values. FoM is meant for values of 0 or more, where it lies in [0, 100].",
+    ("FoM", "negative"): "FoM got negative values. FoM is meant for values of 0 or more, where it lies in [0, 100].",
+    ("KLD", "zero_mean_obs"): "KLD got negative values. KLD uses their absolute values, so the signs are lost.",
+    ("KLD", "negative"): "KLD got negative values. KLD uses their absolute values, so the signs are lost.",
+    ("NMSE", "negative"): "NMSE is negative because the prediction and observation means have opposite signs.",
+    **{(a, "zero_mean_obs"): _SKIP.format(a) for a in ("MAPE", "RE", "MNAE", "MPE", "MNB")},
+    ("SUSE", "single_point"): "SUSE has 1 point but 10 bins, so at least 9 bins are empty.",
+    ("SUSE", "two_points"): "SUSE has 2 points but 10 bins, so at least 8 bins are empty.",
+    ("SUSE", "overflow"): "SUSE has 3 points but 10 bins, so at least 7 bins are empty.",
+    ("SUSE", "huge_299"): "SUSE has 5 points but 10 bins, so at least 5 bins are empty.",
+    ("SUSE", "denormal_obs"): "SUSE has 5 points but 10 bins, so at least 5 bins are empty.",
+}
+
+
 def _call(abbr, em):
     return MetricRegistry.get_metric(abbr).function(em)
 
@@ -127,7 +148,8 @@ def test_degenerate_inputs_never_raise_or_return_infinity(abbr, case):
     elif abbr == "GMB":
         assert len(metric_warnings) <= 1  # nonpositive pairs dropped from a defined result
     else:
-        assert metric_warnings == []
+        expected = DOMAIN_WARNINGS.get((abbr, case))
+        assert [str(w.message) for w in metric_warnings] == ([expected] if expected else [])
 
 
 def test_degenerate_warnings_name_the_metric_and_detected_cause():

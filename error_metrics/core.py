@@ -285,6 +285,71 @@ def _best_output(best):
     return float(best)
 
 
+def _negative_values_note(text):
+    """Domain check for metrics meant for values of 0 or more."""
+    def check(self, value, args, kwargs, abbr):
+        if (self.predictions < 0).any() or (self.observations < 0).any():
+            return f"{abbr} got negative values. {text}"
+        return None
+    return check
+
+
+def _negative_value_note(self, value, args, kwargs, abbr):
+    """Domain check for metrics that must not be negative (RMSD, MAD, SD, NMSE)."""
+    if value < 0:
+        if abbr == "NMSE":
+            return (f"{abbr} is negative because the prediction and observation "
+                    "means have opposite signs.")
+        return f"{abbr} is negative because the observation mean is negative."
+    return None
+
+
+def _skipped_zero_note(self, value, args, kwargs, abbr):
+    """Domain check for the percentage metrics that skip observations of 0."""
+    zeros = int((self.observations == 0).sum())
+    if 0 < zeros < self.N:
+        return f"{abbr} skipped {_points(zeros)} where the observation is 0."
+    return None
+
+
+def _few_points_note(self, value, args, kwargs, abbr):
+    """Domain check for SUSE: fewer points than histogram bins."""
+    n_bins = kwargs.get("n_bins", args[0] if args else 10)
+    n_bins = int(n_bins)
+    if self.N < n_bins:
+        empty = n_bins - self.N
+        bins = "1 bin is" if empty == 1 else f"{empty} bins are"
+        return (f"{abbr} has {_points(self.N)} but {n_bins} bins, "
+                f"so at least {bins} empty.")
+    return None
+
+
+# Metrics that return the formula's number for data outside their intended domain,
+# plus a MetricWarning. Each entry maps an abbreviation to a check that returns
+# the warning text or None. The value is never changed.
+_DOMAIN_NOTES = {
+    "FB": _negative_values_note(
+        "FB is meant for values of 0 or more, where it lies in [-2, 2]."),
+    "FAE": _negative_values_note(
+        "FAE is meant for values of 0 or more, where it lies in [0, 2]."),
+    "FAC2": _negative_values_note("FAC2 is meant for values of 0 or more."),
+    "FoM": _negative_values_note(
+        "FoM is meant for values of 0 or more, where it lies in [0, 100]."),
+    "KLD": _negative_values_note(
+        "KLD uses their absolute values, so the signs are lost."),
+    "NMSE": _negative_value_note,
+    "RMSD": _negative_value_note,
+    "MAD": _negative_value_note,
+    "SD": _negative_value_note,
+    "MAPE": _skipped_zero_note,
+    "RE": _skipped_zero_note,
+    "MNAE": _skipped_zero_note,
+    "MPE": _skipped_zero_note,
+    "MNB": _skipped_zero_note,
+    "SUSE": _few_points_note,
+}
+
+
 def _apply_edge_case_rule(self, abbr, func, args, kwargs):
     """Compute one metric and apply the edge-case rule to its result."""
     undefined_reason = None
@@ -338,6 +403,11 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         length = (len(best) if isinstance(best, tuple)
                   else _EXEMPT_TUPLE_LENGTHS.get(abbr))
         return (np.nan,) * length if length else np.nan
+    check = _DOMAIN_NOTES.get(abbr)
+    if check is not None:
+        note = check(self, value, args, kwargs, abbr)
+        if note:
+            warnings.warn(note, MetricWarning, stacklevel=3)
     return value
 
 
@@ -819,7 +889,7 @@ class ErrorMetrics:
         Mean squared error divided by the product of the prediction mean and the observation mean. This is the air-quality form. Other fields normalize by variance, energy, or range.
 
         Formula: mean((pred - obs)^2) / (mean(pred) * mean(obs))
-        Range: [0, +inf) when the two means have the same sign. Negative when the signs differ. Best value: 0. Units: none.
+        Range: [0, +inf) when the two means have the same sign. Negative when the signs differ, with a warning. Best value: 0. Units: none.
         Undefined (NaN with a warning) when: the prediction mean or the observation mean is 0.
 
         References:
@@ -859,6 +929,7 @@ class ErrorMetrics:
         Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
         Range: [0, +inf). Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: every observation is 0.
+        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
         Shares its engine with MAPE and MNAE (same formula; differs from MAPE only in scale, 1 versus 100, and from MNAE only in name).
 
         References:
@@ -1063,6 +1134,7 @@ class ErrorMetrics:
         Range: (-inf, +inf). Best value: 0. Units: fraction (multiply by 100 for percent).
         Sign: positive means predictions are higher than observations.
         Undefined (NaN with a warning) when: every observation is 0.
+        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
         Shares its engine with MPE (same formula; differs only in scale, 1 versus 100).
 
         References:
@@ -1079,6 +1151,7 @@ class ErrorMetrics:
         Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
         Range: [0, +inf). Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: every observation is 0.
+        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
         Shares its engine with RE (same value) and MAPE (100 times it).
         Not the same as MAGE, which is mean(|pred - obs|) in data units.
         Variant: before 0.2.0 this library divided by the signed observation, so a negative observation gave a negative term. Yu et al. (2006) Table I give that form for positive concentrations, where the two agree.
@@ -1097,7 +1170,7 @@ class ErrorMetrics:
         Average of the per-point fractional difference, scaled to lie in [-2, 2] for nonnegative data.
 
         Formula: 2 * mean((pred - obs) / (pred + obs)), a mean over points. A (0, 0) pair is dropped from the mean.
-        Range: [-2, 2] for nonnegative inputs. Unbounded with negative inputs. Best value: 0. Units: none.
+        Range: [-2, 2] for nonnegative inputs. Unbounded with negative inputs, which also give a warning. Best value: 0. Units: none.
         Sign: positive means predictions are higher than observations.
         Undefined (NaN with a warning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0).
         Variant: Chang and Hanna (2004) eq 1 uses a ratio of means and obs - pred. This function follows Yu et al. (2006) Table I.
@@ -1115,7 +1188,7 @@ class ErrorMetrics:
         Average of the per-point absolute fractional difference.
 
         Formula: 2 * mean(|pred - obs| / (pred + obs)). A (0, 0) pair is dropped from the mean.
-        Range: [0, 2] for nonnegative inputs. Negative inputs can give negative terms. Best value: 0. Units: none.
+        Range: [0, 2] for nonnegative inputs. Negative inputs can give negative terms and a warning. Best value: 0. Units: none.
         Undefined (NaN with a warning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0).
         Shares its engine with MFE (same formula; differs only in zero handling and negative values: FAE skips a (0, 0) pair and accepts negative values).
         Other names: FE, fractional gross error. NAE (removed in 0.2.0) was the same formula.
@@ -1220,7 +1293,7 @@ class ErrorMetrics:
         Share of points whose observation-to-prediction ratio lies between 0.5 and 2.
 
         Formula: FAC2 = (1 / N) * count(0.5 <= obs / pred <= 2)
-        Chang and Hanna (2004) eq 6 use pred / obs in [0.5, 2]. That band is closed under inversion, so obs / pred gives the same count. A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss.
+        Chang and Hanna (2004) eq 6 use pred / obs in [0.5, 2]. That band is closed under inversion, so obs / pred gives the same count. A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss. Negative values give a warning.
         Range: [0, 1]. Best value: 1. Units: fraction. Before 0.2.0 the value was multiplied by 100 and a (0, 0) pair was a miss.
         Undefined (NaN with a warning) when: no case for finite data.
 
@@ -1256,7 +1329,7 @@ class ErrorMetrics:
         Root mean square error as a percentage of the observation mean. The literature often reports RMSD in data units. This one is relative.
 
         Formula: 100 * sqrt(mean((pred - obs)^2)) / mean(obs)
-        Range: [0, +inf) when the observation mean is positive. Negative when it is negative. Best value: 0. Units: percent of the observation mean.
+        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative, with a warning. Best value: 0. Units: percent of the observation mean.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
         The denominator is the signed mean, not its absolute value.
 
@@ -1273,7 +1346,7 @@ class ErrorMetrics:
         Mean absolute error as a percentage of the observation mean. The literature often reports MAD in data units. This one is relative.
 
         Formula: 100 * mean(|pred - obs|) / mean(obs)
-        Range: [0, +inf) when the observation mean is positive. Negative when it is negative. Best value: 0. Units: percent of the observation mean.
+        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative, with a warning. Best value: 0. Units: percent of the observation mean.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
         The denominator is the signed mean, not its absolute value.
         Other names: MAD also abbreviates median absolute deviation, which this is not.
@@ -1292,7 +1365,7 @@ class ErrorMetrics:
         Spread of the errors (pred - obs) around their own mean, as a percentage of the observation mean. A constant offset in the predictions does not change it.
 
         Formula: 100 * std(pred - obs) / mean(obs), with the population standard deviation (divisor N).
-        Range: [0, +inf) when the observation mean is positive. Negative when it is negative. Best value: 0. Units: percent of the observation mean.
+        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative and the residuals vary, with a warning. Best value: 0. Units: percent of the observation mean.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
         The regression residual SD in the NIST handbook divides by the degrees of freedom. This one does not.
 
@@ -1826,6 +1899,7 @@ class ErrorMetrics:
         Range: [0, ln(n_bins)]. Best value: 0. Units: nats (natural log). It is not divided by ln(n_bins).
         Wu et al. (2026) eq 7-10 define it this way. The paper writes log without a base. The authors' code uses the natural log, as this library does.
         Undefined (NaN with a warning) when: the value range is too large to bin.
+        Warns when there are fewer points than bins, because some bins must then be empty.
         Two different constant series both have entropy 0, so SUSE is 0 for them.
 
         Args:
@@ -2108,7 +2182,7 @@ class ErrorMetrics:
         Overlap between the observed and predicted amounts, as a percent of their union. Each value is treated as an area.
 
         Formula: 100 * sum(overlap) / sum(overlap + missed + false), with overlap = min(obs, pred), missed = obs - overlap and false = pred - overlap. This equals 100 * sum(min(obs, pred)) / sum(max(obs, pred)).
-        Range: [0, 100] for nonnegative data. Negative data can leave this range. Best value: 100. Units: percent.
+        Range: [0, 100] for nonnegative data. Negative data can leave this range and give a warning. Best value: 100. Units: percent.
         Undefined (NaN with a warning) when: the union is 0, which means all values are 0. Exact all-zero agreement returns 100.
 
         References:
@@ -2202,7 +2276,7 @@ class ErrorMetrics:
 
         Formula: sum(p_obs * ln(p_obs / p_pred)), with p = |x| / sum(|x|) for each series.
         Range: [0, +inf). Best value: 0. Units: none (natural logarithm).
-        It is not symmetric. Signs are discarded. Nonzero constant series of any size return 0.
+        It is not symmetric. Signs are discarded, with a warning when any value is negative. Nonzero constant series of any size return 0.
         Undefined (NaN with a warning) when: either series sums to 0, or observation mass sits where prediction mass is 0 (the infinite value is returned as NaN). Exact all-zero agreement returns 0.
 
         References:
@@ -2237,7 +2311,7 @@ class ErrorMetrics:
         Formula: 100 * mean((pred - obs) / obs), over the pairs with obs != 0.
         Range: (-inf, +inf). Best value: 0. Units: percent.
         Sign: positive means predictions are higher than observations. Hyndman and Koehler (2006) take actual minus forecast, so their sign is opposite. permetrics also uses obs - pred.
-        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped.
+        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped with a warning, unless every observation is 0.
         Shares its engine with MNB (same formula; differs only in scale, 100 versus 1).
 
         References:
@@ -2255,7 +2329,7 @@ class ErrorMetrics:
         Formula: 100 * mean(|pred - obs| / |obs|), over the pairs with obs != 0.
         Range: [0, +inf). Best value: 0. Units: percent.
         It is asymmetric: an overestimate has no upper limit, an underestimate stops at 100 percent for nonnegative predictions.
-        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped.
+        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped with a warning, unless every observation is 0.
         Shares its engine with RE and MNAE (same formula; differs only in scale, 100 versus 1).
 
         References:

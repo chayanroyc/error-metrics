@@ -1,4 +1,6 @@
 """get_metrics and all_metrics: validation, rounding, params, no swallowing, NAE removal."""
+import re
+
 import numpy as np
 import pytest
 
@@ -75,7 +77,8 @@ def test_nae_is_removed(em):
     assert str(info.value) == message
     assert "NAE" not in MetricRegistry.get_all_metrics()
     assert not hasattr(ErrorMetrics, "normalized_absolute_error")
-    assert "NAE" not in em.all_metrics()
+    with pytest.warns(MetricWarning, match=re.escape("SUSE has 5 points but 10 bins, so at least 5 bins are empty.")):
+        assert "NAE" not in em.all_metrics()
 
 
 def test_params_are_passed_as_keywords(em):
@@ -88,7 +91,8 @@ def test_params_are_passed_as_keywords(em):
 
 
 def test_all_metrics_accepts_params_and_round_factor(em):
-    result = em.all_metrics(round_factor=2, params={"NMAEp": {"p": 2.0}})
+    with pytest.warns(MetricWarning, match=re.escape("SUSE has 5 points but 10 bins, so at least 5 bins are empty.")):
+        result = em.all_metrics(round_factor=2, params={"NMAEp": {"p": 2.0}})
     assert result["NMAEp"] == round(em.nmaep(p=2.0), 2)
     assert set(result) == set(MetricRegistry.get_all_metrics())
 
@@ -116,7 +120,9 @@ def test_results_are_plain_python_values(em):
     with pytest.warns(MetricWarning):
         value = nan.get_metrics(["R"])["R"]
     assert type(value) is float and np.isnan(value)
-    assert all(type(v) in (float, tuple, int, bool) for v in em.all_metrics().values())
+    with pytest.warns(MetricWarning, match=re.escape("SUSE has 5 points but 10 bins, so at least 5 bins are empty.")):
+        values = em.all_metrics().values()
+    assert all(type(v) in (float, tuple, int, bool) for v in values)
 
 
 def test_argument_errors_propagate(em):

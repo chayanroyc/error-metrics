@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -55,8 +56,10 @@ def test_fractional_metrics_distinguish_zero_pair_and_negative_policies():
     assert zeros.mean_fractional_error() == pytest.approx(1.0 / 3.0)
 
     negative = ErrorMetrics([-0.5, 2.0], [1.0, 1.0])
-    assert negative.fb() == pytest.approx(-8.0 / 3.0)
-    assert negative.fae() == pytest.approx(10.0 / 3.0)
+    with pytest.warns(MetricWarning, match=re.escape("FB got negative values.")):
+        assert negative.fb() == pytest.approx(-8.0 / 3.0)
+    with pytest.warns(MetricWarning, match=re.escape("FAE got negative values.")):
+        assert negative.fae() == pytest.approx(10.0 / 3.0)
     with pytest.warns(MetricWarning, match="some values are negative"):
         assert np.isnan(negative.mean_fractional_bias())
     with pytest.warns(MetricWarning, match="some values are negative"):
@@ -85,7 +88,8 @@ def test_fb_and_fae_retain_nonzero_cancellation_infinities():
 def test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominators():
     mixed = ErrorMetrics([5.0, -1.0, 2.0], [0.0, -2.0, 1.0])
     # |(-1) - (-2)| / |-2| = 0.5 and |2 - 1| / |1| = 1, so the mean is 0.75 (it was 0.25).
-    assert mixed.mean_normalized_absolute_error() == pytest.approx(0.75)
+    with pytest.warns(MetricWarning, match=re.escape("MNAE skipped 1 point where the observation is 0.")):
+        assert mixed.mean_normalized_absolute_error() == pytest.approx(0.75)
 
     zeros = ErrorMetrics([1.0, 0.0], [0.0, 0.0])
     with np.errstate(all="ignore"):
@@ -122,7 +126,8 @@ def test_fac2_includes_boundaries_and_treats_one_sided_zeros_as_misses():
 def test_percent_normalized_differences_follow_signed_observation_mean():
     metrics = ErrorMetrics([2.0, 4.0], [-1.0, -3.0])
     assert metrics.mean_bias_difference() == pytest.approx(-250.0)
-    assert metrics.root_mean_square_difference() == pytest.approx(-50.0 * np.sqrt(29.0))
+    with pytest.warns(MetricWarning, match=re.escape("RMSD is negative because the observation mean is negative.")):
+        assert metrics.root_mean_square_difference() == pytest.approx(-50.0 * np.sqrt(29.0))
     zero_mean = ErrorMetrics([2.0, 2.0], [-1.0, 1.0])
     assert np.isnan(zero_mean.mean_bias_difference())
     assert np.isnan(zero_mean.root_mean_square_difference())

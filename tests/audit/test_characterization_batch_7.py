@@ -1,4 +1,5 @@
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -82,8 +83,10 @@ def test_ad_is_the_symmetric_two_sample_rank_statistic():
 def test_kld_normalizes_absolute_magnitudes_and_orders_observations_first():
     metrics = ErrorMetrics([-1, -3], [2, 2])
     expected = 0.5 * np.log(0.5 / 0.25) + 0.5 * np.log(0.5 / 0.75)
-    reverse = ErrorMetrics([2, 2], [-1, -3]).kullback_leibler_divergence()
-    assert metrics.kullback_leibler_divergence() == pytest.approx(expected)
+    with pytest.warns(MetricWarning, match=re.escape("KLD got negative values.")):
+        reverse = ErrorMetrics([2, 2], [-1, -3]).kullback_leibler_divergence()
+    with pytest.warns(MetricWarning, match=re.escape("KLD got negative values.")):
+        assert metrics.kullback_leibler_divergence() == pytest.approx(expected)
     assert reverse != pytest.approx(expected)
 
 
@@ -100,8 +103,10 @@ def test_red_is_the_relative_euclidean_distance_and_keeps_zero_observations():
 
 def test_zero_observations_are_omitted_from_mpe_and_mape():
     metrics = ErrorMetrics([100, 4, 1], [0, 2, 2])
-    assert metrics.mean_percentage_error() == pytest.approx(25)
-    assert metrics.mean_absolute_percentage_error() == pytest.approx(75)
+    with pytest.warns(MetricWarning, match=re.escape("MPE skipped 1 point where the observation is 0.")):
+        assert metrics.mean_percentage_error() == pytest.approx(25)
+    with pytest.warns(MetricWarning, match=re.escape("MAPE skipped 1 point where the observation is 0.")):
+        assert metrics.mean_absolute_percentage_error() == pytest.approx(75)
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
@@ -128,7 +133,8 @@ def test_reviewed_edge_behaviors_are_executable():
     assert ErrorMetrics([0, 0], [0, 0]).cpi() == pytest.approx(0)
     assert ErrorMetrics([2, 2], [2, 2]).cpi() == pytest.approx(0)
 
-    signed_fom = ErrorMetrics([-3, -3], [-3, -2]).figure_of_merit()
+    with pytest.warns(MetricWarning, match=re.escape("FoM got negative values.")):
+        signed_fom = ErrorMetrics([-3, -3], [-3, -2]).figure_of_merit()
     assert signed_fom == pytest.approx(120)
     assert not 0 <= signed_fom <= 100
 

@@ -125,6 +125,9 @@ Each metric now computes its published formula. Example values are old -> new.
 - `SUSE`, `PHI` and `NMAEp` now cite Wu et al. (2026), which defines all three
   as computed here. The audit claim that SUSE is divided by ln(n_bins) had no
   source and is removed.
+- CI, iqRMSE and U2 sources are corrected. CI's dead link is replaced.
+  iqRMSE now cites the metrica and HydroErr definitions. U2 is documented as
+  Theil's ratio applied to levels (DescTools type 2).
 
 ### Internal
 

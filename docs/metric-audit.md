@@ -33,8 +33,8 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 3 | Low |
-| `documentation-gap` | 25 | Low |
-| `consistent` | 23 | Low |
+| `documentation-gap` | 24 | Low |
+| `consistent` | 24 | Low |
 
 ## bias
 
@@ -1185,10 +1185,11 @@ No public parameters.
 
 - Canonical or reference definition: Camargo-Sentelhas confidence index multiplies Pearson r by Willmott d.
 - References:
-  - [Performance evaluation of different methods of estimating potential evapotranspiration in the State of Sao Paulo, Brazil](https://www.agritempo.gov.br/publish/publicacoes/X/10.pdf) — Camargo and Sentelhas (1997), primary. Supports: Defines the composite confidence index.
+  - [Avaliação do desempenho de diferentes métodos de estimativa da evapotranspiração potencial no Estado de São Paulo, Brasil](https://repositorio.usp.br/item/000977579) — Camargo and Sentelhas (1997), primary. Supports: Conceição (2004) reports that this paper proposes the confidence coefficient c, the product of the correlation coefficient r and Willmott's accuracy coefficient d, and its rating criterion (English title: Performance evaluation of different methods of estimating potential evapotranspiration in the State of Sao Paulo, Brazil; Revista Brasileira de Agrometeorologia 5(1):89-97). No DOI exists. Only the repository metadata record was checked; the full text was not read.
+  - [Conceição (2004), XXXIII Congresso Brasileiro de Engenharia Agrícola (CONBEA)](https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/539628/1/ID5869.pdf) — Conceição (2004), secondary. Supports: Read. Quotes the definition c = r * d, citing Camargo and Sentelhas (1997), and the rating bands: c > 0.85 optimal, 0.76-0.85 very good, 0.66-0.75 good, 0.51-0.65 fair, 0.41-0.50 poor, below 0.40 very poor (Portuguese: ótimo, muito bom, bom, regular, ruim, péssimo).
   - [permetrics v1.4.3 CI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CI.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: confidence index, the product of R and WIA.
 - Known variants:
-  - Interpretation bands are application-specific.
+  - Interpretation bands are application-specific. Band labels vary between later papers; one 2024 source splits the 0.51-0.65 band into two.
 
 #### Characterization and tests
 
@@ -1203,10 +1204,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Categorical bands lack source context.
-  - Impact: Contextual bands may be treated as universal.
-  - Recommended future action: Cite and qualify the bands.
+- `consistent`
+  - Evidence: The rating bands are now sourced: Conceição (2004) quotes them as the criterion of Camargo and Sentelhas (1997). One 2024 paper splits the 0.51-0.65 band in two.
+  - Impact: Bands are documented as one source's convention, not a universal scale.
+  - Recommended future action: Keep the bands qualified as source-specific.
 
 <a id="metric-me"></a>
 ### `ME` — Max Error
@@ -4583,11 +4584,14 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: Theil's U2 normally compares forecast RMSE with a naive no-change forecast RMSE, where one denotes parity with the naive forecast.
+- Canonical or reference definition: Theil (1966, chapter 2) defined U2 on predicted and observed changes (as quoted by DescTools). On changes, a no-change forecast scores 1. DescTools TheilU(type = 2) computes sqrt(sum((a - p)^2)) / sqrt(sum(a^2)) on whatever vectors are passed. This library applies the same ratio to levels, so a no-change forecast does not score 1.
 - References:
   - [Applied Economic Forecasting](https://archive.org/details/appliedeconomicf0000thei) — Henri Theil (1966), primary. Supports: Introduces Theil inequality coefficients for forecast evaluation.
+  - [DescTools TheilU help page](https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html) — DescTools maintainers (unknown), authoritative. Supports: Read. Says Theil proposed two error measures under the same symbol U, and that Theil (1966, chapter 2) proposed type 2 on predicted and observed changes. Its type 2 formula equals this library's U2 when applied to levels.
+  - [Theil's Forecast Accuracy Coefficient: A Clarification](https://doi.org/10.1177/002224377301000413) — Bliemel (1973), primary. Supports: Journal of Marketing Research 10(4):444-446. Paywalled; not read.
 - Known variants:
-  - The implemented RMSE divided by observation RMS is commonly associated with a normalized RMSE/Theil U1 component, not the lagged-naive U2 benchmark.
+  - Some texts apply U2 to changes, or compare against a naive no-change forecast, so that 1 means parity with it.
+  - The implemented ratio on levels equals DescTools TheilU(type = 2) applied to levels.
 
 #### Characterization and tests
 
@@ -4602,9 +4606,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime normalizes by observation RMS rather than by the error of a lagged naive forecast.
-  - Impact: Zero and one do not carry canonical U2's naive-benchmark interpretation.
-  - Recommended future action: Rename or document the implemented normalized RMSE; change behavior only with compatibility approval.
+  - Evidence: Theil (1966) defined U2 on changes (as quoted by DescTools), where a no-change forecast scores 1. Runtime applies RMSE / RMS(obs) to levels, where it does not: obs 10, 11, 12 with pred 10, 10, 11 gives 0.074.
+  - Impact: Zero and one do not carry the naive-benchmark interpretation that U2 has on changes.
+  - Recommended future action: Document the implemented ratio as Theil's formula applied to levels; change behavior only with compatibility approval.
 
 <a id="metric-bm"></a>
 ### `BM` — Berry-Mielke Index
@@ -4811,9 +4815,13 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: iqRMSE normalizes root mean squared error by the observed interquartile range to provide a robust scale-relative error.
+- Canonical or reference definition: iqRMSE normalizes root mean squared error by the observed interquartile range. The metrica vignette and HydroErr define it this way. No paper read here defines iqRMSE.
 - References:
-  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Reports interquartile-range-normalized RMSE among model evaluation metrics. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
+  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Unverified: closed access, full text not read. The metrica vignette does not cite it for iqRMSE.
+  - [metrica R package vignette: available_metrics_regression](https://cran.r-project.org/web/packages/metrica/vignettes/available_metrics_regression.html) — metrica maintainers (unknown), authoritative. Supports: Read. Defines iqRMSE as 'RMSE normalized by the interquartile range length (between percentiles 25th and 75th)'. Its iqRMSE entry cites no paper.
+  - [metrica R package documentation](https://adriancorrendo.github.io/metrica/) — Correndo (unknown), authoritative. Supports: Package home page for the metrica implementation.
+  - [HydroErr nrmse_iqr](https://hydroerr.readthedocs.io/en/stable/api/HydroErr.HydroErr.nrmse_iqr.html) — HydroErr maintainers (unknown), authoritative. Supports: Read. Same formula: RMSE / (Q3 - Q1). Its page cites Pontius, Thontteh and Chen (2008).
+  - [Components of information for multiple resolution comparison between maps that share a real variable](https://doi.org/10.1007/s10651-007-0043-y) — Pontius, Thontteh and Chen (2008), primary. Supports: Environmental and Ecological Statistics 15:111-142. Cited by HydroErr for nrmse_iqr. Full text not read.
 - Known variants:
   - Quantile interpolation conventions differ for small samples.
   - Undefined zero-IQR cases may return NaN rather than infinity.

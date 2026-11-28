@@ -999,10 +999,11 @@ class ErrorMetrics:
         Formula: CI = R * WIA
         Range: [-1, 1]. Best value: 1. Units: none.
         Undefined (NaN with a warning) when: R is undefined (fewer than 2 points, or either series constant).
+        Conceição (2004) rates CI with the criterion of Camargo and Sentelhas (1997): above 0.85 optimal, 0.76-0.85 very good, 0.66-0.75 good, 0.51-0.65 fair, 0.41-0.50 poor and below 0.40 very poor. Band labels vary between later papers.
 
         References:
-            Camargo and Sentelhas (1997). Performance evaluation of different methods of estimating potential evapotranspiration in the State of Sao Paulo, Brazil. https://www.agritempo.gov.br/publish/publicacoes/X/10.pdf
-            The recorded link no longer works; this citation was not re-checked.
+            Camargo and Sentelhas (1997). Avaliação do desempenho de diferentes métodos de estimativa da evapotranspiração potencial no Estado de São Paulo, Brasil. Revista Brasileira de Agrometeorologia 5(1):89-97. No DOI exists; the repository record is https://repositorio.usp.br/item/000977579 (metadata only; the full text was not read).
+            Conceição (2004). XXXIII Congresso Brasileiro de Engenharia Agrícola (CONBEA). https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/539628/1/ID5869.pdf (quotes c = r * d from Camargo and Sentelhas (1997)).
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/CI.html (same formula).
         """
         # Calculate Pearson correlation (R)
@@ -2331,12 +2332,14 @@ class ErrorMetrics:
         RMSE relative to the root mean square of the observations.
 
         Formula: RMSE / sqrt(mean(obs^2))
-        This is the Theil (1966) form RMSE / RMS(obs). Some texts apply U2 to changes, or compare against a naive forecast. The label was not checked against the book.
+        This is the same computation as DescTools TheilU(type = 2), applied to levels. Theil (1966) defined the ratio on predicted and observed changes (as quoted by DescTools). On changes, a no-change forecast scores 1. On levels, it does not: obs 10, 11, 12 with pred 10, 10, 11 gives 0.074.
         Range: [0, +inf). Best value: 0. Units: none.
         Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0.
 
         References:
             Theil (1966). Applied Economic Forecasting. https://archive.org/details/appliedeconomicf0000thei
+            DescTools, TheilU help page. https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html
+            Bliemel (1973). Theil's Forecast Accuracy Coefficient: A Clarification. Journal of Marketing Research 10(4):444-446. https://doi.org/10.1177/002224377301000413 (paywalled; not read).
         """
         rmse = self.root_mean_squared_error()
         obs_rms = np.sqrt(bn.nanmean(self.observations ** 2))
@@ -2451,8 +2454,12 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: the IQR of the observations is 0. Exact agreement returns 0.
 
         References:
-            Correndo and coauthors (2021). Revisiting linear regression to test agreement in continuous predicted-observed datasets. Agricultural Systems 192:103194. https://doi.org/10.1016/j.agsy.2021.103194
+            No paper read here defines iqRMSE.
+            metrica R package vignette, which defines iqRMSE as RMSE normalized by the interquartile range length (between percentiles 25th and 75th) and cites no paper for it. https://cran.r-project.org/web/packages/metrica/vignettes/available_metrics_regression.html
             Correndo, metrica R package. https://adriancorrendo.github.io/metrica/
+            HydroErr nrmse_iqr, same formula RMSE / (Q3 - Q1). https://hydroerr.readthedocs.io/en/stable/api/HydroErr.HydroErr.nrmse_iqr.html
+            Pontius, Thontteh and Chen (2008). Components of information for multiple resolution comparison between maps that share a real variable. Environmental and Ecological Statistics 15:111-142. https://doi.org/10.1007/s10651-007-0043-y (cited by HydroErr; full text not read).
+            Correndo and coauthors (2021). Revisiting linear regression to test agreement in continuous predicted-observed datasets. Agricultural Systems 192:103194. https://doi.org/10.1016/j.agsy.2021.103194 (closed access; full text not read; the metrica vignette does not cite it for iqRMSE).
         """
         rmse = self.root_mean_squared_error()
         q75 = np.percentile(self.observations, 75)

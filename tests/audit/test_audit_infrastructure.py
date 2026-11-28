@@ -202,7 +202,7 @@ def test_renderer_emits_a_complete_anchored_section_for_every_metric():
     assert "Some fields define bias with observation minus prediction" in rendered
     assert "mean(predictions) - mean(observations)" in rendered
     assert "tests/audit/test_characterization_batch_1.py::" in rendered
-    assert "Document the prediction-minus-observation convention" in rendered
+    assert "positive means predictions are higher than observations" in rendered
 
 
 def test_renderer_includes_parameters_output_and_all_edge_case_labels():
@@ -263,7 +263,11 @@ def test_final_inventory_uses_every_controlled_finding_type():
     }
 
     # No metric has an open possible-defect since FB became a definition variant.
-    assert observed == audit_metrics.FINDING_TYPES - {"possible-defect"}
+    # Documentation and test gaps may all be closed, so only the subset, the
+    # absence of possible-defect, and the presence of consistent are required.
+    assert observed <= audit_metrics.FINDING_TYPES
+    assert "possible-defect" not in observed
+    assert "consistent" in observed
 
 
 def test_synthesis_reports_are_deterministic_and_committed():

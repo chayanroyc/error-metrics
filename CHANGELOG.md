@@ -129,6 +129,10 @@ Each metric now computes its published formula. Example values are old -> new.
   source and is removed.
 - CI and iqRMSE sources are corrected. CI's dead link is replaced.
   iqRMSE now cites the metrica and HydroErr definitions.
+- Audit findings: 16 documentation and test findings already covered by the
+  0.2.0 docstrings are marked consistent. Variant and overlap findings now say
+  where both forms are documented. Open: 13 validation gaps, 22 definition
+  variants, 2 overlaps, 11 documentation gaps.
 
 ### Internal
 

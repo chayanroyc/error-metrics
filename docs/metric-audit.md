@@ -32,9 +32,9 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `definition-variant` | 22 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
-| `test-gap` | 3 | Low |
-| `documentation-gap` | 24 | Low |
-| `consistent` | 25 | Low |
+| `test-gap` | 0 | Low |
+| `documentation-gap` | 11 | Low |
+| `consistent` | 41 | Low |
 
 ## bias
 
@@ -229,10 +229,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The method docstring says only 'Calculate mean bias' and does not state the subtraction direction.
-  - Impact: Users can interpret the sign backwards because both conventions exist.
-  - Recommended future action: Document the prediction-minus-observation convention without changing runtime behavior.
+- `consistent`
+  - Evidence: The docstring now gives the formula mean(pred - obs) and says positive means predictions are higher than observations. It notes that some fields subtract the other way (obs - pred), which flips the sign.
+  - Impact: Users who expect obs - pred must flip the sign. The docstring says so.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mae"></a>
 ### `MAE` — Mean Absolute Error
@@ -533,10 +533,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The method docstring does not state that SciPy tie semantics are inherited or that constant input returns NaN.
-  - Impact: Users may expect a defined perfect score for identical constants or version-independent tie behavior.
-  - Recommended future action: Document the delegated SciPy semantics without changing runtime behavior.
+- `consistent`
+  - Evidence: The docstring says ties follow the SciPy default of the installed version. It says the result is NaN with a warning when there are too few points or either series is constant.
+  - Impact: Identical constants give NaN, not a perfect score. Tie handling can change with the SciPy version. The docstring says both.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kendalltau"></a>
 ### `KendallTau` — Kendall Tau Correlation
@@ -596,9 +596,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime uses SciPy's default tau-b, while the method docstring displays the untied tau-a-style denominator 'total pairs'.
-  - Impact: Results with ties do not follow the displayed formula even though tau-b is a standard variant.
-  - Recommended future action: Update documentation to name tau-b and show or link its tie-adjusted denominator.
+  - Evidence: Runtime uses SciPy's default tau-b. The docstring names tau-b, describes its tie-adjusted pair count, and says it equals tau-a, (concordant - discordant) / total pairs, when there are no ties.
+  - Impact: Results with ties differ from the untied tau-a formula even though tau-b is a standard variant. The docstring says so.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-lccc"></a>
 ### `LCCC` — Lin's Concordance Correlation
@@ -715,9 +715,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: The package's shared safe division maps all constant-target denominators to NaN. The raw formula is already NaN for zero residual variance (perfect or constant-offset predictions), but is negative infinity for positive residual variance; some APIs instead force finite scores.
+  - Evidence: The package's shared safe division maps all constant-target denominators to NaN. The raw formula is already NaN for zero residual variance (perfect or constant-offset predictions), but is negative infinity for positive residual variance; some APIs instead force finite scores. The docstring states that the result is NaN when the observations are constant and that some libraries return a finite score.
   - Impact: The implementation collapses raw negative-infinity varying-prediction cases into NaN, while raw 0/0 cases return NaN except exact agreement, which returns 1 by rule.
-  - Recommended future action: Document the current NaN policy before considering any future behavior change.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-nmse"></a>
 ### `NMSE` — Normalized Mean Square Error
@@ -776,13 +776,13 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: The generic name NMSE does not identify the implemented air-quality product-of-means normalization among several established normalizations.
+  - Evidence: The generic name NMSE does not identify the implemented air-quality product-of-means normalization among several established normalizations. The docstring names the air-quality form, gives the product-of-means denominator, and says other fields normalize by variance, energy, or range.
   - Impact: Users can compare incompatible quantities under the same abbreviation.
-  - Recommended future action: Document the exact denominator and application domain.
+  - Recommended future action: None. The exact denominator and application domain are documented in the 0.2.0 docstring.
 - `validation-gap`
   - Evidence: The implementation accepts opposite-sign means and returns a negative normalized squared error, while zero means return NaN with a MetricWarning.
   - Impact: Without a positive-mean domain, lower-is-better and nonnegative-error interpretations break down.
-  - Recommended future action: Document the unrestricted behavior now; consider explicit domain validation only in a separately reviewed behavior change.
+  - Recommended future action: Documented in the 0.2.0 docstring. Consider explicit domain validation only in a separately reviewed behavior change.
 
 <a id="metric-crm"></a>
 ### `CRM` — Coefficient of Residual Mass
@@ -842,9 +842,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: The numerator sign is opposite Loague and Green.
+  - Evidence: The numerator sign is opposite Loague and Green. The docstring says positive means over-prediction and that Loague and Green subtract the other way.
   - Impact: Bias direction is reversed.
-  - Recommended future action: Document the sign.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-re"></a>
 ### `RE` — Relative Error
@@ -900,10 +900,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The scalar reduction and zero omission are not apparent from the name.
-  - Impact: Shape and weighting can surprise callers.
-  - Recommended future action: Document reduction and omission.
+- `consistent`
+  - Evidence: The docstring gives the formula mean(|pred - obs| / |obs|), skipping pairs where obs = 0. It says the result is NaN when every observation is 0.
+  - Impact: Pairs with obs = 0 do not count, so the effective sample size can be smaller than N. The docstring says so.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ec"></a>
 ### `EC` — Efficiency Coefficient
@@ -961,9 +961,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `duplicate-or-overlap`
-  - Evidence: EC, NSE and SS share one engine and return identical values.
+  - Evidence: EC, NSE and SS share one engine and return identical values. The EC, NSE and SS docstrings each name the shared engine.
   - Impact: Three identities return the same number.
-  - Recommended future action: Document the overlap.
+  - Recommended future action: None. The overlap is documented in the 0.2.0 docstrings.
 
 <a id="metric-mase"></a>
 ### `MASE` — Mean Absolute Scaled Error
@@ -1026,9 +1026,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Scaling uses evaluation observations rather than a training series.
+  - Evidence: Scaling uses evaluation observations rather than a training series. The docstring says the scale averages over the evaluation series itself, not a training series.
   - Impact: Results can differ from forecast MASE.
-  - Recommended future action: Document the available-data variant.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-maape"></a>
 ### `MAAPE` — Mean Arctangent Absolute Percentage Error
@@ -1327,7 +1327,7 @@ No public parameters.
 - `definition-variant`
   - Evidence: scikit-learn r2_score computes 1 - SSE/SST, which is NSE here; R2 is the squared correlation.
   - Impact: Values differ from scikit-learn whenever predictions are biased or scaled.
-  - Recommended future action: Document the variant; use NSE for the scikit-learn value.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring. Use NSE for the scikit-learn value.
 
 <a id="metric-mnb"></a>
 ### `MNB` — Mean Normalized Bias
@@ -1383,13 +1383,13 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime returns a fraction rather than percent units.
+  - Evidence: Runtime returns a fraction rather than percent units. The docstring gives the units as fraction and says to multiply by 100 for percent.
   - Impact: Values differ by factor 100 from percent reports.
-  - Recommended future action: Document units.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 - `validation-gap`
   - Evidence: Zero observations are silently omitted.
   - Impact: Effective sample size changes.
-  - Recommended future action: Document omission.
+  - Recommended future action: Zero omission is documented in the 0.2.0 docstring. Whether to warn about or reject zero observations is still open.
 
 <a id="metric-mnae"></a>
 ### `MNAE` — Mean Normalized Absolute Error
@@ -1447,13 +1447,13 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: No primary or authoritative source was identified that uniquely defines the exact MNAE name.
-  - Impact: The registry name alone does not establish the denominator or units.
-  - Recommended future action: Document the runtime formula and cite a domain-specific definition if one is intended.
+  - Evidence: No primary or authoritative source was identified that uniquely defines the exact MNAE name. The docstring gives the formula mean(|pred - obs| / obs), skipping pairs where obs = 0, and says the signed-observation denominator is as in Yu et al. (2006) Table I. It also says no source was found that defines MNAE exactly.
+  - Impact: The registry name alone does not establish the denominator or units. The docstring states both.
+  - Recommended future action: Cite a domain-specific definition of the name MNAE if one is found.
 - `validation-gap`
   - Evidence: The method accepts negative observations, allowing an absolute-error score below zero.
   - Impact: The implemented range and interpretation differ outside the positive concentration domain.
-  - Recommended future action: Document or validate the positive-observation domain.
+  - Recommended future action: Negative-observation behavior is documented in the 0.2.0 docstring. Whether to validate the positive-observation domain is still open.
 
 <a id="metric-fb"></a>
 ### `FB` — Fractional Bias
@@ -1514,11 +1514,11 @@ No public parameters.
 - `validation-gap`
   - Evidence: Signed inputs are accepted although the bounded interpretation assumes nonnegative concentrations.
   - Impact: Values can exceed [-2,2].
-  - Recommended future action: Document or validate the nonnegative domain.
+  - Recommended future action: Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain is still open.
 - `definition-variant`
   - Evidence: Runtime follows Yu et al. 2006 Table I (pointwise mean of 2(M-O)/(M+O), model minus observation). Chang and Hanna 2004 eq 1 is the other published version (ratio of means, observation minus prediction).
   - Impact: Aggregation and sign differ between the two published definitions.
-  - Recommended future action: Document the Yu et al. 2006 convention and the Chang and Hanna alternative.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-fae"></a>
 ### `FAE` — Fractional Absolute Error
@@ -1576,7 +1576,7 @@ No public parameters.
 - `validation-gap`
   - Evidence: Negative inputs are accepted although nonnegativity is needed for the advertised bounded absolute-error interpretation.
   - Impact: FAE can be negative or exceed 2.
-  - Recommended future action: Document or validate input domain.
+  - Recommended future action: Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the input domain is still open.
 
 <a id="metric-mfb"></a>
 ### `MFB` — Mean Fractional Bias
@@ -1635,9 +1635,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: A (0,0) pair contributes zero and remains in N, unlike legacy FB which omits it.
+  - Evidence: A (0,0) pair contributes zero and remains in N, unlike legacy FB which omits it. The docstring says a (0, 0) pair contributes 0 and stays in the count, unlike FB.
   - Impact: MFB and FB differ when zero pairs occur despite sharing the ordinary-data formula.
-  - Recommended future action: Document zero-pair weighting and naming distinction.
+  - Recommended future action: None. The distinction is documented in the 0.2.0 docstring.
 
 <a id="metric-mfe"></a>
 ### `MFE` — Mean Fractional Error
@@ -1696,9 +1696,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: A (0,0) pair counts as zero, whereas FAE omits it.
+  - Evidence: A (0,0) pair counts as zero, whereas FAE omits it. The docstring says a (0, 0) pair contributes 0 and stays in the count, unlike FAE.
   - Impact: MFE and FAE differ only for zero pairs or negative-domain validation.
-  - Recommended future action: Document the distinction.
+  - Recommended future action: None. The distinction is documented in the 0.2.0 docstring.
 
 <a id="metric-mage"></a>
 ### `MAGE` — Mean Absolute Gross Error
@@ -1813,8 +1813,8 @@ No public parameters.
 
 - `validation-gap`
   - Evidence: Nonpositive pairs are omitted after a warning instead of rejecting the input.
-  - Impact: The statistic may describe only an undocumented subset.
-  - Recommended future action: Document effective-sample behavior or require strictly positive inputs.
+  - Impact: The statistic may describe only a subset of the pairs. The docstring says pairs with a value of 0 or less are skipped with a warning.
+  - Recommended future action: Effective-sample behavior is documented in the 0.2.0 docstring. Whether to require strictly positive inputs is still open.
 
 <a id="metric-fac2"></a>
 ### `FAC2` — Factor of Observations 2
@@ -1873,7 +1873,7 @@ No public parameters.
 - `validation-gap`
   - Evidence: Zero-observation and negative pairs remain in N rather than enforcing a positive ratio domain.
   - Impact: Pairs with one zero fail and negative ratios fail.
-  - Recommended future action: Document or validate the positive domain.
+  - Recommended future action: Zero-pair handling is documented in the 0.2.0 docstring. Negative pairs are not mentioned. Whether to validate the positive domain is still open.
 
 <a id="metric-mbd"></a>
 ### `MBD` — Mean Bias Difference
@@ -1933,7 +1933,7 @@ No public parameters.
 - `definition-variant`
   - Evidence: The implementation is percentage relative MBD despite the unqualified dimensional name.
   - Impact: Output units and scale differ from MBD by division by the observation mean and factor 100.
-  - Recommended future action: Rename or document the normalization and units.
+  - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
 
 <a id="metric-rmsd"></a>
 ### `RMSD` — Root Mean Square Difference
@@ -1993,11 +1993,11 @@ No public parameters.
 - `definition-variant`
   - Evidence: The implementation returns percentage relative RMSD despite the unqualified dimensional name.
   - Impact: Scale and units differ from canonical RMSD.
-  - Recommended future action: Rename or document the normalization.
+  - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
 - `validation-gap`
   - Evidence: The denominator is signed rather than absolute.
   - Impact: Negative-mean observations produce a negative error magnitude.
-  - Recommended future action: Document or restrict the reference domain.
+  - Recommended future action: The signed denominator is documented in the 0.2.0 docstring. Whether to restrict the reference domain is still open.
 
 <a id="metric-mad"></a>
 ### `MAD` — Mean Absolute Difference
@@ -2057,11 +2057,11 @@ No public parameters.
 - `definition-variant`
   - Evidence: Runtime adds signed-mean normalization and factor 100 to dimensional mean absolute difference.
   - Impact: Output units, scale, and range differ from the registered name.
-  - Recommended future action: Document percentage-relative normalization or rename the metric.
+  - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
 - `validation-gap`
   - Evidence: The normalizer is the signed observation mean.
   - Impact: Negative means make an absolute error negative and zero means are undefined.
-  - Recommended future action: Document or validate the intended positive-mean domain.
+  - Recommended future action: The signed denominator is documented in the 0.2.0 docstring. Whether to validate the positive-mean domain is still open.
 
 <a id="metric-sd"></a>
 ### `SD` — Standard Deviation of Residual
@@ -2120,13 +2120,13 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime computes percent-normalized population residual spread without a degrees-of-freedom correction.
+  - Evidence: Runtime computes percent-normalized population residual spread without a degrees-of-freedom correction. The docstring says the divisor is N and that the NIST regression residual SD divides by the degrees of freedom.
   - Impact: It differs from fitted-model residual standard deviation and is insensitive to constant bias.
-  - Recommended future action: Document the population convention, normalization, and distinction from RSE.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 - `validation-gap`
   - Evidence: The denominator is the signed observation mean.
   - Impact: Negative means reverse sign and zero means return NaN.
-  - Recommended future action: Document or validate the positive-mean domain.
+  - Recommended future action: The signed denominator is documented in the 0.2.0 docstring. Whether to validate the positive-mean domain is still open.
 
 <a id="metric-sbf"></a>
 ### `SBF` — Slope of Best-Fit Line
@@ -2246,9 +2246,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime uses percentage-normalized components rather than dimensional SD and RMSE.
+  - Evidence: Runtime uses percentage-normalized components rather than dimensional SD and RMSE. The docstring gives the formula 1.96 * sqrt(SD^2 + RMSD^2) and says SD and RMSD are the percent forms.
   - Impact: Output is a relative percent composite rather than data-unit uncertainty.
-  - Recommended future action: Document component units and formula.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 - `documentation-gap`
   - Evidence: The name does not state the assumptions required for 95% coverage.
   - Impact: Users may interpret the index as a calibrated interval.
@@ -2432,10 +2432,10 @@ No public parameters.
   - Evidence: Runtime exactly applies the published monotone NSE transform.
   - Impact: Finite canonical NSE values map to the stated normalized interval.
   - Recommended future action: Document that NSE zero maps to 0.5 and constant targets remain undefined.
-- `documentation-gap`
-  - Evidence: The docstring calls the transformation more objective without source support.
-  - Impact: A mathematical remapping may be mistaken for an improved evidential criterion.
-  - Recommended future action: Remove or substantiate the objectivity claim in a separately approved documentation change.
+- `consistent`
+  - Evidence: The docstring no longer calls the transformation more objective. It describes NNSE as NSE mapped onto (0, 1] with the formula 1 / (2 - NSE) and cites Smith and coauthors (2020) section 8.2.
+  - Impact: NNSE is a remapping of NSE. The docstring makes no claim that it is a better criterion.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-rae"></a>
 ### `RAE` — Relative Absolute Error
@@ -3122,10 +3122,10 @@ No public parameters.
   - Evidence: Runtime matches the Legates-McCabe absolute-error efficiency formula.
   - Impact: It is less outlier-sensitive than squared NSE.
   - Recommended future action: Document the E1 literature notation and constant-series NaN.
-- `documentation-gap`
-  - Evidence: The abbreviation LCE is not the paper's standard notation and overlaps conceptually with published least-squares combined efficiency.
-  - Impact: Users may confuse two unrelated metrics.
-  - Recommended future action: Cross-reference E1 and disambiguate LCE versus LCEf.
+- `consistent`
+  - Evidence: The abbreviation LCE is not the paper's standard notation and overlaps conceptually with published least-squares combined efficiency. The docstring names E1 as the literature name and says the paper by Lee and Choi uses LCE for a different metric, which is LCEf here.
+  - Impact: Users are told that LCE here is not the Lee and Choi LCE.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ksi"></a>
 ### `KSI` — Kolmogorov-Smirnov Test Integral
@@ -3187,9 +3187,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime uses a left-rectangle sum on the pooled discontinuity grid and fixed 1.63 critical factor; source presentations describe the integral and commonly trapezoidal numerical evaluation.
+  - Evidence: Runtime uses a left-rectangle sum on the pooled discontinuity grid and fixed 1.63 critical factor. Source presentations describe the integral and commonly trapezoidal numerical evaluation. The docstring gives sum(D * dx) on the pooled grid and Ac = 1.63 / sqrt(N) * (x_max - x_min).
   - Impact: Discrete numerical values and normalization depend on grid and convention.
-  - Recommended future action: Document the exact grid, rectangle rule, confidence factor, and one-sample N convention.
+  - Recommended future action: Name the left-rectangle rule in the docstring and say what N means in the critical area.
 
 <a id="metric-phi"></a>
 ### `PHI` — Percentage of Histogram Intersection
@@ -3247,9 +3247,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: The registered name says Percentage although runtime returns the conventional normalized fraction without multiplying by 100.
-  - Impact: Users may interpret 0.5 as 0.5 percent instead of 50 percent.
-  - Recommended future action: Document fraction units and bin sensitivity.
+  - Evidence: The registered name says Percentage although runtime returns the conventional normalized fraction without multiplying by 100. The docstring says so. The docstring defines n_bins but does not state that the value is sensitive to the bin count.
+  - Impact: Users may interpret 0.5 as 0.5 percent instead of 50 percent. The bin sensitivity is not yet documented.
+  - Recommended future action: Document that the value depends on n_bins.
 
 <a id="metric-suse"></a>
 ### `SUSE` — Scaled and Unscaled Shannon Entropy Difference
@@ -3309,9 +3309,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime uses the natural log and equal-width bins, as the authors code does. Wu et al. (2026) treat the number of bins as a sensitivity parameter, with 10 as the default.
+  - Evidence: Runtime uses the natural log and equal-width bins, as the authors code does. Wu et al. (2026) treat the number of bins as a sensitivity parameter, with 10 as the default. The docstring gives nats, common bins spanning all values, and separate bins over each series' own range.
   - Impact: Values are resolution- and convention-dependent.
-  - Recommended future action: Document natural-log units and exact common/separate edge construction.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 - `validation-gap`
   - Evidence: n_bins is validated but no sample-size suitability rule is enforced.
   - Impact: Many empty bins can make small-sample entropy unstable while still returning a value.
@@ -3430,9 +3430,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime inherits NumPy's installed default quantile interpolation, one of multiple accepted sample-quantile conventions.
+  - Evidence: Runtime inherits NumPy's installed default quantile interpolation, one of multiple accepted sample-quantile conventions. The docstring says linear interpolation between ranks and that other interpolation methods give different values for small samples.
   - Impact: Small-sample IQR can vary across conventions or dependency-era defaults.
-  - Recommended future action: Document the linear percentile convention.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-std"></a>
 ### `STD` — Standard Deviation
@@ -3485,10 +3485,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The method name does not state that runtime uses population normalization ddof=0 and observations only.
-  - Impact: Users expecting sample standard deviation obtain a smaller value.
-  - Recommended future action: Document observations-only scope and ddof=0.
+- `consistent`
+  - Evidence: The docstring says the formula is sqrt(mean((obs - mean(obs))^2)), the population form with divisor N. It says the metric ignores prediction values but drops observations whose paired prediction is NaN or infinite.
+  - Impact: The sample form with divisor N - 1 gives a larger value. The docstring says so.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-neskew"></a>
 ### `nESkew` — Normalized Error Skewness
@@ -3547,11 +3547,11 @@ No public parameters.
 - `definition-variant`
   - Evidence: Runtime normalizes by signed max(prediction), so all-negative predictions reverse skewness sign although positive rescaling normally leaves skewness invariant.
   - Impact: Reported asymmetry direction depends on prediction sign convention.
-  - Recommended future action: Confirm and document the normalization definition before any behavior change.
+  - Recommended future action: The 0.2.0 docstring documents the signed max(prediction) normalization and its sign effect. Confirming the source and any change to the normalization need separate approval.
 - `documentation-gap`
-  - Evidence: The Correndo et al. attribution could not be verified; runtime uses local normalization plus bias-corrected sample skewness and requires three points.
-  - Impact: Users lack a traceable scientific identity and small samples differ from population-moment calculations.
-  - Recommended future action: Correct the attribution if a source is found; meanwhile document SciPy bias=False and minimum sample size.
+  - Evidence: The Correndo et al. attribution could not be verified. The docstring says so and states bias-corrected sample skewness (SciPy bias=False) and the need for at least 3 finite values.
+  - Impact: Users lack a traceable scientific identity. The small-sample behavior is documented.
+  - Recommended future action: Correct the attribution if a source is found.
 
 <a id="metric-nekurt"></a>
 ### `nEKurt` — Normalized Error Kurtosis
@@ -3608,9 +3608,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: The Correndo et al. attribution could not be verified; runtime returns bias-corrected Fisher excess kurtosis and requires four points.
-  - Impact: Users lack a traceable scientific identity, and values differ by three from Pearson convention and from biased estimates.
-  - Recommended future action: Correct the attribution if a source is found; meanwhile document fisher=True, bias=False, and minimum sample size.
+  - Evidence: The Correndo et al. attribution could not be verified. The docstring says so and states bias-corrected excess kurtosis (SciPy fisher=True, bias=False) and the need for at least 4 finite values.
+  - Impact: Users lack a traceable scientific identity. The values differ by three from Pearson convention and from biased estimates. The docstring says it is excess kurtosis.
+  - Recommended future action: Correct the attribution if a source is found.
 
 <a id="metric-mbf"></a>
 ### `MBF` — Mean Bias Factor
@@ -3667,9 +3667,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation.
+  - Evidence: Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation. The docstring gives the ratio of means, says the cited precipitation paper uses the reciprocal, and says the result is NaN when either mean is 0 or negative.
   - Impact: Over- and underprediction interpretation reverses across otherwise recognizable MBF definitions.
-  - Recommended future action: Document prediction/observation orientation and that the positivity restriction applies to means, not every individual value.
+  - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-rmbf"></a>
 ### `RMBF` — Relative Mean Bias Factor
@@ -3724,10 +3724,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: No independent primary scientific source was established for the exact unsigned abs(MBF-1) quantity under the RMBF name.
-  - Impact: Users cannot assume equivalence to other relative or symmetric bias-factor definitions.
-  - Recommended future action: Present RMBF explicitly as the package's unsigned transformation of MBF.
+- `consistent`
+  - Evidence: No independent primary scientific source was established for the exact unsigned abs(MBF-1) quantity under the RMBF name. The docstring describes RMBF as the distance of the mean bias factor from 1 without direction, says no published source defines it, and says it is defined in this library.
+  - Impact: Users cannot assume equivalence to other relative or symmetric bias-factor definitions. The docstring says the metric is defined in this library.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-nmbf"></a>
 ### `NMBF` — Normalized Mean Bias Factor
@@ -3788,9 +3788,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `duplicate-or-overlap`
-  - Evidence: For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise.
+  - Evidence: For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. The NMBF docstring gives the formula, the sign rule and the NaN domain. It calls NMBF a symmetric bias factor but does not name MBF.
   - Impact: NMBF and MBF carry related information with different symmetry and domain handling.
-  - Recommended future action: Cross-reference the overlap and domain distinction.
+  - Recommended future action: Name MBF in the NMBF docstring as the related metric.
 
 <a id="metric-rnmbf"></a>
 ### `RNMBF` — Relative Normalized Mean Bias Factor
@@ -4030,7 +4030,7 @@ No public parameters.
 - `validation-gap`
   - Evidence: Negative values are accepted although the min/max overlap is only bounded and area-like for nonnegative fields.
   - Impact: FoM may be outside 0-100 or misleading for signed data.
-  - Recommended future action: Document the nonnegative domain and consider separate validation approval.
+  - Recommended future action: Behavior for negative data is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain needs separate approval.
 
 <a id="metric-msddec"></a>
 ### `MSDdec` — MSD Decomposition
@@ -4087,10 +4087,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The tuple exposes four unlabeled positional scalars and regression orientation is only discoverable from helper code.
-  - Impact: Callers can transpose component meaning or compare against the reciprocal regression convention.
-  - Recommended future action: Document tuple order and observation-on-prediction regression orientation prominently.
+- `consistent`
+  - Evidence: The docstring gives the returned tuple in order, (MSD, SB, NU, LC). It states that b is the slope of the regression of obs on pred.
+  - Impact: Callers can read the component order and the regression orientation from the docstring.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ss"></a>
 ### `SS` — Skill Score vs Climatology
@@ -4316,10 +4316,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Runtime omits zero-observation cases from both numerator and effective count without documenting that sample-dependent policy.
-  - Impact: Large errors at zeros disappear and results may look better as zero frequency rises.
-  - Recommended future action: Document omission and effective sample behavior.
+- `consistent`
+  - Evidence: The docstring gives the formula over the pairs with obs != 0. It says pairs with obs = 0 are dropped and the result is NaN when every observation is 0.
+  - Impact: Large errors at zero observations do not count. The docstring says those pairs are dropped.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mape"></a>
 ### `MAPE` — Mean Absolute Percentage Error
@@ -4377,7 +4377,7 @@ No public parameters.
 - `documentation-gap`
   - Evidence: Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset.
   - Impact: Errors at zeros are invisible and the averaging population changes.
-  - Recommended future action: Document zero omission and MAPE's asymmetry; consider explicit policy only in a separately approved runtime change.
+  - Recommended future action: Zero omission and asymmetry are documented in the 0.2.0 docstring. An explicit zero policy needs a separately approved runtime change.
 
 <a id="metric-smape"></a>
 ### `sMAPE` — Symmetric Mean Absolute Percentage Error
@@ -4433,10 +4433,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Runtime silently omits pairs where prediction and observation are both zero.
-  - Impact: The effective sample count changes and zero-zero pairs in mixed data do not contribute zero error; an all-zero perfect series returns 0 only through the perfect-forecast rule, with a MetricWarning.
-  - Recommended future action: Document the zero-pair policy and exact 0-200 scaling.
+- `consistent`
+  - Evidence: The docstring gives the formula over the pairs where obs and pred are not both 0, and the range [0, 200]. It says the result is NaN when every pair is (0, 0) and that exact all-zero agreement returns 0.
+  - Impact: The effective sample count changes and zero-zero pairs in mixed data do not contribute zero error. The docstring says those pairs are skipped.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-crps"></a>
 ### `CRPS` — Continuous Ranked Probability Score
@@ -4488,10 +4488,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The registered probabilistic name accepts only one scalar prediction per observation and computes MAE.
-  - Impact: Users cannot evaluate ensemble or distribution forecasts and may infer probabilistic support that is absent.
-  - Recommended future action: Document that this is deterministic point-mass CRPS only.
+- `consistent`
+  - Evidence: The registered probabilistic name accepts only one scalar prediction per observation and computes MAE. The docstring says a single-valued forecast reduces CRPS to the mean absolute error and that this library computes only that case.
+  - Impact: Ensemble or distribution forecasts are not supported. The docstring says only the single-valued case is computed.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-tacc"></a>
 ### `TAcc` — Trend Accuracy
@@ -4547,9 +4547,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: No source for the exact formula was located.
-  - Impact: Its scientific identity and interpretation are unclear.
-  - Recommended future action: Document the formula as a fitted-slope similarity and source it if possible.
+  - Evidence: No source for the exact formula was located. The docstring gives the formula 1 - |b_obs - b_pred| / |b_obs|, with b the least-squares slope against the position index, and says no published definition is recorded.
+  - Impact: Its scientific identity is unclear. The formula and units are documented.
+  - Recommended future action: Source the formula if a published definition is found.
 
 <a id="metric-u2"></a>
 ### `U2` — Theil's Inequality Coefficient
@@ -4728,9 +4728,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: Runtime uses the biased empirical estimator and returns NaN for degenerate constant inputs without identifying the estimator convention.
+  - Evidence: Runtime uses the biased empirical estimator and returns NaN for degenerate constant inputs. The docstring gives dCov^2(x, y) = mean(A * B) with double-centered distance matrices and says the result is NaN for constant series. It does not call the estimator biased.
   - Impact: Finite-sample values differ from unbiased variants.
-  - Recommended future action: Document biased double-centering and constant-series semantics.
+  - Recommended future action: Say in the docstring that the estimator is the biased one.
 
 <a id="metric-lambda"></a>
 ### `lambda` — Duveiller Agreement Coefficient
@@ -4902,10 +4902,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Seven positional components, regression orientation, population SD convention, and NaN handling for undefined correlation are not exposed by the registry description.
-  - Impact: Callers can transpose slope orientation or tuple meanings and miss constant-series NaN components.
-  - Recommended future action: Document tuple order and degeneracy policy prominently.
+- `consistent`
+  - Evidence: The docstring lists the seven returned components in order: slope, intercept, MSE, MLA, MLP, PLA, PLP. It states the regression of predictions on observations, population standard deviations, and which components are NaN when r is undefined or the observations are constant.
+  - Impact: Callers can read the tuple order, the regression orientation and the NaN components from the docstring.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-rnp"></a>
 ### `RNP` — Non-parametric KGE
@@ -4960,10 +4960,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `test-gap`
-  - Evidence: No pre-audit test directly exercised RNP or its four-component tuple.
-  - Impact: Component order, normalized FDC arithmetic, and degeneracies could regress unnoticed.
-  - Recommended future action: Retain the characterization tests and document tuple component order.
+- `consistent`
+  - Evidence: No pre-audit test directly exercised RNP or its four-component tuple. The docstring now gives the returned tuple (RNP, r, alpha, beta) in order. The characterization tests in tests/audit/test_characterization_batch_8.py pin the tuple order and the FDC component.
+  - Impact: Component order is documented and tested.
+  - Recommended future action: None. Documented in the 0.2.0 docstring. Keep the characterization tests.
 
 <a id="metric-tss"></a>
 ### `TSS` — Taylor Skill Score
@@ -5018,9 +5018,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: Runtime fixes the Taylor-score exponent and reference correlation without exposing those conventions.
-  - Impact: Values cannot be compared safely with generalized Taylor skill-score variants unless conventions are known.
-  - Recommended future action: Document exponent four, reference correlation one, and population-SD behavior.
+  - Evidence: Runtime fixes the Taylor-score exponent and reference correlation. The docstring gives exponent four and R0 = 1 in the formula. It does not state which standard deviation convention is used.
+  - Impact: Values cannot be compared safely with generalized Taylor skill-score variants unless conventions are known. The exponent and R0 are now documented.
+  - Recommended future action: Document the population-SD convention.
 
 <a id="metric-mean"></a>
 ### `MEAN` — Mean Values
@@ -5071,10 +5071,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `test-gap`
-  - Evidence: No pre-audit test pinned the observation-first two-tuple order.
-  - Impact: Callers could silently transpose the two summaries.
-  - Recommended future action: Document and retain the tuple-order characterization.
+- `consistent`
+  - Evidence: No pre-audit test pinned the observation-first two-tuple order. The docstring now gives the formula (mean(obs), mean(pred)). The characterization test test_summary_tuples_and_centered_error_match_hand_calculations pins the order.
+  - Impact: The observation-first order is documented and tested.
+  - Recommended future action: None. Documented in the 0.2.0 docstring. Keep the characterization test.
 
 <a id="metric-median"></a>
 ### `MEDIAN` — Median Values
@@ -5125,10 +5125,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `test-gap`
-  - Evidence: No pre-audit test pinned the observation-first two-tuple order.
-  - Impact: Callers could silently transpose the two summaries.
-  - Recommended future action: Document and retain the tuple-order characterization.
+- `consistent`
+  - Evidence: No pre-audit test pinned the observation-first two-tuple order. The docstring now gives the formula (median(obs), median(pred)). The characterization test test_summary_tuples_and_centered_error_match_hand_calculations pins the order.
+  - Impact: The observation-first order is documented and tested.
+  - Recommended future action: None. Documented in the 0.2.0 docstring. Keep the characterization test.
 
 <a id="metric-crmse"></a>
 ### `CRMSE` — Centered Root Mean Square
@@ -5181,9 +5181,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `documentation-gap`
-  - Evidence: The registered description does not explain that independent mean biases are removed.
-  - Impact: A zero score can occur for predictions with an arbitrarily large constant offset.
-  - Recommended future action: Document CRMSE as centered-pattern error and pair it with a bias summary.
+  - Evidence: The docstring says each series has its own mean removed and that a constant offset has no effect. It says any two constant series return 0 even when their levels differ. It does not say to pair CRMSE with a bias summary.
+  - Impact: A zero score can occur for predictions with an arbitrarily large constant offset. The docstring says so.
+  - Recommended future action: Add a note to the docstring to pair CRMSE with a bias summary.
 
 <a id="metric-msle"></a>
 ### `MSLE` — Mean Squared Logarithmic Error
@@ -5355,9 +5355,9 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient.
+  - Evidence: Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. The docstring says the score is unnormalized, not in [0, 1], depends on the observations, and depends on input order for tied predictions.
   - Impact: Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative.
-  - Recommended future action: Document unnormalized signed scale, outcome-domain restrictions, and tie behavior; do not claim range [0,1].
+  - Recommended future action: The unnormalized signed scale, the data-dependent range and the tie behavior are documented in the 0.2.0 docstring. Still open: state any restriction on the outcome (observation) domain. The docstring gives a range only for nonnegative observations.
 
 <a id="metric-pcd"></a>
 ### `PCD` — Prediction of Change in Direction
@@ -5410,10 +5410,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Runtime requires a strictly positive product, so matching flat transitions do not count as correct, and preprocessing can compress time.
-  - Impact: Nonidentical series with matching plateaus score below one, exactly identical series return 1 by rule, and missing-value removal changes which transitions are evaluated.
-  - Recommended future action: Document strict-direction and time-compression semantics.
+- `consistent`
+  - Evidence: The docstring says a step where either series is flat does not count as correct. It says points with NaN or infinite values are removed first, which can make distant points neighbors, and that a warning reports the removal.
+  - Impact: Nonidentical series with matching plateaus score below one and exactly identical series return 1 by rule. Missing-value removal changes which steps are evaluated. The docstring states these rules.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-aindex"></a>
 ### `AIndex` — A-Index

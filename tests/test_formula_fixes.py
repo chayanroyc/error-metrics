@@ -399,10 +399,7 @@ def test_histogram_metrics_accept_numpy_integer_bins(method):
     result = em.get_metrics([abbr], params={abbr: {"n_bins": np.int64(4)}})
     assert result[abbr] == expected
     # The largest uint8 bin count gives the same result as the plain int.
-    if method == "suse":
-        with pytest.warns(MetricWarning, match=re.escape("SUSE has 4 points but 255 bins, so at least 251 bins are empty.")):
-            assert em.suse(n_bins=np.uint8(255)) == em.suse(n_bins=255)
-    else:
+    with pytest.warns(MetricWarning, match=re.escape(f"{abbr} has 4 points but 255 bins, so at least 251 bins are empty.")):
         assert getattr(em, method)(n_bins=np.uint8(255)) == getattr(em, method)(n_bins=255)
 
 

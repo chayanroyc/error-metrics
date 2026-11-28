@@ -96,7 +96,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - Warnings when a metric gets data it is not made for: negative values (FB,
   FAE, FAC2, FoM, KLD), opposite-sign means (NMSE), a negative observation mean
   (RMSD, MAD, SD), skipped zero observations (MAPE, RE, MNAE, MPE, MNB), fewer
-  points than bins (SUSE). Values are unchanged. Example: FB with obs 1, pred
+  points than bins (SUSE, PHI). Values are unchanged. Example: FB with obs 1, pred
   -0.5 still gives -6.0, now with a warning.
 - `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in
   [1 - tolerance, 1 + tolerance]; tolerance must satisfy 0 < tolerance < 1.

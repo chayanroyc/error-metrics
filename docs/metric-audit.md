@@ -3245,7 +3245,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before binning.
-- Zero inputs or denominators: Filtered nonempty samples make both count sums positive.
+- Zero inputs or denominators: Filtered nonempty samples make both count sums positive. Fewer points than bins gives a MetricWarning.
 - Negative inputs: Accepted; pooled edges span signed values.
 - Constant series: Identical constants return one; separated constants can return zero depending on bins.
 - No data after preprocessing: Construction raises ValueError.
@@ -3269,6 +3269,8 @@ No public parameters.
 - Characterization tests:
   - tests/audit/test_characterization_batch_6.py::test_histogram_metrics_match_hand_calculation_and_validate_bins
   - tests/audit/test_characterization_batch_6.py::test_constant_distributions_expose_metric_specific_behavior
+  - tests/test_domain_warnings.py::test_phi_fewer_points_than_bins_warns_and_keeps_the_value
+  - tests/test_domain_warnings.py::test_phi_enough_points_does_not_warn
 
 #### Findings and recommended future action
 

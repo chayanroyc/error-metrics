@@ -313,7 +313,7 @@ def _skipped_zero_note(self, value, args, kwargs, abbr):
 
 
 def _few_points_note(self, value, args, kwargs, abbr):
-    """Domain check for SUSE: fewer points than histogram bins."""
+    """Domain check for SUSE and PHI: fewer points than histogram bins."""
     n_bins = kwargs.get("n_bins", args[0] if args else 10)
     n_bins = int(n_bins)
     if self.N < n_bins:
@@ -347,6 +347,7 @@ _DOMAIN_NOTES = {
     "MPE": _skipped_zero_note,
     "MNB": _skipped_zero_note,
     "SUSE": _few_points_note,
+    "PHI": _few_points_note,
 }
 
 
@@ -1863,6 +1864,7 @@ class ErrorMetrics:
         Range: [0, 1]. Best value: 1. Units: fraction. Despite the name, it is not multiplied by 100.
         Undefined (NaN with a warning) when: the value range is too large to bin.
         The value depends on n_bins. Compare PHI values only when they use the same n_bins.
+        Warns when there are fewer points than bins, because some bins must then be empty.
 
         Args:
             n_bins: Number of histogram bins, an integer >= 1 (default 10). NumPy integers are accepted. Other values raise ValueError.

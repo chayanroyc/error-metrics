@@ -40,7 +40,7 @@ def _only(messages, text):
 
 
 def test_table_names_exactly_the_approved_metrics():
-    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", *SKIP_ABBRS}
+    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", "PHI", *SKIP_ABBRS}
 
 
 # Negative values: FB, FAE, FAC2, FoM, KLD.
@@ -213,6 +213,35 @@ def test_suse_enough_points_does_not_warn():
 
 def test_suse_perfect_forecast_has_no_domain_warning():
     assert _run("SUSE", [1.0, 2.0], [1.0, 2.0])[1] == []
+
+
+# Fewer points than bins: PHI.
+def test_phi_fewer_points_than_bins_warns_and_keeps_the_value():
+    pred, obs = np.r_[1.0, 2.0, 4.0, 3.0, 5.0], np.r_[2.0, 2.5, 3.0, 4.0, 6.0]
+    value, messages = _run("PHI", pred, obs)
+    _only(messages, "PHI has 5 points but 10 bins, so at least 5 bins are empty.")
+    assert value == _run_silent("PHI", pred, obs)
+
+
+def test_phi_reads_n_bins_from_keyword_and_position():
+    pred, obs = np.r_[1.0, 2.0, 4.0], np.r_[2.0, 2.5, 3.0]
+    _only(_run("PHI", pred, obs, n_bins=8)[1], "PHI has 3 points but 8 bins, so at least 5 bins are empty.")
+    em = ErrorMetrics(pred, obs)
+    with pytest.warns(MetricWarning, match=re.escape("PHI has 3 points but 4 bins, so at least 1 bin is empty.")):
+        em.phi(4)
+
+
+def test_phi_single_point_wording():
+    _only(_run("PHI", [1.0], [2.0], n_bins=2)[1], "PHI has 1 point but 2 bins, so at least 1 bin is empty.")
+
+
+def test_phi_enough_points_does_not_warn():
+    assert _run("PHI", VARYING * 1.1, VARYING)[1] == []
+    assert _run("PHI", np.r_[1.0, 2.0, 4.0], np.r_[2.0, 2.5, 3.0], n_bins=3)[1] == []
+
+
+def test_phi_perfect_forecast_has_no_domain_warning():
+    assert _run("PHI", [1.0, 2.0], [1.0, 2.0])[1] == []
 
 
 # Composites never leak a component warning.

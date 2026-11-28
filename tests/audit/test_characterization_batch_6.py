@@ -155,9 +155,10 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     filtered = ErrorMetrics([1, np.nan, 2, 3, np.inf, 5], [1, 9, 2, 3, 8, 1])
     direct = ErrorMetrics([1, 2, 3, 5], [1, 2, 3, 1])
     for method in ("phi", "suse", "over_metric", "IQR", "STD", "normalized_error_skewness", "normalized_error_kurtosis", "mean_bias_factor", "relative_mean_bias_factor", "nmbf"):
-        if method == "suse":
-            with pytest.warns(MetricWarning, match=re.escape("SUSE has 4 points but 10 bins, so at least 6 bins are empty.")):
-                assert filtered.suse() == pytest.approx(direct.suse())
+        if method in ("phi", "suse"):
+            abbr = method.upper()
+            with pytest.warns(MetricWarning, match=re.escape(f"{abbr} has 4 points but 10 bins, so at least 6 bins are empty.")):
+                assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)())
             continue
         assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)())
     with pytest.raises(ValueError, match="No valid data points after preprocessing"):

@@ -84,7 +84,8 @@ def test_fb_and_fae_retain_nonzero_cancellation_infinities():
 
 def test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominators():
     mixed = ErrorMetrics([5.0, -1.0, 2.0], [0.0, -2.0, 1.0])
-    assert mixed.mean_normalized_absolute_error() == pytest.approx(0.25)
+    # |(-1) - (-2)| / |-2| = 0.5 and |2 - 1| / |1| = 1, so the mean is 0.75 (it was 0.25).
+    assert mixed.mean_normalized_absolute_error() == pytest.approx(0.75)
 
     zeros = ErrorMetrics([1.0, 0.0], [0.0, 0.0])
     with np.errstate(all="ignore"):

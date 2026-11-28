@@ -86,6 +86,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures); constant observations are undefined. It was the uncentered L2 ratio. Same input: 0.2320 -> 0.4167.
 - `OVER`: now integrates max(|F_obs - F_pred| - 1.63/sqrt(N), 0) (Gueymard 2014 eq 15; Espinar et al. 2009). It was the one-sided area max(F_pred - F_obs, 0) with no cutoff. The name is now "OVER Statistic" (was "Over-estimation Metric"). Obs 1, 2, 3, 4, pred = obs + 10: raw 0.0 -> 1.295, normalized 0.0 -> 12.2227. `CPI` follows: 7.5 -> 7.82375.
 - `AD`: now the two-sample Anderson-Darling rank statistic A2akN, midrank form (Scholz and Stephens 1987 eq 7), range [0, inf), best 0. It weighted only by the observation ECDF with a 1e-10 stabilizer and came from no published source. `scipy.stats.anderson_ksamp` reports the standardized T = (A2 - 1)/sigma_N instead. Pred 2, 2, 4, 3, 12, obs 1, 2, 3, 4, 10: 400000000.25 -> 0.282.
+- `MNAE`: now divides by |obs|, as Zheng et al. (2026) section 4.1.1 define it. Same result for positive observations. It now equals `RE` and shares its engine. Obs -2, 4, pred -1, 5: -0.125 -> 0.375.
 - `RED`: now the published relative Euclidean distance, sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), equal to 1 - `KGE`. It was the root mean square of the pointwise relative errors. Obs 1, 3, pred 2, 6: 1.0 -> 1.4142. Points with obs = 0 are no longer dropped. A zero observation mean gives NaN.
 
 ### Added
@@ -131,7 +132,7 @@ Each metric now computes its published formula. Example values are old -> new.
   iqRMSE now cites the metrica and HydroErr definitions.
 - Audit findings: 26 documentation and test findings already covered by the
   0.2.0 docstrings are marked consistent. Variant and overlap findings now say
-  where both forms are documented. Open: 14 validation gaps, 22 definition
+  where both forms are documented. Open: 13 validation gaps, 22 definition
   variants, 2 overlaps, 0 documentation gaps.
 - Help text for SBF, U95, PHI, dCor, TSS and CRMSE now states the limits the
   audit found (e.g. SBF: pred = obs + 10 still scores 1).

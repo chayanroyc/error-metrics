@@ -9,8 +9,8 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 36 |
-| Low | 53 |
+| Medium | 35 |
+| Low | 54 |
 
 ## Evidence-backed possible defects
 
@@ -50,7 +50,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | --- | --- | --- | --- |
 | [ `NMSE` ](metric-audit.md#metric-nmse) | The implementation accepts opposite-sign means and returns a negative normalized squared error, while zero means return NaN with a MetricWarning. | Without a positive-mean domain, lower-is-better and nonnegative-error interpretations break down. | Documented in the 0.2.0 docstring. Consider explicit domain validation only in a separately reviewed behavior change. |
 | [ `MNB` ](metric-audit.md#metric-mnb) | Zero observations are silently omitted. | Effective sample size changes. | Zero omission is documented in the 0.2.0 docstring. Whether to warn about or reject zero observations is still open. |
-| [ `MNAE` ](metric-audit.md#metric-mnae) | The method accepts negative observations, allowing an absolute-error score below zero. Zheng et al. (2026) divide by \|obs\|, so their terms stay nonnegative. | The implemented range and interpretation differ outside the positive concentration domain. | Negative-observation behavior is documented in the 0.2.0 docstring. Whether to validate the positive-observation domain is still open. Whether to divide by \|obs\| as Zheng et al. (2026) do is still open. |
 | [ `FB` ](metric-audit.md#metric-fb) | Signed inputs are accepted although the bounded interpretation assumes nonnegative concentrations. | Values can exceed [-2,2]. | Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain is still open. |
 | [ `FAE` ](metric-audit.md#metric-fae) | Negative inputs are accepted although nonnegativity is needed for the advertised bounded absolute-error interpretation. | FAE can be negative or exceed 2. | Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the input domain is still open. |
 | [ `GMB` ](metric-audit.md#metric-gmb) | Nonpositive pairs are omitted after a warning instead of rejecting the input. | The statistic may describe only a subset of the pairs. The docstring says pairs with a value of 0 or less are skipped with a warning. | Effective-sample behavior is documented in the 0.2.0 docstring. Whether to require strictly positive inputs is still open. |
@@ -61,7 +60,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `SUSE` ](metric-audit.md#metric-suse) | n_bins is validated but no sample-size suitability rule is enforced. | Many empty bins can make small-sample entropy unstable while still returning a value. | Document bin-count sensitivity without changing runtime behavior. |
 | [ `FoM` ](metric-audit.md#metric-fom) | Negative values are accepted although the min/max overlap is only bounded and area-like for nonnegative fields. | FoM may be outside 0-100 or misleading for signed data. | Behavior for negative data is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain needs separate approval. |
 | [ `KLD` ](metric-audit.md#metric-kld) | Runtime silently converts signed arbitrary vectors to categorical distributions by absolute value and normalization. | Sign information is discarded and ordering semantics are easy to misread. | Document D(observation\|\|prediction), positional-category semantics, absolute conversion, and zero-sum behavior. |
-| [ `MAPE` ](metric-audit.md#metric-mape) | Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE shares the engine and the zero rule, so the open decision covers both. | Errors at zeros are invisible and the averaging population changes. | Zero omission and asymmetry are documented in the 0.2.0 docstring. Whether to treat zero observations as undefined is still open. |
+| [ `MAPE` ](metric-audit.md#metric-mape) | Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE and MNAE share the engine and the zero rule, so the open decision covers all three. | Errors at zeros are invisible and the averaging population changes. | Zero omission and asymmetry are documented in the 0.2.0 docstring. Whether to treat zero observations as undefined is still open. |
 
 ## Duplicate and overlap groups
 

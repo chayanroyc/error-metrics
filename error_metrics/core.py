@@ -587,7 +587,7 @@ class ErrorMetrics:
         return scale * bn.nanmean(self.diff / safe_obs)
 
     def _mean_absolute_percentage_error(self, scale: float) -> float:
-        """scale * mean(|pred - obs| / |obs|), skipping obs = 0; shared by MAPE (100) and RE (1)."""
+        """scale * mean(|pred - obs| / |obs|), skipping obs = 0; shared by MAPE (100), RE (1) and MNAE (1)."""
         safe_obs = np.where(self.observations == 0, np.nan, self.observations)
         return scale * bn.nanmean(np.abs(self.diff / safe_obs))
 
@@ -859,7 +859,7 @@ class ErrorMetrics:
         Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
         Range: [0, +inf). Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: every observation is 0.
-        Shares its engine with MAPE (same formula; differs only in scale, 1 versus 100).
+        Shares its engine with MAPE and MNAE (same formula; differs from MAPE only in scale, 1 versus 100, and from MNAE only in name).
 
         References:
             scikit-learn maintainers (undated). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html
@@ -1076,19 +1076,19 @@ class ErrorMetrics:
 
         Average absolute error divided by each observation.
 
-        Formula: mean(|pred - obs| / obs), skipping pairs where obs = 0. The denominator is the signed observation, as in Yu et al. (2006) Table I.
-        Range: [0, +inf) for positive observations. A negative observation gives a negative term. Best value: 0. Units: fraction.
+        Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
+        Range: [0, +inf). Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: every observation is 0.
+        Shares its engine with RE (same value) and MAPE (100 times it).
         Not the same as MAGE, which is mean(|pred - obs|) in data units.
-        Zheng et al. (2026, section 4.1.1) define MNAE by this name as mean(|(pred - obs) / obs|), which divides by |obs|. The two forms agree for positive observations. With negative observations this library's terms are negative and theirs are not.
+        Variant: before 0.2.0 this library divided by the signed observation, so a negative observation gave a negative term. Yu et al. (2006) Table I give that form for positive concentrations, where the two agree.
 
         References:
             scikit-learn maintainers (2026). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html (nearby comparison only.)
             Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, Table I. https://doi.org/10.1002/asl.125
             Zheng, Helian, Lane, Sun and Donald (2026). Learning to count small and clustered objects with application to bacterial colonies. arXiv:2604.20030, section 4.1.1. https://doi.org/10.48550/arXiv.2604.20030
         """
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return bn.nanmean(np.abs(self.diff) / safe_obs)
+        return self._mean_absolute_percentage_error(scale=1)
 
     @MetricRegistry.register("Fractional Bias", "FB", "Measure of relative bias")
     def fb(self) -> float:
@@ -2256,7 +2256,7 @@ class ErrorMetrics:
         Range: [0, +inf). Best value: 0. Units: percent.
         It is asymmetric: an overestimate has no upper limit, an underestimate stops at 100 percent for nonnegative predictions.
         Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped.
-        Shares its engine with RE (same formula; differs only in scale, 100 versus 1).
+        Shares its engine with RE and MNAE (same formula; differs only in scale, 100 versus 1).
 
         References:
             Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001

@@ -613,3 +613,37 @@ def test_u95_counts_spread_twice():
     mbd = 100 * diff.mean() / obs.mean()
     expected = 1.96 * np.sqrt(2 * sd ** 2 + mbd ** 2)
     assert ErrorMetrics(pred, obs).uncertainty_95() == pytest.approx(expected, rel=1e-12)
+
+
+def test_mnae_divides_by_absolute_observation():
+    # Zheng et al. (2026) section 4.1.1: mean(|pred - obs| / |obs|). Obs -2, 4 gave -0.125 before.
+    metrics = ErrorMetrics([-1.0, 5.0], [-2.0, 4.0])
+    expected = np.mean([abs(-1.0 - -2.0) / abs(-2.0), abs(5.0 - 4.0) / abs(4.0)])
+    assert expected == 0.375
+    assert metrics.mean_normalized_absolute_error() == pytest.approx(0.375, rel=1e-12)
+
+
+def test_mnae_equals_re_and_the_numpy_reference():
+    rng = np.random.default_rng(12)
+    obs = rng.normal(0.0, 5.0, 200)
+    obs[::17] = 0.0
+    pred = rng.normal(0.0, 5.0, 200)
+    keep = obs != 0
+    expected = np.mean(np.abs(pred[keep] - obs[keep]) / np.abs(obs[keep]))
+    metrics = ErrorMetrics(pred, obs)
+    assert metrics.mean_normalized_absolute_error() == pytest.approx(expected, rel=1e-12)
+    assert metrics.mean_normalized_absolute_error() == metrics.relative_error()
+    assert 100 * metrics.mean_normalized_absolute_error() == pytest.approx(metrics.mean_absolute_percentage_error(), rel=1e-12)
+
+
+def test_mnae_is_never_negative():
+    rng = np.random.default_rng(13)
+    for _ in range(50):
+        obs = rng.normal(0.0, 5.0, 20)
+        pred = rng.normal(0.0, 5.0, 20)
+        assert ErrorMetrics(pred, obs).mean_normalized_absolute_error() >= 0.0
+
+
+def test_mnae_all_zero_observations_is_nan_with_warning():
+    with pytest.warns(MetricWarning, match="MNAE is NaN. Possible cause: all observations are 0"):
+        assert np.isnan(ErrorMetrics([1.0, 2.0], [0.0, 0.0]).mean_normalized_absolute_error())

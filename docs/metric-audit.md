@@ -30,11 +30,11 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
 | `definition-variant` | 22 | Medium |
-| `validation-gap` | 14 | Medium |
+| `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 51 | Low |
+| `consistent` | 52 | Low |
 
 ## bias
 
@@ -1397,12 +1397,12 @@ No public parameters.
 - Registered method: `mean_normalized_absolute_error`
 - Category: normalized and relative error
 - Return shape: scalar
-- Implemented range: (-infinity, infinity), or NaN; nonnegative for positive observations
+- Implemented range: [0, +inf), or NaN
 - Ideal value: 0
 
 #### Implemented behavior
 
-- Formula: mean(abs(prediction - observation) / observation), omitting zero observations
+- Formula: mean(abs(prediction - observation) / abs(observation)), omitting zero observations
 - Preprocessing:
   - Convert to equal-shaped float arrays.
   - Flatten and drop nonfinite pairs.
@@ -1420,42 +1420,46 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed.
 - Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; a negative observation contributes a negative term despite the absolute numerator.
+- Negative inputs: Accepted. The denominator is |obs|, so every term is nonnegative.
 - Constant series: Defined when the constant observation is nonzero.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Zheng et al. (2026, section 4.1.1) define MNAE by this name as (1/N) sum |(yhat - y) / y|, which divides by |obs|. Yu et al. (2006) Table I defines MNAE = (1/N) sum(|M - O|/O). The runtime follows Yu et al. with a signed denominator. The two agree for positive observations.
+- Canonical or reference definition: Zheng et al. (2026, section 4.1.1) define MNAE by this name as (1/N) sum |(yhat - y) / y|, which divides by |obs|. The runtime computes this form. Zero ground truth is not discussed there. The runtime skips pairs where obs = 0, as RE and MAPE do.
 - References:
   - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html) — scikit-learn maintainers (2026), authoritative. Supports: Provides only a nearby comparison: MAPE uses an absolute target denominator and relative output units; it does not establish a canonical MNAE definition.
   - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines MNAE = (1/N) sum(|M - O|/O).
   - [Learning to count small and clustered objects with application to bacterial colonies](https://doi.org/10.48550/arXiv.2604.20030) — Zheng, Helian, Lane, Sun and Donald (2026), primary. Supports: Defines MNAE by name, section 4.1.1, dividing by |obs|. Read.
 - Known variants:
-  - Zheng et al. (2026, section 4.1.1) divide by |obs|: mean(|(pred - obs) / obs|). Zero ground truth is not discussed there.
+  - Before 0.2.0 this library divided by the signed observation, so a negative observation gave a negative term. Yu et al. (2006) Table I give that form for positive concentrations, where the two agree.
   - Normalization may use observations, an absolute mean, range, or ratio of sums.
   - Percent reporting multiplies a fractional result by 100.
 
 #### Characterization and tests
 
 - Ordinary case: For predictions [2,4,3] and observations [1,2,4], mean absolute normalized error is (1+1+1/4)/3 = 3/4.
-- Edge case: A zero observation is omitted; a negative observation supplies a signed denominator.
+- Edge case: A zero observation is omitted. Obs -2, 4 with pred -1, 5 give (1/2 + 1/4)/2 = 0.375.
 - Existing tests:
   - None
 - Characterization tests:
   - tests/audit/test_characterization_batch_3.py::test_batch_3_metrics_match_ordinary_hand_calculations
   - tests/audit/test_characterization_batch_3.py::test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominators
+  - tests/test_formula_fixes.py::test_mnae_divides_by_absolute_observation
+  - tests/test_formula_fixes.py::test_mnae_equals_re_and_the_numpy_reference
+  - tests/test_formula_fixes.py::test_mnae_is_never_negative
+  - tests/test_formula_fixes.py::test_mnae_all_zero_observations_is_nan_with_warning
 
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: The docstring gives the formula mean(|pred - obs| / obs), skipping pairs where obs = 0, and says the signed-observation denominator is as in Yu et al. (2006) Table I. It cites Zheng et al. (2026, section 4.1.1) for the name MNAE and says they divide by |obs|.
-  - Impact: The name now has a source. The docstring states the denominator and units.
+  - Evidence: The docstring gives the formula mean(|pred - obs| / |obs|), skipping pairs where obs = 0. It cites Zheng et al. (2026, section 4.1.1) for the name MNAE and the formula.
+  - Impact: The name has a source and the formula matches it. The docstring states the denominator and units.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
-- `validation-gap`
-  - Evidence: The method accepts negative observations, allowing an absolute-error score below zero. Zheng et al. (2026) divide by |obs|, so their terms stay nonnegative.
-  - Impact: The implemented range and interpretation differ outside the positive concentration domain.
-  - Recommended future action: Negative-observation behavior is documented in the 0.2.0 docstring. Whether to validate the positive-observation domain is still open. Whether to divide by |obs| as Zheng et al. (2026) do is still open.
+- `consistent`
+  - Evidence: MNAE now divides by |obs|, as Zheng et al. (2026) do. Obs -2, 4 with pred -1, 5 gives 0.375. It gave -0.125 before 0.2.0.
+  - Impact: Every term is nonnegative and the range is [0, +inf). MNAE equals RE and shares its engine.
+  - Recommended future action: None. Values for positive observations are unchanged.
 
 <a id="metric-fb"></a>
 ### `FB` — Fractional Bias
@@ -4377,7 +4381,7 @@ No public parameters.
 #### Findings and recommended future action
 
 - `validation-gap`
-  - Evidence: Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE shares the engine and the zero rule, so the open decision covers both.
+  - Evidence: Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE and MNAE share the engine and the zero rule, so the open decision covers all three.
   - Impact: Errors at zeros are invisible and the averaging population changes.
   - Recommended future action: Zero omission and asymmetry are documented in the 0.2.0 docstring. Whether to treat zero observations as undefined is still open.
 

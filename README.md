@@ -247,7 +247,7 @@ supported; otherwise they are marked context-dependent.
 | `ME` | Max Error | `max_error` | Max Error | [0, ∞) | `0` |
 | `R2` | Coefficient of Determination | `coefficient_of_determination` | R-squared | [0, 1] | `1` |
 | `MNB` | Mean Normalized Bias | `mean_normalized_bias` | Mean Normalized Bias | Unbounded | `0` |
-| `MNAE` | Mean Normalized Absolute Error | `mean_normalized_absolute_error` | Mean Normalized Absolute Error | Context-dependent | `0` |
+| `MNAE` | Mean Normalized Absolute Error | `mean_normalized_absolute_error` | Mean Normalized Absolute Error | [0, ∞) | `0` |
 | `FB` | Fractional Bias | `fb` | Measure of relative bias | Unbounded | `0` |
 | `FAE` | Fractional Absolute Error | `fae` | Measure of relative absolute error | Context-dependent | Context-dependent |
 | `MFB` | Mean Fractional Bias | `mean_fractional_bias` | Pointwise mean fractional bias; requires nonnegative paired inputs | [-2, 2] | `0` |

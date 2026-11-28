@@ -29,12 +29,12 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
-| `definition-variant` | 23 | Medium |
+| `definition-variant` | 22 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 3 | Low |
 | `documentation-gap` | 24 | Low |
-| `consistent` | 24 | Low |
+| `consistent` | 25 | Low |
 
 ## bias
 
@@ -4562,13 +4562,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: RMSE(prediction,observation)/sqrt(mean(observation^2)).
+- Formula: sqrt(sum((pred_t - obs_t)^2)) / sqrt(sum((obs_t - obs_(t-1))^2)) for t = 2 to N. The data must be in time order.
 - Preprocessing:
-  - Drop nonfinite pairs.
+  - Drop nonfinite pairs, which can make distant points neighbors. A MetricWarning reports the removal.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - root_mean_squared_error
-  - Bottleneck nanmean
+  - NumPy
 
 #### Parameters
 
@@ -4576,39 +4575,41 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: An all-zero observation RMS returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; squares remove signs from normalization.
-- Constant series: Defined for nonzero constant observations; all-zero observations are undefined.
+- NaN and infinity: Nonfinite pairs are removed first, with a MetricWarning. A difference that overflows gives NaN with a MetricWarning.
+- Zero inputs or denominators: Constant observations make every observed change 0, so U2 is NaN with a MetricWarning, except exact agreement, which returns 0 by rule. Fewer than 2 points also gives NaN.
+- Negative inputs: Accepted.
+- Constant series: Constant observations are undefined, including nonzero constants. Point 1 is not used.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Theil (1966, chapter 2) defined U2 on predicted and observed changes (as quoted by DescTools). On changes, a no-change forecast scores 1. DescTools TheilU(type = 2) computes sqrt(sum((a - p)^2)) / sqrt(sum(a^2)) on whatever vectors are passed. This library applies the same ratio to levels, so a no-change forecast does not score 1.
+- Canonical or reference definition: Theil (1966, chapter 2) defined U2 on predicted and observed changes (as quoted by DescTools). The predicted change is pred_t - obs_(t-1) and the observed change is obs_t - obs_(t-1). DescTools TheilU(type = 2) computes sqrt(sum((a - p)^2)) / sqrt(sum(a^2)) on the vectors passed. Given these changes it equals this library's U2. A forecast that repeats the previous observation scores 1.
 - References:
   - [Applied Economic Forecasting](https://archive.org/details/appliedeconomicf0000thei) — Henri Theil (1966), primary. Supports: Introduces Theil inequality coefficients for forecast evaluation.
-  - [DescTools TheilU help page](https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html) — DescTools maintainers (unknown), authoritative. Supports: Read. Says Theil proposed two error measures under the same symbol U, and that Theil (1966, chapter 2) proposed type 2 on predicted and observed changes. Its type 2 formula equals this library's U2 when applied to levels.
+  - [DescTools TheilU help page](https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html) — DescTools maintainers (unknown), authoritative. Supports: Read. Says Theil proposed two error measures under the same symbol U, and that Theil (1966, chapter 2) proposed type 2 on predicted and observed changes. Its type 2 formula, given the observed and predicted changes, equals this library's U2.
+  - [New Statistical Indices for Evaluating Model Forecasting Performance](https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance) — Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015), secondary. Supports: Read. Conference paper, Skiathos Island, Greece, pp. 105-118. Its eq 3 is U2 = sqrt((1/n) sum (A_i - F_i)^2) / sqrt((1/n) sum A_i^2) on raw values, citing Theil (1966). This is the formula this library used before 0.2.0.
   - [Theil's Forecast Accuracy Coefficient: A Clarification](https://doi.org/10.1177/002224377301000413) — Bliemel (1973), primary. Supports: Journal of Marketing Research 10(4):444-446. Paywalled; not read.
 - Known variants:
-  - Some texts apply U2 to changes, or compare against a naive no-change forecast, so that 1 means parity with it.
-  - The implemented ratio on levels equals DescTools TheilU(type = 2) applied to levels.
+  - Kyriakidis et al. (2015) eq 3 apply the same ratio to raw values (the formula here before 0.2.0). With raw values a no-change forecast does not score 1: obs 10, 11, 12, pred 10, 10, 11 gives 0.074.
+  - The R forecast package accuracy() divides each change by the previous observation (relative changes). A no-change forecast also scores 1 there, but other values differ.
 
 #### Characterization and tests
 
-- Ordinary case: [2,4] versus [1,3] has RMSE 1 and observation RMS sqrt(5), giving 1/sqrt(5).
-- Edge case: All-zero observations have zero RMS and return NaN.
+- Ordinary case: Obs 10, 11, 12 with pred 10, 10, 11: the error over points 2 and 3 is sqrt(2) and the no-change error is sqrt(2), so U2 is 1.
+- Edge case: Constant observations have no observed change and return NaN with a MetricWarning.
 - Existing tests:
   - tests/test_error_metrics.py::test_theils_u2_and_berry_mielke
 - Characterization tests:
   - tests/audit/test_characterization_batch_8.py::test_percentage_probabilistic_trend_and_scale_metrics_match_hand_calculations
   - tests/audit/test_characterization_batch_8.py::test_zero_short_constant_and_regression_failure_behaviors
+  - tests/test_formula_fixes.py::test_u2_theil_form_on_changes
 
 #### Findings and recommended future action
 
-- `definition-variant`
-  - Evidence: Theil (1966) defined U2 on changes (as quoted by DescTools), where a no-change forecast scores 1. Runtime applies RMSE / RMS(obs) to levels, where it does not: obs 10, 11, 12 with pred 10, 10, 11 gives 0.074.
-  - Impact: Zero and one do not carry the naive-benchmark interpretation that U2 has on changes.
-  - Recommended future action: Document the implemented ratio as Theil's formula applied to levels; change behavior only with compatibility approval.
+- `consistent`
+  - Evidence: U2 now computes Theil's (1966) ratio on changes, as DescTools TheilU(type = 2) does for changes. A forecast that repeats the previous observation scores 1: obs 10, 11, 12 with pred 10, 10, 11 gives 1.
+  - Impact: Zero is a perfect forecast and 1 is parity with the no-change forecast.
+  - Recommended future action: Keep the time-order requirement documented.
 
 <a id="metric-bm"></a>
 ### `BM` — Berry-Mielke Index

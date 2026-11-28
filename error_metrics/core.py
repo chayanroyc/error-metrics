@@ -2325,27 +2325,53 @@ class ErrorMetrics:
             raise _Undefined("the observations have a flat trend")
         return 1 - abs(obs_trend - pred_trend) / abs(obs_trend)
 
-    @MetricRegistry.register("Theil's Inequality Coefficient", "U2", "Theil's U2 coefficient")
+    @MetricRegistry.register("Theil's Inequality Coefficient", "U2", "Theil's U2: error relative to a no-change forecast")
     def theils_u2(self) -> float:
         """Theil's Inequality Coefficient (U2).
 
-        RMSE relative to the root mean square of the observations.
+        Forecast error divided by the error of a no-change forecast, which predicts each point as the previous observation. The data must be in time order and evenly spaced.
 
-        Formula: RMSE / sqrt(mean(obs^2))
-        This is the same computation as DescTools TheilU(type = 2), applied to levels. Theil (1966) defined the ratio on predicted and observed changes (as quoted by DescTools). On changes, a no-change forecast scores 1. On levels, it does not: obs 10, 11, 12 with pred 10, 10, 11 gives 0.074.
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0.
+        Formula: sqrt(sum((pred_t - obs_t)^2)) / sqrt(sum((obs_t - obs_(t-1))^2)), for t = 2 to N.
+        This is Theil's ratio on predicted and observed changes. The predicted change is pred_t - obs_(t-1), the observed change is obs_t - obs_(t-1), and their difference is pred_t - obs_t. The first point has no previous observation, so it is not used.
+        Range: [0, +inf). Best value: 0. A forecast that repeats the previous observation scores 1. Below 1 beats that forecast. Above 1 is worse. Units: none.
+        Points with NaN or infinite values are removed first, which can make distant points neighbors. A warning reports the removal.
+        Undefined (NaN with a warning) when: fewer than 2 points remain, every observed change is 0, or a difference overflows. Exact agreement returns 0.
+        Variants: Kyriakidis et al. (2015, eq. 3) apply the same ratio to raw values, which was the formula here before 0.2.0. A no-change forecast does not score 1 there. Obs 10, 11, 12 with pred 10, 10, 11 gives 0.074 there and 1 here. The R forecast package divides each change by the previous observation. A no-change forecast also scores 1 there, but other values differ.
 
         References:
             Theil (1966). Applied Economic Forecasting. https://archive.org/details/appliedeconomicf0000thei
             DescTools, TheilU help page. https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html
             Bliemel (1973). Theil's Forecast Accuracy Coefficient: A Clarification. Journal of Marketing Research 10(4):444-446. https://doi.org/10.1177/002224377301000413 (paywalled; not read).
+            Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015). New Statistical Indices for Evaluating Model Forecasting Performance. Conference paper, Skiathos Island, Greece, pp. 105-118. https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance
         """
-        rmse = self.root_mean_squared_error()
-        obs_rms = np.sqrt(bn.nanmean(self.observations ** 2))
-        if obs_rms == 0 or np.isnan(obs_rms):
-            return np.nan
-        return rmse / obs_rms
+        if self._n_dropped:
+            warnings.warn(
+                f"U2 skipped {_points(self._n_dropped)} with NaN or infinite values."
+                + self._gap_sentence(),
+                MetricWarning,
+                stacklevel=2,
+            )
+        if self.N < 2:
+            raise _Undefined("there are fewer than 2 points")
+        with np.errstate(all="ignore"):
+            error = self.predictions[1:] - self.observations[1:]
+            change = self.observations[1:] - self.observations[:-1]
+        if not (np.all(np.isfinite(error)) and np.all(np.isfinite(change))):
+            raise _Undefined("a difference overflows")
+        if not np.any(change):
+            raise _Undefined("the observations are constant")
+        # Scale each norm on its own so squares neither underflow nor overflow.
+        err_scale = np.max(np.abs(error))
+        if err_scale == 0:
+            return 0.0
+        chg_scale = np.max(np.abs(change))
+        num = np.sqrt(np.sum((error / err_scale) ** 2))
+        den = np.sqrt(np.sum((change / chg_scale) ** 2))
+        with np.errstate(all="ignore"):
+            value = (err_scale / chg_scale) * (num / den)
+        if not np.isfinite(value):
+            raise _Undefined("the result overflows")
+        return float(value)
 
     @MetricRegistry.register("Berry-Mielke Index", "BM", "Berry & Mielke's agreement score")
     def berry_mielke_score(self, c: float = 2.0) -> float:

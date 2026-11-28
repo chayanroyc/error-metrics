@@ -27,7 +27,7 @@ def test_percentage_probabilistic_trend_and_scale_metrics_match_hand_calculation
     assert metrics.symmetric_mean_absolute_percentage_error() == pytest.approx(expected_smape)
     assert metrics.continuous_ranked_probability_score() == pytest.approx(1)
     assert metrics.trend_accuracy() == pytest.approx(1)
-    assert metrics.theils_u2() == pytest.approx(1 / np.sqrt(5))
+    assert metrics.theils_u2() == pytest.approx(0.5)
     assert metrics.interquartile_rmse() == pytest.approx(1)
 
 
@@ -127,7 +127,6 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     methods = (
         "symmetric_mean_absolute_percentage_error",
         "continuous_ranked_probability_score",
-        "theils_u2",
         "berry_mielke_score",
         "distance_correlation",
         "duveiller_agreement_coefficient",
@@ -137,6 +136,8 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
         assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
     with pytest.warns(RuntimeWarning, match="uneven"):
         assert filtered.trend_accuracy() == pytest.approx(direct.trend_accuracy())
+    with pytest.warns(MetricWarning, match="U2 skipped 2 points"):
+        assert filtered.theils_u2() == pytest.approx(direct.theils_u2())
     assert filtered.sma_metrics() == pytest.approx(direct.sma_metrics())
     assert filtered.rnp() == pytest.approx(direct.rnp())
     with pytest.raises(ValueError, match="No valid data points after preprocessing"):

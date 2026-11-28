@@ -81,6 +81,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - `A10`: now the share of points with obs/pred in [0.9, 1.1]. It was |error/obs| <= 0.1. Obs 100, pred 111: 0.0 -> 1.0; obs 100, pred 90.5: 1.0 -> 0.0. A (0, 0) pair is a hit.
 - `CRM`: formula unchanged. Means of different signs now give NaN (Gustafson and Yu 2012). Pred 1, 1, obs -2, -3: -1.4 -> NaN.
 - `DE`: now returns sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
+- `U2`: now Theil's (1966) form on changes, sqrt(sum (pred_t - obs_t)^2) / sqrt(sum (obs_t - obs_(t-1))^2) over t = 2..N, so a forecast that repeats the previous observation scores 1. It was RMSE / RMS(obs) on raw values (Kyriakidis et al. 2015 eq 3). The data must be in time order. Constant nonzero observations now give NaN (they gave a number before). Obs 10, 11, 12, pred 10, 10, 11: 0.074 -> 1.0.
 - `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures); constant observations are undefined. It was the uncentered L2 ratio. Same input: 0.2320 -> 0.4167.
 - `OVER`: now integrates max(|F_obs - F_pred| - 1.63/sqrt(N), 0) (Gueymard 2014 eq 15; Espinar et al. 2009). It was the one-sided area max(F_pred - F_obs, 0) with no cutoff. The name is now "OVER Statistic" (was "Over-estimation Metric"). Obs 1, 2, 3, 4, pred = obs + 10: raw 0.0 -> 1.295, normalized 0.0 -> 12.2227. `CPI` follows: 7.5 -> 7.82375.
 - `AD`: now the two-sample Anderson-Darling rank statistic A2akN, midrank form (Scholz and Stephens 1987 eq 7), range [0, inf), best 0. It weighted only by the observation ECDF with a 1e-10 stabilizer and came from no published source. `scipy.stats.anderson_ksamp` reports the standardized T = (A2 - 1)/sigma_N instead. Pred 2, 2, 4, 3, 12, obs 1, 2, 3, 4, 10: 400000000.25 -> 0.282.
@@ -125,9 +126,8 @@ Each metric now computes its published formula. Example values are old -> new.
 - `SUSE`, `PHI` and `NMAEp` now cite Wu et al. (2026), which defines all three
   as computed here. The audit claim that SUSE is divided by ln(n_bins) had no
   source and is removed.
-- CI, iqRMSE and U2 sources are corrected. CI's dead link is replaced.
-  iqRMSE now cites the metrica and HydroErr definitions. U2 is documented as
-  Theil's ratio applied to levels (DescTools type 2).
+- CI and iqRMSE sources are corrected. CI's dead link is replaced.
+  iqRMSE now cites the metrica and HydroErr definitions.
 
 ### Internal
 

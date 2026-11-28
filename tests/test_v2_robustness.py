@@ -95,7 +95,7 @@ def test_pearson_calculation_is_cached(monkeypatch):
 
 @pytest.mark.parametrize(
     "method_name",
-    ["mean_absolute_scaled_error", "trend_accuracy"],
+    ["mean_absolute_scaled_error", "trend_accuracy", "theils_u2"],
 )
 def test_time_ordered_metric_warns_after_pairs_are_dropped(method_name):
     metrics = ErrorMetrics([1.0, np.nan, 3.0, 4.0], [1.0, 2.0, 2.5, 4.2])

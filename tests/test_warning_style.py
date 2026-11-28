@@ -110,7 +110,7 @@ def test_inner_gap_sentence_only_for_interior_gaps():
     for name, (pred, obs) in cases.items():
         em = ErrorMetrics(pred, obs)
         for method in ("mean_absolute_scaled_error", "trend_accuracy",
-                       "prediction_of_change_in_direction"):
+                       "prediction_of_change_in_direction", "theils_u2"):
             with pytest.warns(MetricWarning) as record:
                 getattr(em, method)()
             text = " ".join(str(w.message) for w in record)

@@ -286,7 +286,7 @@ def test_pcd_warns_when_nan_pairs_were_dropped():
 @pytest.mark.parametrize("case", ["overflow", "huge_299"])
 def test_overflowing_values_give_nan_with_warning_not_errors_or_infinity(case):
     em = ErrorMetrics(*DEGENERATE_CASES[case])
-    for method in ("root_mean_squared_error", "standard_deviation_of_residual", "nmse"):
+    for method in ("root_mean_squared_error", "standard_deviation_of_residual", "nmse", "theils_u2"):
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             value = getattr(em, method)()

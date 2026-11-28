@@ -9,8 +9,8 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 36 |
-| Low | 53 |
+| Medium | 35 |
+| Low | 54 |
 
 ## Evidence-backed possible defects
 
@@ -42,7 +42,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `nESkew` ](metric-audit.md#metric-neskew) | Runtime normalizes by signed max(prediction), so all-negative predictions reverse skewness sign although positive rescaling normally leaves skewness invariant. | Reported asymmetry direction depends on prediction sign convention. | Confirm and document the normalization definition before any behavior change. |
 | [ `MBF` ](metric-audit.md#metric-mbf) | Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation. | Over- and underprediction interpretation reverses across otherwise recognizable MBF definitions. | Document prediction/observation orientation and that the positivity restriction applies to means, not every individual value. |
 | [ `CPI` ](metric-audit.md#metric-cpi) | Gueymard 2014 eq 16 expresses KSI, OVER and RMSE in percent; runtime requests raw KSI and raw OVER and uses raw RMSE (Solar Forecast Arbiter form). | Runtime CPI has data units and is not comparable to the all-percent index. | Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval. |
-| [ `U2` ](metric-audit.md#metric-u2) | Theil (1966) defined U2 on changes (as quoted by DescTools), where a no-change forecast scores 1. Runtime applies RMSE / RMS(obs) to levels, where it does not: obs 10, 11, 12 with pred 10, 10, 11 gives 0.074. | Zero and one do not carry the naive-benchmark interpretation that U2 has on changes. | Document the implemented ratio as Theil's formula applied to levels; change behavior only with compatibility approval. |
 | [ `Gini` ](metric-audit.md#metric-gini) | Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. | Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative. | Document unnormalized signed scale, outcome-domain restrictions, and tie behavior; do not claim range [0,1]. |
 
 ## Validation gaps

@@ -279,9 +279,8 @@ def test_theils_u2_and_berry_mielke():
     pred = np.array([2.0, 1.0])
     em = ErrorMetrics(pred, obs)
 
-    rmse = np.sqrt(np.mean((pred - obs) ** 2))
-    obs_rms = np.sqrt(np.mean(obs ** 2))
-    expected_u2 = rmse / obs_rms
+    # Hand value at t=2: error 1 - 2 = -1, observed change 2 - 1 = 1, so U2 = 1 / 1.
+    expected_u2 = 1.0
     assert np.isclose(em.theils_u2(), expected_u2)
 
     delta = np.mean(np.abs(pred - obs))

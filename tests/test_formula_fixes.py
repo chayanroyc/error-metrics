@@ -424,3 +424,99 @@ def test_numpy_ecdf_counts_values_at_or_below_each_point():
     ordered = np.arange(49.0)
     np.testing.assert_array_equal(_ecdf(ordered, ordered), np.linspace(1 / 49, 1, 49))
     assert not np.array_equal(np.linspace(1 / 49, 1, 49), np.arange(1, 50) / 49)
+
+
+def _u2_reference(pred, obs):
+    pred, obs = np.asarray(pred, float), np.asarray(obs, float)
+    return np.sqrt(np.sum((pred[1:] - obs[1:]) ** 2)) / np.sqrt(np.sum(np.diff(obs) ** 2))
+
+
+def test_u2_theil_form_on_changes():
+    # A forecast that repeats the previous observation scores 1; the old code gave 0.074.
+    assert ErrorMetrics([10, 10, 11], [10, 11, 12]).theils_u2() == pytest.approx(1.0, rel=1e-12)
+    # Errors over points 2..4 are 1, 1, 1 (sum 3); observed changes are 2, -1, 2 (sum 9).
+    value = ErrorMetrics([1, 2, 3, 3], [1, 3, 2, 4]).theils_u2()
+    assert value == pytest.approx(np.sqrt(3 / 9), rel=1e-12)
+    assert value == pytest.approx(0.5773502692, rel=1e-9)
+    # pred == obs gives the best value, 0.
+    assert ErrorMetrics([1, 3, 2, 4], [1, 3, 2, 4]).theils_u2() == 0.0
+
+
+def test_u2_matches_numpy_reference_on_random_data():
+    rng = np.random.default_rng(8)
+    for n in (2, 3, 10, 200):
+        obs = rng.normal(0, 5, n)
+        pred = obs + rng.normal(0, 2, n)
+        assert ErrorMetrics(pred, obs).theils_u2() == pytest.approx(_u2_reference(pred, obs), rel=1e-12)
+
+
+def test_u2_depends_on_time_order():
+    rng = np.random.default_rng(3)
+    obs = rng.normal(0, 5, 12)
+    pred = obs + rng.normal(0, 2, 12)
+    perm = rng.permutation(12)
+    shuffled = ErrorMetrics(pred[perm], obs[perm]).theils_u2()
+    assert shuffled == pytest.approx(_u2_reference(pred[perm], obs[perm]), rel=1e-12)
+    assert shuffled != pytest.approx(ErrorMetrics(pred, obs).theils_u2(), rel=1e-6)
+
+
+def test_u2_ignores_a_mismatch_at_point_1_only():
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert ErrorMetrics([9, 3, 2, 4], [1, 3, 2, 4]).theils_u2() == 0.0
+
+
+def test_u2_undefined_cases_give_nan_with_a_named_cause():
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
+        assert np.isnan(ErrorMetrics([1.0], [2.0]).theils_u2())
+    with pytest.warns(MetricWarning, match="observations are constant"):
+        assert np.isnan(ErrorMetrics([5, 6, 5], [5, 5, 5]).theils_u2())
+    with pytest.warns(MetricWarning, match="observations are constant"):
+        assert np.isnan(ErrorMetrics([1, 2, 3], [4, 4, 4]).theils_u2())
+
+
+def test_u2_warns_when_nan_pairs_were_dropped():
+    em = ErrorMetrics([1, np.nan, 3, 5], [1, 9, 2, 4])
+    with pytest.warns(MetricWarning, match="U2 skipped 1 point with NaN or infinite values"):
+        assert em.theils_u2() == pytest.approx(_u2_reference([1, 3, 5], [1, 2, 4]), rel=1e-12)
+
+
+@pytest.mark.parametrize("scale", [1e-200, 1e200])
+def test_u2_is_scale_free_for_tiny_and_huge_values(scale):
+    pred = np.array([1, 2, 3, 3]) * scale
+    obs = np.array([1, 3, 2, 4]) * scale
+    value = ErrorMetrics(pred, obs).theils_u2()
+    assert value == pytest.approx(np.sqrt(3 / 9), rel=1e-12)
+
+
+def test_u2_overflowing_difference_gives_nan_with_warning():
+    with pytest.warns(MetricWarning, match="overflows"):
+        assert np.isnan(ErrorMetrics([1e308, -1e308, 0], [-1e308, 1e308, 1]).theils_u2())
+
+
+def test_u2_opposite_scales_stay_finite():
+    from fractions import Fraction
+    from decimal import Decimal, getcontext
+    getcontext().prec = 60
+    assert ErrorMetrics([0, 1.0], [0, 1e-170]).theils_u2() == pytest.approx(1 / 1e-170, rel=1e-12)
+
+    pred = [0, 1e200, 1e200 + 1e185]
+    obs = [0, 1e-100, 2e-100]
+    err = [Fraction(pred[i]) - Fraction(obs[i]) for i in (1, 2)]
+    chg = [Fraction(obs[i]) - Fraction(obs[i - 1]) for i in (1, 2)]
+    ratio = (sum(e * e for e in err) / sum(c * c for c in chg))
+    expected = float((Decimal(ratio.numerator) / Decimal(ratio.denominator)).sqrt())
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        value = ErrorMetrics(pred, obs).theils_u2()
+    assert np.isfinite(value)
+    assert value == pytest.approx(expected, rel=1e-12)
+
+
+def test_u2_result_beyond_float_range_is_nan_with_reason():
+    with pytest.warns(MetricWarning, match="result overflows") as record:
+        value = ErrorMetrics([0, 1e200], [0, 1e-200]).theils_u2()
+    assert np.isnan(value)
+    assert not any("observations are 0" in str(w.message) for w in record)

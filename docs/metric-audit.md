@@ -1953,7 +1953,7 @@ No public parameters.
 - `definition-variant`
   - Evidence: The implementation is percentage relative MBD despite the unqualified dimensional name.
   - Impact: Output units and scale differ from MBD by division by the observation mean and factor 100.
-  - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
+  - Recommended future action: None. The 0.2.0 docstring documents the percent units. The name is kept, as in Gueymard (2014) (user decision 2026-11-28).
 
 <a id="metric-rmsd"></a>
 ### `RMSD` — Root Mean Square Difference
@@ -2015,7 +2015,7 @@ No public parameters.
 - `definition-variant`
   - Evidence: The implementation returns percentage relative RMSD despite the unqualified dimensional name.
   - Impact: Scale and units differ from canonical RMSD.
-  - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
+  - Recommended future action: None. The 0.2.0 docstring documents the percent units. The name is kept, as in Gueymard (2014) (user decision 2026-11-28).
 - `consistent`
   - Evidence: The denominator is the signed observation mean. RMSD now warns: RMSD is negative because the observation mean is negative.
   - Impact: The value is unchanged. The warning flags a negative error magnitude.
@@ -2081,7 +2081,7 @@ No public parameters.
 - `definition-variant`
   - Evidence: Runtime adds signed-mean normalization and factor 100 to dimensional mean absolute difference.
   - Impact: Output units, scale, and range differ from the registered name.
-  - Recommended future action: The 0.2.0 docstring documents the percent-of-observation-mean normalization and units. Renaming the metric needs separate approval.
+  - Recommended future action: None. The 0.2.0 docstring documents the percent units. The name is kept, as in Gueymard (2014) (user decision 2026-11-28).
 - `consistent`
   - Evidence: The denominator is the signed observation mean. MAD now warns: MAD is negative because the observation mean is negative.
   - Impact: The value is unchanged. The warning flags a negative error magnitude.

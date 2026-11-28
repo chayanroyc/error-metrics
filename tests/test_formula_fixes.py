@@ -382,3 +382,16 @@ def test_red_matches_an_independent_numpy_reference():
         r_term = np.corrcoef(pred, obs)[0, 1] - 1
         expected = np.sqrt(mean_term ** 2 + std_term ** 2 + r_term ** 2)
         assert ErrorMetrics(pred, obs).red() == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize("method", ["phi", "suse"])
+def test_histogram_metrics_accept_numpy_integer_bins(method):
+    em = ErrorMetrics([0.0, 0.0, 1.0, 3.0], [0.0, 1.0, 2.0, 3.0])
+    expected = getattr(em, method)(n_bins=4)
+    for n_bins in (np.int64(4), np.int32(4), np.uint8(4)):
+        assert getattr(em, method)(n_bins=n_bins) == expected
+    abbr = {"phi": "PHI", "suse": "SUSE"}[method]
+    result = em.get_metrics([abbr], params={abbr: {"n_bins": np.int64(4)}})
+    assert result[abbr] == expected
+    # The largest uint8 bin count gives the same result as the plain int.
+    assert getattr(em, method)(n_bins=np.uint8(255)) == getattr(em, method)(n_bins=255)

@@ -107,6 +107,8 @@ Each metric now computes its published formula. Example values are old -> new.
 - Complex values for `c`, `p`, `m`, `n_bins` and `normed` raise a
   `ValueError` that says the value must be a real number. `BM(c=1j)` and
   `NMAEp(p=1j)` raised `TypeError` before.
+- `PHI` and `SUSE` accept NumPy integers for `n_bins`, as `MASE` already does
+  for `m`. `phi(n_bins=np.int64(10))` raised `ValueError` before.
 
 ### Documentation
 

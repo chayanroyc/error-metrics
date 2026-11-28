@@ -72,7 +72,7 @@ def test_phi_identical_and_separated_histograms():
 def test_phi_bounds_validation_and_registry():
     metrics = ErrorMetrics([0, 1, 3], [0, 2, 3])
     assert 0.0 <= metrics.phi(3) <= 1.0
-    for invalid in (0, -1, 1.5, True):
+    for invalid in (0, -1, 1.5, True, np.bool_(True), np.int64(0), np.float64(3.0)):
         with pytest.raises(ValueError, match="integer >= 1"):
             metrics.phi(invalid)
     assert MetricRegistry.get_metric("PHI").function.__name__ == "phi"
@@ -102,7 +102,7 @@ def test_suse_behavior_validation_and_registry():
     value = ErrorMetrics([0, 0, 0, 3], [0, 1, 2, 3]).suse(4)
     assert value > 0.0 and np.isfinite(value)
     metrics = ErrorMetrics([0, 1], [0, 1])
-    for invalid in (0, -1, 1.5, True):
+    for invalid in (0, -1, 1.5, True, np.bool_(True), np.int64(0), np.float64(3.0)):
         with pytest.raises(ValueError, match="integer >= 1"):
             metrics.suse(invalid)
     assert MetricRegistry.get_metric("SUSE").function.__name__ == "suse"

@@ -1786,15 +1786,16 @@ class ErrorMetrics:
         Undefined (NaN with a warning) when: the value range is too large to bin.
 
         Args:
-            n_bins: Number of histogram bins, a Python int >= 1 (default 10). NumPy integers are rejected. Other values raise ValueError.
+            n_bins: Number of histogram bins, an integer >= 1 (default 10). NumPy integers are accepted. Other values raise ValueError.
 
         References:
             Swain and Ballard (1991). Color indexing. https://doi.org/10.1007/BF00130487
             Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026). Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation. Hydrology and Earth System Sciences 30:2651-2666, eq 11. https://doi.org/10.5194/hess-30-2651-2026
         """
         _reject_complex(n_bins, "n_bins")
-        if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
+        if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
             raise _ArgumentError("n_bins must be an integer >= 1")
+        n_bins = int(n_bins)
         edges = _bin_edges(np.concatenate((self.predictions, self.observations)), n_bins)
         pred_counts, _ = np.histogram(self.predictions, bins=edges)
         obs_counts, _ = np.histogram(self.observations, bins=edges)
@@ -1822,7 +1823,7 @@ class ErrorMetrics:
         Two different constant series both have entropy 0, so SUSE is 0 for them.
 
         Args:
-            n_bins: Number of histogram bins, a Python int >= 1 (default 10). NumPy integers are rejected. Other values raise ValueError.
+            n_bins: Number of histogram bins, an integer >= 1 (default 10). NumPy integers are accepted. Other values raise ValueError.
 
         References:
             Pechlivanidis and coauthors (2014). Use of an entropy-based metric in multiobjective calibration to improve model performance. https://doi.org/10.1002/2013WR014537
@@ -1831,8 +1832,9 @@ class ErrorMetrics:
             Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026). Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation. Hydrology and Earth System Sciences 30:2651-2666, eq 7-10. https://doi.org/10.5194/hess-30-2651-2026
         """
         _reject_complex(n_bins, "n_bins")
-        if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
+        if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
             raise _ArgumentError("n_bins must be an integer >= 1")
+        n_bins = int(n_bins)
         common = _bin_edges(np.concatenate((self.predictions, self.observations)), n_bins)
         scaled = abs(self._shannon_entropy(self.predictions, common) - self._shannon_entropy(self.observations, common))
         pred_edges = _bin_edges(self.predictions, n_bins)

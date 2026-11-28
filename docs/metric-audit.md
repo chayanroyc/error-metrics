@@ -3213,7 +3213,7 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `n_bins` | `10` | int excluding bool | Must be an integer >= 1. | Raises ValueError. |
+| `n_bins` | `10` | int excluding bool, numpy integer | Must be an integer >= 1 (bool and numpy bool are rejected). | Raises ValueError. |
 
 #### Edge cases
 
@@ -3273,7 +3273,7 @@ No public parameters.
 
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
-| `n_bins` | `10` | int excluding bool | Must be an integer >= 1. | Raises ValueError. |
+| `n_bins` | `10` | int excluding bool, numpy integer | Must be an integer >= 1 (bool and numpy bool are rejected). | Raises ValueError. |
 
 #### Edge cases
 

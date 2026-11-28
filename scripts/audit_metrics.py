@@ -567,11 +567,10 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
             "",
             "These are provenance questions preserved by the batch research, not inferred resolutions:",
             "",
-            "- `MNAE`: the docstring takes the signed-observation formula from Yu et al. (2006) Table I, but no source defining the exact name MNAE was located ([batch 3](research/metric-audit-batch-3.md)).",
-            "- `nESkew` and `nEKurt`: the stated Correndo et al. attribution could not be verified ([batch 6](research/metric-audit-batch-6.md)).",
+            "- `nESkew` and `nEKurt`: no published source was found, and the metrica package by Correndo et al. has no such metric (checked 2026-11-28) ([batch 6](research/metric-audit-batch-6.md)).",
             "- `RMBF`: no independent primary source for the exact unsigned transformation under this name was established ([batch 6](research/metric-audit-batch-6.md)).",
             "- `RNMBF`: the docstring says no published source defines this metric, and it is defined in this library.",
-            "- `TAcc`: no source for the exact fitted-slope formula was located ([batch 8](research/metric-audit-batch-8.md)).",
+            "- `TAcc`: no source for the exact fitted-slope formula was located (searched again 2026-11-28) ([batch 8](research/metric-audit-batch-8.md)).",
             "",
             "## Non-binding Phase 2 proposal",
             "",
@@ -581,7 +580,7 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
             "| --- | --- | --- | --- | --- | --- |",
             "| 1 | No open possible defects remain; `FB` is recorded as a definition variant (Yu et al. 2006 versus Chang and Hanna 2004). | High if one is found: possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |",
             "| 2 | Define shared domain and denominator policies, then address metric-specific validation gaps such as positive-domain ratios, zero means, constant series, sample size, boolean flags, and degrees of freedom. | Medium: invalid inputs can still yield misleading values or NaN. | Medium to high: new validation or explicit edge results can break callers. | Tier 1 decisions plus a package-wide compatibility policy. | Separate approval required |",
-            "| 3 | Done in the 0.2.0 docstrings for most metrics: standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, and `NSE`/`SS`. Still open: the findings that stay as documentation gaps or variants (for example `KSI`, `PHI`, `dCor`, `TSS`, `CRMSE`, `TAcc`, `nESkew`, `nEKurt`, and the `MBF`/`NMBF` cross-reference). Keep the characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |",
+            "| 3 | Done in the 0.2.0 docstrings for most metrics: standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, and `NSE`/`SS`. Still open: the findings that stay as documentation gaps or variants (for example `KSI` and the `MBF`/`NMBF` cross-reference). Keep the characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |",
             "",
         ]
     )

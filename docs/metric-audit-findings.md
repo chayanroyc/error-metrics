@@ -9,8 +9,8 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 35 |
-| Low | 54 |
+| Medium | 36 |
+| Low | 53 |
 
 ## Evidence-backed possible defects
 
@@ -50,7 +50,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | --- | --- | --- | --- |
 | [ `NMSE` ](metric-audit.md#metric-nmse) | The implementation accepts opposite-sign means and returns a negative normalized squared error, while zero means return NaN with a MetricWarning. | Without a positive-mean domain, lower-is-better and nonnegative-error interpretations break down. | Documented in the 0.2.0 docstring. Consider explicit domain validation only in a separately reviewed behavior change. |
 | [ `MNB` ](metric-audit.md#metric-mnb) | Zero observations are silently omitted. | Effective sample size changes. | Zero omission is documented in the 0.2.0 docstring. Whether to warn about or reject zero observations is still open. |
-| [ `MNAE` ](metric-audit.md#metric-mnae) | The method accepts negative observations, allowing an absolute-error score below zero. | The implemented range and interpretation differ outside the positive concentration domain. | Negative-observation behavior is documented in the 0.2.0 docstring. Whether to validate the positive-observation domain is still open. |
+| [ `MNAE` ](metric-audit.md#metric-mnae) | The method accepts negative observations, allowing an absolute-error score below zero. Zheng et al. (2026) divide by \|obs\|, so their terms stay nonnegative. | The implemented range and interpretation differ outside the positive concentration domain. | Negative-observation behavior is documented in the 0.2.0 docstring. Whether to validate the positive-observation domain is still open. Whether to divide by \|obs\| as Zheng et al. (2026) do is still open. |
 | [ `FB` ](metric-audit.md#metric-fb) | Signed inputs are accepted although the bounded interpretation assumes nonnegative concentrations. | Values can exceed [-2,2]. | Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain is still open. |
 | [ `FAE` ](metric-audit.md#metric-fae) | Negative inputs are accepted although nonnegativity is needed for the advertised bounded absolute-error interpretation. | FAE can be negative or exceed 2. | Behavior for negative inputs is documented in the 0.2.0 docstring. Whether to validate the input domain is still open. |
 | [ `GMB` ](metric-audit.md#metric-gmb) | Nonpositive pairs are omitted after a warning instead of rejecting the input. | The statistic may describe only a subset of the pairs. The docstring says pairs with a value of 0 or less are skipped with a warning. | Effective-sample behavior is documented in the 0.2.0 docstring. Whether to require strictly positive inputs is still open. |
@@ -61,6 +61,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `SUSE` ](metric-audit.md#metric-suse) | n_bins is validated but no sample-size suitability rule is enforced. | Many empty bins can make small-sample entropy unstable while still returning a value. | Document bin-count sensitivity without changing runtime behavior. |
 | [ `FoM` ](metric-audit.md#metric-fom) | Negative values are accepted although the min/max overlap is only bounded and area-like for nonnegative fields. | FoM may be outside 0-100 or misleading for signed data. | Behavior for negative data is documented in the 0.2.0 docstring. Whether to validate the nonnegative domain needs separate approval. |
 | [ `KLD` ](metric-audit.md#metric-kld) | Runtime silently converts signed arbitrary vectors to categorical distributions by absolute value and normalization. | Sign information is discarded and ordering semantics are easy to misread. | Document D(observation\|\|prediction), positional-category semantics, absolute conversion, and zero-sum behavior. |
+| [ `MAPE` ](metric-audit.md#metric-mape) | Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE shares the engine and the zero rule, so the open decision covers both. | Errors at zeros are invisible and the averaging population changes. | Zero omission and asymmetry are documented in the 0.2.0 docstring. Whether to treat zero observations as undefined is still open. |
 
 ## Duplicate and overlap groups
 
@@ -78,27 +79,15 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 
 | Metric record | Evidence | Impact | Reviewed future action |
 | --- | --- | --- | --- |
-| [ `MNAE` ](metric-audit.md#metric-mnae) | No primary or authoritative source was identified that uniquely defines the exact MNAE name. The docstring gives the formula mean(\|pred - obs\| / obs), skipping pairs where obs = 0, and says the signed-observation denominator is as in Yu et al. (2006) Table I. It also says no source was found that defines MNAE exactly. | The registry name alone does not establish the denominator or units. The docstring states both. | Cite a domain-specific definition of the name MNAE if one is found. |
-| [ `SBF` ](metric-audit.md#metric-sbf) | A slope of one does not establish agreement when the unreported fitted intercept is nonzero. | Users may overinterpret the ideal value. | Document that slope assesses proportional response, not agreement alone. |
-| [ `U95` ](metric-audit.md#metric-u95) | The name does not state the assumptions required for 95% coverage. | Users may interpret the index as a calibrated interval. | Describe U95 as a model-evaluation composite, not guaranteed coverage. |
-| [ `PHI` ](metric-audit.md#metric-phi) | The registered name says Percentage although runtime returns the conventional normalized fraction without multiplying by 100. The docstring says so. The docstring defines n_bins but does not state that the value is sensitive to the bin count. | Users may interpret 0.5 as 0.5 percent instead of 50 percent. The bin sensitivity is not yet documented. | Document that the value depends on n_bins. |
-| [ `nESkew` ](metric-audit.md#metric-neskew) | The Correndo et al. attribution could not be verified. The docstring says so and states bias-corrected sample skewness (SciPy bias=False) and the need for at least 3 finite values. | Users lack a traceable scientific identity. The small-sample behavior is documented. | Correct the attribution if a source is found. |
-| [ `nEKurt` ](metric-audit.md#metric-nekurt) | The Correndo et al. attribution could not be verified. The docstring says so and states bias-corrected excess kurtosis (SciPy fisher=True, bias=False) and the need for at least 4 finite values. | Users lack a traceable scientific identity. The values differ by three from Pearson convention and from biased estimates. The docstring says it is excess kurtosis. | Correct the attribution if a source is found. |
-| [ `MAPE` ](metric-audit.md#metric-mape) | Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. | Errors at zeros are invisible and the averaging population changes. | Zero omission and asymmetry are documented in the 0.2.0 docstring. An explicit zero policy needs a separately approved runtime change. |
-| [ `TAcc` ](metric-audit.md#metric-tacc) | No source for the exact formula was located. The docstring gives the formula 1 - \|b_obs - b_pred\| / \|b_obs\|, with b the least-squares slope against the position index, and says no published definition is recorded. | Its scientific identity is unclear. The formula and units are documented. | Source the formula if a published definition is found. |
-| [ `dCor` ](metric-audit.md#metric-dcor) | Runtime uses the biased empirical estimator and returns NaN for degenerate constant inputs. The docstring gives dCov^2(x, y) = mean(A * B) with double-centered distance matrices and says the result is NaN for constant series. It does not call the estimator biased. | Finite-sample values differ from unbiased variants. | Say in the docstring that the estimator is the biased one. |
-| [ `TSS` ](metric-audit.md#metric-tss) | Runtime fixes the Taylor-score exponent and reference correlation. The docstring gives exponent four and R0 = 1 in the formula. It does not state which standard deviation convention is used. | Values cannot be compared safely with generalized Taylor skill-score variants unless conventions are known. The exponent and R0 are now documented. | Document the population-SD convention. |
-| [ `CRMSE` ](metric-audit.md#metric-crmse) | The docstring says each series has its own mean removed and that a constant offset has no effect. It says any two constant series return 0 even when their levels differ. It does not say to pair CRMSE with a bias summary. | A zero score can occur for predictions with an arbitrarily large constant offset. The docstring says so. | Add a note to the docstring to pair CRMSE with a bias summary. |
 
 ## Unresolved source questions
 
 These are provenance questions preserved by the batch research, not inferred resolutions:
 
-- `MNAE`: the docstring takes the signed-observation formula from Yu et al. (2006) Table I, but no source defining the exact name MNAE was located ([batch 3](research/metric-audit-batch-3.md)).
-- `nESkew` and `nEKurt`: the stated Correndo et al. attribution could not be verified ([batch 6](research/metric-audit-batch-6.md)).
+- `nESkew` and `nEKurt`: no published source was found, and the metrica package by Correndo et al. has no such metric (checked 2026-11-28) ([batch 6](research/metric-audit-batch-6.md)).
 - `RMBF`: no independent primary source for the exact unsigned transformation under this name was established ([batch 6](research/metric-audit-batch-6.md)).
 - `RNMBF`: the docstring says no published source defines this metric, and it is defined in this library.
-- `TAcc`: no source for the exact fitted-slope formula was located ([batch 8](research/metric-audit-batch-8.md)).
+- `TAcc`: no source for the exact fitted-slope formula was located (searched again 2026-11-28) ([batch 8](research/metric-audit-batch-8.md)).
 
 ## Non-binding Phase 2 proposal
 
@@ -108,4 +97,4 @@ Every proposal below requires separate approval. Ordering reflects scientific ri
 | --- | --- | --- | --- | --- | --- |
 | 1 | No open possible defects remain; `FB` is recorded as a definition variant (Yu et al. 2006 versus Chang and Hanna 2004). | High if one is found: possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |
 | 2 | Define shared domain and denominator policies, then address metric-specific validation gaps such as positive-domain ratios, zero means, constant series, sample size, boolean flags, and degrees of freedom. | Medium: invalid inputs can still yield misleading values or NaN. | Medium to high: new validation or explicit edge results can break callers. | Tier 1 decisions plus a package-wide compatibility policy. | Separate approval required |
-| 3 | Done in the 0.2.0 docstrings for most metrics: standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, and `NSE`/`SS`. Still open: the findings that stay as documentation gaps or variants (for example `KSI`, `PHI`, `dCor`, `TSS`, `CRMSE`, `TAcc`, `nESkew`, `nEKurt`, and the `MBF`/`NMBF` cross-reference). Keep the characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |
+| 3 | Done in the 0.2.0 docstrings for most metrics: standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, and `NSE`/`SS`. Still open: the findings that stay as documentation gaps or variants (for example `KSI` and the `MBF`/`NMBF` cross-reference). Keep the characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |

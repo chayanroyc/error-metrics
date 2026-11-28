@@ -1080,10 +1080,12 @@ class ErrorMetrics:
         Range: [0, +inf) for positive observations. A negative observation gives a negative term. Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: every observation is 0.
         Not the same as MAGE, which is mean(|pred - obs|) in data units.
+        Zheng et al. (2026, section 4.1.1) define MNAE by this name as mean(|(pred - obs) / obs|), which divides by |obs|. The two forms agree for positive observations. With negative observations this library's terms are negative and theirs are not.
 
         References:
-            scikit-learn maintainers (2026). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html (nearby comparison only. No source was found that defines MNAE exactly.)
+            scikit-learn maintainers (2026). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html (nearby comparison only.)
             Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, Table I. https://doi.org/10.1002/asl.125
+            Zheng, Helian, Lane, Sun and Donald (2026). Learning to count small and clustered objects with application to bacterial colonies. arXiv:2604.20030, section 4.1.1. https://doi.org/10.48550/arXiv.2604.20030
         """
         safe_obs = np.where(self.observations == 0, np.nan, self.observations)
         return bn.nanmean(np.abs(self.diff) / safe_obs)
@@ -1311,6 +1313,7 @@ class ErrorMetrics:
         Range: (-inf, +inf). Best value: 1. Units: none.
         Undefined (NaN with a warning) when: the observations are constant.
         Regressing observations on predictions gives a different slope. This function does not.
+        A slope of 1 shows that the predictions change one for one with the observations, not that they agree. The intercept a can be nonzero: pred = obs + 10 gives a slope of 1.
 
         References:
             NIST/SEMATECH (2012). Linear Least Squares Regression. https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm
@@ -1324,12 +1327,13 @@ class ErrorMetrics:
     def uncertainty_95(self) -> float:
         """Uncertainty at 95% (U95).
 
-        Expanded uncertainty of the predictions at the 95 percent level, built from the SD and RMSD metrics with the normal-distribution factor 1.96.
+        Uncertainty score named for the 95 percent level, built from the SD and RMSD metrics with the normal-distribution factor 1.96.
 
         Formula: 1.96 * sqrt(SD^2 + RMSD^2), where SD and RMSD are the percent forms in this library.
         Range: [0, +inf). Best value: 0. Units: percent of the observation mean.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding), which makes SD and RMSD undefined.
         The components are signed relative values. Squaring removes the sign, so a negative observation mean still gives a nonnegative result.
+        RMSD^2 = SD^2 + MBD^2, so the spread is counted twice. For unbiased normal errors U95 is about 2.77 standard deviations and covers about 99.4 percent of them. It is a summary score for comparing models, not a 95 percent interval.
 
         References:
             Haque and coauthors (2025). Machine learning models for mechanical properties prediction of basalt fiber-reinforced concrete incorporating graphical user interface. Scientific Reports 15:37029. https://doi.org/10.1038/s41598-025-20304-2
@@ -1785,6 +1789,7 @@ class ErrorMetrics:
         Formula: sum over bins of min(p_pred, p_obs), where p is the share of points in each of n_bins equal-width bins spanning all values.
         Range: [0, 1]. Best value: 1. Units: fraction. Despite the name, it is not multiplied by 100.
         Undefined (NaN with a warning) when: the value range is too large to bin.
+        The value depends on n_bins. Compare PHI values only when they use the same n_bins.
 
         Args:
             n_bins: Number of histogram bins, an integer >= 1 (default 10). NumPy integers are accepted. Other values raise ValueError.
@@ -1923,7 +1928,7 @@ class ErrorMetrics:
         Range: (-inf, +inf). Best value: 0 (symmetric errors). Units: none.
         Sign: a negative max(pred) reverses the sign of nE and so of the skewness.
         Undefined (NaN with a warning) when: max(pred) is 0, fewer than 3 finite nE values remain, or all nE values are equal.
-        No primary source for this normalization was found. The attribution to Correndo et al. (2021) is unverified.
+        No published source defines this metric. It is defined in this library. Correndo et al.'s metrica package, credited here before, has no such metric.
 
         References:
             SciPy developers (2026). scipy.stats.skew documentation. https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.skew.html
@@ -1942,7 +1947,7 @@ class ErrorMetrics:
         Formula: excess kurtosis of nE = (pred - obs) / max(pred), with the bias-corrected sample estimator (SciPy kurtosis with fisher=True, bias=False).
         Range: (-inf, +inf). Best value: 0 (the normal distribution). Units: none.
         Undefined (NaN with a warning) when: max(pred) is 0, fewer than 4 finite nE values remain, or all nE values are equal.
-        No primary source for this normalization was found. The attribution to Correndo et al. (2021) is unverified.
+        No published source defines this metric. It is defined in this library. Correndo et al.'s metrica package, credited here before, has no such metric.
 
         References:
             SciPy developers (2026). scipy.stats.kurtosis documentation. https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kurtosis.html
@@ -2410,6 +2415,7 @@ class ErrorMetrics:
         Formula: dCov(obs, pred) / sqrt(dCov(obs, obs) * dCov(pred, pred)), with dCov^2(x, y) = mean(A * B). A and B are the double-centered pairwise distance matrices of the two series.
         Range: [0, 1]. Best value: 1 (perfect dependence). Units: none.
         Undefined (NaN with a warning) when: fewer than 2 points remain, or either series is constant. Exact agreement returns 1.
+        This is the sample estimator of Szekely, Rizzo and Bakirov (2007). For unrelated data it is biased upward in small samples: 10 unrelated random points give about 0.5, not 0.
 
         References:
             Szekely, Rizzo, and Bakirov (2007). Measuring and testing dependence by correlation of distances. Annals of Statistics 35:2769-2794. https://doi.org/10.1214/009053607000000505
@@ -2606,6 +2612,7 @@ class ErrorMetrics:
         Formula: 4 * (1 + r)^4 / ((s + 1 / s)^2 * (1 + R0)^4), with r the Pearson correlation, s = std(pred) / std(obs) and R0 = 1.
         Range: [0, 1]. Best value: 1 (r = 1 and s = 1). Units: none.
         Undefined (NaN with a warning) when: either series is constant. Exact agreement returns 1.
+        The standard deviation convention does not matter. s is a ratio of two standard deviations over the same points, so the divisor cancels.
 
         References:
             Taylor (2001). Summarizing multiple aspects of model performance in a single diagram. Journal of Geophysical Research: Atmospheres 106:7183-7192. https://doi.org/10.1029/2000JD900719
@@ -2685,6 +2692,7 @@ class ErrorMetrics:
         Range: [0, +inf). Best value: 0. Units: same as data.
         Any two constant series return 0, even when their levels differ.
         Undefined (NaN with a warning) when: no case for finite data.
+        Pair it with a bias score such as MB, because CRMSE ignores a constant offset. RMSE^2 = CRMSE^2 + MB^2 (Taylor 2001).
 
         References:
             Taylor (2001). Summarizing multiple aspects of model performance in a single diagram. Journal of Geophysical Research: Atmospheres 106:7183-7192 (centered RMS difference). https://doi.org/10.1029/2000JD900719

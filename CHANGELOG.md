@@ -129,10 +129,14 @@ Each metric now computes its published formula. Example values are old -> new.
   source and is removed.
 - CI and iqRMSE sources are corrected. CI's dead link is replaced.
   iqRMSE now cites the metrica and HydroErr definitions.
-- Audit findings: 16 documentation and test findings already covered by the
+- Audit findings: 26 documentation and test findings already covered by the
   0.2.0 docstrings are marked consistent. Variant and overlap findings now say
-  where both forms are documented. Open: 13 validation gaps, 22 definition
-  variants, 2 overlaps, 11 documentation gaps.
+  where both forms are documented. Open: 14 validation gaps, 22 definition
+  variants, 2 overlaps, 0 documentation gaps.
+- Help text for SBF, U95, PHI, dCor, TSS and CRMSE now states the limits the
+  audit found (e.g. SBF: pred = obs + 10 still scores 1).
+- MNAE cites Zheng et al. (2026) for its name. nESkew and nEKurt no longer
+  credit Correndo et al.
 
 ### Internal
 

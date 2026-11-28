@@ -30,11 +30,11 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
 | `definition-variant` | 22 | Medium |
-| `validation-gap` | 13 | Medium |
+| `validation-gap` | 14 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
-| `documentation-gap` | 11 | Low |
-| `consistent` | 41 | Low |
+| `documentation-gap` | 0 | Low |
+| `consistent` | 51 | Low |
 
 ## bias
 
@@ -1426,11 +1426,13 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: unknown: no primary or authoritative source was identified that establishes a unique cross-disciplinary definition for the exact name Mean Normalized Absolute Error; the runtime expression is therefore recorded without treating nearby MAPE nomenclature as canonical.
+- Canonical or reference definition: Zheng et al. (2026, section 4.1.1) define MNAE by this name as (1/N) sum |(yhat - y) / y|, which divides by |obs|. Yu et al. (2006) Table I defines MNAE = (1/N) sum(|M - O|/O). The runtime follows Yu et al. with a signed denominator. The two agree for positive observations.
 - References:
   - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html) — scikit-learn maintainers (2026), authoritative. Supports: Provides only a nearby comparison: MAPE uses an absolute target denominator and relative output units; it does not establish a canonical MNAE definition.
   - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines MNAE = (1/N) sum(|M - O|/O).
+  - [Learning to count small and clustered objects with application to bacterial colonies](https://doi.org/10.48550/arXiv.2604.20030) — Zheng, Helian, Lane, Sun and Donald (2026), primary. Supports: Defines MNAE by name, section 4.1.1, dividing by |obs|. Read.
 - Known variants:
+  - Zheng et al. (2026, section 4.1.1) divide by |obs|: mean(|(pred - obs) / obs|). Zero ground truth is not discussed there.
   - Normalization may use observations, an absolute mean, range, or ratio of sums.
   - Percent reporting multiplies a fractional result by 100.
 
@@ -1446,14 +1448,14 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: No primary or authoritative source was identified that uniquely defines the exact MNAE name. The docstring gives the formula mean(|pred - obs| / obs), skipping pairs where obs = 0, and says the signed-observation denominator is as in Yu et al. (2006) Table I. It also says no source was found that defines MNAE exactly.
-  - Impact: The registry name alone does not establish the denominator or units. The docstring states both.
-  - Recommended future action: Cite a domain-specific definition of the name MNAE if one is found.
+- `consistent`
+  - Evidence: The docstring gives the formula mean(|pred - obs| / obs), skipping pairs where obs = 0, and says the signed-observation denominator is as in Yu et al. (2006) Table I. It cites Zheng et al. (2026, section 4.1.1) for the name MNAE and says they divide by |obs|.
+  - Impact: The name now has a source. The docstring states the denominator and units.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 - `validation-gap`
-  - Evidence: The method accepts negative observations, allowing an absolute-error score below zero.
+  - Evidence: The method accepts negative observations, allowing an absolute-error score below zero. Zheng et al. (2026) divide by |obs|, so their terms stay nonnegative.
   - Impact: The implemented range and interpretation differ outside the positive concentration domain.
-  - Recommended future action: Negative-observation behavior is documented in the 0.2.0 docstring. Whether to validate the positive-observation domain is still open.
+  - Recommended future action: Negative-observation behavior is documented in the 0.2.0 docstring. Whether to validate the positive-observation domain is still open. Whether to divide by |obs| as Zheng et al. (2026) do is still open.
 
 <a id="metric-fb"></a>
 ### `FB` — Fractional Bias
@@ -2186,10 +2188,10 @@ No public parameters.
   - Evidence: Runtime matches the OLS-with-intercept slope with observations as x and predictions as y.
   - Impact: Ordinary slope values have the expected interpretation.
   - Recommended future action: Document axis orientation and constant-observation NaN.
-- `documentation-gap`
-  - Evidence: A slope of one does not establish agreement when the unreported fitted intercept is nonzero.
-  - Impact: Users may overinterpret the ideal value.
-  - Recommended future action: Document that slope assesses proportional response, not agreement alone.
+- `consistent`
+  - Evidence: The docstring says a slope of 1 shows that the predictions change one for one with the observations, not that they agree. It says the intercept can be nonzero and gives pred = obs + 10 as an example.
+  - Impact: Users are told not to read a slope of 1 as agreement.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-u95"></a>
 ### `U95` — Uncertainty at 95%
@@ -2249,10 +2251,10 @@ No public parameters.
   - Evidence: Runtime uses percentage-normalized components rather than dimensional SD and RMSE. The docstring gives the formula 1.96 * sqrt(SD^2 + RMSD^2) and says SD and RMSD are the percent forms.
   - Impact: Output is a relative percent composite rather than data-unit uncertainty.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
-- `documentation-gap`
-  - Evidence: The name does not state the assumptions required for 95% coverage.
-  - Impact: Users may interpret the index as a calibrated interval.
-  - Recommended future action: Describe U95 as a model-evaluation composite, not guaranteed coverage.
+- `consistent`
+  - Evidence: The docstring says RMSD^2 = SD^2 + MBD^2, so the spread is counted twice. It gives about 2.77 standard deviations and about 99.4 percent coverage for unbiased normal errors. It calls U95 a summary score for comparing models, not a 95 percent interval.
+  - Impact: Users are told not to read U95 as a calibrated interval.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ts"></a>
 ### `TS` — t-Statistic
@@ -3246,10 +3248,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The registered name says Percentage although runtime returns the conventional normalized fraction without multiplying by 100. The docstring says so. The docstring defines n_bins but does not state that the value is sensitive to the bin count.
-  - Impact: Users may interpret 0.5 as 0.5 percent instead of 50 percent. The bin sensitivity is not yet documented.
-  - Recommended future action: Document that the value depends on n_bins.
+- `consistent`
+  - Evidence: The registered name says Percentage although runtime returns the conventional normalized fraction without multiplying by 100. The docstring says so. It also says the value depends on n_bins and that PHI values are comparable only for the same n_bins.
+  - Impact: Users are told that 0.5 means 50 percent and that the bin count changes the value.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-suse"></a>
 ### `SUSE` — Scaled and Unscaled Shannon Entropy Difference
@@ -3529,7 +3531,7 @@ No public parameters.
 - References:
   - [scipy.stats.skew documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.skew.html) — SciPy developers (2026), authoritative. Supports: Defines the adjusted Fisher-Pearson standardized moment returned with bias=False.
 - Known variants:
-  - The registry's Correndo et al. 2021 attribution could not be verified.
+  - No source defines this metric. The metrica package by Correndo et al. has no skewness or kurtosis metric (checked 2026-11-28).
   - Population versus bias-corrected sample skewness differ; normalization is immaterial for positive scale but reverses skew under negative scale.
 
 #### Characterization and tests
@@ -3548,10 +3550,10 @@ No public parameters.
   - Evidence: Runtime normalizes by signed max(prediction), so all-negative predictions reverse skewness sign although positive rescaling normally leaves skewness invariant.
   - Impact: Reported asymmetry direction depends on prediction sign convention.
   - Recommended future action: The 0.2.0 docstring documents the signed max(prediction) normalization and its sign effect. Confirming the source and any change to the normalization need separate approval.
-- `documentation-gap`
-  - Evidence: The Correndo et al. attribution could not be verified. The docstring says so and states bias-corrected sample skewness (SciPy bias=False) and the need for at least 3 finite values.
-  - Impact: Users lack a traceable scientific identity. The small-sample behavior is documented.
-  - Recommended future action: Correct the attribution if a source is found.
+- `consistent`
+  - Evidence: No published source defines this metric. The docstring says it is defined in this library and that the metrica package by Correndo et al. has no such metric. It states bias-corrected sample skewness (SciPy bias=False) and the need for at least 3 finite values.
+  - Impact: Users cannot assume equivalence to other definitions. The small-sample behavior is documented.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-nekurt"></a>
 ### `nEKurt` — Normalized Error Kurtosis
@@ -3592,7 +3594,7 @@ No public parameters.
 - References:
   - [scipy.stats.kurtosis documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kurtosis.html) — SciPy developers (2026), authoritative. Supports: Defines Fisher versus Pearson conventions and bias correction.
 - Known variants:
-  - The registry's Correndo et al. 2021 attribution could not be verified.
+  - No source defines this metric. The metrica package by Correndo et al. has no skewness or kurtosis metric (checked 2026-11-28).
   - Pearson kurtosis has normal ideal 3; runtime returns Fisher excess with normal ideal 0.
 
 #### Characterization and tests
@@ -3607,10 +3609,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The Correndo et al. attribution could not be verified. The docstring says so and states bias-corrected excess kurtosis (SciPy fisher=True, bias=False) and the need for at least 4 finite values.
-  - Impact: Users lack a traceable scientific identity. The values differ by three from Pearson convention and from biased estimates. The docstring says it is excess kurtosis.
-  - Recommended future action: Correct the attribution if a source is found.
+- `consistent`
+  - Evidence: No published source defines this metric. The docstring says it is defined in this library and that the metrica package by Correndo et al. has no such metric. It states bias-corrected excess kurtosis (SciPy fisher=True, bias=False) and the need for at least 4 finite values.
+  - Impact: Users cannot assume equivalence to other definitions. The values differ by three from Pearson convention and from biased estimates. The docstring says it is excess kurtosis.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mbf"></a>
 ### `MBF` — Mean Bias Factor
@@ -4374,10 +4376,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset.
+- `validation-gap`
+  - Evidence: Runtime silently omits zero actuals rather than treating canonical MAPE as undefined for the dataset. RE shares the engine and the zero rule, so the open decision covers both.
   - Impact: Errors at zeros are invisible and the averaging population changes.
-  - Recommended future action: Zero omission and asymmetry are documented in the 0.2.0 docstring. An explicit zero policy needs a separately approved runtime change.
+  - Recommended future action: Zero omission and asymmetry are documented in the 0.2.0 docstring. Whether to treat zero observations as undefined is still open.
 
 <a id="metric-smape"></a>
 ### `sMAPE` — Symmetric Mean Absolute Percentage Error
@@ -4546,10 +4548,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: No source for the exact formula was located. The docstring gives the formula 1 - |b_obs - b_pred| / |b_obs|, with b the least-squares slope against the position index, and says no published definition is recorded.
+- `consistent`
+  - Evidence: No source for the exact formula was located (searched again 2026-11-28). The docstring gives the formula 1 - |b_obs - b_pred| / |b_obs|, with b the least-squares slope against the position index, and says no published definition is recorded.
   - Impact: Its scientific identity is unclear. The formula and units are documented.
-  - Recommended future action: Source the formula if a published definition is found.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-u2"></a>
 ### `U2` — Theil's Inequality Coefficient
@@ -4727,10 +4729,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Runtime uses the biased empirical estimator and returns NaN for degenerate constant inputs. The docstring gives dCov^2(x, y) = mean(A * B) with double-centered distance matrices and says the result is NaN for constant series. It does not call the estimator biased.
-  - Impact: Finite-sample values differ from unbiased variants.
-  - Recommended future action: Say in the docstring that the estimator is the biased one.
+- `consistent`
+  - Evidence: The docstring says this is the sample estimator of Szekely, Rizzo and Bakirov (2007). It says the estimator is biased upward in small samples for unrelated data. It says 10 unrelated random points give about 0.5, not 0.
+  - Impact: Users are told that small samples give inflated values.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-lambda"></a>
 ### `lambda` — Duveiller Agreement Coefficient
@@ -5017,10 +5019,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: Runtime fixes the Taylor-score exponent and reference correlation. The docstring gives exponent four and R0 = 1 in the formula. It does not state which standard deviation convention is used.
-  - Impact: Values cannot be compared safely with generalized Taylor skill-score variants unless conventions are known. The exponent and R0 are now documented.
-  - Recommended future action: Document the population-SD convention.
+- `consistent`
+  - Evidence: The docstring gives exponent four and R0 = 1 in the formula. It says the standard deviation convention does not matter, because s is a ratio of two standard deviations over the same points and the divisor cancels.
+  - Impact: Values do not depend on the standard deviation convention. The exponent and R0 are documented.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mean"></a>
 ### `MEAN` — Mean Values
@@ -5180,10 +5182,10 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `documentation-gap`
-  - Evidence: The docstring says each series has its own mean removed and that a constant offset has no effect. It says any two constant series return 0 even when their levels differ. It does not say to pair CRMSE with a bias summary.
-  - Impact: A zero score can occur for predictions with an arbitrarily large constant offset. The docstring says so.
-  - Recommended future action: Add a note to the docstring to pair CRMSE with a bias summary.
+- `consistent`
+  - Evidence: The docstring says each series has its own mean removed and that a constant offset has no effect. It says any two constant series return 0 even when their levels differ. It says to pair CRMSE with a bias score such as MB and gives RMSE^2 = CRMSE^2 + MB^2.
+  - Impact: A zero score can occur for predictions with an arbitrarily large constant offset. The docstring says so and says what to pair it with.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-msle"></a>
 ### `MSLE` — Mean Squared Logarithmic Error

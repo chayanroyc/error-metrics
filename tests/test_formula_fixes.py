@@ -579,3 +579,37 @@ def test_bm_argument_c_is_removed():
         em.berry_mielke_score(c=2.0)
     with pytest.raises(ValueError, match="BM does not accept 'c'. Accepted: none."):
         em.get_metrics(["BM"], params={"BM": {"c": 2.0}})
+
+
+def test_crmse_rmse_mb_identity():
+    # Taylor 2001: RMSE^2 = CRMSE^2 + MB^2.
+    rng = np.random.default_rng(11)
+    obs = rng.normal(5.0, 2.0, 200)
+    pred = obs + rng.normal(1.5, 1.0, 200)
+    em = ErrorMetrics(pred, obs)
+    rmse_squared = np.mean((pred - obs) ** 2)
+    centered_squared = np.mean(((pred - pred.mean()) - (obs - obs.mean())) ** 2)
+    bias_squared = (pred.mean() - obs.mean()) ** 2
+    assert rmse_squared == pytest.approx(centered_squared + bias_squared, rel=1e-12)
+    assert em.centered_root_mean_square() ** 2 + em.mean_bias() ** 2 == pytest.approx(rmse_squared, rel=1e-12)
+
+
+def test_sbf_offset_still_slope_one():
+    # A constant offset leaves the slope at 1, so SBF alone does not show agreement.
+    obs = np.array([1.0, 3.0, 4.0, 8.0, 11.0])
+    pred = obs + 10
+    slope = np.polyfit(obs, pred, 1)[0]
+    assert slope == pytest.approx(1.0, rel=1e-12)
+    assert ErrorMetrics(pred, obs).slope_of_best_fit_line() == pytest.approx(1.0, rel=1e-12)
+
+
+def test_u95_counts_spread_twice():
+    # RMSD^2 = SD^2 + MBD^2, so U95 = 1.96 * sqrt(2 * SD^2 + MBD^2) (Gueymard 2014 eq 7).
+    rng = np.random.default_rng(5)
+    obs = rng.normal(10.0, 2.0, 300)
+    pred = obs + rng.normal(0.7, 1.2, 300)
+    diff = pred - obs
+    sd = 100 * np.std(diff) / obs.mean()
+    mbd = 100 * diff.mean() / obs.mean()
+    expected = 1.96 * np.sqrt(2 * sd ** 2 + mbd ** 2)
+    assert ErrorMetrics(pred, obs).uncertainty_95() == pytest.approx(expected, rel=1e-12)

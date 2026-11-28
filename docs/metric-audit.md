@@ -29,12 +29,12 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
-| `definition-variant` | 22 | Medium |
+| `definition-variant` | 21 | Medium |
 | `validation-gap` | 0 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 65 | Low |
+| `consistent` | 66 | Low |
 
 ## bias
 
@@ -3531,15 +3531,15 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: SciPy bias-corrected sample skewness of nE=(prediction-observation)/max(prediction), with an exact zero test on max(prediction)
+- Formula: SciPy bias-corrected sample skewness of the errors prediction-observation, divided first by their largest absolute finite value
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
-  - If max prediction is numerically zero, replace all normalized errors by NaN.
-  - Keep finite normalized errors and require at least three.
+  - Compute errors prediction-observation and keep the finite ones. Divide them by their largest absolute value, which is positive. If no finite error is nonzero, return NaN.
+  - Require at least three finite errors.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy skew with bias=False
-  - NumPy nanmax and isclose
+  - NumPy max, abs and isfinite
 
 #### Parameters
 
@@ -3547,9 +3547,9 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Input nonfinite pairs are removed; calculated nonfinite normalized errors are removed.
-- Zero inputs or denominators: An exactly zero maximum prediction returns NaN with a MetricWarning; data in units as small as 1e-12 are evaluated.
-- Negative inputs: Accepted; a negative maximum reverses normalized-error signs and therefore skewness sign.
+- NaN and infinity: Input nonfinite pairs are removed. Errors that overflow to infinity are removed. If none remain finite the result is NaN with a MetricWarning.
+- Zero inputs or denominators: A zero maximum prediction gives a number when the errors vary. Data in units as small as 1e-12 are evaluated.
+- Negative inputs: Accepted. The sign of the skewness follows the errors, not the sign of the predictions.
 - Constant series: Constant normalized errors have undefined skewness and return NaN with a MetricWarning; exact agreement returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -3560,24 +3560,28 @@ No public parameters.
   - [scipy.stats.skew documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.skew.html) — SciPy developers (2026), authoritative. Supports: Defines the adjusted Fisher-Pearson standardized moment returned with bias=False.
 - Known variants:
   - No source defines this metric. The metrica package by Correndo et al. has no skewness or kurtosis metric (checked 2026-11-28).
-  - Population versus bias-corrected sample skewness differ; normalization is immaterial for positive scale but reverses skew under negative scale.
+  - Population versus bias-corrected sample skewness differ. Dividing by a positive scale does not change skewness.
 
 #### Characterization and tests
 
-- Ordinary case: Normalized errors proportional to [0,0,0,4] have bias-corrected skewness 2.
-- Edge case: Negative max prediction reverses the sign to -2; fewer than three finite values, a zero max or constant normalized errors return NaN.
+- Ordinary case: Errors proportional to [0,0,0,4] have bias-corrected skewness 2, also when all predictions are negative.
+- Edge case: Predictions [0,0,0,0] against [1,2,3,4] give 0. Fewer than three finite errors or constant errors return NaN.
 - Existing tests:
-  - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_nan_for_zero_predictions
+  - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_numbers_for_zero_predictions
 - Characterization tests:
   - tests/audit/test_characterization_batch_6.py::test_distribution_summary_and_moments_match_hand_calculations
-  - tests/audit/test_characterization_batch_6.py::test_normalized_moments_use_prediction_max_and_unbiased_fisher_conventions
+  - tests/audit/test_characterization_batch_6.py::test_normalized_moments_follow_the_errors_and_use_unbiased_fisher_conventions
+  - tests/test_formula_fixes.py::test_nes_skew_sign_follows_the_errors
+  - tests/test_formula_fixes.py::test_nes_shape_metrics_ignore_a_shift_of_all_values
+  - tests/test_formula_fixes.py::test_nes_shape_metrics_match_scipy_on_raw_errors_when_max_prediction_is_zero
+  - tests/test_formula_fixes.py::test_nes_shape_metrics_are_nan_without_exception_when_all_errors_overflow
 
 #### Findings and recommended future action
 
-- `definition-variant`
-  - Evidence: Runtime normalizes by signed max(prediction), so all-negative predictions reverse skewness sign although positive rescaling normally leaves skewness invariant.
-  - Impact: Reported asymmetry direction depends on prediction sign convention.
-  - Recommended future action: The 0.2.0 docstring documents the signed max(prediction) normalization and its sign effect. Confirming the source and any change to the normalization need separate approval.
+- `consistent`
+  - Evidence: Runtime divides by the largest absolute error, a positive number, so the sign follows the errors.
+  - Impact: Reported asymmetry direction does not depend on the sign of the predictions.
+  - Recommended future action: None. Fixed in 0.2.0 (user decision 2026-11-28).
 - `consistent`
   - Evidence: No published source defines this metric. The docstring says it is defined in this library and that the metrica package by Correndo et al. has no such metric. It states bias-corrected sample skewness (SciPy bias=False) and the need for at least 3 finite values.
   - Impact: Users cannot assume equivalence to other definitions. The small-sample behavior is documented.
@@ -3594,15 +3598,15 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: SciPy bias-corrected Fisher excess kurtosis of nE=(prediction-observation)/max(prediction), with an exact zero test on max(prediction)
+- Formula: SciPy bias-corrected Fisher excess kurtosis of the errors prediction-observation, divided first by their largest absolute finite value
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
-  - If max prediction is numerically zero, replace all normalized errors by NaN.
-  - Keep finite normalized errors and require at least four.
+  - Compute errors prediction-observation and keep the finite ones. Divide them by their largest absolute value, which is positive. If no finite error is nonzero, return NaN.
+  - Require at least four finite errors.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - SciPy kurtosis with fisher=True and bias=False
-  - NumPy nanmax and isclose
+  - NumPy max, abs and isfinite
 
 #### Parameters
 
@@ -3610,9 +3614,9 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Input nonfinite pairs are removed; calculated nonfinite normalized errors are removed.
-- Zero inputs or denominators: An exactly zero maximum prediction returns NaN with a MetricWarning; data in units as small as 1e-12 are evaluated.
-- Negative inputs: Accepted; sign reversal does not change kurtosis.
+- NaN and infinity: Input nonfinite pairs are removed. Errors that overflow to infinity are removed. If none remain finite the result is NaN with a MetricWarning.
+- Zero inputs or denominators: A zero maximum prediction gives a number when the errors vary. Data in units as small as 1e-12 are evaluated.
+- Negative inputs: Accepted. Kurtosis does not depend on the sign of the data.
 - Constant series: Constant normalized errors have undefined kurtosis and return NaN with a MetricWarning; exact agreement returns 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
@@ -3627,13 +3631,17 @@ No public parameters.
 
 #### Characterization and tests
 
-- Ordinary case: Normalized errors proportional to [0,0,0,4] have bias-corrected Fisher excess kurtosis 4.
-- Edge case: Fewer than four finite values, a zero prediction maximum or constant normalized errors return NaN.
+- Ordinary case: Errors proportional to [0,0,0,4] have bias-corrected Fisher excess kurtosis 4.
+- Edge case: Predictions [0,0,0,0] against [1,2,3,4] give -1.2. Fewer than four finite errors or constant errors return NaN.
 - Existing tests:
-  - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_nan_for_zero_predictions
+  - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_numbers_for_zero_predictions
 - Characterization tests:
   - tests/audit/test_characterization_batch_6.py::test_distribution_summary_and_moments_match_hand_calculations
-  - tests/audit/test_characterization_batch_6.py::test_normalized_moments_use_prediction_max_and_unbiased_fisher_conventions
+  - tests/audit/test_characterization_batch_6.py::test_normalized_moments_follow_the_errors_and_use_unbiased_fisher_conventions
+  - tests/test_formula_fixes.py::test_nes_skew_sign_follows_the_errors
+  - tests/test_formula_fixes.py::test_nes_shape_metrics_ignore_a_shift_of_all_values
+  - tests/test_formula_fixes.py::test_nes_shape_metrics_match_scipy_on_raw_errors_when_max_prediction_is_zero
+  - tests/test_formula_fixes.py::test_nes_shape_metrics_are_nan_without_exception_when_all_errors_overflow
 
 #### Findings and recommended future action
 

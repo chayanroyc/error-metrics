@@ -47,8 +47,8 @@
   series that misses gives 0 instead of NaN.
 - SD is a two-pass residual standard deviation; U95 follows. TS is NaN when the
   residual spread is zero relative to the bias.
-- nESkew/nEKurt use an exact zero check on the maximum prediction (works in
-  units of 1e-12) and return NaN for constant normalized errors.
+- `nESkew` and `nEKurt` work in units of 1e-12 and return NaN for constant
+  errors.
 - TAcc uses a closed-form slope without the 1e-10 stabilizer; flat observed
   trend or fewer than 2 points gives NaN with a warning.
 - MSLE returns NaN for any value below 0. MBF, RMBF, NMAEp, MFB and MFE return
@@ -71,6 +71,7 @@
 
 Each metric now computes its published formula. Example values are old -> new.
 
+- `nESkew`, `nEKurt`: the errors are divided by their largest absolute value, not by max(pred). `nESkew` no longer reverses its sign when all predictions are negative. Both give a number, not NaN, when max(pred) is 0 and the errors vary. Obs -5, -4, -3, -5, pred -5, -4, -3, -1: -2.0 -> 2.0.
 - `VAF`: now 100 * (1 - Var(obs - pred) / Var(obs)), equal to `EV` * 100. It was 100 * the regression slope. Obs 1 to 5, pred 2, 4, 6, 8, 10: 200.0 -> 0.0.
 - `MAGE`: now mean(|pred - obs|), equal to `MAE` (Yu et al. 2006). It was normalized by the observation. Obs 1, 2, 4, pred 2, 2, 2: 0.5 -> 1.0.
 - `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0; mean pred 1, mean obs 5: 0.2 -> -4.0; mean pred 1, mean obs -5: -0.2 -> NaN.
@@ -139,7 +140,7 @@ Each metric now computes its published formula. Example values are old -> new.
   iqRMSE now cites the metrica and HydroErr definitions.
 - Audit findings: 26 documentation and test findings already covered by the
   0.2.0 docstrings are marked consistent. Variant and overlap findings now say
-  where both forms are documented. Open: 0 validation gaps, 22 definition
+  where both forms are documented. Open: 0 validation gaps, 21 definition
   variants, 2 overlaps, 0 documentation gaps.
 - Help text for SBF, U95, PHI, dCor, TSS and CRMSE now states the limits the
   audit found (e.g. SBF: pred = obs + 10 still scores 1).

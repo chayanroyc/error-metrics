@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import pytest
 
@@ -24,13 +26,13 @@ def test_duplicate_abbreviations_use_documented_scalar_methods():
     assert MetricRegistry.get_metric("RNMBF").function.__name__ == "rnmbf"
 
 
-def test_normalized_error_shape_metrics_return_nan_for_zero_predictions():
+def test_normalized_error_shape_metrics_return_numbers_for_zero_predictions():
     metrics = ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4])
 
-    with pytest.warns(MetricWarning, match=r"^nESkew is NaN"):
-        assert np.isnan(metrics.normalized_error_skewness())
-    with pytest.warns(MetricWarning, match=r"^nEKurt is NaN"):
-        assert np.isnan(metrics.normalized_error_kurtosis())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", MetricWarning)
+        assert metrics.normalized_error_skewness() == pytest.approx(0.0, abs=1e-12)
+        assert metrics.normalized_error_kurtosis() == pytest.approx(-1.2)
     perfect = ErrorMetrics([0, 0, 0, 0], [0, 0, 0, 0])
     with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert perfect.normalized_error_skewness() == 0.0

@@ -54,13 +54,13 @@ def test_distribution_summary_and_moments_match_hand_calculations():
     assert moments.normalized_error_kurtosis() == pytest.approx(4)
 
 
-def test_normalized_moments_use_prediction_max_and_unbiased_fisher_conventions():
+def test_normalized_moments_follow_the_errors_and_use_unbiased_fisher_conventions():
     metrics = ErrorMetrics([-5, -4, -3, -1], [-5, -4, -3, -5])
-    assert metrics.normalized_error_skewness() == pytest.approx(-2)
+    assert metrics.normalized_error_skewness() == pytest.approx(2)  # was -2, signed max(pred)
     assert metrics.normalized_error_kurtosis() == pytest.approx(4)
     assert np.isnan(ErrorMetrics([1, 2], [1, 1]).normalized_error_skewness())
     assert np.isnan(ErrorMetrics([1, 2, 3], [1, 1, 1]).normalized_error_kurtosis())
-    assert np.isnan(ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4]).normalized_error_skewness())
+    assert ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4]).normalized_error_skewness() == pytest.approx(0.0, abs=1e-12)
 
 
 def test_over_integrates_gap_above_critical_value_and_normalizes_by_critical_area():

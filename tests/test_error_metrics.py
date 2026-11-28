@@ -265,15 +265,6 @@ def test_interquartile_rmse(sample_data):
     with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert ErrorMetrics(obs_flat, obs_flat).interquartile_rmse() == 0.0
 
-def test_normalized_error_skewness_kurtosis(sample_data):
-    obs, pred = sample_data
-    em = ErrorMetrics(pred, obs)
-    ne = (pred - obs) / np.max(pred)
-    expected_skew = scipy_skew(ne, bias=False)
-    expected_kurt = scipy_kurtosis(ne, fisher=True, bias=False)
-    assert np.isclose(em.normalized_error_skewness(), expected_skew)
-    assert np.isclose(em.normalized_error_kurtosis(), expected_kurt)
-
 def test_theils_u2_and_berry_mielke():
     obs = np.array([1.0, 2.0])
     pred = np.array([2.0, 1.0])
@@ -302,7 +293,7 @@ def test_normalized_error_skewness_kurtosis(sample_data):
     obs, pred = sample_data
     em = ErrorMetrics(pred, obs)
 
-    nE = (pred - obs) / np.max(pred)
+    nE = pred - obs
     expected_skew = scipy_skew(nE, bias=False)
     expected_kurt = scipy_kurtosis(nE, fisher=True, bias=False)
 

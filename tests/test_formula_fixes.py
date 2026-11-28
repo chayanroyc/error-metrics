@@ -656,3 +656,50 @@ def test_mnae_is_never_negative():
 def test_mnae_all_zero_observations_is_nan_with_warning():
     with pytest.warns(MetricWarning, match="MNAE is NaN. Possible cause: all observations are 0"):
         assert np.isnan(ErrorMetrics([1.0, 2.0], [0.0, 0.0]).mean_normalized_absolute_error())
+
+
+def test_nes_skew_sign_follows_the_errors():
+    # Errors are 0, 0, 0, +4 in both cases. Old code gave -2 for the negative case.
+    assert ErrorMetrics([1, 2, 3, 5], [1, 2, 3, 1]).normalized_error_skewness() == pytest.approx(2)
+    negative = ErrorMetrics([-5, -4, -3, -1], [-5, -4, -3, -5])
+    assert negative.normalized_error_skewness() == pytest.approx(2)
+
+
+@pytest.mark.parametrize("shift", [-100.0, 0.0, 100.0])
+def test_nes_shape_metrics_ignore_a_shift_of_all_values(shift):
+    pred = np.array([1.0, 2.5, 3.0, 7.0, 4.0, 2.0])
+    obs = np.array([1.5, 2.0, 3.5, 3.0, 4.5, 2.2])
+    base = ErrorMetrics(pred, obs)
+    moved = ErrorMetrics(pred + shift, obs + shift)
+    assert moved.normalized_error_skewness() == pytest.approx(base.normalized_error_skewness())
+    assert moved.normalized_error_kurtosis() == pytest.approx(base.normalized_error_kurtosis())
+
+
+def test_nes_shape_metrics_match_scipy_on_raw_errors_when_max_prediction_is_zero():
+    from scipy.stats import kurtosis, skew
+
+    pred = np.array([0.0, 0.0, 0.0, 0.0, 0.0])
+    obs = np.array([1.0, 2.0, 3.0, 4.0, 10.0])
+    errors = pred - obs
+    metrics = ErrorMetrics(pred, obs)
+    assert metrics.normalized_error_skewness() == pytest.approx(skew(errors, bias=False))
+    assert metrics.normalized_error_kurtosis() == pytest.approx(kurtosis(errors, fisher=True, bias=False))
+
+
+def test_nes_shape_metrics_are_nan_without_exception_when_all_errors_overflow():
+    with np.errstate(all="ignore"):
+        metrics = ErrorMetrics([1e308] * 4, [-1e308] * 4)
+    with pytest.warns(MetricWarning, match=r"^nESkew is NaN"):
+        assert np.isnan(metrics.normalized_error_skewness())
+    with pytest.warns(MetricWarning, match=r"^nEKurt is NaN"):
+        assert np.isnan(metrics.normalized_error_kurtosis())
+
+
+def test_nes_shape_metrics_stay_finite_for_errors_near_1e200():
+    from scipy.stats import skew
+
+    pred = np.array([1e200, 2e200, 3e200, 5e200])
+    obs = np.array([1e200, 2e200, 3e200, 1e200])
+    with np.errstate(all="ignore"):
+        assert not np.isfinite(skew(pred - obs, bias=False))
+    assert ErrorMetrics(pred, obs).normalized_error_skewness() == pytest.approx(2)

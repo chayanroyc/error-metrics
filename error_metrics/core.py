@@ -1998,12 +1998,12 @@ class ErrorMetrics:
     def normalized_error_skewness(self) -> float:
         """Normalized Error Skewness (nESkew).
 
-        Asymmetry of the errors after dividing them by the largest prediction. Positive skew means a long tail of large over-predictions.
+        Asymmetry of the errors. Positive skew means a long tail of large over-predictions.
 
-        Formula: skewness of nE = (pred - obs) / max(pred), with the bias-corrected sample estimator (SciPy skew with bias=False).
+        Formula: skewness of the errors pred - obs (SciPy skew, bias=False). The errors are divided by their largest absolute value first. This keeps the numbers between -1 and 1 and does not change the result.
         Range: (-inf, +inf). Best value: 0 (symmetric errors). Units: none.
-        Sign: a negative max(pred) reverses the sign of nE and so of the skewness.
-        Undefined (NaN with a warning) when: max(pred) is 0, fewer than 3 finite nE values remain, or all nE values are equal.
+        Undefined (NaN with a warning) when: fewer than 3 finite errors remain, or all errors are equal.
+        Before 0.2.0 the errors were divided by max(pred). This reversed the sign when max(pred) was negative and gave NaN when it was 0.
         No published source defines this metric. It is defined in this library. Correndo et al.'s metrica package, credited here before, has no such metric.
 
         References:
@@ -2018,11 +2018,12 @@ class ErrorMetrics:
     def normalized_error_kurtosis(self) -> float:
         """Normalized Error Kurtosis (nEKurt).
 
-        Tail weight of the errors after dividing them by the largest prediction. Positive values mean heavier tails than a normal distribution.
+        Tail weight of the errors. Positive values mean heavier tails than a normal distribution.
 
-        Formula: excess kurtosis of nE = (pred - obs) / max(pred), with the bias-corrected sample estimator (SciPy kurtosis with fisher=True, bias=False).
+        Formula: excess kurtosis of the errors pred - obs (SciPy kurtosis, fisher=True, bias=False). The errors are divided by their largest absolute value first. This keeps the numbers between -1 and 1 and does not change the result.
         Range: (-inf, +inf). Best value: 0 (the normal distribution). Units: none.
-        Undefined (NaN with a warning) when: max(pred) is 0, fewer than 4 finite nE values remain, or all nE values are equal.
+        Undefined (NaN with a warning) when: fewer than 4 finite errors remain, or all errors are equal.
+        Before 0.2.0 the errors were divided by max(pred). This gave NaN when max(pred) was 0.
         No published source defines this metric. It is defined in this library. Correndo et al.'s metrica package, credited here before, has no such metric.
 
         References:
@@ -2667,16 +2668,18 @@ class ErrorMetrics:
         return rnp, rnp_r, rnp_alpha, rnp_beta
 
     def _normalized_error(self) -> Optional[np.ndarray]:
-        """Return normalized error array nE = (pred - obs) / max(pred)."""
+        """Return the errors pred - obs divided by their largest absolute finite value, or None."""
         if hasattr(self, "_normalized_error_cache"):
             return self._normalized_error_cache
 
-        max_pred = bn.nanmax(self.predictions)
-        if not np.isfinite(max_pred) or max_pred == 0:
+        errors = self.predictions - self.observations
+        finite = errors[np.isfinite(errors)]
+        scale = np.max(np.abs(finite)) if finite.size else 0.0
+        if not np.isfinite(scale) or scale == 0:
             self._normalized_error_cache = None
             return self._normalized_error_cache
 
-        self._normalized_error_cache = (self.predictions - self.observations) / max_pred
+        self._normalized_error_cache = errors / scale
         return self._normalized_error_cache
 
     @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score")

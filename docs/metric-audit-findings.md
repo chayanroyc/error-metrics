@@ -9,8 +9,8 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 22 |
-| Low | 67 |
+| Medium | 21 |
+| Low | 68 |
 
 ## Evidence-backed possible defects
 
@@ -39,7 +39,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `KSI` ](metric-audit.md#metric-ksi) | Runtime uses a left-rectangle sum on the pooled discontinuity grid and fixed 1.63 critical factor. Source presentations describe the integral and commonly trapezoidal numerical evaluation. The docstring gives sum(D * dx) on the pooled grid and Ac = 1.63 / sqrt(N) * (x_max - x_min). | Discrete numerical values and normalization depend on grid and convention. | Name the left-rectangle rule in the docstring and say what N means in the critical area. |
 | [ `SUSE` ](metric-audit.md#metric-suse) | Runtime uses the natural log and equal-width bins, as the authors code does. Wu et al. (2026) treat the number of bins as a sensitivity parameter, with 10 as the default. The docstring gives nats, common bins spanning all values, and separate bins over each series' own range. | Values are resolution- and convention-dependent. | None. Documented in the 0.2.0 docstring. |
 | [ `IQR` ](metric-audit.md#metric-iqr) | Runtime inherits NumPy's installed default quantile interpolation, one of multiple accepted sample-quantile conventions. The docstring says linear interpolation between ranks and that other interpolation methods give different values for small samples. | Small-sample IQR can vary across conventions or dependency-era defaults. | None. Documented in the 0.2.0 docstring. |
-| [ `nESkew` ](metric-audit.md#metric-neskew) | Runtime normalizes by signed max(prediction), so all-negative predictions reverse skewness sign although positive rescaling normally leaves skewness invariant. | Reported asymmetry direction depends on prediction sign convention. | The 0.2.0 docstring documents the signed max(prediction) normalization and its sign effect. Confirming the source and any change to the normalization need separate approval. |
 | [ `MBF` ](metric-audit.md#metric-mbf) | Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation. The docstring gives the ratio of means, says the cited precipitation paper uses the reciprocal, and says the result is NaN when either mean is 0 or negative. | Over- and underprediction interpretation reverses across otherwise recognizable MBF definitions. | None. Both forms are documented in the 0.2.0 docstring. |
 | [ `CPI` ](metric-audit.md#metric-cpi) | Gueymard 2014 eq 16 expresses KSI, OVER and RMSE in percent; runtime requests raw KSI and raw OVER and uses raw RMSE (Solar Forecast Arbiter form). | Runtime CPI has data units and is not comparable to the all-percent index. | Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval. |
 | [ `Gini` ](metric-audit.md#metric-gini) | Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. The docstring says the score is unnormalized, not in [0, 1], depends on the observations, and depends on input order for tied predictions. | Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative. | The unnormalized signed scale, the data-dependent range and the tie behavior are documented in the 0.2.0 docstring. Still open: state any restriction on the outcome (observation) domain. The docstring gives a range only for nonnegative observations. |

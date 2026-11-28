@@ -9,7 +9,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 37 |
+| Medium | 36 |
 | Low | 53 |
 
 ## Evidence-backed possible defects
@@ -37,13 +37,12 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `SD` ](metric-audit.md#metric-sd) | Runtime computes percent-normalized population residual spread without a degrees-of-freedom correction. | It differs from fitted-model residual standard deviation and is insensitive to constant bias. | Document the population convention, normalization, and distinction from RSE. |
 | [ `U95` ](metric-audit.md#metric-u95) | Runtime uses percentage-normalized components rather than dimensional SD and RMSE. | Output is a relative percent composite rather than data-unit uncertainty. | Document component units and formula. |
 | [ `KSI` ](metric-audit.md#metric-ksi) | Runtime uses a left-rectangle sum on the pooled discontinuity grid and fixed 1.63 critical factor; source presentations describe the integral and commonly trapezoidal numerical evaluation. | Discrete numerical values and normalization depend on grid and convention. | Document the exact grid, rectangle rule, confidence factor, and one-sample N convention. |
-| [ `SUSE` ](metric-audit.md#metric-suse) | Runtime fixes natural logarithms and NumPy equal-width automatic ranges; published entropy comparisons permit bin-resolution and normalization choices. | Values are resolution- and convention-dependent. | Document natural-log units and exact common/separate edge construction. |
+| [ `SUSE` ](metric-audit.md#metric-suse) | Runtime uses the natural log and equal-width bins, as the authors code does. Wu et al. (2026) treat the number of bins as a sensitivity parameter, with 10 as the default. | Values are resolution- and convention-dependent. | Document natural-log units and exact common/separate edge construction. |
 | [ `IQR` ](metric-audit.md#metric-iqr) | Runtime inherits NumPy's installed default quantile interpolation, one of multiple accepted sample-quantile conventions. | Small-sample IQR can vary across conventions or dependency-era defaults. | Document the linear percentile convention. |
 | [ `nESkew` ](metric-audit.md#metric-neskew) | Runtime normalizes by signed max(prediction), so all-negative predictions reverse skewness sign although positive rescaling normally leaves skewness invariant. | Reported asymmetry direction depends on prediction sign convention. | Confirm and document the normalization definition before any behavior change. |
 | [ `MBF` ](metric-audit.md#metric-mbf) | Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation. | Over- and underprediction interpretation reverses across otherwise recognizable MBF definitions. | Document prediction/observation orientation and that the positivity restriction applies to means, not every individual value. |
 | [ `CPI` ](metric-audit.md#metric-cpi) | Gueymard 2014 eq 16 expresses KSI, OVER and RMSE in percent; runtime requests raw KSI and raw OVER and uses raw RMSE (Solar Forecast Arbiter form). | Runtime CPI has data units and is not comparable to the all-percent index. | Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval. |
 | [ `U2` ](metric-audit.md#metric-u2) | Runtime normalizes by observation RMS rather than by the error of a lagged naive forecast. | Zero and one do not carry canonical U2's naive-benchmark interpretation. | Rename or document the implemented normalized RMSE; change behavior only with compatibility approval. |
-| [ `NMAEp` ](metric-audit.md#metric-nmaep) | No located primary source establishes the exact name NMAEp with normalization by absolute observation mean. | The metric can be mistaken for a standard Lp norm or for other normalized p-error denominators. | Document the exact power-mean numerator and mean-observation denominator without implying a universal convention. |
 | [ `Gini` ](metric-audit.md#metric-gini) | Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. | Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative. | Document unnormalized signed scale, outcome-domain restrictions, and tie behavior; do not claim range [0,1]. |
 
 ## Validation gaps
@@ -118,7 +117,6 @@ These are provenance questions preserved by the batch research, not inferred res
 - `nESkew` and `nEKurt`: the stated Correndo et al. attribution could not be verified ([batch 6](research/metric-audit-batch-6.md)).
 - `RMBF`: no independent primary source for the exact unsigned transformation under this name was established ([batch 6](research/metric-audit-batch-6.md)).
 - `TAcc`: no source for the exact fitted-slope formula was located ([batch 8](research/metric-audit-batch-8.md)).
-- `NMAEp`: no located primary source establishes the exact name and denominator convention ([batch 9](research/metric-audit-batch-9.md)).
 
 ## Non-binding Phase 2 proposal
 

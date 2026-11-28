@@ -116,6 +116,9 @@ Each metric now computes its published formula. Example values are old -> new.
   drops one.
 - `KSI` and `OVER` with `normed=True` return NaN with a warning when the
   pooled value range overflows. They returned 0.0 before.
+- `SUSE`, `PHI` and `NMAEp` now cite Wu et al. (2026), which defines all three
+  as computed here. The audit claim that SUSE is divided by ln(n_bins) had no
+  source and is removed.
 
 ### Internal
 

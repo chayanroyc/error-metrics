@@ -572,7 +572,6 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
             "- `nESkew` and `nEKurt`: the stated Correndo et al. attribution could not be verified ([batch 6](research/metric-audit-batch-6.md)).",
             "- `RMBF`: no independent primary source for the exact unsigned transformation under this name was established ([batch 6](research/metric-audit-batch-6.md)).",
             "- `TAcc`: no source for the exact fitted-slope formula was located ([batch 8](research/metric-audit-batch-8.md)).",
-            "- `NMAEp`: no located primary source establishes the exact name and denominator convention ([batch 9](research/metric-audit-batch-9.md)).",
             "",
             "## Non-binding Phase 2 proposal",
             "",

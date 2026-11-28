@@ -1790,6 +1790,7 @@ class ErrorMetrics:
 
         References:
             Swain and Ballard (1991). Color indexing. https://doi.org/10.1007/BF00130487
+            Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026). Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation. Hydrology and Earth System Sciences 30:2651-2666, eq 11. https://doi.org/10.5194/hess-30-2651-2026
         """
         _reject_complex(n_bins, "n_bins")
         if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
@@ -1816,6 +1817,7 @@ class ErrorMetrics:
 
         Formula: max(scaled, unscaled), where H = -sum(p * ln(p)) over bins. scaled = |H(pred) - H(obs)| on common bins spanning all values. unscaled = |H(pred) - H(obs)| with each series binned over its own range.
         Range: [0, ln(n_bins)]. Best value: 0. Units: nats (natural log). It is not divided by ln(n_bins).
+        Wu et al. (2026) eq 7-10 define it this way. The paper writes log without a base. The authors' code uses the natural log, as this library does.
         Undefined (NaN with a warning) when: the value range is too large to bin.
         Two different constant series both have entropy 0, so SUSE is 0 for them.
 
@@ -1826,6 +1828,7 @@ class ErrorMetrics:
             Pechlivanidis and coauthors (2014). Use of an entropy-based metric in multiobjective calibration to improve model performance. https://doi.org/10.1002/2013WR014537
             Pechlivanidis and coauthors (2016). Robust informational entropy-based descriptors of flow in catchment hydrology. https://doi.org/10.1080/02626667.2014.983516
             Shannon (1948). A Mathematical Theory of Communication. https://doi.org/10.1002/j.1538-7305.1948.tb01338.x
+            Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026). Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation. Hydrology and Earth System Sciences 30:2651-2666, eq 7-10. https://doi.org/10.5194/hess-30-2651-2026
         """
         _reject_complex(n_bins, "n_bins")
         if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
@@ -2697,12 +2700,13 @@ class ErrorMetrics:
         Formula: mean(|pred - obs|^p)^(1 / p) / |mean(obs)|
         Range: [0, +inf). Best value: 0. Units: fraction.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding). Exact agreement returns 0.
-        No published source defines this metric. The NumPy page documents only the norm.
+        Wu et al. (2026) eq 4 define it this way.
 
         Args:
             p: Order of the norm, a finite number above 0 (default 1.0). Other values raise ValueError.
 
         References:
+            Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026). Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation. Hydrology and Earth System Sciences 30:2651-2666, eq 4. https://doi.org/10.5194/hess-30-2651-2026
             NumPy developers (2026). numpy.linalg.norm (vector p-norm convention behind the p-th root). https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html
         """
         _reject_complex(p, "p")

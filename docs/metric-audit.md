@@ -18,7 +18,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | diagnostic and decomposition | 2 | 2 |
 | distribution and statistical comparison | 13 | 13 |
 | efficiency and environmental evaluation | 18 | 16 |
-| normalized and relative error | 20 | 21 |
+| normalized and relative error | 20 | 20 |
 | percentage error | 5 | 5 |
 | trend and direction | 2 | 2 |
 
@@ -29,7 +29,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
-| `definition-variant` | 24 | Medium |
+| `definition-variant` | 23 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 3 | Low |
@@ -3228,6 +3228,7 @@ No public parameters.
 - Canonical or reference definition: Histogram intersection sums the componentwise minima of two normalized histograms.
 - References:
   - [Color indexing](https://doi.org/10.1007/BF00130487) — Swain and Ballard (1991), primary. Supports: Introduces histogram intersection for distribution similarity.
+  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026) — Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 11 defines PHI as the sum over n_PHI bins of min(P_S,k, P_O,k), with range 0 (no overlap) to 1 (identical distributions).
 - Known variants:
   - Some presentations multiply the normalized fraction by 100; runtime returns a fraction despite Percentage in its name.
 
@@ -3284,13 +3285,14 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: SUSE is the maximum of common-range scaled and separate-range unscaled Shannon entropy differences.
+- Canonical or reference definition: SUSE is the maximum of common-range scaled and separate-range unscaled Shannon entropy differences. Wu et al. (2026) credit SUSE to Pechlivanidis, Jackson and McMillan (2010), a conference paper not checked here.
 - References:
-  - [Use of an entropy-based metric in multiobjective calibration to improve model performance](https://doi.org/10.1002/2013WR014537) — Pechlivanidis and coauthors (2014), primary. Supports: Introduces the combined scaled and unscaled entropy comparison.
-  - [Robust informational entropy-based descriptors of flow in catchment hydrology](https://doi.org/10.1080/02626667.2014.983516) — Pechlivanidis and coauthors (2016), primary. Supports: Defines SUSE estimator and normalization variants.
+  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026) — Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 7-10 define SUSE as the larger of two absolute entropy differences, H = -sum(p log p) over n_SUSE bins (default 10): scaled on a common range min(S, O) to max(S, O), unscaled with each series binned over its own range. The paper also allows normalizing each series first. The paper writes log without a base. The authors code (github.com/wuzezhen5577/Model-Fidelity-Metric, mfm.py, no license file) uses np.log, the natural log. Nothing is divided by log(n_bins).
+  - [Use of an entropy-based metric in multiobjective calibration to improve model performance](https://doi.org/10.1002/2013WR014537) — Pechlivanidis and coauthors (2014), primary. Supports: Full text not read. Wu et al. (2026) state that this paper combined SUSE with other metrics in multiobjective calibration.
+  - [Robust informational entropy-based descriptors of flow in catchment hydrology](https://doi.org/10.1080/02626667.2014.983516) — Pechlivanidis and coauthors (2016), primary. Supports: Full text not read. Wu et al. (2026) do not cite it.
   - [A Mathematical Theory of Communication](https://doi.org/10.1002/j.1538-7305.1948.tb01338.x) — Claude E. Shannon (1948), primary. Supports: Defines discrete entropy as the negative probability-weighted logarithm sum.
 - Known variants:
-  - The published normalized dimensionless convention divides by log(n_bins); runtime returns raw natural-log entropy difference.
+  - Wu et al. (2026) write log without a base. Their code uses the natural log, as this library does.
   - Logarithm base and bin estimator change the numerical scale.
 
 #### Characterization and tests
@@ -3306,7 +3308,7 @@ No public parameters.
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime fixes natural logarithms and NumPy equal-width automatic ranges; published entropy comparisons permit bin-resolution and normalization choices.
+  - Evidence: Runtime uses the natural log and equal-width bins, as the authors code does. Wu et al. (2026) treat the number of bins as a sensitivity parameter, with 10 as the default.
   - Impact: Values are resolution- and convention-dependent.
   - Recommended future action: Document natural-log units and exact common/separate edge construction.
 - `validation-gap`
@@ -5262,8 +5264,9 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: A mean absolute p-error is the power mean of absolute errors; normalization by an observed location or scale is an application-specific relative-error convention.
+- Canonical or reference definition: NMAEp is published in Wu et al. (2026) eq 4: the p-th root of the mean of the p-th powers of the absolute errors, divided by the absolute mean of the observations.
 - References:
+  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026) — Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 4 defines NMAEp = (sum |S_i - O_i|^p / n)^(1/p) / |mu_O|, which is the formula computed here.
   - [numpy.linalg.norm](https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html) — NumPy developers (2026), authoritative. Supports: Documents vector p-norm conventions that motivate the p-root of powered absolute errors.
 - Known variants:
   - Lp norms usually use a sum rather than a mean, and normalized errors use many denominators; runtime uses the power mean divided by absolute observation mean.
@@ -5281,10 +5284,7 @@ No public parameters.
 
 #### Findings and recommended future action
 
-- `definition-variant`
-  - Evidence: No located primary source establishes the exact name NMAEp with normalization by absolute observation mean.
-  - Impact: The metric can be mistaken for a standard Lp norm or for other normalized p-error denominators.
-  - Recommended future action: Document the exact power-mean numerator and mean-observation denominator without implying a universal convention.
+- No reviewed findings.
 
 <a id="metric-gini"></a>
 ### `Gini` — Gini Coefficient

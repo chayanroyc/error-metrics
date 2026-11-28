@@ -3144,7 +3144,7 @@ No public parameters.
   - Use sorted unique pooled sample values as the integration grid.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - Statsmodels ECDF
+  - NumPy empirical CDF (_ecdf)
   - NumPy unique and diff
   - _safe_divide
 
@@ -3333,7 +3333,7 @@ No public parameters.
   - Construct paired-sample marginal ECDFs.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - Statsmodels ECDF
+  - NumPy empirical CDF (_ecdf)
   - NumPy unique and diff
 
 #### Parameters

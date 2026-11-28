@@ -157,13 +157,16 @@ def test_over_is_two_sided():
 
 
 def _sfa_over(obs, fx):
-    """Independent copy of Solar Forecast Arbiter core 1.0.1 over() (MIT license)."""
-    from statsmodels.distributions.empirical_distribution import ECDF
+    """Independent version of Solar Forecast Arbiter core 1.0.1 over() (MIT license).
 
+    The ECDF here is k / n. statsmodels and _ecdf can differ from it in the last bit, so compare with a tolerance.
+    """
     obs = np.asarray(obs, dtype=float)
     fx = np.asarray(fx, dtype=float)
     x = np.unique(np.concatenate((obs, fx)))
-    D = np.abs(ECDF(obs)(x) - ECDF(fx)(x))
+    ecdf_obs = np.searchsorted(np.sort(obs), x, side="right") / len(obs)
+    ecdf_fx = np.searchsorted(np.sort(fx), x, side="right") / len(fx)
+    D = np.abs(ecdf_obs - ecdf_fx)
     Vc = 1.63 / np.sqrt(len(obs))
     Dstar = D - Vc
     Dstar[D <= Vc] = 0
@@ -395,3 +398,29 @@ def test_histogram_metrics_accept_numpy_integer_bins(method):
     assert result[abbr] == expected
     # The largest uint8 bin count gives the same result as the plain int.
     assert getattr(em, method)(n_bins=np.uint8(255)) == getattr(em, method)(n_bins=255)
+
+
+def test_numpy_ecdf_matches_statsmodels_exactly():
+    # statsmodels is no longer a dependency. Where it is installed, the NumPy ECDF must give identical floats.
+    empirical = pytest.importorskip("statsmodels.distributions.empirical_distribution")
+    from error_metrics.core import _ecdf
+
+    rng = np.random.default_rng(7)
+    samples = [rng.normal(0, 1, n) for n in (1, 2, 3, 7, 49, 1000)]
+    samples.append(np.array([2.0, 2.0, 2.0, 5.0, 5.0]))
+    samples.append(np.round(rng.normal(0, 3, 500)))
+    for sample in samples:
+        x = np.unique(np.concatenate((sample, rng.normal(0, 2, 50))))
+        np.testing.assert_array_equal(_ecdf(sample, x), empirical.ECDF(sample)(x))
+
+
+def test_numpy_ecdf_counts_values_at_or_below_each_point():
+    from error_metrics.core import _ecdf
+
+    sample = np.array([3.0, 1.0, 2.0, 2.0])
+    x = np.array([0.0, 1.0, 1.5, 2.0, 3.0, 4.0])
+    np.testing.assert_allclose(_ecdf(sample, x), [0.0, 0.25, 0.25, 0.75, 1.0, 1.0])
+    # The steps are np.linspace(1/n, 1, n), as in statsmodels, not k / n. For n = 49 the two differ in the last bit.
+    ordered = np.arange(49.0)
+    np.testing.assert_array_equal(_ecdf(ordered, ordered), np.linspace(1 / 49, 1, 49))
+    assert not np.array_equal(np.linspace(1 / 49, 1, 49), np.arange(1, 50) / 49)

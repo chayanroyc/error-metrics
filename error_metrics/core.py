@@ -50,7 +50,6 @@ from dataclasses import dataclass
 from functools import cached_property, wraps
 import threading
 import warnings
-from statsmodels.distributions.empirical_distribution import ECDF
 from scipy.spatial.distance import pdist, squareform
 from scipy.stats import skew as scipy_skew, kurtosis as scipy_kurtosis
 
@@ -139,6 +138,18 @@ def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:
         raise _Undefined(
             f"the values are too large for histogram bins. NumPy says: {str(exc).rstrip('.')}"
         ) from exc
+
+
+def _ecdf(sample: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """Empirical CDF of sample at x: the share of sample values <= x.
+
+    Uses the same arithmetic as statsmodels ECDF (side="right"), so the
+    values match it exactly.
+    """
+    ordered = np.sort(sample)
+    n = len(ordered)
+    steps = np.r_[0.0, np.linspace(1.0 / n, 1, n)]
+    return steps[np.searchsorted(ordered, x, side="right")]
 
 
 def _ad_ksamp(samples, midrank: bool = True) -> float:
@@ -519,14 +530,6 @@ class ErrorMetrics:
         if self.N < 2:
             return np.nan
         return np.corrcoef(self.predictions, self.observations)[0, 1]
-
-    @cached_property
-    def _ecdf_obs(self) -> ECDF:
-        return ECDF(self.observations)
-
-    @cached_property
-    def _ecdf_pred(self) -> ECDF:
-        return ECDF(self.predictions)
 
     @cached_property
     def _linreg(self) -> Tuple[float, float]:
@@ -1755,12 +1758,9 @@ class ErrorMetrics:
         _reject_complex(normed, "normed")
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
-        ecdf_obs = self._ecdf_obs
-        ecdf_fx = self._ecdf_pred
-
         x = np.unique(np.concatenate((self.observations, self.predictions)))
-        y_o = ecdf_obs(x)
-        y_f = ecdf_fx(x)
+        y_o = _ecdf(self.observations, x)
+        y_f = _ecdf(self.predictions, x)
 
         D = np.abs(y_o - y_f)
         ksi = np.sum(D[:-1] * np.diff(x))
@@ -1863,11 +1863,8 @@ class ErrorMetrics:
         _reject_complex(normed, "normed")
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
-        ecdf_obs = self._ecdf_obs
-        ecdf_fx = self._ecdf_pred
-
         x = np.unique(np.concatenate((self.observations, self.predictions)))
-        D = np.abs(ecdf_obs(x) - ecdf_fx(x))
+        D = np.abs(_ecdf(self.observations, x) - _ecdf(self.predictions, x))
         Vc = 1.63 / np.sqrt(len(self.observations))
         Dstar = np.where(D > Vc, D - Vc, 0.0)
         over = np.sum(Dstar[:-1] * np.diff(x))

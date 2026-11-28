@@ -31,8 +31,8 @@ directly from GitHub:
 python -m pip install "git+https://github.com/chayanroyc/error-metrics.git"
 ```
 
-NumPy, SciPy, and Statsmodels are required dependencies. Bottleneck is
-available through the optional `speed` extra:
+NumPy and SciPy are required dependencies. Bottleneck is available
+through the optional `speed` extra:
 
 ```bash
 python -m pip install "error-metrics[speed] @ git+https://github.com/chayanroyc/error-metrics.git"

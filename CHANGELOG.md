@@ -20,6 +20,10 @@
 - Hardcoded metric counts in tests and `scripts/audit_metrics.py` are derived
   from the live registry and inventory.
 - Version is now `0.2.0.dev0`.
+- `statsmodels` is no longer a dependency. `KSI`, `OVER` and `CPI` compute the
+  empirical CDF with NumPy, using the same arithmetic as the statsmodels
+  `ECDF`. An old-versus-new check of all 90 metrics on 1019 inputs found no
+  difference in any value or warning.
 
 ### Added (edge-case rule)
 

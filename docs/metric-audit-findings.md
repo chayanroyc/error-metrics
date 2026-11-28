@@ -9,8 +9,8 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 38 |
-| Low | 52 |
+| Medium | 37 |
+| Low | 53 |
 
 ## Evidence-backed possible defects
 
@@ -42,7 +42,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | [ `nESkew` ](metric-audit.md#metric-neskew) | Runtime normalizes by signed max(prediction), so all-negative predictions reverse skewness sign although positive rescaling normally leaves skewness invariant. | Reported asymmetry direction depends on prediction sign convention. | Confirm and document the normalization definition before any behavior change. |
 | [ `MBF` ](metric-audit.md#metric-mbf) | Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation. | Over- and underprediction interpretation reverses across otherwise recognizable MBF definitions. | Document prediction/observation orientation and that the positivity restriction applies to means, not every individual value. |
 | [ `CPI` ](metric-audit.md#metric-cpi) | Gueymard 2014 eq 16 expresses KSI, OVER and RMSE in percent; runtime requests raw KSI and raw OVER and uses raw RMSE (Solar Forecast Arbiter form). | Runtime CPI has data units and is not comparable to the all-percent index. | Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval. |
-| [ `RED` ](metric-audit.md#metric-red) | Runtime computes RMS pointwise relative error; the cited EPRI RED instead takes the quadrature of normalized mean difference, normalized spread difference, and correlation discrepancy. | Runtime measures paired pointwise relative residuals, while cited RED summarizes differences in mean, variability, and association; their values and interpretation are not interchangeable. | Document the exact RMS-relative formula or rename before any runtime change. |
 | [ `U2` ](metric-audit.md#metric-u2) | Runtime normalizes by observation RMS rather than by the error of a lagged naive forecast. | Zero and one do not carry canonical U2's naive-benchmark interpretation. | Rename or document the implemented normalized RMSE; change behavior only with compatibility approval. |
 | [ `NMAEp` ](metric-audit.md#metric-nmaep) | No located primary source establishes the exact name NMAEp with normalization by absolute observation mean. | The metric can be mistaken for a standard Lp norm or for other normalized p-error denominators. | Document the exact power-mean numerator and mean-observation denominator without implying a universal convention. |
 | [ `Gini` ](metric-audit.md#metric-gini) | Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. | Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative. | Document unnormalized signed scale, outcome-domain restrictions, and tie behavior; do not claim range [0,1]. |

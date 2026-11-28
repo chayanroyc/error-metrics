@@ -147,7 +147,7 @@ def test_zero_mean_observations_give_nan_not_huge_numbers():
     for method in ("mean_bias_difference", "root_mean_square_difference",
                    "mean_absolute_difference", "standard_deviation_of_residual",
                    "uncertainty_95", "t_statistic", "nmse", "coefficient_of_residual_mass",
-                   "nmbf", "mean_bias_factor", "relative_mean_bias_factor", "nmaep"):
+                   "nmbf", "mean_bias_factor", "relative_mean_bias_factor", "nmaep", "red"):
         with pytest.warns(MetricWarning, match="observation mean is 0|mean is 0 or negative"):
             assert np.isnan(getattr(em, method)()), method
     for method in ("kling_gupta_efficiency", "modified_kling_gupta_efficiency",

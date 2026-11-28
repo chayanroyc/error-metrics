@@ -1,4 +1,4 @@
-"""Examples for the published-formula fixes (VAF, MAGE, NMBF, R2, MASE, WIAr, A10, CRM)."""
+"""Examples for the published-formula fixes (VAF, MAGE, NMBF, R2, MASE, WIAr, A10, CRM, RED)."""
 import numpy as np
 import pytest
 
@@ -344,3 +344,41 @@ def test_rnmbf_names_overflow_not_a_zero_mean():
     assert np.isnan(value)
     texts = [str(w.message) for w in caught if issubclass(w.category, MetricWarning)]
     assert texts == ["RNMBF is NaN because the observation sum overflows."]
+
+
+def test_red_keeps_zero_observations_and_matches_the_sfa_docstring_example():
+    # pred [1, 2], obs [0, 1]: mean term (1.5 - 0.5) / 0.5 = 2, std terms 0, r = 1, so D = 2.
+    # The old code dropped the obs = 0 pair and gave 1.0.
+    assert ErrorMetrics([1, 2], [0, 1]).red() == pytest.approx(2.0)
+
+
+def test_red_is_the_relative_euclidean_distance():
+    # pred [2, 6], obs [1, 3]: mean term 1, std term 1, r = 1, so D = sqrt(2). The old code gave 1.0.
+    assert ErrorMetrics([2, 6], [1, 3]).red() == pytest.approx(np.sqrt(2))
+
+
+def test_red_is_nan_when_the_observation_mean_is_zero():
+    # Solar Forecast Arbiter gives 2.0616 here by setting the mean term to 0. This library gives NaN.
+    with pytest.warns(MetricWarning, match="the observation mean is 0"):
+        assert np.isnan(ErrorMetrics([3, -3], [-2, 2]).red())
+
+
+def test_red_equals_one_minus_kge():
+    rng = np.random.default_rng(6)
+    for _ in range(5):
+        obs = rng.uniform(1, 10, 30)
+        pred = obs + rng.normal(0, 2, 30) + 1
+        metrics = ErrorMetrics(pred, obs)
+        assert metrics.red() == pytest.approx(1 - metrics.kling_gupta_efficiency()[0], rel=1e-12)
+
+
+def test_red_matches_an_independent_numpy_reference():
+    rng = np.random.default_rng(7)
+    for _ in range(5):
+        obs = rng.uniform(1, 10, 40)
+        pred = 0.8 * obs + rng.normal(0, 1.5, 40) + 2
+        mean_term = (pred.mean() - obs.mean()) / obs.mean()
+        std_term = (np.std(pred) - np.std(obs)) / np.std(obs)
+        r_term = np.corrcoef(pred, obs)[0, 1] - 1
+        expected = np.sqrt(mean_term ** 2 + std_term ** 2 + r_term ** 2)
+        assert ErrorMetrics(pred, obs).red() == pytest.approx(expected, rel=1e-12)

@@ -1461,6 +1461,16 @@ class ErrorMetrics:
         # Calculate RSE
         return np.sqrt(ss_res / df)
 
+    def _kge_distance(self) -> Tuple[float, float, float, float]:
+        """Shared engine of KGE and RED. Return (distance, r, alpha, beta)."""
+        std_obs = self._obs_std
+        std_pred = self._pred_std
+        r = self._pearson_r
+        alpha = _safe_divide(std_pred, std_obs)
+        beta = self._over_obs_mean(self.pred_mean)
+        distance = np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + (beta - 1) ** 2)
+        return distance, r, alpha, beta
+
     @MetricRegistry.register("Kling-Gupta Efficiency", "KGE", "Kling-Gupta Efficiency (2009 version)")
     def kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency, 2009 form (KGE).
@@ -1472,18 +1482,14 @@ class ErrorMetrics:
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
         Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0.
         The 2012 form is KGE2012.
+        Shares its engine with RED (same formula; differs: RED is the distance, KGE is 1 minus it).
 
         References:
             Gupta, Kling, Yilmaz and Martinez (2009). Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling. https://doi.org/10.1016/j.jhydrol.2009.08.003
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html (its KGE is the 2012 form, which is KGE2012 here, not this one).
         """
-        std_obs = self._obs_std
-        std_pred = self._pred_std
-        r = self._pearson_r
-        alpha = _safe_divide(std_pred, std_obs)
-        beta = self._over_obs_mean(self.pred_mean)
-        kge = 1 - np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + (beta - 1) ** 2)
-        return kge, r, alpha, beta
+        distance, r, alpha, beta = self._kge_distance()
+        return 1 - distance, r, alpha, beta
 
     @MetricRegistry.register("Modified Kling-Gupta Efficiency", "KGE2012", "Kling-Gupta Efficiency (2012 version)")
     def modified_kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
@@ -2070,18 +2076,22 @@ class ErrorMetrics:
     def red(self) -> float:
         """Relative Euclidean Distance (RED).
 
-        Root mean square of the errors, each divided by its observation.
+        Distance from a perfect match in relative mean, relative spread and correlation.
 
-        Formula: sqrt(mean(((pred - obs) / obs)^2)), over the pairs with obs != 0.
-        No published source defines this formula. The Solar Forecast Arbiter page defines a different three-term distance under this name.
-        Range: [0, +inf). Best value: 0. Units: fraction.
-        Undefined (NaN with a warning) when: every observation is 0, so no pair is left. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped.
+        Formula: sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), with r the Pearson correlation and std the population standard deviation.
+        Equals 1 - KGE.
+        Range: [0, +inf). Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. Exact agreement returns 0.
+        Solar Forecast Arbiter sets the mean term to 0 when both means are 0. Here that case is NaN, because 0 / 0 is undefined.
+        Shares its engine with KGE (same formula; differs: RED is the distance, KGE is 1 minus it).
 
         References:
+            Wu, Liu and Betts (2012). Observationally based evaluation of NWP reanalyses in modeling cloud properties over the Southern Great Plains. J. Geophys. Res. Atmos. 117, D12202. https://doi.org/10.1029/2011JD016971
+            Liu, Liu and Endo (2013). Evaluation of Surface Flux Parameterizations with Long-Term ARM Observations. Mon. Wea. Rev. 141:773-797. https://doi.org/10.1175/MWR-D-12-00095.1
             Electric Power Research Institute (2026). Solar Forecast Arbiter metric documentation. https://forecastarbiter.epri.com/metrics/
+            Solar Forecast Arbiter core 1.0.1 (2020, MIT license), solarforecastarbiter/metrics/deterministic.py, relative_euclidean_distance. https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html
         """
-        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return np.sqrt(bn.nanmean((self.diff / safe_obs) ** 2))
+        return self._kge_distance()[0]
 
     @MetricRegistry.register("Figure of Merit", "FoM", "Measure of model performance")
     def figure_of_merit(self) -> float:

@@ -29,12 +29,12 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
-| `definition-variant` | 25 | Medium |
+| `definition-variant` | 24 | Medium |
 | `validation-gap` | 13 | Medium |
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 3 | Low |
 | `documentation-gap` | 25 | Low |
-| `consistent` | 22 | Low |
+| `consistent` | 23 | Low |
 
 ## bias
 
@@ -2654,6 +2654,7 @@ No public parameters.
   - [permetrics v1.4.3 KGE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: permetrics KGE is the 2012 form, which is KGE2012 in this library; this KGE is the 2009 form.
 - Known variants:
   - KGE2012 replaces the standard-deviation ratio with a coefficient-of-variation ratio; KGE double prime replaces the mean ratio with normalized additive bias.
+  - RED is the distance term and KGE = 1 - RED; both share one private engine here.
 
 #### Characterization and tests
 
@@ -3914,14 +3915,16 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: sqrt(mean(((prediction-observation)/observation)^2)) over nonzero observations.
+- Formula: sqrt(((mean(pred)-mean(obs))/mean(obs))^2 + ((std(pred)-std(obs))/std(obs))^2 + (r-1)^2), with r the Pearson correlation and std the population standard deviation. Equals 1 - KGE.
 - Preprocessing:
   - Drop nonfinite pairs.
-  - Replace zero observations with NaN before Bottleneck nanmean.
+  - Compute through the private KGE engine _kge_distance.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - Bottleneck nanmean
-  - NumPy sqrt
+  - _kge_distance (shared with KGE)
+  - NumPy corrcoef and sqrt
+  - _safe_divide
+  - _over_obs_mean
 
 #### Parameters
 
@@ -3929,36 +3932,44 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Input nonfinite pairs and zero-observation ratios are omitted.
-- Zero inputs or denominators: Zero-observation pairs are omitted; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted; squaring removes ratio sign.
-- Constant series: Finite for a nonzero observation constant; zero observations return NaN.
+- NaN and infinity: Nonfinite input pairs are removed.
+- Zero inputs or denominators: A zero observation mean or a zero observation standard deviation gives NaN with a MetricWarning. Points with obs = 0 are kept. Exact agreement returns 0 by rule.
+- Negative inputs: Accepted. The squared terms do not depend on the sign of the observation mean.
+- Constant series: A constant observation series or a constant prediction series gives NaN with a MetricWarning; equal constants (exact agreement) return 0 by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Published forecast-evaluation RED combines relative discrepancies in mean, standard deviation, and correlation in quadrature.
+- Canonical or reference definition: Wu, Liu and Betts (2012) and Liu, Liu and Endo (2013) define the relative Euclidean distance D from the relative mean difference, the relative standard deviation difference and the correlation discrepancy, both relative terms divided by the observation. D is 0 for perfect agreement. Solar Forecast Arbiter implements it with population standard deviation. It equals 1 - KGE (2009 form).
 - References:
+  - [Observationally based evaluation of NWP reanalyses in modeling cloud properties over the Southern Great Plains](https://doi.org/10.1029/2011JD016971) — Wu, Liu and Betts (2012), primary. Supports: Names the relative Euclidean distance metric. Crossref verified; full text not read.
+  - [Evaluation of Surface Flux Parameterizations with Long-Term ARM Observations](https://doi.org/10.1175/MWR-D-12-00095.1) — Liu, Liu and Endo (2013), primary. Supports: Subsection on the relative Euclidean distance gives the equation with x the model and y the observation, both relative terms divided by the observation, and D equal to 0 for perfect agreement.
   - [Solar Forecast Arbiter metric documentation](https://forecastarbiter.epri.com/metrics/) — Electric Power Research Institute (2026), authoritative. Supports: Defines RED from mean bias, spread difference, and correlation components.
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py, relative_euclidean_distance (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: Computes the three-term distance with population standard deviation and sets the mean term to 0 when both means are 0.
 - Known variants:
-  - Runtime instead computes RMS pointwise relative error.
+  - Solar Forecast Arbiter sets the mean term to 0 when both means are 0 (obs [-2, 2], pred [3, -3] gives 2.0616). This library returns NaN with a MetricWarning, as KGE does, because 0/0 is undefined.
+  - RED = 1 - KGE (2009 form); both share one private engine here.
 
 #### Characterization and tests
 
-- Ordinary case: [2,6] versus [1,3] has two relative errors of one and RED 1.
-- Edge case: With one zero observation that pair is omitted; if all observations are zero RED is NaN.
+- Ordinary case: [2,6] versus [1,3] has mean term 1, spread term 1 and r = 1, so RED is sqrt(2) = 1.4142 (it was 1.0).
+- Edge case: Obs [0, 1] with pred [1, 2] keeps the zero observation and gives 2.0. Obs [-2, 2] with pred [3, -3] has observation mean 0 and gives NaN with a MetricWarning.
 - Existing tests:
-  - None
+  - tests/test_formula_fixes.py::test_red_is_the_relative_euclidean_distance
+  - tests/test_formula_fixes.py::test_red_keeps_zero_observations_and_matches_the_sfa_docstring_example
+  - tests/test_formula_fixes.py::test_red_is_nan_when_the_observation_mean_is_zero
+  - tests/test_formula_fixes.py::test_red_equals_one_minus_kge
+  - tests/test_formula_fixes.py::test_red_matches_an_independent_numpy_reference
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
-  - tests/audit/test_characterization_batch_7.py::test_zero_observations_are_omitted_from_red_mpe_and_mape
+  - tests/audit/test_characterization_batch_7.py::test_red_is_the_relative_euclidean_distance_and_keeps_zero_observations
 
 #### Findings and recommended future action
 
-- `definition-variant`
-  - Evidence: Runtime computes RMS pointwise relative error; the cited EPRI RED instead takes the quadrature of normalized mean difference, normalized spread difference, and correlation discrepancy.
-  - Impact: Runtime measures paired pointwise relative residuals, while cited RED summarizes differences in mean, variability, and association; their values and interpretation are not interchangeable.
-  - Recommended future action: Document the exact RMS-relative formula or rename before any runtime change.
+- `consistent`
+  - Evidence: The runtime formula matches the published relative Euclidean distance and equals 1 - KGE.
+  - Impact: RED and KGE share one engine and differ only by 1 minus.
+  - Recommended future action: None.
 
 <a id="metric-fom"></a>
 ### `FoM` — Figure of Merit
@@ -4298,7 +4309,7 @@ No public parameters.
   - tests/test_error_metrics.py::test_percentage_metrics
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
-  - tests/audit/test_characterization_batch_7.py::test_zero_observations_are_omitted_from_red_mpe_and_mape
+  - tests/audit/test_characterization_batch_7.py::test_zero_observations_are_omitted_from_mpe_and_mape
 
 #### Findings and recommended future action
 
@@ -4356,7 +4367,7 @@ No public parameters.
   - tests/test_error_metrics.py::test_percentage_metrics
 - Characterization tests:
   - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
-  - tests/audit/test_characterization_batch_7.py::test_zero_observations_are_omitted_from_red_mpe_and_mape
+  - tests/audit/test_characterization_batch_7.py::test_zero_observations_are_omitted_from_mpe_and_mape
 
 #### Findings and recommended future action
 

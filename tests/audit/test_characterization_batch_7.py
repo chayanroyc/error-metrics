@@ -25,7 +25,7 @@ def test_batch_7_inventory_records_are_complete():
 def test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations():
     metrics = ErrorMetrics([2, 6], [1, 3])
     assert metrics.rnmbf() == pytest.approx(1)
-    assert metrics.red() == pytest.approx(1)
+    assert metrics.red() == pytest.approx(np.sqrt(2))
     assert metrics.mean_percentage_error() == pytest.approx(100)
     assert metrics.mean_absolute_percentage_error() == pytest.approx(100)
 
@@ -87,16 +87,25 @@ def test_kld_normalizes_absolute_magnitudes_and_orders_observations_first():
     assert reverse != pytest.approx(expected)
 
 
-def test_zero_observations_are_omitted_from_red_mpe_and_mape():
+def test_red_is_the_relative_euclidean_distance_and_keeps_zero_observations():
+    # pred [1, 2], obs [0, 1]: mean term (1.5 - 0.5) / 0.5 = 2, std terms 0, r = 1, so D = 2.
+    assert ErrorMetrics([1, 2], [0, 1]).red() == pytest.approx(2.0)
+    # pred [2, 6], obs [1, 3]: mean term 1, std term 1, r = 1, so D = sqrt(2).
+    assert ErrorMetrics([2, 6], [1, 3]).red() == pytest.approx(np.sqrt(2))
+    with pytest.warns(MetricWarning, match="the observation mean is 0"):
+        assert np.isnan(ErrorMetrics([3, -3], [-2, 2]).red())
+    with pytest.warns(MetricWarning, match="all observations are 0"):
+        assert np.isnan(ErrorMetrics([1, 2], [0, 0]).red())
+
+
+def test_zero_observations_are_omitted_from_mpe_and_mape():
     metrics = ErrorMetrics([100, 4, 1], [0, 2, 2])
-    assert metrics.red() == pytest.approx(np.sqrt((1 + 0.25) / 2))
     assert metrics.mean_percentage_error() == pytest.approx(25)
     assert metrics.mean_absolute_percentage_error() == pytest.approx(75)
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         all_zero = ErrorMetrics([1, 2], [0, 0])
-        assert np.isnan(all_zero.red())
         assert np.isnan(all_zero.mean_percentage_error())
         assert np.isnan(all_zero.mean_absolute_percentage_error())
 

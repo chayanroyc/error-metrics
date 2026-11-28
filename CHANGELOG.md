@@ -51,7 +51,7 @@
   trend or fewer than 2 points gives NaN with a warning.
 - MSLE returns NaN for any value below 0. MBF, RMBF, NMAEp, MFB and MFE return
   NaN with a warning for data problems instead of raising `ValueError`;
-  invalid arguments (`p`, `c`, `n_bins`, `normed`, RSE `p`, MASE `m`) still raise.
+  invalid arguments (`p`, `n_bins`, `normed`, RSE `p`, MASE `m`) still raise.
 - PCD, MASE and TAcc warn with `MetricWarning` when invalid pairs were dropped.
 - dCor with zero distance variance, iqRMSE with zero IQR, and KLD with a zero
   sum now return NaN (were 0, inf and 0).
@@ -78,6 +78,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - `WIAr`: the A > B branch is now B/A - 1 (Willmott et al. 2012). Obs 1, 2, 3, pred 3, 0, 5: 0.3333 -> -0.3333.
 - `lambda`: adds Duveiller et al. (2016) kappa (0 if covariance >= 0, else 2|covariance|) to the denominator, so the range is [0, 1]. It equaled LCCC before. Obs [1, 2, 3], pred [3, 2, 1]: -1.0 -> 0.0; LCCC stays -1.0. Positive covariance still equals LCCC.
 - `FAC2`: now the share of points with obs/pred in [0.5, 2], a fraction from 0 to 1 (best 1). It was multiplied by 100 and used pred/obs. A (0, 0) pair is now a hit; it was a miss. Obs [1, 2, 4, 0], pred [2, 5, 4, 0]: 50.0 -> 0.75.
+- `BM`: the unsourced factor c (default 2) is removed from mu, as in Kyriakidis et al. (2015) eq 6. 0 now means no better than random pairing (it was 0.5). The argument `c` is removed. Range [-1, 1]. Obs 1, 2, pred 2, 1: 0.0 -> -1.0.
 - `A10`: now the share of points with obs/pred in [0.9, 1.1]. It was |error/obs| <= 0.1. Obs 100, pred 111: 0.0 -> 1.0; obs 100, pred 90.5: 1.0 -> 0.0. A (0, 0) pair is a hit.
 - `CRM`: formula unchanged. Means of different signs now give NaN (Gustafson and Yu 2012). Pred 1, 1, obs -2, -3: -1.4 -> NaN.
 - `DE`: now returns sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
@@ -109,9 +110,9 @@ Each metric now computes its published formula. Example values are old -> new.
   a `MetricWarning`. Argument errors and bugs now raise.
 - `NAE` is removed. Use `FAE`, which computes the same formula. The registry
   and `get_metrics` raise `ValueError` for `NAE`.
-- Complex values for `c`, `p`, `m`, `n_bins` and `normed` raise a
-  `ValueError` that says the value must be a real number. `BM(c=1j)` and
-  `NMAEp(p=1j)` raised `TypeError` before.
+- Complex values for `p`, `m`, `n_bins` and `normed` raise a
+  `ValueError` that says the value must be a real number. `NMAEp(p=1j)`
+  raised `TypeError` before.
 - `PHI` and `SUSE` accept NumPy integers for `n_bins`, as `MASE` already does
   for `m`. `phi(n_bins=np.int64(10))` raised `ValueError` before.
 

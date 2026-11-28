@@ -31,14 +31,10 @@ def test_percentage_probabilistic_trend_and_scale_metrics_match_hand_calculation
     assert metrics.interquartile_rmse() == pytest.approx(1)
 
 
-def test_berry_mielke_uses_cross_distance_matrix_and_parameter_c():
+def test_berry_mielke_uses_cross_distance_matrix():
     metrics = ErrorMetrics([2, 4], [1, 3])
-    # delta=1; cross-distance sum=|2-1|+|2-3|+|4-1|+|4-3|=6.
-    assert metrics.berry_mielke_score() == pytest.approx(1 - 1 / 3)
-    assert metrics.berry_mielke_score(c=1) == pytest.approx(1 - 1 / 1.5)
-    assert metrics.berry_mielke_score(c=4) == pytest.approx(1 - 1 / 6)
-    with pytest.raises(ValueError, match="c must be finite and > 0"):
-        metrics.berry_mielke_score(c=0)
+    # delta=1; cross-distance sum=|2-1|+|2-3|+|4-1|+|4-3|=6, so mu=6/4=1.5 and BM=1-1/1.5.
+    assert metrics.berry_mielke_score() == pytest.approx(1 / 3)
 
 
 def test_distance_correlation_matches_biased_double_centered_distance_matrices():

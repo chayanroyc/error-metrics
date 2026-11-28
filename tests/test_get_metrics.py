@@ -144,7 +144,6 @@ def test_data_problems_still_give_nan_and_warning():
 
 @pytest.mark.parametrize("complex_value", [1j, 1 + 0j, np.complex128(1)])
 @pytest.mark.parametrize("call", [
-    lambda em, v: em.berry_mielke_score(c=v),
     lambda em, v: em.nmaep(p=v),
     lambda em, v: em.mean_absolute_scaled_error(m=v),
     lambda em, v: em.residual_standard_error(p=v),
@@ -161,7 +160,7 @@ def test_complex_arguments_raise_argument_error(em, call, complex_value):
 
 def test_complex_through_params_raises(em):
     with pytest.raises(ValueError, match="real number"):
-        em.get_metrics(["BM"], params={"BM": {"c": 1j}})
+        em.get_metrics(["NMAEp"], params={"NMAEp": {"p": 1j}})
 
 
 def test_non_string_names_raise_value_error(em):

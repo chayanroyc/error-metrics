@@ -520,3 +520,62 @@ def test_u2_result_beyond_float_range_is_nan_with_reason():
         value = ErrorMetrics([0, 1e200], [0, 1e-200]).theils_u2()
     assert np.isnan(value)
     assert not any("observations are 0" in str(w.message) for w in record)
+
+
+def test_bm_has_no_factor_two_in_mu():
+    # Kyriakidis et al. (2015) eq 4-6: BM = 1 - delta / mu. The old code (c = 2) gave 0.0 here.
+    assert ErrorMetrics([2, 1], [1, 2]).berry_mielke_score() == pytest.approx(-1.0)
+    # delta = 2/3, mu = 8/9, BM = 0.25 (old 0.625).
+    assert ErrorMetrics([1, 3, 2], [1, 2, 3]).berry_mielke_score() == pytest.approx(0.25)
+    assert ErrorMetrics([4.0, 5.5, 7.0], [4.0, 5.5, 7.0]).berry_mielke_score() == 1.0
+
+
+def test_bm_mu_is_the_average_over_all_pairings():
+    import itertools
+    rng = np.random.default_rng(7)
+    pred = rng.normal(size=5)
+    obs = rng.normal(size=5)
+    deltas = [np.mean(np.abs(pred[list(perm)] - obs)) for perm in itertools.permutations(range(5))]
+    assert len(deltas) == 120
+    mu = np.abs(np.subtract.outer(pred, obs)).sum() / 25
+    assert np.mean(deltas) == pytest.approx(mu, rel=1e-12)
+    delta = np.abs(pred - obs).mean()
+    assert ErrorMetrics(pred, obs).berry_mielke_score() == pytest.approx(1 - delta / mu, rel=1e-12)
+
+
+def test_bm_lower_bound_is_minus_one():
+    # delta = 1, mu = 0.5.
+    assert ErrorMetrics([1, 1, 0, 0], [0, 0, 1, 1]).berry_mielke_score() == pytest.approx(-1.0)
+    rng = np.random.default_rng(3)
+    for _ in range(200):
+        pred = rng.integers(0, 4, size=6).astype(float)
+        obs = rng.integers(0, 4, size=6).astype(float)
+        if np.array_equal(pred, obs) or len(set(np.concatenate((pred, obs)))) == 1:
+            continue
+        assert -1.0 - 1e-12 <= ErrorMetrics(pred, obs).berry_mielke_score() <= 1.0
+
+
+def test_bm_unequal_constants_give_zero():
+    assert ErrorMetrics([2, 2, 2], [1, 1, 1]).berry_mielke_score() == pytest.approx(0.0)
+
+
+def test_bm_huge_and_tiny_values_do_not_overflow():
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        # delta = 6e307, mu = 6e307, so BM is 0. The unscaled mu overflowed to inf and gave 1.
+        assert ErrorMetrics([0, 0], [-6e307, 6e307]).berry_mielke_score() == pytest.approx(0.0, abs=1e-12)
+        big = ErrorMetrics([1e200, -1e200, 3e200], [2e200, 1e200, -1e200]).berry_mielke_score()
+    base = ErrorMetrics([1, -1, 3], [2, 1, -1]).berry_mielke_score()
+    assert np.isfinite(big)
+    assert big == pytest.approx(base, rel=1e-12)
+    tiny = ErrorMetrics([1e-200, -1e-200, 3e-200], [2e-200, 1e-200, -1e-200]).berry_mielke_score()
+    assert tiny == pytest.approx(base, rel=1e-12)
+
+
+def test_bm_argument_c_is_removed():
+    em = ErrorMetrics([2, 1], [1, 2])
+    with pytest.raises(TypeError):
+        em.berry_mielke_score(c=2.0)
+    with pytest.raises(ValueError, match="BM does not accept 'c'. Accepted: none."):
+        em.get_metrics(["BM"], params={"BM": {"c": 2.0}})

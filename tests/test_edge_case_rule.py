@@ -363,9 +363,6 @@ def test_numpy_runtime_warnings_are_not_leaked_to_users():
 
 def test_invalid_arguments_raise_value_error():
     em = ErrorMetrics([2.0, 4.0, 3.0, 5.0], [1.0, 2.0, 4.0, 3.0])
-    for c in (0, -1, np.nan, np.inf, True, "2", None):
-        with pytest.raises(ValueError, match="c must be finite and > 0"):
-            em.berry_mielke_score(c=c)
     for method in ("ksi", "over_metric"):
         for normed in (1, "yes", None):
             with pytest.raises(ValueError, match="normed must be a bool"):

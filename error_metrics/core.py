@@ -2374,35 +2374,32 @@ class ErrorMetrics:
         return float(value)
 
     @MetricRegistry.register("Berry-Mielke Index", "BM", "Berry & Mielke's agreement score")
-    def berry_mielke_score(self, c: float = 2.0) -> float:
+    def berry_mielke_score(self) -> float:
         """Berry-Mielke Index (BM).
 
-        Agreement between predictions and observations: one minus the mean paired absolute difference divided by mu, which is c times the mean absolute difference over all prediction-observation pairs.
+        Agreement between predictions and observations: one minus the mean paired absolute difference divided by the mean absolute difference over all prediction-observation pairs.
 
-        Formula: 1 - delta / mu, with delta = mean(|pred_i - obs_i|) and mu = (c / N^2) * sum_j sum_i |pred_j - obs_i|.
-        Range: [1 - N / c, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: mu is 0, which means all values are equal. Exact agreement returns 1.
-
-        Args:
-            c: Scaling constant, a finite number above 0 (default 2.0). It sets the weight of the all-pairs term mu. Other values raise ValueError.
+        Formula: 1 - delta / mu, with delta = (1/N) * sum_i |pred_i - obs_i| and mu = (1/N^2) * sum_i sum_j |pred_j - obs_i|.
+        There is no constant in mu. mu equals the average of delta over all N! ways of pairing the predictions with the observations. So 0 means no better than a random pairing, 1 is a perfect forecast, and below 0 is worse than random pairing.
+        Range: [-1, 1]. Best value: 1. Units: none.
+        The ratio does not change when both series are scaled together, so values are scaled by the largest absolute value first. Huge or tiny values do not overflow or underflow.
+        Undefined (NaN with a warning) when: every value is the same number, which makes mu 0. That case is a perfect forecast and returns 1.
+        Variants: this library used mu = (2 / N^2) * sum_i sum_j |pred_j - obs_i| before 0.2.0, with an argument c for the factor 2. No source supports the factor. It moved "no better than random" from 0 to 0.5. Obs 1, 2 with pred 2, 1 gave 0 there and gives -1 here.
 
         References:
-            Berry and Mielke (1988). A generalization of Cohen's kappa agreement measure to interval measurement and multiple raters. Educational and Psychological Measurement 48:921-933. https://doi.org/10.1177/0013164488484007
+            Berry and Mielke (1988). A generalization of Cohen's kappa agreement measure to interval measurement and multiple raters. Educational and Psychological Measurement 48:921-933. https://doi.org/10.1177/0013164488484007 (full text not read).
+            Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015). New Statistical Indices for Evaluating Model Forecasting Performance. Conference paper, Skiathos Island, Greece, pp. 105-118. https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance
         """
-        _reject_complex(c, "c")
-        if isinstance(c, (bool, np.bool_)) or not np.isscalar(c) or isinstance(c, str) \
-                or not np.isfinite(c) or c <= 0:
-            raise _ArgumentError("c must be finite and > 0")
-        if self.N == 0:
-            return np.nan
-
-        delta = bn.nanmean(np.abs(self.predictions - self.observations))
-        pairwise = np.abs(np.subtract.outer(self.predictions, self.observations))
-        mu = (c / (self.N ** 2)) * np.nansum(pairwise)
-
-        if mu == 0 or np.isnan(mu):
-            return np.nan
-        return 1 - (delta / mu)
+        scale = np.max(np.abs(np.concatenate((self.predictions, self.observations))))
+        if scale == 0:
+            raise _Undefined("every value is the same number")
+        pred = self.predictions / scale
+        obs = self.observations / scale
+        delta = np.mean(np.abs(pred - obs))
+        mu = np.mean(np.abs(np.subtract.outer(pred, obs)))
+        if mu == 0:
+            raise _Undefined("every value is the same number")
+        return float(1 - delta / mu)
 
     @MetricRegistry.register("Distance Correlation", "dCor", "Distance correlation (Székely et al. 2007)")
     def distance_correlation(self) -> float:

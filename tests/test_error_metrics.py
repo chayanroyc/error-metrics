@@ -283,10 +283,8 @@ def test_theils_u2_and_berry_mielke():
     expected_u2 = 1.0
     assert np.isclose(em.theils_u2(), expected_u2)
 
-    delta = np.mean(np.abs(pred - obs))
-    pairwise = np.abs(np.subtract.outer(pred, obs))
-    expected_mu = (2 / (len(obs) ** 2)) * np.sum(pairwise)
-    expected_bm = 1 - delta / expected_mu
+    # Hand value: delta = 1, mu = (1 + 0 + 0 + 1) / 4 = 0.5, so BM = 1 - 1 / 0.5 = -1.
+    expected_bm = -1.0
     assert np.isclose(em.berry_mielke_score(), expected_bm)
 
 def test_sma_metrics(sample_data):

@@ -4617,58 +4617,63 @@ No public parameters.
 - Registered method: `berry_mielke_score`
 - Category: correlation and agreement
 - Return shape: scalar
-- Implemented range: unbounded below through 1, or NaN
+- Implemented range: [-1, 1]
 - Ideal value: 1
 
 #### Implemented behavior
 
-- Formula: 1-mean(|paired prediction-observation|)/((c/N^2)*sum_ij|prediction_j-observation_i|).
+- Formula: 1 - delta / mu, with delta = (1/N) sum_i |pred_i - obs_i| and mu = (1/N^2) sum_i sum_j |pred_j - obs_i|. There is no constant in mu. mu equals the average of delta over all N! pairings of the predictions with the observations, so 0 means no better than random pairing.
 - Preprocessing:
   - Drop nonfinite pairs.
+  - Scale both series by the largest absolute value, which leaves the ratio unchanged.
   - Construct the full N by N cross-distance matrix.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy subtract.outer
-  - Bottleneck nanmean
+  - NumPy mean
 
 #### Parameters
 
-| Name | Default | Accepted types | Validation | Invalid behavior |
-| --- | --- | --- | --- | --- |
-| `c` | `2.0` | Finite real scalars greater than zero, excluding bool | c must be a finite real scalar > 0; bool, string, nonscalar, nonfinite, zero and negative values are rejected. | Raises ValueError with 'c must be finite and > 0'. |
+No public parameters.
 
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed first.
-- Zero inputs or denominators: Zero cross-distance mu (identical constants) returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule; c=0 raises ValueError.
+- Zero inputs or denominators: mu is 0 only when every value is the same number. That is a perfect forecast and returns 1 by rule. Both series are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow and the ratio is unchanged.
 - Negative inputs: Accepted because distances are absolute.
-- Constant series: Identical constants return 1 by rule; unequal constants return 1-1/c.
+- Constant series: Identical constants return 1 by rule; unequal constants (all pred = a, all obs = b, a != b) return 0.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: Berry-Mielke agreement compares paired absolute disagreement with expected disagreement from all cross-pairs, using the conventional factor two.
+- Canonical or reference definition: Kyriakidis et al. (2015) eq 4-6 define BM = 1 - delta / mu, with delta the mean paired absolute difference and mu the mean absolute difference over all N^2 prediction-observation pairs. There is no constant in mu. mu equals the average of delta over all N! pairings of the predictions with the observations. So 0 means no better than random pairing, 1 is perfect, and below 0 is worse than random pairing.
 - References:
-  - [A generalization of Cohen's kappa agreement measure to interval measurement and multiple raters](https://doi.org/10.1177/0013164488484007) — Berry and Mielke (1988), primary. Supports: Develops the interval-scale agreement measure based on observed and expected disagreement.
+  - [A generalization of Cohen's kappa agreement measure to interval measurement and multiple raters](https://doi.org/10.1177/0013164488484007) — Berry and Mielke (1988), primary. Supports: Educational and Psychological Measurement 48:921-933. Full text not read in this audit (Crossref metadata only). Its title names the measure.
+  - [New Statistical Indices for Evaluating Model Forecasting Performance](https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance) — Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015), secondary. Supports: Read. Conference paper, Skiathos Island, Greece, pp. 105-118. Its eq 4-6 define BM = 1 - delta / mu with no constant in mu. The paper cites Berry and Mielke (1992) for it (text only, no reference entry). Its note "c = 2" belongs to the index of agreement d_r.
 - Known variants:
-  - Distance powers and multi-rater formulations vary; runtime exposes the conventional factor as arbitrary parameter c.
+  - This library used mu = (c / N^2) sum_i sum_j |pred_j - obs_i| with c = 2 before 0.2.0, and exposed c as an argument. No source supports the factor. It shifts "no better than random" from 0 to 0.5. Obs 1, 2 with pred 2, 1 gave 0 there and gives -1 here.
 
 #### Characterization and tests
 
-- Ordinary case: [2,4] versus [1,3] has paired delta 1 and cross-distance sum 6; c=2 gives mu=3 and score 2/3.
-- Edge case: c=0 or a negative c raises ValueError; identical constant series return 1 by the perfect-forecast rule.
+- Ordinary case: Obs 1, 2, 3 with pred 1, 3, 2: delta is 2/3, mu is 8/9, so BM is 0.25.
+- Edge case: Obs 0, 0, 1, 1 with pred 1, 1, 0, 0 give -1. Pred 0, 0 with obs -6e307, 6e307 gives 0 with no overflow. Identical constant series return 1 by the perfect-forecast rule.
 - Existing tests:
   - tests/test_error_metrics.py::test_theils_u2_and_berry_mielke
 - Characterization tests:
-  - tests/audit/test_characterization_batch_8.py::test_berry_mielke_uses_cross_distance_matrix_and_parameter_c
+  - tests/audit/test_characterization_batch_8.py::test_berry_mielke_uses_cross_distance_matrix
   - tests/audit/test_characterization_batch_8.py::test_zero_short_constant_and_regression_failure_behaviors
+  - tests/test_formula_fixes.py::test_bm_has_no_factor_two_in_mu
+  - tests/test_formula_fixes.py::test_bm_mu_is_the_average_over_all_pairings
+  - tests/test_formula_fixes.py::test_bm_lower_bound_is_minus_one
+  - tests/test_formula_fixes.py::test_bm_huge_and_tiny_values_do_not_overflow
+  - tests/test_formula_fixes.py::test_bm_argument_c_is_removed
 
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: Runtime computes 1 - delta/mu with the conventional factor c, which is validated as a finite positive scalar.
-  - Impact: Invalid c no longer yields NaN or scores above one.
-  - Recommended future action: Maintain the c validation in future changes.
+  - Evidence: BM now computes 1 - delta / mu as in Kyriakidis et al. (2015) eq 4-6, with no constant in mu. The argument c is removed. Obs 1, 2 with pred 2, 1 gives -1, where the factor 2 gave 0.
+  - Impact: Zero means no better than random pairing and the range is [-1, 1]. Values from before 0.2.0 are higher.
+  - Recommended future action: Read Berry and Mielke (1988) when full text is available.
 
 <a id="metric-dcor"></a>
 ### `dCor` — Distance Correlation

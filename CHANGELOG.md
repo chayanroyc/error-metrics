@@ -2,6 +2,10 @@
 
 ## Unreleased (0.2.0)
 
+### Added
+
+- Metric taxonomy: every record in `audit/metrics.yaml` has a validated `taxonomy` object, and `docs/metric-taxonomy.md` is generated from it with tables of confirmed duplicates, candidate duplicates and literature gaps. `tests/test_taxonomy.py` re-runs the invariance probes against the stored labels.
+
 ### Changed
 
 - Degenerate inputs no longer crash only when `bottleneck` is installed.

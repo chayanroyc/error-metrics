@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 INVENTORY_PATH = ROOT / "audit" / "metrics.yaml"
 REPORT_PATH = ROOT / "docs" / "metric-audit.md"
 FINDINGS_PATH = ROOT / "docs" / "metric-audit-findings.md"
+TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
 SCRIPT_PATH = ROOT / "scripts" / "audit_metrics.py"
 
 
@@ -58,6 +59,29 @@ def valid_complete_record(info):
             "edge_case": "unknown",
         },
         "findings": [],
+        "taxonomy": {
+            "coupling": "paired_point",
+            "aspect": "accuracy",
+            "error_form": "absolute",
+            "scaling": "none",
+            "scaling_order": "not_applicable",
+            "aggregation": "mean",
+            "swap_invariant": True,
+            "penalty_symmetric": True,
+            "properties": {
+                "requires_nonnegative": False,
+                "requires_positive": False,
+                "requires_nonzero_obs": False,
+                "requires_nonzero_mean": False,
+                "requires_time_order": False,
+                "min_n": 1,
+                "outlier_sensitivity": "moderate",
+                "units": "data",
+                "output_shape": "scalar",
+            },
+            "shares_engine_with": [],
+            "note": "",
+        },
     }
 
 
@@ -147,6 +171,7 @@ def test_complete_record_reports_each_missing_field_path():
         f"metrics.{abbreviation}.scientific_basis: missing field",
         f"metrics.{abbreviation}.verification: missing field",
         f"metrics.{abbreviation}.findings: missing field",
+        f"metrics.{abbreviation}.taxonomy: missing field",
     ]
 
 
@@ -165,6 +190,7 @@ def test_complete_record_reports_missing_nested_field_paths():
         "scientific_basis": {},
         "verification": {},
         "findings": [],
+        "taxonomy": {},
     }
 
     errors = audit_metrics.validate_inventory(
@@ -424,3 +450,45 @@ def test_reference_year_rejects_other_strings_null_and_bool():
             "metrics.MB.scientific_basis.references.0.year: "
             "expected integer or 'unknown'"
         ) in validate_single(record)
+
+
+def test_taxonomy_report_is_deterministic_and_committed():
+    audit_metrics = load_audit_module()
+    inventory = audit_metrics.load_inventory(INVENTORY_PATH)
+
+    rendered = audit_metrics.render_taxonomy_markdown(inventory)
+
+    assert rendered == audit_metrics.render_taxonomy_markdown(inventory)
+    assert rendered == TAXONOMY_PATH.read_text()
+    assert "\u2014" not in rendered
+
+
+def test_taxonomy_rules_reject_inconsistent_labels():
+    info = next(iter(MetricRegistry.get_all_metrics().values()))
+    cases = {
+        "coupling": ("unpaired", "aggregation: expected not_applicable"),
+        "scaling": ("observations", "scaling_order: a scaled paired_point"),
+        "aspect": ("summary", "'summary' is for univariate"),
+        "shares_engine_with": (["NOPE"], "not a registered metric"),
+    }
+    for field, (value, message) in cases.items():
+        record = valid_complete_record(info)
+        record["taxonomy"][field] = value
+        assert any(message in error for error in validate_single(record)), field
+
+    record = valid_complete_record(info)
+    record["taxonomy"]["extra"] = 1
+    assert any("extra: unexpected field" in e for e in validate_single(record))
+
+
+def test_taxonomy_engine_sharing_must_be_symmetric():
+    audit_metrics = load_audit_module()
+    inventory = audit_metrics.load_inventory(INVENTORY_PATH)
+    broken = deepcopy(inventory)
+    broken["metrics"]["MAE"]["taxonomy"]["shares_engine_with"] = ["MAGE"]
+
+    errors = audit_metrics.validate_inventory(
+        broken, MetricRegistry.get_all_metrics()
+    )
+
+    assert any("does not list CRPS back" in error for error in errors)

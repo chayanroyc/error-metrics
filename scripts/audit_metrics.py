@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Mapping
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY_PATH = ROOT / "audit" / "metrics.yaml"
 REPORT_PATH = ROOT / "docs" / "metric-audit.md"
+TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
 FINDINGS_PATH = ROOT / "docs" / "metric-audit-findings.md"
 
 PENDING_FIELDS = ("status", "name", "method")
@@ -23,6 +24,7 @@ COMPLETE_FIELDS = PENDING_FIELDS + (
     "scientific_basis",
     "verification",
     "findings",
+    "taxonomy",
 )
 CATEGORIES = {
     "core error",
@@ -102,6 +104,64 @@ FINDING_PRIORITY = {
     "consistent": "Low",
 }
 
+TAXONOMY_FIELDS = (
+    "coupling",
+    "aspect",
+    "error_form",
+    "scaling",
+    "scaling_order",
+    "aggregation",
+    "swap_invariant",
+    "penalty_symmetric",
+    "properties",
+    "shares_engine_with",
+    "note",
+)
+TAXONOMY_PROPERTY_FIELDS = (
+    "requires_nonnegative",
+    "requires_positive",
+    "requires_nonzero_obs",
+    "requires_nonzero_mean",
+    "requires_time_order",
+    "min_n",
+    "outlier_sensitivity",
+    "units",
+    "output_shape",
+)
+TAXONOMY_BOOLEAN_PROPERTIES = TAXONOMY_PROPERTY_FIELDS[:5]
+TAXONOMY_VALUES = {
+    "coupling": {
+        "unpaired", "paired_point", "paired_pattern", "sequential", "mixed",
+        "univariate",
+    },
+    "aspect": {
+        "accuracy", "bias", "spread", "association", "distribution_shape",
+        "composite", "decomposed", "summary",
+    },
+    "error_form": {
+        "signed", "absolute", "squared", "log_ratio", "hit_rate", "rank",
+        "distribution_distance", "dependence", "moments", "not_applicable",
+    },
+    "scaling": {
+        "none", "observations", "pred_plus_obs", "obs_spread_or_mean_baseline",
+        "persistence_baseline", "dimensionless_by_construction",
+    },
+    "scaling_order": {"per_point", "after_aggregation", "not_applicable"},
+    "aggregation": {
+        "mean", "median", "geometric_mean", "sum", "max", "not_applicable",
+    },
+}
+TAXONOMY_PROPERTY_VALUES = {
+    "outlier_sensitivity": {"high", "moderate", "low"},
+    "units": {"data", "squared_data", "percent", "none", "mixed"},
+    "output_shape": {"scalar", "additive_tuple", "tuple"},
+}
+# Scalings that divide by a reference quantity. Only these can have a scaling order.
+TAXONOMY_SCALED = {
+    "observations", "pred_plus_obs", "obs_spread_or_mean_baseline",
+    "persistence_baseline",
+}
+
 
 def load_inventory(path: Path) -> Dict[str, Any]:
     """Load the JSON-compatible YAML inventory at *path*."""
@@ -141,6 +201,79 @@ def _validate_object(
         return False
     _validate_exact_keys(value, expected, path, errors)
     return True
+
+
+def _validate_taxonomy(
+    taxonomy: Any, path: str, registry: Mapping[str, Any], errors: List[str]
+) -> None:
+    if not _validate_object(taxonomy, TAXONOMY_FIELDS, path, errors):
+        return
+    for field, allowed in TAXONOMY_VALUES.items():
+        if field in taxonomy and taxonomy[field] not in allowed:
+            errors.append(f"{path}.{field}: unknown value {taxonomy[field]!r}")
+    coupling = taxonomy.get("coupling")
+    univariate = coupling == "univariate"
+    if (taxonomy.get("aspect") == "summary") != univariate:
+        errors.append(f"{path}.aspect: 'summary' is for univariate metrics only")
+    for field in ("swap_invariant", "penalty_symmetric"):
+        value = taxonomy.get(field)
+        if univariate and value is not None:
+            errors.append(f"{path}.{field}: expected null for a univariate metric")
+        if not univariate and field in taxonomy and type(value) is not bool:
+            errors.append(f"{path}.{field}: expected boolean")
+    paired_point = coupling == "paired_point"
+    aggregation = taxonomy.get("aggregation")
+    if paired_point and aggregation == "not_applicable":
+        errors.append(f"{path}.aggregation: a paired_point metric needs an aggregation")
+    if not paired_point and aggregation not in (None, "not_applicable"):
+        errors.append(f"{path}.aggregation: expected not_applicable unless coupling is paired_point")
+    scaling_order = taxonomy.get("scaling_order")
+    if paired_point and taxonomy.get("scaling") in TAXONOMY_SCALED:
+        if scaling_order == "not_applicable":
+            errors.append(f"{path}.scaling_order: a scaled paired_point metric needs per_point or after_aggregation")
+    elif scaling_order not in (None, "not_applicable"):
+        errors.append(f"{path}.scaling_order: expected not_applicable unless a paired_point metric is scaled")
+    properties = taxonomy.get("properties")
+    if _validate_object(properties, TAXONOMY_PROPERTY_FIELDS, f"{path}.properties", errors):
+        for field in TAXONOMY_BOOLEAN_PROPERTIES:
+            if field in properties and type(properties[field]) is not bool:
+                errors.append(f"{path}.properties.{field}: expected boolean")
+        min_n = properties.get("min_n")
+        if "min_n" in properties and (type(min_n) is not int or min_n < 1):
+            errors.append(f"{path}.properties.min_n: expected integer >= 1")
+        for field, allowed in TAXONOMY_PROPERTY_VALUES.items():
+            if field in properties and properties[field] not in allowed:
+                errors.append(f"{path}.properties.{field}: unknown value {properties[field]!r}")
+    if "note" in taxonomy:
+        _validate_string(taxonomy["note"], f"{path}.note", errors)
+    partners = taxonomy.get("shares_engine_with")
+    if "shares_engine_with" in taxonomy:
+        _validate_string_list(partners, f"{path}.shares_engine_with", errors)
+        if isinstance(partners, list):
+            for name in partners:
+                if isinstance(name, str) and name not in registry:
+                    errors.append(f"{path}.shares_engine_with: {name!r} is not a registered metric")
+
+
+def _validate_engine_symmetry(
+    metrics: Mapping[str, Any], errors: List[str]
+) -> None:
+    for abbreviation, record in metrics.items():
+        taxonomy = record.get("taxonomy") if isinstance(record, dict) else None
+        partners = taxonomy.get("shares_engine_with") if isinstance(taxonomy, dict) else None
+        if not isinstance(partners, list):
+            continue
+        if abbreviation in partners:
+            errors.append(f"metrics.{abbreviation}.taxonomy.shares_engine_with: lists itself")
+        for name in partners:
+            other = metrics.get(name) if isinstance(name, str) else None
+            other_tax = other.get("taxonomy") if isinstance(other, dict) else None
+            if isinstance(other_tax, dict) and isinstance(other_tax.get("shares_engine_with"), list):
+                if abbreviation not in other_tax["shares_engine_with"]:
+                    errors.append(
+                        f"metrics.{abbreviation}.taxonomy.shares_engine_with: "
+                        f"{name} does not list {abbreviation} back"
+                    )
 
 
 def validate_inventory(
@@ -282,6 +415,8 @@ def validate_inventory(
                             )
                     if isinstance(reference.get("type"), str) and reference["type"] not in REFERENCE_TYPES:
                         errors.append(f"{reference_path}.type: unknown source quality")
+            if "taxonomy" in record:
+                _validate_taxonomy(record["taxonomy"], f"{path}.taxonomy", registry, errors)
             findings = record.get("findings")
             if "findings" in record and not isinstance(findings, list):
                 errors.append(f"{path}.findings: expected list")
@@ -300,6 +435,7 @@ def validate_inventory(
                     if isinstance(finding.get("type"), str) and finding["type"] not in FINDING_TYPES:
                         errors.append(f"{finding_path}.type: unknown finding type")
 
+    _validate_engine_symmetry(metrics, errors)
     return errors
 
 
@@ -578,6 +714,168 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+TAXONOMY_ASPECT_ORDER = (
+    "accuracy", "bias", "spread", "association", "distribution_shape",
+    "composite", "decomposed", "summary",
+)
+TAXONOMY_TABLE_AXES = (
+    "coupling", "error_form", "scaling", "scaling_order", "aggregation",
+    "swap_invariant", "penalty_symmetric",
+)
+TAXONOMY_SIGNATURE_AXES = TAXONOMY_TABLE_AXES[:]
+
+
+def _taxonomy_cell(value: Any) -> str:
+    if value is None:
+        return "n/a"
+    if value is True:
+        return "yes"
+    if value is False:
+        return "no"
+    return f"`{value}`"
+
+
+def _taxonomy_link(abbreviation: str) -> str:
+    return f"[`{abbreviation}`](metric-audit.md#metric-{abbreviation.lower()})"
+
+
+def _engine_groups(metrics: Mapping[str, Any]) -> List[List[str]]:
+    groups: List[List[str]] = []
+    seen = set()
+    for abbreviation, record in metrics.items():
+        partners = record["taxonomy"]["shares_engine_with"]
+        if abbreviation in seen or not partners:
+            continue
+        group = [abbreviation] + [name for name in partners if name in metrics]
+        seen.update(group)
+        groups.append(group)
+    return groups
+
+
+def _candidate_duplicate_groups(metrics: Mapping[str, Any]) -> List[List[str]]:
+    engine_of = {}
+    for index, group in enumerate(_engine_groups(metrics)):
+        for name in group:
+            engine_of[name] = index
+    by_signature: Dict[tuple, List[str]] = {}
+    for abbreviation, record in metrics.items():
+        taxonomy = record["taxonomy"]
+        if taxonomy["coupling"] == "univariate":
+            continue
+        signature = tuple(taxonomy[axis] for axis in TAXONOMY_SIGNATURE_AXES)
+        by_signature.setdefault(signature, []).append(abbreviation)
+    groups = []
+    for members in by_signature.values():
+        if len(members) < 2:
+            continue
+        engines = {engine_of.get(name, ("alone", name)) for name in members}
+        if len(engines) == 1:
+            continue
+        groups.append(members)
+    return groups
+
+
+TAXONOMY_INTRO = """# Metric Taxonomy
+
+This page is generated from the `taxonomy` object of each record in `audit/metrics.yaml`. It helps a reader choose between metrics that look alike and shows where the library overlaps itself or leaves gaps. Each answer describes what this library computes by default, not other definitions of the same name.
+
+## What each axis means
+
+- **coupling**: how predictions and observations are matched. `unpaired` compares the two series as distributions or summaries and ignores the pairing (Bennett et al. 2013, section 4.1). `paired_point` forms point-by-point errors (section 4.2). `paired_pattern` compares co-variation over the whole series, such as correlation (section 4.3). `sequential` uses time order. `mixed` combines parts with different coupling. `univariate` reads one series and is not a comparison.
+- **aspect**: which part of the mismatch is measured: accuracy, bias, spread, association, distribution shape, a composite score, a decomposition returned in parts, or a plain summary (Murphy 1988; Gupta et al. 2009).
+- **error_form**: the form of the discrepancy: signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, or moments such as means, SDs and correlation (Botchkarev 2019, point distances D1 to D5; Bennett et al. 2013, Table 3 for hit rates).
+- **scaling**: what the error is divided by or compared against: nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in NSE), a no-change persistence baseline (as in MASE), or dimensionless by construction (Botchkarev 2019, N1 to N5; Hyndman and Koehler 2006).
+- **scaling_order**: for scaled point-by-point metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` covers unscaled and dimensionless metrics and metrics that are not point-by-point.
+- **aggregation**: how point errors are combined (mean, median, sum, and so on). Only point-by-point metrics have one.
+- **swap_invariant**: whether swapping predictions and observations leaves the value unchanged.
+- **penalty_symmetric**: whether over-prediction and under-prediction of the same size are penalised equally.
+
+Sources: Hyndman and Koehler (2006), International Journal of Forecasting 22(4):679-688. Botchkarev (2019), Interdisciplinary Journal of Information, Knowledge, and Management 14:45-76, doi 10.28945/4184. Bennett et al. (2013), Environmental Modelling and Software 40:1-20, doi 10.1016/j.envsoft.2012.09.011, sections 4.1 to 4.3. Murphy (1988). Gupta et al. (2009).
+
+How the answers were obtained: the four invariance answers (unpaired and paired_pattern coupling, swap_invariant, penalty_symmetric) are measured by running the code, and `tests/test_taxonomy.py` repeats those runs so the labels stay true if the code changes. All other answers were labelled independently by two reviewers and then reconciled. Each record also stores the data requirements and the output shape under `properties`.
+"""
+
+
+def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
+    """Render the metric taxonomy tables, duplicate lists and gap list."""
+    metrics = inventory["metrics"]
+    lines = [TAXONOMY_INTRO.rstrip("\n"), "", "## All metrics by aspect", ""]
+    header = ["Metric"] + [axis.replace("_", " ") for axis in TAXONOMY_TABLE_AXES]
+    for aspect in TAXONOMY_ASPECT_ORDER:
+        members = [
+            abbreviation
+            for abbreviation, record in metrics.items()
+            if record["taxonomy"]["aspect"] == aspect
+        ]
+        if not members:
+            continue
+        lines.extend([f"### {aspect.replace('_', ' ').capitalize()} ({len(members)})", ""])
+        lines.append("| " + " | ".join(header) + " |")
+        lines.append("| " + " | ".join("---" for _ in header) + " |")
+        for abbreviation in members:
+            taxonomy = metrics[abbreviation]["taxonomy"]
+            cells = [_taxonomy_link(abbreviation)] + [
+                _taxonomy_cell(taxonomy[axis]) for axis in TAXONOMY_TABLE_AXES
+            ]
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.append("")
+
+    lines.extend(
+        [
+            "## Confirmed duplicates",
+            "",
+            "These metrics share one computation engine, stated in their docstrings and checked by the audit. Each group differs only by scale, a flag, or a special-case rule.",
+            "",
+        ]
+    )
+    for group in _engine_groups(metrics):
+        lines.append("- " + ", ".join(_taxonomy_link(name) for name in group))
+    lines.extend(
+        [
+            "",
+            "## Candidate duplicates (unconfirmed)",
+            "",
+            "Non-univariate metrics with the same answer on coupling, error_form, scaling, scaling_order, aggregation, swap_invariant and penalty_symmetric, excluding groups that already share one engine. Agreement on these axes does not mean the values are equal; it only marks metrics worth comparing. This list is generated.",
+            "",
+        ]
+    )
+    candidates = _candidate_duplicate_groups(metrics)
+    if candidates:
+        for group in candidates:
+            first = metrics[group[0]]["taxonomy"]
+            lines.append(
+                "- "
+                + ", ".join(_taxonomy_link(name) for name in group)
+                + f" (coupling {_taxonomy_cell(first['coupling'])}, error form {_taxonomy_cell(first['error_form'])}, scaling {_taxonomy_cell(first['scaling'])})"
+            )
+    else:
+        lines.append("None.")
+    lines.extend(
+        [
+            "",
+            "### Known algebraic relations",
+            "",
+            "Each relation below was checked against the code on random positive data. They are written by hand.",
+            "",
+            "- LCE = 1 - RAE. Both divide the sum of absolute errors by the sum of absolute deviations of the observations from their mean.",
+            "- R2 = R squared.",
+            "- NNSE = 1 / (2 - NSE).",
+            "- sMAPE = 100 * FAE when prediction and observation values are all positive. For mixed signs the two denominators differ.",
+            "- MFB and FB differ only in how a (0, 0) pair is handled: MFB counts it as 0, FB leaves it out of the mean. Without such pairs they are equal. MFE and FAE have the same relation.",
+            "",
+            "## Gaps named in the literature",
+            "",
+            "The library has no metric for these. Each absence was checked in `error_metrics/core.py`.",
+            "",
+            "- Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.",
+            "- Event-based scores: no hits, misses, false alarms or peak-error metrics (Bennett et al. 2013, Table 3, items 3.3 to 3.9). `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores.",
+            "- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` scale after aggregation, and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
 def _live_registry() -> Mapping[str, Any]:
     sys.path.insert(0, str(ROOT))
     from error_metrics import MetricRegistry
@@ -599,11 +897,14 @@ def _validate_command() -> int:
 def _render_command(check: bool, write: bool) -> int:
     rendered = render_markdown(load_inventory(INVENTORY_PATH))
     findings_rendered = render_findings_markdown(load_inventory(INVENTORY_PATH))
+    taxonomy_rendered = render_taxonomy_markdown(load_inventory(INVENTORY_PATH))
     if write:
         REPORT_PATH.write_text(rendered, encoding="utf-8")
         FINDINGS_PATH.write_text(findings_rendered, encoding="utf-8")
+        TAXONOMY_PATH.write_text(taxonomy_rendered, encoding="utf-8")
         print(f"Wrote {REPORT_PATH.relative_to(ROOT)}")
         print(f"Wrote {FINDINGS_PATH.relative_to(ROOT)}")
+        print(f"Wrote {TAXONOMY_PATH.relative_to(ROOT)}")
         return 0
     if check:
         if not REPORT_PATH.is_file() or REPORT_PATH.read_text(encoding="utf-8") != rendered:
@@ -612,8 +913,12 @@ def _render_command(check: bool, write: bool) -> int:
         if not FINDINGS_PATH.is_file() or FINDINGS_PATH.read_text(encoding="utf-8") != findings_rendered:
             print(f"Out of date: {FINDINGS_PATH.relative_to(ROOT)}")
             return 1
+        if not TAXONOMY_PATH.is_file() or TAXONOMY_PATH.read_text(encoding="utf-8") != taxonomy_rendered:
+            print(f"Out of date: {TAXONOMY_PATH.relative_to(ROOT)}")
+            return 1
         print(f"Up to date: {REPORT_PATH.relative_to(ROOT)}")
         print(f"Up to date: {FINDINGS_PATH.relative_to(ROOT)}")
+        print(f"Up to date: {TAXONOMY_PATH.relative_to(ROOT)}")
         return 0
     raise AssertionError("render mode not selected")
 

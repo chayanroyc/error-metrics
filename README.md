@@ -75,6 +75,10 @@ print(metrics.get_metrics(["MAE", "RMSE", "MBF"]))
 default, as plain Python floats. An unknown
 abbreviation raises `ValueError` and names the closest matches.
 
+## Choosing metrics
+
+[docs/metric-taxonomy.md](docs/metric-taxonomy.md) classifies every metric by how it matches predictions to observations, which aspect of the mismatch it measures, how it is scaled, and whether it is symmetric. It also lists metrics that share an engine, candidate duplicates, and gaps named in the literature.
+
 ## Which metric should I use?
 
 No metric is a universal winner. Start with the goal closest to your evaluation

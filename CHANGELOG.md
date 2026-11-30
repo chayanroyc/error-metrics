@@ -91,6 +91,8 @@ Each metric now computes its published formula. Example values are old -> new.
 - `BVdecomposition` (`bias_variance_decomposition()`): MSE split into squared bias and error variance, returns (MSE, Bias^2, Var(e)). Hodson, Over and Foks (2021), eq 13.
 - `BDSdecomposition` (`bias_distribution_sequence_decomposition()`): MSE split into squared bias, a distribution part (wrong values) and a sequence part (wrong order), returns (MSE, Bias^2, Distribution, Sequence). Hodson et al. (2021), eq 23-31.
 - `QuantileDecomposition` (`quantile_decomposition(n_bins=4)`): MSE split by observation quantile bins, returns (MSE, share_1, ..., share_k). Hodson et al. (2021), eq 32-35.
+- `MAEdecomposition` (`mae_decomposition()`): MAE shared among bias, proportionality and unsystematic parts, returns (MAE, MAE_b, MAE_p, MAE_u). Robeson and Willmott (2023), eq 8-17.
+- `MSEsystematic` (`mse_systematic_unsystematic()`): MSE split into systematic and unsystematic parts from the OLS fit of predictions on observations, returns (MSE, MSE_s, MSE_u). Willmott (1981); Robeson and Willmott (2023), eq 4-6.
 - Warnings when a metric gets data it is not made for: negative values (FB,
   FAE, FAC2, FoM, KLD), opposite-sign means (NMSE), a negative observation mean
   (RMSD, MAD, SD), skipped zero observations (MAPE, RE, MNAE, MPE, MNB), fewer

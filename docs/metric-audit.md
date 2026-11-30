@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 88
-- Completed: 88
+- Total registered metrics: 90
+- Completed: 90
 - Pending: 0
 
 ### Metrics by category
@@ -15,7 +15,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | bias | 8 | 9 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 11 |
-| diagnostic and decomposition | 5 | 5 |
+| diagnostic and decomposition | 7 | 7 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 18 | 16 |
 | normalized and relative error | 20 | 20 |
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 64 | Low |
+| `consistent` | 66 | Low |
 
 ## bias
 
@@ -162,6 +162,8 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`BVdecomposition`](#metric-bvdecomposition) | Bias-Variance Decomposition | `bias_variance_decomposition` | complete |
 | [`BDSdecomposition`](#metric-bdsdecomposition) | Bias-Distribution-Sequence Decomposition | `bias_distribution_sequence_decomposition` | complete |
 | [`QuantileDecomposition`](#metric-quantiledecomposition) | Quantile Decomposition | `quantile_decomposition` | complete |
+| [`MAEdecomposition`](#metric-maedecomposition) | MAE Decomposition | `mae_decomposition` | complete |
+| [`MSEsystematic`](#metric-msesystematic) | Systematic and Unsystematic MSE | `mse_systematic_unsystematic` | complete |
 
 ## trend and direction
 
@@ -5451,4 +5453,120 @@ No public parameters.
 - `consistent`
   - Evidence: The docstring states the bin rule, the total-N share, the tie rule, the default of 4, the fewer-points warning and the variable tuple length.
   - Impact: Callers can read how the groups are formed and why the shares add up to the MSE.
+  - Recommended future action: None.
+
+<a id="metric-maedecomposition"></a>
+### `MAEdecomposition` — MAE Decomposition
+
+- Registered method: `mae_decomposition`
+- Category: diagnostic and decomposition
+- Return shape: 4-tuple (MAE, MAE_b, MAE_p, MAE_u)
+- Implemented range: each component [0, inf)
+- Ideal value: (0, 0, 0, 0)
+
+#### Implemented behavior
+
+- Formula: P_hat = OLS fit of P on O; MBE = mean(P) - mean(O); b = |MBE|; p_i = |P_hat_i - MBE - O_i|; u_i = |P_i - P_hat_i|; MAE_x = (1/N) sum_i w_i / (b + p_i + u_i) * |P_i - O_i| for w = b, p_i, u_i; points with b + p_i + u_i = 0 are left out of the sums; MAE = MAE_b + MAE_p + MAE_u.
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (0, 0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy mean, sum, abs
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. Overflowing values give NaN with a MetricWarning.
+- Zero inputs or denominators: Points with b + p_i + u_i = 0 have error 0 and are excluded from the sums while N stays the total; the authors' S1 R and Matlab code returns NaN there. Exact agreement returns (0, 0, 0, 0) by rule.
+- Negative inputs: Accepted.
+- Constant series: Constant observations give NaN with a MetricWarning (the slope is undefined); constant predictions are defined.
+- No data after preprocessing: Construction raises ValueError. Fewer than 2 points gives NaN with a MetricWarning.
+
+#### Scientific basis
+
+- Canonical or reference definition: Each point's absolute error is shared among the bias, the proportionality error and the unsystematic scatter in proportion to their per-point sizes; the shares average to the MAE parts.
+- References:
+  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774) — Robeson and Willmott (2023), primary. Supports: Eq 8-17 define the per-point bias, proportional and unsystematic weights and the MAE parts.
+  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components, S1 File (R and Matlab functions)](https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0279774.s001) — Robeson and Willmott (2023), primary. Supports: Reference code mae_decomp. It does not exclude points with b + p + u = 0 and returns NaN there.
+- Known variants:
+  - MSEsystematic is the squared-error counterpart.
+
+#### Characterization and tests
+
+- Ordinary case: Observations [-3,-2,2,3,4,5] and predictions [0,-4,0,1,4,2] give MAE 2 and parts 0.670, 0.633, 0.697 (Table 1).
+- Edge case: Constant observations give NaN with a warning; exact agreement returns (0, 0, 0, 0) without a warning.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_robeson_willmott.py::test_table_1_mae_decomposition
+  - tests/test_robeson_willmott.py::test_table_1_intermediate_rows
+  - tests/test_robeson_willmott.py::test_mae_matches_numpy_port_of_s1_code
+  - tests/test_robeson_willmott.py::test_parts_sum_to_total_and_are_nonnegative
+  - tests/test_robeson_willmott.py::test_zero_denominator_points_are_excluded
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring gives the weights, the total-N rule, the exclusion of zero-denominator points and the difference from the authors' S1 code.
+  - Impact: Callers can read how each point's error is shared and when the result is undefined.
+  - Recommended future action: None.
+
+<a id="metric-msesystematic"></a>
+### `MSEsystematic` — Systematic and Unsystematic MSE
+
+- Registered method: `mse_systematic_unsystematic`
+- Category: diagnostic and decomposition
+- Return shape: 3-tuple (MSE, MSE_s, MSE_u)
+- Implemented range: each component [0, inf)
+- Ideal value: (0, 0, 0)
+
+#### Implemented behavior
+
+- Formula: P_hat = OLS fit of P on O; MSE = mean((P - O)^2); MSE_s = mean((P_hat - O)^2); MSE_u = mean((P - P_hat)^2); MSE = MSE_s + MSE_u, population form.
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy mean, sum
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. Overflowing values give NaN with a MetricWarning.
+- Zero inputs or denominators: The OLS slope divides by the observation variance; constant observations give NaN with a MetricWarning. Exact agreement returns (0, 0, 0) by rule.
+- Negative inputs: Accepted.
+- Constant series: Constant observations give NaN with a MetricWarning; constant predictions are defined.
+- No data after preprocessing: Construction raises ValueError. Fewer than 2 points gives NaN with a MetricWarning.
+
+#### Scientific basis
+
+- Canonical or reference definition: The MSE equals the mean squared distance of the OLS line from the observations plus the mean squared scatter of the predictions around the line.
+- References:
+  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213) — Willmott (1981), primary. Supports: Splits the MSE into systematic and unsystematic parts by regressing predictions on observations.
+  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774) — Robeson and Willmott (2023), primary. Supports: Eq 4-6 restate the systematic and unsystematic MSE.
+- Known variants:
+  - MSDdecomposition (Gauch et al. 2003) regresses observations on predictions and splits into bias, nonunity slope and lack of correlation.
+
+#### Characterization and tests
+
+- Ordinary case: Observations [-3,-2,2,3,4,5] and predictions [0,-4,0,1,4,2] give MSE 5, MSE_s 2.37, MSE_u 2.63 (Table 1).
+- Edge case: Constant observations give NaN with a warning; exact agreement returns (0, 0, 0) without a warning.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_robeson_willmott.py::test_table_1_mse_systematic
+  - tests/test_robeson_willmott.py::test_parts_sum_to_total_and_are_nonnegative
+  - tests/test_robeson_willmott.py::test_undefined_cases_return_nan_with_warning
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring gives the formula, the tuple order and the difference from MSDdecomposition.
+  - Impact: Callers can tell the two decompositions apart.
   - Recommended future action: None.

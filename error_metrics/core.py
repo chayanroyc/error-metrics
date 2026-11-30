@@ -251,6 +251,7 @@ _BEST_VALUES = {
     "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "PCD": 1.0,
     "BVdecomposition": (0.0, 0.0, 0.0), "BDSdecomposition": (0.0, 0.0, 0.0, 0.0),
     "QuantileDecomposition": (0.0,) * 5,
+    "MAEdecomposition": (0.0, 0.0, 0.0, 0.0), "MSEsystematic": (0.0, 0.0, 0.0),
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -2923,6 +2924,75 @@ class ErrorMetrics:
         count = len(squared)
         shares = [float(np.sum(group)) / count for group in np.array_split(squared, n_bins)]
         return (float(np.sum(squared)) / count, *shares)
+
+    def _ols_fit_of_pred_on_obs(self) -> np.ndarray:
+        """OLS fit of the predictions on the observations, P_hat = a + s * O.
+
+        Used by MAEdecomposition and MSEsystematic. Undefined when there are
+        fewer than 2 points or the observations are constant (no slope).
+        """
+        if self.N < 2:
+            raise _Undefined("there are fewer than 2 points, so no regression line exists")
+        obs, pred = self.observations, self.predictions
+        if np.all(obs == obs[0]):
+            raise _Undefined("the observations are constant, so the slope of the predictions on the observations is undefined")
+        obs_dev = obs - np.mean(obs)
+        slope = np.sum(obs_dev * (pred - np.mean(pred))) / np.sum(obs_dev ** 2)
+        intercept = np.mean(pred) - slope * np.mean(obs)
+        return intercept + slope * obs
+
+    @MetricRegistry.register("MAE Decomposition", "MAEdecomposition", "Mean absolute error split into bias, proportionality and unsystematic parts (Robeson and Willmott 2023)")
+    def mae_decomposition(self) -> Tuple[float, float, float, float]:
+        """MAE Decomposition (MAEdecomposition).
+
+        Shares each point's absolute error among three sources: the overall bias, the proportionality error (the slope of the predictions on the observations is not 1) and the unsystematic scatter around the regression line. The shares are in proportion to the size of each source at that point, and the three parts add up to the MAE. Points with no error add nothing. It is the absolute-error counterpart of MSEsystematic.
+
+        Formula: MAE = MAE_b + MAE_p + MAE_u, with P_hat = a + s * O the OLS fit of the predictions on the observations, MBE = mean(P) - mean(O), and per point
+            b = |MBE|, p_i = |P_hat_i - MBE - O_i|, u_i = |P_i - P_hat_i|
+            MAE_x = (1 / N) * sum_i [w_i / (b + p_i + u_i)] * |P_i - O_i|, with w = b, p_i, u_i for x = b, p, u.
+        N is the total number of pairs. A point with b + p_i + u_i = 0 has error 0 and is left out of the sums, as the paper states. The authors' S1 File R and Matlab code does not leave it out and returns NaN in that case.
+        Returns: the tuple (MAE, MAE_b, MAE_p, MAE_u).
+        Range: each part is nonnegative. Best value: (0, 0, 0, 0). Units: data units.
+        Undefined (NaN with a warning) when: the observations are constant (the slope of the predictions on the observations is undefined), or there are fewer than 2 points. Exact agreement returns (0, 0, 0, 0).
+
+        References:
+            Robeson and Willmott (2023). Decomposition of the mean absolute error (MAE) into systematic and unsystematic components. PLoS ONE 18(2):e0279774, eq 8-17. https://doi.org/10.1371/journal.pone.0279774
+            Robeson and Willmott (2023). S1 File, R and Matlab functions. https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0279774.s001
+        """
+        fitted = self._ols_fit_of_pred_on_obs()
+        obs, pred = self.observations, self.predictions
+        abs_error = np.abs(pred - obs)
+        mbe = np.mean(pred) - np.mean(obs)
+        bias = np.full(self.N, abs(mbe))
+        proportional = np.abs(fitted - mbe - obs)
+        unsystematic = np.abs(pred - fitted)
+        total = bias + proportional + unsystematic
+        used = total > 0
+        scaled = np.zeros(self.N)
+        scaled[used] = abs_error[used] / total[used]
+        return (float(np.mean(abs_error)), float(np.mean(bias * scaled)),
+                float(np.mean(proportional * scaled)), float(np.mean(unsystematic * scaled)))
+
+    @MetricRegistry.register("Systematic and Unsystematic MSE", "MSEsystematic", "Mean squared error split into systematic and unsystematic parts (Willmott 1981)")
+    def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
+        """Systematic and Unsystematic MSE (MSEsystematic).
+
+        Splits the mean squared error into a systematic part, the error of the regression line against the observations, and an unsystematic part, the scatter of the predictions around that line. The two parts add up to the MSE.
+
+        Formula: MSE = MSE_s + MSE_u, with P_hat = a + s * O the OLS fit of the predictions on the observations, MSE = mean((P - O)^2), MSE_s = mean((P_hat - O)^2) and MSE_u = mean((P - P_hat)^2). The sum rule holds exactly because the OLS residuals are uncorrelated with O and P_hat.
+        Returns: the tuple (MSE, MSE_s, MSE_u).
+        Range: each part is nonnegative. Best value: (0, 0, 0). Units: squared data units.
+        Differs from MSDdecomposition (Gauch et al. 2003), which regresses the observations on the predictions and splits into bias, nonunity slope and lack of correlation.
+        Undefined (NaN with a warning) when: the observations are constant (the slope of the predictions on the observations is undefined), or there are fewer than 2 points. Exact agreement returns (0, 0, 0).
+
+        References:
+            Willmott (1981). On the validation of models. Physical Geography 2(2):184-194. https://doi.org/10.1080/02723646.1981.10642213
+            Robeson and Willmott (2023). Decomposition of the mean absolute error (MAE) into systematic and unsystematic components. PLoS ONE 18(2):e0279774, eq 4-6. https://doi.org/10.1371/journal.pone.0279774
+        """
+        fitted = self._ols_fit_of_pred_on_obs()
+        obs, pred = self.observations, self.predictions
+        return (float(np.mean((pred - obs) ** 2)), float(np.mean((fitted - obs) ** 2)),
+                float(np.mean((pred - fitted) ** 2)))
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

@@ -16,7 +16,7 @@ import pytest
 
 import error_metrics.core as core
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
-from error_metrics.core import _BEST_VALUES, _sum_is_zero
+from error_metrics.core import _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
 
 ROOT = Path(__file__).resolve().parents[1]
 EXEMPT = {"IQR", "STD", "MEAN", "MEDIAN", "Gini"}
@@ -75,6 +75,14 @@ DOMAIN_WARNINGS = {
 }
 
 
+def _expected(abbr, result):
+    """Best value as a tuple. A metric with a trailing count keeps the count it returned."""
+    best = _BEST_VALUES[abbr]
+    if abbr in _BEST_THEN_COUNT:
+        return tuple(float(b) for b in best) + (result[-1],)
+    return tuple(float(b) for b in best) if isinstance(best, tuple) else (float(best),)
+
+
 def _call(abbr, em):
     return MetricRegistry.get_metric(abbr).function(em)
 
@@ -112,8 +120,7 @@ def test_best_values_match_the_audit_inventory_ideals():
 def test_perfect_varying_forecast_gives_best_value_without_warning(abbr):
     em = ErrorMetrics(*PERFECT_CASES["varying"])
     result, caught = _records(abbr, em)
-    best = _BEST_VALUES[abbr]
-    assert tuple(_values(result)) == (tuple(float(b) for b in best) if isinstance(best, tuple) else (float(best),))
+    assert tuple(_values(result)) == _expected(abbr, _values(result))
     if abbr in UNDEFINED_ON_PERFECT_VARYING:
         assert [w.category for w in caught] == [MetricWarning]
         assert "predictions equal the observations" in str(caught[0].message)
@@ -126,8 +133,7 @@ def test_perfect_varying_forecast_gives_best_value_without_warning(abbr):
 def test_perfect_constant_and_zero_forecasts_give_best_value(abbr, case):
     em = ErrorMetrics(*PERFECT_CASES[case])
     result, caught = _records(abbr, em)
-    best = _BEST_VALUES[abbr]
-    assert tuple(_values(result)) == (tuple(float(b) for b in best) if isinstance(best, tuple) else (float(best),))
+    assert tuple(_values(result)) == _expected(abbr, _values(result))
     assert all(w.category is MetricWarning for w in caught)
     assert len(caught) <= 1
 

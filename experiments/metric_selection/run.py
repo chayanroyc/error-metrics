@@ -19,6 +19,9 @@ import generate as G
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS = os.path.join(HERE, "results")
 EXCLUDED = {"MEAN", "MEDIAN", "STD", "IQR", "Gini"}  # no fixed ideal (see _BEST_VALUES)
+# PeakTiming was added after this experiment ran; its default window and distance (3, 100)
+# do not suit the 365-step season here, so the stored results keep the original 143 outputs.
+EXCLUDED.add("PeakTiming")
 
 
 def metric_columns():

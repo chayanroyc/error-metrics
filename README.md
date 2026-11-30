@@ -5,12 +5,12 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![92 metrics](https://img.shields.io/badge/metrics-92-blue)
+![93 metrics](https://img.shields.io/badge/metrics-93-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 92 registered
+Error Metrics compares paired predictions and observations through 93 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -85,7 +85,7 @@ from error_metrics import CORE_SET, ErrorMetrics, MetricRegistry
 ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET))
 
 MetricRegistry.filter(aspect="bias", requires_positive=False)  # sorted abbreviations
-MetricRegistry.filter(coupling="sequential")                   # ['MASE', 'PCD', 'U2']
+MetricRegistry.filter(coupling="sequential")                   # ['MASE', 'PCD', 'PeakTiming', 'U2']
 MetricRegistry.taxonomy("KendallTau")["coupling"]              # 'paired_pattern'
 ```
 
@@ -107,7 +107,7 @@ question, then check that its assumptions fit your data.
 | Hydrology or environmental performance | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | Efficiency and agreement scores depend on variance or component denominators and can be undefined for constant series. |
 | Association or agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `dCor` | Association does not measure error size; correlation can be strong despite systematic bias, and constant inputs can be undefined. |
 | Distribution similarity | `KLD`, `PHI`, `SUSE`, `AD` | `KLD` compares aligned entries after absolute-value normalization, so it is order-sensitive and needs nonzero totals; `PHI`, `SUSE`, and `AD` do not preserve ordinary pairwise error information, and histogram metrics depend on bins. |
-| Trends or direction | `PCD` | This summary ignores error magnitude; `PCD` needs sequential observations and only scores change direction. |
+| Trends, direction or peak timing | `PCD`, `PeakTiming` | `PCD` ignores error magnitude and only scores change direction. `PeakTiming` scores only the time offset at observed peaks, and its defaults (window 3, distance 100) come from daily streamflow. Both need sequential observations. |
 
 ### Data cautions
 
@@ -195,7 +195,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-92
+93
 mean_absolute_error
 ```
 
@@ -233,7 +233,7 @@ method's requirements:
 | Efficiency / environmental | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS` |
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
-| Trend / direction | `PCD`, `SBF` |
+| Trend / direction | `PCD`, `PeakTiming`, `SBF` |
 | Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
@@ -337,6 +337,7 @@ supported; otherwise they are marked context-dependent.
 | `MSEsystematic` | Systematic and Unsystematic MSE | `mse_systematic_unsystematic` | MSE split into systematic and unsystematic parts from the OLS fit of predictions on observations (Willmott 1981); returns (MSE, MSE_s, MSE_u) | Each part [0, ∞) | `(0, 0, 0)` |
 | `KSdecomposition` | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD (Kobayashi and Salam 2000); returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD) | Parts [0, ∞); shares [0, 1] | `(0, 0, 0, 0, 0, 0, 0)` |
 | `NSEdecomposition` | Murphy NSE Decomposition | `nse_decomposition` | Skill score against the observation mean (NSE) as correlation strength minus conditional bias minus unconditional bias (Murphy 1988); returns (SS, A, B, C) | SS (-∞, 1]; A [0, 1]; B, C [0, ∞) | `(1, 1, 0, 0)` |
+| `PeakTiming` | Peak Timing Error | `peak_timing` | Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021); integer `window >= 1` (default 3), integer `distance >= 1` (default 100), `prominence` None or >= 0; returns (mean abs offset, mean offset, peaks used) | mean abs offset [0, window]; mean offset [-window, window] | `(0, 0)` and the peak count |
 <!-- metric-reference:end -->
 
 ### Bias metrics

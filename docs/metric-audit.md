@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 92
-- Completed: 92
+- Total registered metrics: 93
+- Completed: 93
 - Pending: 0
 
 ### Metrics by category
@@ -20,7 +20,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | efficiency and environmental evaluation | 18 | 16 |
 | normalized and relative error | 20 | 20 |
 | percentage error | 5 | 5 |
-| trend and direction | 1 | 1 |
+| trend and direction | 2 | 2 |
 
 ### Findings by type
 
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 68 | Low |
+| `consistent` | 69 | Low |
 
 ## bias
 
@@ -172,6 +172,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | Abbreviation | Name | Method | Status |
 | --- | --- | --- | --- |
 | [`PCD`](#metric-pcd) | Prediction of Change in Direction | `prediction_of_change_in_direction` | complete |
+| [`PeakTiming`](#metric-peaktiming) | Peak Timing Error | `peak_timing` | complete |
 
 ## Detailed metric records
 
@@ -5695,4 +5696,76 @@ No public parameters.
 - `consistent`
   - Evidence: The docstring names Murphy's terms, the equivalent alpha and beta_n form, the equality with NSE and the partial-NaN case.
   - Impact: Callers can read how SS relates to NSE and which parts stay defined for constant predictions.
+  - Recommended future action: None.
+
+<a id="metric-peaktiming"></a>
+### `PeakTiming` — Peak Timing Error
+
+- Registered method: `peak_timing`
+- Category: trend and direction
+- Return shape: 3-tuple (mean |offset|, mean offset, number of peaks used)
+- Implemented range: mean |offset| [0, window]; mean offset [-window, window]; count integer >= 1; or (NaN, NaN, 0)
+- Ideal value: (0, 0) for the first two entries; the third entry is the number of peaks used and has no ideal
+
+#### Implemented behavior
+
+- Formula: Observed peaks = scipy.signal.find_peaks(obs, distance=distance, prominence=std(obs)) (population std; prominence argument overrides). Peaks with i - window < 0 or i + window >= N are dropped. Predicted peak index j = i when pred[i] > pred[i-1] and pred[i] > pred[i+1], else the first argmax of pred[i-window : i+window+1]. offset = j - i (positive: predictions late). Result = (mean |offset|, mean offset, number of peaks).
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs; the series is not resampled, so dropped interior pairs make the time steps uneven and a MetricWarning says so.
+  - Validate window, distance (integers >= 1, no bool) and prominence (None or finite number >= 0) before any computation.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (0, 0, peaks used), or (0, 0, 0) when the formula is undefined, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns (NaN, NaN, 0) with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - scipy.signal.find_peaks
+  - NumPy std, argmax
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `window` | `3` | int excluding bool, numpy integer | Must be an integer >= 1. | Raises ValueError. |
+| `distance` | `100` | int excluding bool, numpy integer | Must be an integer >= 1. | Raises ValueError. |
+| `prominence` | `None` | None, real number excluding bool | None (standard deviation of the observations) or a finite number >= 0. | Raises ValueError. |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed first. A MetricWarning reports the removal and adds that inner gaps make the time steps uneven. Unlike NeuralHydrology, no date-based check skips peaks near a gap.
+- Zero inputs or denominators: Fewer than 2 * window + 1 points, no observed peak passing the filters, or every peak within window of an end gives (NaN, NaN, 0) with a MetricWarning, except exact agreement (zero offset by rule).
+- Negative inputs: Accepted; only the positions of peaks matter.
+- Constant series: Constant observations have no peaks and give (NaN, NaN, 0). Constant predictions give offsets from the first argmax in each window.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: Observed peaks are local maxima kept at least 100 time steps apart. The simulated peak is the highest value within +/- 3 days of each observed peak. The metric is the mean offset over all peaks.
+- References:
+  - [A note on leveraging synergy in multiple meteorological data sets with deep learning for rainfall-runoff modeling](https://doi.org/10.5194/hess-25-2685-2021) — Kratzert, Klotz, Hochreiter and Nearing (2021), primary. Supports: Appendix B defines the peak timing error: observed peaks by local-maximum search with a minimum distance of 100 time steps, simulated peak as the highest value within +/- 3 d, and the average offset over all peaks.
+  - [NeuralHydrology mean_peak_timing](https://github.com/neuralhydrology/neuralhydrology) — NeuralHydrology developers (2021), authoritative. Supports: Reference implementation (BSD-3-Clause), neuralhydrology/evaluation/metrics.py: find_peaks with distance 100 and prominence std(obs), peaks within window of an end skipped, simulated peak taken at the observed index when it is a strict local maximum, else the argmax in the window, mean of absolute offsets. This library follows that rule and reports the signed mean as well.
+- Known variants:
+  - The paper text takes the highest simulated value in the window; NeuralHydrology keeps the observed index when the simulation has a strict local maximum there. They differ only when a higher value lies elsewhere in the window.
+  - The paper and NeuralHydrology report the mean absolute offset only; the signed mean is added by this library.
+  - NeuralHydrology also skips peaks next to date gaps; this library has no dates and warns instead.
+  - The defaults (3 days, 100 steps) come from daily streamflow and need adapting to other time steps.
+
+#### Characterization and tests
+
+- Ordinary case: A sine series of period 120 over 600 steps has 5 observed peaks; predictions shifted late by 2 steps give (2, 2, 5) and early by 2 give (2, -2, 5).
+- Edge case: Constant observations or a series shorter than 2 * window + 1 points give (NaN, NaN, 0) with a MetricWarning; a shift larger than window is counted at the window edge; exact agreement returns (0, 0, number of peaks).
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_peak_timing.py::test_late_and_early_shift
+  - tests/test_peak_timing.py::test_perfect_forecast_returns_zero_offsets_and_peak_count
+  - tests/test_peak_timing.py::test_shift_beyond_window_is_capped_at_window
+  - tests/test_peak_timing.py::test_no_peaks_is_nan_with_warning
+  - tests/test_peak_timing.py::test_argument_validation
+  - tests/test_peak_timing.py::test_nan_gaps_warn
+  - tests/test_peak_timing.py::test_matches_independent_reference_on_random_smooth_series
+  - tests/test_peak_timing.py::test_local_maximum_rule_differs_from_window_argmax
+  - tests/test_peak_timing.py::test_plateau_peak_of_a_perfect_forecast_is_zero
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring states the peak rule, the defaults and their origin, the sign convention, the cap at window, the difference from the paper wording, and the undefined cases.
+  - Impact: Callers can read which peaks are scored and adapt window and distance to their time step.
   - Recommended future action: None.

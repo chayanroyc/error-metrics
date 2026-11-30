@@ -5,7 +5,7 @@ This page is generated from the `taxonomy` object of each record in `audit/metri
 ## What each axis means
 
 - **coupling**: how predictions and observations are matched. `unpaired` compares the two series as distributions or summaries and ignores the pairing (Bennett et al. 2013, section 4.1). `paired_point` forms point-by-point errors (section 4.2). `paired_pattern` compares co-variation over the whole series, such as correlation (section 4.3). `sequential` uses time order. `mixed` combines parts with different coupling. `univariate` reads one series and is not a comparison.
-- **aspect**: which part of the mismatch is measured: accuracy, bias, spread, association, distribution shape, a composite score, a decomposition returned in parts, or a plain summary (Murphy 1988; Gupta et al. 2009).
+- **aspect**: which part of the mismatch is measured: accuracy, bias, spread, association, distribution shape, timing, a composite score, a decomposition returned in parts, or a plain summary (Murphy 1988; Gupta et al. 2009).
 - **error_form**: the form of the discrepancy: signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, or moments such as means, SDs and correlation (Botchkarev 2019, point distances D1 to D5; Bennett et al. 2013, Table 3 for hit rates).
 - **scaling**: what the error is divided by or compared against: nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in NSE), a no-change persistence baseline (as in MASE), or dimensionless by construction (Botchkarev 2019, N1 to N5; Hyndman and Koehler 2006).
 - **scaling_order**: for scaled metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` means the metric is not scaled. Scaled metrics of any coupling take one of the two values; for a ratio of means or a ratio of aggregates the order is `after_aggregation`.
@@ -109,6 +109,12 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`AD`](metric-audit.md#metric-ad) | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
 | [`KLD`](metric-audit.md#metric-kld) | `paired_point` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
 
+### Timing (1)
+
+| Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [`PeakTiming`](metric-audit.md#metric-peaktiming) | `sequential` | `signed` | `none` | `not_applicable` | `not_applicable` | no | no |
+
 ### Composite (14)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
@@ -202,5 +208,5 @@ Each relation below was checked against the code on random positive data. They a
 The library has no metric for these. Each absence was checked in `error_metrics/core.py`.
 
 - Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.
-- Event-based scores: no hits, misses, false alarms or peak-error metrics (Bennett et al. 2013, Table 3, items 3.3 to 3.9). `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores.
+- Event-based scores: no hits, misses or false alarms (Bennett et al. 2013, Table 3, items 3.3 to 3.9). `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak-error metric: it scores the time offset at observed peaks, not peak magnitude.
 - Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.

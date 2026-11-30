@@ -266,11 +266,16 @@ _BEST_VALUES = {
     "QuantileDecomposition": (0.0,) * 5,
     "MAEdecomposition": (0.0, 0.0, 0.0, 0.0), "MSEsystematic": (0.0, 0.0, 0.0),
     "KSdecomposition": (0.0,) * 7, "NSEdecomposition": (1.0, 1.0, 0.0, 0.0),
+    "PeakTiming": (0.0, 0.0),
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
 # n_bins (4) form. _best_value_for gives the form for the n_bins of the call.
 _BEST_ZEROS_PER_BIN = {"QuantileDecomposition": 4}
+# Metrics whose result has one more entry after the ideal ones: a count that has no
+# ideal (PeakTiming returns (mean |offset|, mean offset, peaks used)). A perfect
+# forecast keeps the count of the formula, or 0 when the formula is undefined.
+_BEST_THEN_COUNT = {"PeakTiming"}
 # Length of tuple results of exempt metrics (needed to build all-NaN tuples).
 _EXEMPT_TUPLE_LENGTHS = {"MEAN": 2, "MEDIAN": 2}
 
@@ -316,7 +321,7 @@ def _best_value_for(abbr, args, kwargs):
 
 def _best_output(best):
     if isinstance(best, tuple):
-        return tuple(float(b) for b in best)
+        return tuple(b if type(b) is int else float(b) for b in best)
     return float(best)
 
 
@@ -416,6 +421,10 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         warnings.warn(item.message, stacklevel=3)
 
     best = _best_value_for(abbr, args, kwargs)
+    if abbr in _BEST_THEN_COUNT:
+        counted = (isinstance(value, tuple) and len(value) == len(best) + 1
+                   and bool(np.isfinite(value[-1])))
+        best = best + (int(value[-1]) if counted else 0,)
     if best is not None and self._is_perfect:
         if not undefined and _matches_best(value, best):
             return _best_output(best)
@@ -3207,6 +3216,78 @@ class ErrorMetrics:
                      float(c_term) if np.isfinite(c_term) else np.nan)
             raise _Undefined(_SKILL_TOO_NEGATIVE, value=parts)
         return (float(skill), a_term, float(b_term), float(c_term))
+
+    @MetricRegistry.register("Peak Timing Error", "PeakTiming", "Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021)")
+    def peak_timing(self, window: int = 3, distance: int = 100,
+                    prominence: Optional[float] = None) -> Tuple[float, float, int]:
+        """Peak Timing Error (PeakTiming).
+
+        Finds the peaks of the observations, then measures how many time steps the highest prediction near each peak is away from it. The data must be in time order. The score exists only at observed peaks, so it says nothing about timing elsewhere in the series.
+
+        Formula: peaks are the observed peaks from scipy.signal.find_peaks(obs, distance=distance, prominence=prominence), with prominence = std(obs) (population standard deviation) when it is None. Peaks closer than window steps to either end are dropped. For each remaining peak at index i, the predicted peak is index i when pred[i] is larger than both of its neighbours, and otherwise the index of the highest prediction in pred[i - window : i + window + 1] (the first one when values tie). The offset is the predicted peak index minus i.
+        Returns: the tuple (mean |offset|, mean offset, number of peaks used). A positive mean offset means the predictions are late. The signed mean is added by this library; Kratzert et al. report only the mean absolute offset. An offset cannot exceed window in size, so a prediction peak outside the window is counted at the window edge.
+        Defaults: window 3 and distance 100 come from daily streamflow (a window of 3 days, peaks at least 100 days apart). Adapt them to the time step of the data. Units: time steps.
+        NeuralHydrology (BSD-3-Clause), neuralhydrology/evaluation/metrics.py, function mean_peak_timing, is the reference implementation. This method follows its rule for the predicted peak. The paper text takes the highest prediction in the window, which differs only when the predictions have a local maximum at the observed peak and a higher value elsewhere in the window. This method does not copy the date-based gap check of NeuralHydrology.
+        Range: mean |offset| in [0, window], mean offset in [-window, window], count an integer >= 1. Best value: (0, 0), with the count of peaks used as third entry. Units: time steps.
+        Points with NaN or infinite values are removed first, which can make distant points neighbors. A warning reports the removal.
+        Undefined (NaN with a warning, count 0) when: no observed peak passes the filters, for example the series is shorter than 2 * window + 1 points, the observations are constant, or the peaks are too close to the ends. Exact agreement returns (0, 0, number of peaks).
+
+        Args:
+            window: Half width in time steps of the search window, an integer >= 1 (default 3). NumPy integers are accepted. Other values raise ValueError.
+            distance: Smallest distance in time steps between two kept observed peaks, an integer >= 1 (default 100). NumPy integers are accepted. Other values raise ValueError.
+            prominence: Smallest prominence of an observed peak, a finite number >= 0, or None (default) for the standard deviation of the observations. Other values raise ValueError.
+
+        References:
+            Kratzert, Klotz, Hochreiter and Nearing (2021). A note on leveraging synergy in multiple meteorological data sets with deep learning for rainfall-runoff modeling. Hydrology and Earth System Sciences 25:2685-2703, Appendix B. https://doi.org/10.5194/hess-25-2685-2021
+            NeuralHydrology (BSD-3-Clause). neuralhydrology/evaluation/metrics.py, mean_peak_timing. https://github.com/neuralhydrology/neuralhydrology
+        """
+        for value, name in ((window, "window"), (distance, "distance")):
+            _reject_complex(value, name)
+            if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < 1:
+                raise _ArgumentError(f"{name} must be an integer >= 1")
+        window, distance = int(window), int(distance)
+        if prominence is not None:
+            _reject_complex(prominence, "prominence")
+            message = "prominence must be None or a finite number >= 0"
+            if isinstance(prominence, (bool, np.bool_)) \
+                    or not isinstance(prominence, (numbers.Real, decimal.Decimal)):
+                raise _ArgumentError(message)
+            try:
+                prominence = float(prominence)
+            except (TypeError, ValueError, OverflowError):
+                raise _ArgumentError(message) from None
+            if not np.isfinite(prominence) or prominence < 0:
+                raise _ArgumentError(message)
+        if self._n_dropped:
+            warnings.warn(
+                f"PeakTiming skipped {_points(self._n_dropped)} with NaN or infinite values."
+                + self._gap_sentence(),
+                MetricWarning,
+                stacklevel=2,
+            )
+        nothing = (np.nan, np.nan, 0)
+        obs, pred = self.observations, self.predictions
+        if self.N < 2 * window + 1:
+            raise _Undefined(f"the series has fewer than {2 * window + 1} points", value=nothing)
+        if np.all(obs == obs[0]):
+            raise _Undefined("the observations are constant, so they have no peaks", value=nothing)
+        threshold = float(np.std(obs)) if prominence is None else prominence
+        if not np.isfinite(threshold):
+            raise _Undefined("the observation spread is too large to store", value=nothing)
+        from scipy.signal import find_peaks
+        peaks, _ = find_peaks(obs, distance=distance, prominence=threshold)
+        offsets = []
+        for i in peaks:
+            if i - window < 0 or i + window >= self.N:
+                continue
+            if pred[i] > pred[i - 1] and pred[i] > pred[i + 1]:
+                offsets.append(0)
+            else:
+                offsets.append(int(np.argmax(pred[i - window:i + window + 1])) - window)
+        if not offsets:
+            raise _Undefined("no observed peak passes the filters", value=nothing)
+        offsets = np.asarray(offsets, dtype=float)
+        return (float(np.mean(np.abs(offsets))), float(np.mean(offsets)), len(offsets))
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

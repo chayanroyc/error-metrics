@@ -4,6 +4,7 @@
 
 ### Added
 
+- `PeakTiming` (`peak_timing(window=3, distance=100, prominence=None)`): time offset between observed peaks and the highest prediction near each, returns (mean absolute offset, mean offset, number of peaks used) in time steps. Kratzert, Klotz, Hochreiter and Nearing (2021), Appendix B; reference implementation NeuralHydrology `mean_peak_timing` (BSD-3-Clause). The signed mean is added by this library. First metric with taxonomy aspect `timing`.
 - `CORE_SET = ("KGEdp", "KendallTau")`, a default starting pair chosen by a known-truth simulation experiment (`experiments/metric_selection/`, `docs/metric-selection.md`). The result is partial; the page lists what the set does not recover.
 - `MetricRegistry.taxonomy(abbr)` and `MetricRegistry.filter(**criteria)` expose the taxonomy labels at runtime. Labels ship in the generated module `error_metrics/_taxonomy.py`; `python scripts/audit_metrics.py render --write` regenerates it and `render --check` fails when it is stale.
 - Metric taxonomy: every record in `audit/metrics.yaml` has a validated `taxonomy` object, and `docs/metric-taxonomy.md` is generated from it with tables of confirmed duplicates, candidate duplicates and literature gaps. `tests/test_taxonomy.py` re-runs the invariance probes against the stored labels.

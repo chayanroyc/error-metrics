@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 85
-- Completed: 85
+- Total registered metrics: 88
+- Completed: 88
 - Pending: 0
 
 ### Metrics by category
@@ -15,7 +15,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | bias | 8 | 9 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 11 |
-| diagnostic and decomposition | 2 | 2 |
+| diagnostic and decomposition | 5 | 5 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 18 | 16 |
 | normalized and relative error | 20 | 20 |
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 61 | Low |
+| `consistent` | 64 | Low |
 
 ## bias
 
@@ -159,6 +159,9 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | --- | --- | --- | --- |
 | [`MSDdecomposition`](#metric-msddecomposition) | MSD Decomposition | `msd_decomposition` | complete |
 | [`SMAdecomposition`](#metric-smadecomposition) | SMA Decomposition | `sma_decomposition` | complete |
+| [`BVdecomposition`](#metric-bvdecomposition) | Bias-Variance Decomposition | `bias_variance_decomposition` | complete |
+| [`BDSdecomposition`](#metric-bdsdecomposition) | Bias-Distribution-Sequence Decomposition | `bias_distribution_sequence_decomposition` | complete |
+| [`QuantileDecomposition`](#metric-quantiledecomposition) | Quantile Decomposition | `quantile_decomposition` | complete |
 
 ## trend and direction
 
@@ -5270,3 +5273,182 @@ No public parameters.
 #### Findings and recommended future action
 
 - No reviewed findings.
+
+<a id="metric-bvdecomposition"></a>
+### `BVdecomposition` — Bias-Variance Decomposition
+
+- Registered method: `bias_variance_decomposition`
+- Category: diagnostic and decomposition
+- Return shape: 3-tuple (MSE, Bias^2, Var(e))
+- Implemented range: each component [0, inf)
+- Ideal value: (0, 0, 0)
+
+#### Implemented behavior
+
+- Formula: e = prediction - observation; MSE = mean(e^2); Bias^2 = mean(e)^2; Var(e) = mean((e - mean(e))^2), population form; MSE = Bias^2 + Var(e).
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy mean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. A squared error that overflows (values above about 1e154) gives NaN with a MetricWarning.
+- Zero inputs or denominators: No denominators. Exact agreement, including all zeros, returns (0, 0, 0) by rule.
+- Negative inputs: Accepted; only the signed errors and their squares enter.
+- Constant series: Constant errors give Var(e) = 0 and Bias^2 = MSE; exact agreement returns (0, 0, 0).
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: The MSE equals the squared mean error plus the variance of the errors.
+- References:
+  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681) — Hodson, Over and Foks (2021), primary. Supports: Eq 13 gives MSE = Bias^2 + Var(e), with Var the population variance.
+  - [Neural Networks and the Bias/Variance Dilemma](https://doi.org/10.1162/neco.1992.4.1.1) — Geman, Bienenstock and Doursat (1992), primary. Supports: Classic bias and variance split of the mean squared error of an estimator.
+- Known variants:
+  - Sample variance (divide by N - 1) would not add up to the MSE; runtime uses the population form.
+
+#### Characterization and tests
+
+- Ordinary case: Observations [1,2,3,4] and predictions [2,4,6,8] give (7.5, 6.25, 1.25).
+- Edge case: Observations [1,2,3] and predictions [3,2,1] give (8/3, 0, 8/3); exact agreement returns (0, 0, 0) without a warning.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_hodson_decompositions.py::test_hand_example_reversed_series
+  - tests/test_hodson_decompositions.py::test_hand_example_bias_and_wrong_spread
+  - tests/test_hodson_decompositions.py::test_parts_sum_to_mse_on_random_data
+  - tests/test_hodson_decompositions.py::test_perfect_forecast_returns_zeros_with_n_bins_length
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring gives the formula, the tuple order, the population variance and the DOI of Hodson et al. (2021) eq 13.
+  - Impact: Callers can read the three components and their sum rule from the docstring.
+  - Recommended future action: None.
+
+<a id="metric-bdsdecomposition"></a>
+### `BDSdecomposition` — Bias-Distribution-Sequence Decomposition
+
+- Registered method: `bias_distribution_sequence_decomposition`
+- Category: diagnostic and decomposition
+- Return shape: 4-tuple (MSE, Bias^2, Distribution, Sequence)
+- Implemented range: each component [0, inf)
+- Ideal value: (0, 0, 0, 0)
+
+#### Implemented behavior
+
+- Formula: e = prediction - observation; w = sort(prediction) - sort(observation), both ascending; MSE = mean(e^2); Bias^2 = mean(e)^2; Distribution = Var(w); Sequence = Var(e) - Var(w), set to 0 if rounding makes it negative; MSE = Bias^2 + Distribution + Sequence. Var is the population variance.
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (0, 0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy sort and mean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. A squared error that overflows (values above about 1e154) gives NaN with a MetricWarning.
+- Zero inputs or denominators: No denominators. Exact agreement, including all zeros, returns (0, 0, 0, 0) by rule.
+- Negative inputs: Accepted; only the signed errors and their squares enter.
+- Constant series: Constant series sort to themselves, so Sequence is 0 and Distribution is 0; exact agreement returns (0, 0, 0, 0).
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: The MSE splits into squared bias, a distribution part (wrong values regardless of timing, from sorted pairing) and a sequence part (wrong order or timing).
+- References:
+  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681) — Hodson, Over and Foks (2021), primary. Supports: Eq 23-31 define the bias, distribution and sequence parts. The paper also calls the decomposition bias-distribution-phase once.
+- Known variants:
+  - Sequence is never negative because sorted pairing minimizes the sum of squared differences (rearrangement inequality).
+
+#### Characterization and tests
+
+- Ordinary case: Observations [1,2,3,4] and predictions [6,4,3,5] give (7.5, 4, 0, 3.5).
+- Edge case: Observations [1,2,3] and predictions [3,2,1] give (8/3, 0, 0, 8/3); reordering both series together leaves every part unchanged.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_hodson_decompositions.py::test_hand_example_reversed_series
+  - tests/test_hodson_decompositions.py::test_hand_example_bias_and_wrong_order
+  - tests/test_hodson_decompositions.py::test_sequence_is_never_negative
+  - tests/test_hodson_decompositions.py::test_bds_unchanged_by_joint_reordering_but_sequence_changes_when_only_pred_shuffles
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring explains that Distribution measures wrong values regardless of timing and Sequence measures wrong order, that Sequence is never negative, and that tiny negative rounding is set to 0.
+  - Impact: Callers can separate value errors from timing errors.
+  - Recommended future action: None.
+
+<a id="metric-quantiledecomposition"></a>
+### `QuantileDecomposition` — Quantile Decomposition
+
+- Registered method: `quantile_decomposition`
+- Category: diagnostic and decomposition
+- Return shape: tuple (MSE, share_1, ..., share_k) of length n_bins + 1
+- Implemented range: each component [0, inf)
+- Ideal value: (0, 0, 0, 0, 0) for the default n_bins = 4; all zeros, length n_bins + 1
+
+#### Implemented behavior
+
+- Formula: Stable-sort the pairs by observation and split them into n_bins nearly equal consecutive groups with numpy.array_split, lowest observations first. share_j = sum of e^2 over group j / N, with N the total number of pairs; MSE = mean(e^2) = sum of the shares.
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Validate n_bins before any computation.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns all zeros of length n_bins + 1 (the best value follows the n_bins of the call), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy argsort (stable) and array_split
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `n_bins` | `4` | int excluding bool, numpy integer | Must be an integer >= 1 (bool and numpy bool are rejected). | Raises ValueError. |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. A squared error that overflows (values above about 1e154) gives NaN with a MetricWarning.
+- Zero inputs or denominators: Fewer points than bins gives empty groups that contribute 0, plus a MetricWarning. Exact agreement returns all zeros by rule.
+- Negative inputs: Accepted; only the signed errors and their squares enter.
+- Constant series: Tied observations at a group edge are split by input order. Constant observations give one MSE spread by input order; exact agreement returns all zeros.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: The MSE is split into the parts contributed by the pairs in each quantile bin of the observations.
+- References:
+  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681) — Hodson, Over and Foks (2021), primary. Supports: Eq 32-35 split the MSE by observation quartiles, each share divided by the total N (Sec 3.1).
+- Known variants:
+  - The paper uses 4 bins (quartiles); runtime default is 4 and n_bins is a parameter.
+  - Per-bin MSE (dividing by the bin size) would not add up to the MSE; runtime divides by the total N.
+
+#### Characterization and tests
+
+- Ordinary case: Observations [1,2,3,4] and predictions [6,4,3,5] with n_bins = 2 give (7.5, 7.25, 0.25).
+- Edge case: Three points with n_bins = 5 warn that at least 2 bins are empty and return shares (1/3, 1/3, 4/3, 0, 0); exact agreement returns all zeros of length n_bins + 1.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_hodson_decompositions.py::test_hand_example_bias_and_wrong_order
+  - tests/test_hodson_decompositions.py::test_quantile_shares_match_numpy_reference
+  - tests/test_hodson_decompositions.py::test_quantile_groups_run_from_low_to_high_observations
+  - tests/test_hodson_decompositions.py::test_quantile_ties_split_by_input_order
+  - tests/test_hodson_decompositions.py::test_quantile_n_bins_validation
+  - tests/test_hodson_decompositions.py::test_quantile_fewer_points_than_bins_warns_and_empty_groups_are_zero
+  - tests/test_hodson_decompositions.py::test_perfect_forecast_returns_zeros_with_n_bins_length
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring states the bin rule, the total-N share, the tie rule, the default of 4, the fewer-points warning and the variable tuple length.
+  - Impact: Callers can read how the groups are formed and why the shares add up to the MSE.
+  - Recommended future action: None.

@@ -40,7 +40,7 @@ def _only(messages, text):
 
 
 def test_table_names_exactly_the_approved_metrics():
-    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", "PHI", *SKIP_ABBRS}
+    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", "PHI", "QuantileDecomposition", *SKIP_ABBRS}
 
 
 # Negative values: FB, FAE, FAC2, FoM, KLD.

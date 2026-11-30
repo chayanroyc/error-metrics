@@ -5,12 +5,12 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![85 metrics](https://img.shields.io/badge/metrics-85-blue)
+![88 metrics](https://img.shields.io/badge/metrics-88-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 85 registered
+Error Metrics compares paired predictions and observations through 88 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -177,7 +177,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-85
+88
 mean_absolute_error
 ```
 
@@ -216,7 +216,7 @@ method's requirements:
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend / direction | `PCD`, `SBF` |
-| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `MEAN`, `MEDIAN` |
+| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
 
@@ -312,6 +312,9 @@ supported; otherwise they are marked context-dependent.
 | `PCD` | Prediction of Change in Direction | `prediction_of_change_in_direction` | Prediction of Change in Direction | [0, 1] | `1` |
 | `AIndex` | A-Index | `a_index` | Share of points with observation/prediction within 1 +/- tolerance (default 0.20, 0 < tolerance < 1) | [0, 1] | `1` |
 | `A20` | A20 Index | `a20_index` | A20 Index | [0, 1] | `1` |
+| `BVdecomposition` | Bias-Variance Decomposition | `bias_variance_decomposition` | MSE split into squared bias and error variance (Hodson et al. 2021); returns (MSE, Bias^2, Var(e)) | Each part [0, ∞) | `(0, 0, 0)` |
+| `BDSdecomposition` | Bias-Distribution-Sequence Decomposition | `bias_distribution_sequence_decomposition` | MSE split into bias, distribution and sequence parts (Hodson et al. 2021); returns (MSE, Bias^2, Distribution, Sequence) | Each part [0, ∞) | `(0, 0, 0, 0)` |
+| `QuantileDecomposition` | Quantile Decomposition | `quantile_decomposition` | MSE split by observation quantile bins (Hodson et al. 2021); integer `n_bins >= 1`, default 4; returns (MSE, share_1, ..., share_k) | Each part [0, ∞) | All zeros (length `n_bins + 1`) |
 <!-- metric-reference:end -->
 
 ### Bias metrics
@@ -352,8 +355,8 @@ fails if no valid pairs remain.
   error. Check the selected method's requirements, especially for constant
   series, zero means, percentage metrics, and normalized metrics.
 - `NaN` means the score cannot be computed for that data. It does not mean the predictions are bad.
-- Some parameterized methods validate their parameters. For example, `PHI` and
-  `SUSE` require an integer `n_bins >= 1`, and `NMAEp` requires a finite
+- Some parameterized methods validate their parameters. For example, `PHI`, `SUSE` and
+  `QuantileDecomposition` require an integer `n_bins >= 1`, and `NMAEp` requires a finite
   `p > 0`.
 - Metric choice is scale- and outlier-sensitive. Normalized metrics can support
   cross-scale comparisons but change interpretation; RMSE emphasizes large

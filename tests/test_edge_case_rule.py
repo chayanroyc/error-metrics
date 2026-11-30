@@ -69,6 +69,9 @@ DOMAIN_WARNINGS = {
     ("SUSE", "overflow"): "SUSE has 3 points but 10 bins, so at least 7 bins are empty.",
     ("SUSE", "huge_299"): "SUSE has 5 points but 10 bins, so at least 5 bins are empty.",
     ("SUSE", "denormal_obs"): "SUSE has 5 points but 10 bins, so at least 5 bins are empty.",
+    ("QuantileDecomposition", "single_point"): "QuantileDecomposition has 1 point but 4 bins, so at least 3 bins are empty.",
+    ("QuantileDecomposition", "two_points"): "QuantileDecomposition has 2 points but 4 bins, so at least 2 bins are empty.",
+    ("QuantileDecomposition", "overflow"): "QuantileDecomposition has 3 points but 4 bins, so at least 1 bin is empty.",
 }
 
 

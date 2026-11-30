@@ -249,7 +249,13 @@ _BEST_VALUES = {
     "BM": 1.0, "dCor": 1.0, "lambda": 1.0, "iqRMSE": 0.0,
     "SMAdecomposition": (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), "RNP": (1.0, 1.0, 1.0, 1.0),
     "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "PCD": 1.0,
+    "BVdecomposition": (0.0, 0.0, 0.0), "BDSdecomposition": (0.0, 0.0, 0.0, 0.0),
+    "QuantileDecomposition": (0.0,) * 5,
 }
+# Metrics whose best value is all zeros with one more entry than their n_bins
+# argument (the total plus one share per bin). _BEST_VALUES holds the default
+# n_bins (4) form. _best_value_for gives the form for the n_bins of the call.
+_BEST_ZEROS_PER_BIN = {"QuantileDecomposition": 4}
 # Length of tuple results of exempt metrics (needed to build all-NaN tuples).
 _EXEMPT_TUPLE_LENGTHS = {"MEAN": 2, "MEDIAN": 2}
 
@@ -283,6 +289,14 @@ def _matches_best(value, best) -> bool:
     if isinstance(value, tuple):
         return False
     return bool(np.isclose(value, best, rtol=1e-9, atol=1e-9))
+
+
+def _best_value_for(abbr, args, kwargs):
+    """Best value of one call. Its length follows n_bins for per-bin metrics."""
+    default_bins = _BEST_ZEROS_PER_BIN.get(abbr)
+    if default_bins is None:
+        return _BEST_VALUES.get(abbr)
+    return (0.0,) * (int(kwargs.get("n_bins", args[0] if args else default_bins)) + 1)
 
 
 def _best_output(best):
@@ -319,8 +333,8 @@ def _skipped_zero_note(self, value, args, kwargs, abbr):
 
 
 def _few_points_note(self, value, args, kwargs, abbr):
-    """Domain check for SUSE and PHI: fewer points than histogram bins."""
-    n_bins = kwargs.get("n_bins", args[0] if args else 10)
+    """Domain check for SUSE, PHI and QuantileDecomposition: fewer points than bins."""
+    n_bins = kwargs.get("n_bins", args[0] if args else _BEST_ZEROS_PER_BIN.get(abbr, 10))
     n_bins = int(n_bins)
     if self.N < n_bins:
         empty = n_bins - self.N
@@ -354,6 +368,7 @@ _DOMAIN_NOTES = {
     "MNB": _skipped_zero_note,
     "SUSE": _few_points_note,
     "PHI": _few_points_note,
+    "QuantileDecomposition": _few_points_note,
 }
 
 
@@ -383,7 +398,7 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
             continue
         warnings.warn(item.message, stacklevel=3)
 
-    best = _BEST_VALUES.get(abbr)
+    best = _best_value_for(abbr, args, kwargs)
     if best is not None and self._is_perfect:
         if not undefined and _matches_best(value, best):
             return _best_output(best)
@@ -2827,6 +2842,87 @@ class ErrorMetrics:
             Le and coauthors (2022). Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks. Rock Mech. Rock Eng. 55:6805-6840, eq 9. https://doi.org/10.1007/s00603-022-02992-8
         """
         return self._a_index(0.20)
+
+    @MetricRegistry.register("Bias-Variance Decomposition", "BVdecomposition", "Mean squared error split into squared bias and error variance (Hodson et al. 2021)")
+    def bias_variance_decomposition(self) -> Tuple[float, float, float]:
+        """Bias-Variance Decomposition (BVdecomposition).
+
+        Splits the mean squared error into the squared mean error (bias) and the variance of the errors. The two parts add up to the MSE.
+
+        Formula: MSE = Bias^2 + Var(e), with e = pred - obs, Bias = mean(e), MSE = mean(e^2) and Var(e) = mean((e - Bias)^2). Var is the population variance (divide by N).
+        Returns: the tuple (MSE, Bias^2, Var(e)).
+        Range: each part is nonnegative. Best value: (0, 0, 0). Units: squared data units.
+        Undefined (NaN with a warning) when: a squared error overflows (values above about 1e154). Exact agreement returns (0, 0, 0).
+
+        References:
+            Hodson, Over and Foks (2021). Mean Squared Error, Deconstructed. Journal of Advances in Modeling Earth Systems 13(12):e2021MS002681, eq 13. https://doi.org/10.1029/2021MS002681
+            Geman, Bienenstock and Doursat (1992). Neural Networks and the Bias/Variance Dilemma. Neural Computation 4(1):1-58. https://doi.org/10.1162/neco.1992.4.1.1
+        """
+        errors = self.predictions - self.observations
+        mse = float(np.mean(errors ** 2))
+        bias = float(np.mean(errors))
+        variance = float(np.mean((errors - bias) ** 2))
+        return mse, bias ** 2, variance
+
+    @MetricRegistry.register("Bias-Distribution-Sequence Decomposition", "BDSdecomposition", "Mean squared error split into bias, distribution and sequence parts (Hodson et al. 2021)")
+    def bias_distribution_sequence_decomposition(self) -> Tuple[float, float, float, float]:
+        """Bias-Distribution-Sequence Decomposition (BDSdecomposition).
+
+        Splits the mean squared error into three additive parts: the squared bias, a distribution part and a sequence part. Hodson et al. (2021) also call it the bias-distribution-phase decomposition once.
+
+        Formula: MSE = Bias^2 + Distribution + Sequence, with e = pred - obs and Bias = mean(e).
+        Distribution = Var(w), where w = sort(pred) - sort(obs), both sorted ascending.
+        Sequence = Var(e) - Var(w).
+        Var is the population variance (divide by N).
+        Returns: the tuple (MSE, Bias^2, Distribution, Sequence).
+        Distribution measures wrong values, regardless of timing: it is the error left when each prediction is matched to the observation of the same rank. Sequence measures wrong order or timing: it is the extra error from the actual pairing.
+        Sequence is never negative, because pairing the sorted series minimizes the sum of squared differences (rearrangement inequality). A tiny negative value from rounding is set to 0.
+        Range: each part is nonnegative. Best value: (0, 0, 0, 0). Units: squared data units.
+        Undefined (NaN with a warning) when: a squared error overflows (values above about 1e154). Exact agreement returns (0, 0, 0, 0).
+
+        References:
+            Hodson, Over and Foks (2021). Mean Squared Error, Deconstructed. Journal of Advances in Modeling Earth Systems 13(12):e2021MS002681, eq 23-31. https://doi.org/10.1029/2021MS002681
+        """
+        errors = self.predictions - self.observations
+        sorted_errors = np.sort(self.predictions) - np.sort(self.observations)
+        mse = float(np.mean(errors ** 2))
+        bias = float(np.mean(errors))
+        distribution = float(np.mean((sorted_errors - np.mean(sorted_errors)) ** 2))
+        error_variance = float(np.mean((errors - bias) ** 2))
+        sequence = error_variance - distribution
+        if sequence < 0:
+            sequence = 0.0
+        return mse, bias ** 2, distribution, sequence
+
+    @MetricRegistry.register("Quantile Decomposition", "QuantileDecomposition", "Mean squared error split by observation quantile bins (Hodson et al. 2021)")
+    def quantile_decomposition(self, n_bins: int = 4) -> Tuple[float, ...]:
+        """Quantile Decomposition (QuantileDecomposition).
+
+        Splits the mean squared error by the size of the observation. The pairs are sorted by observation and cut into n_bins groups of nearly equal size, from the lowest observations to the highest. Each share is the part of the MSE that comes from one group.
+
+        Formula: MSE = share_1 + ... + share_k, with k = n_bins, e = pred - obs, MSE = mean(e^2) and share_j = sum of e^2 over group j / N. Every share divides by the total N, so the shares add up to the MSE.
+        Returns: the tuple (MSE, share_1, ..., share_k), of length n_bins + 1.
+        Groups come from a stable sort by observation and numpy.array_split, so the first groups get one more pair when N is not a multiple of n_bins. Tied observations at a group edge are split by input order.
+        Hodson et al. (2021) use 4 groups (quartiles). The value depends on n_bins. Compare values only when they use the same n_bins.
+        Range: each part is nonnegative. Best value: all zeros, (0, ..., 0) with n_bins + 1 entries. Units: squared data units.
+        Undefined (NaN with a warning) when: a squared error overflows (values above about 1e154). Exact agreement returns all zeros.
+        Warns when there are fewer points than bins. The extra groups are empty and their shares are 0.
+
+        Args:
+            n_bins: Number of groups, an integer >= 1 (default 4). NumPy integers are accepted. Other values raise ValueError.
+
+        References:
+            Hodson, Over and Foks (2021). Mean Squared Error, Deconstructed. Journal of Advances in Modeling Earth Systems 13(12):e2021MS002681, eq 32-35. https://doi.org/10.1029/2021MS002681
+        """
+        _reject_complex(n_bins, "n_bins")
+        if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
+            raise _ArgumentError("n_bins must be an integer >= 1")
+        n_bins = int(n_bins)
+        order = np.argsort(self.observations, kind="stable")
+        squared = (self.predictions - self.observations)[order] ** 2
+        count = len(squared)
+        shares = [float(np.sum(group)) / count for group in np.array_split(squared, n_bins)]
+        return (float(np.sum(squared)) / count, *shares)
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

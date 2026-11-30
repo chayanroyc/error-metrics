@@ -77,7 +77,7 @@ abbreviation raises `ValueError` and names the closest matches.
 
 ## Choosing metrics
 
-**Core set.** `CORE_SET = ("KGEdp", "KendallTau")` is the default starting pair. On zero-mean data it recovers the true error sizes as well as all 143 metric outputs together (mean R^2 0.44 against 0.44), and both metrics stay defined there. `KGEdp` covers offset, amplitude and pairing; `KendallTau` is a rank correlation that adds response to timing, noise and outliers. The result is partial: timing is better read from a peak cross-correlation lag (not in this library), and noise, outliers and shape were not recovered by any subset tested. Evidence and limits: [docs/metric-selection.md](docs/metric-selection.md).
+**Core set.** `CORE_SET = ("KGEdp", "KendallTau")` is the default starting pair. On zero-mean data it recovers the true error sizes as well as all 143 metric outputs together (mean R^2 0.44 against 0.44), and both metrics stay defined there. `KGEdp` covers offset, amplitude and pairing; `KendallTau` is a rank correlation that adds response to timing, noise and outliers. The result is partial: timing is better read from a cross-correlation lag (not in this library); `PeakTiming` adds the peak offset in time steps (Kratzert et al. 2021); and noise, outliers and shape were not recovered by any subset tested. Evidence and limits: [docs/metric-selection.md](docs/metric-selection.md).
 
 ```python
 from error_metrics import CORE_SET, ErrorMetrics, MetricRegistry

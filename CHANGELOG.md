@@ -144,6 +144,9 @@ Each metric now computes its published formula. Example values are old -> new.
   scale both series by the largest absolute value first, so tiny or huge
   values no longer give NaN or an all-zero result (pred 1, 2, 4 and obs 1, 2, 3
   times 1e-170: `NSE` NaN -> 0.5, `KSdecomposition` all zeros -> shares as at scale 1).
+  When the true NSE is below about -1e308 (observations that vary far less
+  than the errors), the warning now says so instead of "divides by 0 or
+  overflows".
   `KSdecomposition` returns NaN with a warning for each squared-unit part that
   still overflows or underflows to 0 when the scale is undone.
 - `SUSE`, `PHI` and `NMAEp` now cite Wu et al. (2026), which defines all three

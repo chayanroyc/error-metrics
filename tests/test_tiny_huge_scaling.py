@@ -136,3 +136,34 @@ def test_normal_data_matches_old_formulas(seed):
     assert em.nash_sutcliffe_efficiency() == pytest.approx(_old_nse(pred, obs), rel=1e-12)
     assert em.nse_decomposition() == pytest.approx(_old_murphy(pred, obs), rel=1e-12)
     assert em.kobayashi_salam_decomposition() == pytest.approx(_old_ks(pred, obs), rel=1e-12, abs=1e-15)
+
+
+TOO_NEGATIVE = "is NaN because the skill score is below about -1e308, too large to store as a float."
+
+
+@pytest.mark.parametrize("method, abbr", [
+    ("nash_sutcliffe_efficiency", "NSE"), ("efficiency_coefficient", "EC"),
+    ("skill_score_against_climatology", "SS"), ("normalized_nse", "NNSE"),
+])
+def test_skill_below_float_range_names_the_cause(method, abbr):
+    # Pred 1, 2 vs obs 1e-200, 2e-200: NSE = 1 - 5 / 0.5e-400, about -1e401.
+    em = ErrorMetrics([1.0, 2.0], [1e-200, 2e-200])
+    with pytest.warns(MetricWarning) as record:
+        value = getattr(em, method)()
+    assert np.isnan(value)
+    assert [str(w.message) for w in record] == [f"{abbr} {TOO_NEGATIVE}"]
+
+
+def test_murphy_keeps_storable_parts_when_skill_is_below_float_range():
+    em = ErrorMetrics([1.0, 2.0], [1e-200, 2e-200])
+    with pytest.warns(MetricWarning, match=f"NSEdecomposition {TOO_NEGATIVE}"):
+        ss, a, b, c = em.nse_decomposition()
+    assert np.isnan(ss) and np.isnan(b) and np.isnan(c)
+    assert a == pytest.approx(1.0)  # r = 1, so A = r^2 is still stored
+
+
+def test_observations_that_scale_to_zero_still_name_the_cause():
+    # Dividing by the scale 1e300 turns every observation into 0, but the raw observations vary.
+    em = ErrorMetrics([1e300, -1e300, 0.0], [1e-300, 2e-300, 0.0])
+    with pytest.warns(MetricWarning, match=f"NSE {TOO_NEGATIVE}"):
+        assert np.isnan(em.nash_sutcliffe_efficiency())

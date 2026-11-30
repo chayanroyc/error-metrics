@@ -121,6 +121,9 @@ def _reject_complex(value, name: str) -> None:
         raise _ArgumentError(f"{name} must be a real number, not a complex number")
 
 
+_SKILL_TOO_NEGATIVE = "the skill score is below about -1e308, too large to store as a float"
+
+
 def _safe_divide(numerator: float, denominator: float) -> float:
     """Return numerator divided by denominator, or NaN for a zero denominator."""
     if denominator == 0:
@@ -670,7 +673,15 @@ class ErrorMetrics:
         obs = self.observations / scale
         ss_res = bn.nansum((pred - obs) ** 2)
         ss_tot = bn.nansum((obs - _mean(obs)) ** 2)
-        return 1 - _safe_divide(ss_res, ss_tot)
+        raw_obs = self.observations
+        if np.all(raw_obs == raw_obs[0]):
+            return 1 - _safe_divide(ss_res, ss_tot)
+        with np.errstate(over="ignore", divide="ignore"):
+            ratio = ss_res / ss_tot if ss_tot > 0 else np.inf
+        if not np.isfinite(ratio):
+            # Observations vary, but far less than the errors: the score is below -1e308.
+            raise _Undefined(_SKILL_TOO_NEGATIVE)
+        return 1 - ratio
 
     def _mean_absolute_error_value(self) -> float:
         """mean(|pred - obs|); shared by MAE, MAGE and CRPS."""
@@ -972,7 +983,7 @@ class ErrorMetrics:
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
         Range: (-inf, 1]. Best value: 1. Units: none.
         Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: the observations are constant.
+        Undefined (NaN with a warning) when: the observations are constant. Also NaN when the observations vary far less than the errors, so the score is below about -1e308 and cannot be stored as a float.
         Shares its engine with NSE and SS (same formula; differs only in name). R2 differs: since 0.2.0 it is the squared Pearson r.
 
         References:
@@ -1476,7 +1487,7 @@ class ErrorMetrics:
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
         Range: (-inf, 1]. Best value: 1. Units: none.
         Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: the observations are constant.
+        Undefined (NaN with a warning) when: the observations are constant. Also NaN when the observations vary far less than the errors, so the score is below about -1e308 and cannot be stored as a float.
         Shares its engine with EC and SS (same formula; differs only in name).
 
         References:
@@ -1494,7 +1505,7 @@ class ErrorMetrics:
         Formula: 1 / (2 - NSE)
         Range: (0, 1]. Best value: 1. Units: none.
         Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: NSE is undefined, which means the observations are constant.
+        Undefined (NaN with a warning) when: NSE is undefined, which means the observations are constant. Also NaN when the observations vary far less than the errors, so NSE is below about -1e308 and cannot be stored as a float.
 
         References:
             Smith and coauthors (2020). Hyper Resolution Modeling of Urban Flood Inundation. NOAA Technical Report NWS 56, section 8.2, which defines NNSE. https://doi.org/10.25923/9t55-tn77
@@ -2189,7 +2200,7 @@ class ErrorMetrics:
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
         Range: (-inf, 1]. Best value: 1. Units: none. A score of 0 matches the climatology. A score below 0 is worse.
         Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: the observations are constant (zero denominator). Exact agreement returns 1.
+        Undefined (NaN with a warning) when: the observations are constant (zero denominator). Also NaN when the observations vary far less than the errors, so the score is below about -1e308 and cannot be stored as a float. Exact agreement returns 1.
         Shares its engine with NSE and EC (same formula; differs only in name).
 
         References:
@@ -3090,7 +3101,7 @@ class ErrorMetrics:
         Returns: the tuple (SS, A, B, C). SS equals nash_sutcliffe_efficiency() here.
         Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
         Range: SS in (-inf, 1], A in [0, 1], B and C in [0, inf). Best value: (1, 1, 0, 0). Units: none.
-        Undefined (NaN with a warning) when: the observations are constant (all four values are NaN), or there are fewer than 2 points. When only the predictions are constant, r is undefined, so A and B are NaN while SS and C stay defined. Exact agreement returns (1, 1, 0, 0).
+        Undefined (NaN with a warning) when: the observations are constant (all four values are NaN), or there are fewer than 2 points. Also, when the observations vary far less than the errors, SS is below about -1e308 and cannot be stored, so SS is NaN while A, B and C are kept where they can be stored. When only the predictions are constant, r is undefined, so A and B are NaN while SS and C stay defined. Exact agreement returns (1, 1, 0, 0).
 
         References:
             Murphy (1988). Skill scores based on the mean square error and their relationships to the correlation coefficient. Monthly Weather Review 116:2417-2424, eq 11-12. https://doi.org/10.1175/1520-0493(1988)116<2417:SSBOTM>2.0.CO;2
@@ -3105,12 +3116,19 @@ class ErrorMetrics:
         pred, obs = pred / scale, obs / scale
         mean_pred, mean_obs = _mean(pred), _mean(obs)
         sd_pred, sd_obs = _std(pred, mean_pred), _std(obs, mean_obs)
-        skill = 1.0 - np.mean((pred - obs) ** 2) / sd_obs ** 2
-        c_term = ((mean_pred - mean_obs) / sd_obs) ** 2
-        if np.all(pred == pred[0]):
-            return (float(skill), np.nan, np.nan, float(c_term))
-        r = np.corrcoef(pred, obs)[0, 1]
-        return (float(skill), float(r ** 2), float((r - sd_pred / sd_obs) ** 2), float(c_term))
+        pred_constant = bool(np.all(pred == pred[0]))
+        r = np.nan if pred_constant else np.corrcoef(pred, obs)[0, 1]
+        with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+            skill = 1.0 - np.mean((pred - obs) ** 2) / sd_obs ** 2
+            c_term = ((mean_pred - mean_obs) / sd_obs) ** 2
+            b_term = np.nan if pred_constant else (r - sd_pred / sd_obs) ** 2
+        a_term = np.nan if pred_constant else float(r ** 2)
+        if not np.isfinite(skill):
+            # Observations vary, but far less than the errors: SS is below -1e308.
+            parts = (np.nan, a_term, float(b_term) if np.isfinite(b_term) else np.nan,
+                     float(c_term) if np.isfinite(c_term) else np.nan)
+            raise _Undefined(_SKILL_TOO_NEGATIVE, value=parts)
+        return (float(skill), a_term, float(b_term), float(c_term))
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

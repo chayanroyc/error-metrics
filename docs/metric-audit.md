@@ -4,23 +4,23 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 90
-- Completed: 90
+- Total registered metrics: 85
+- Completed: 85
 - Pending: 0
 
 ### Metrics by category
 
 | Category | Metrics | Findings |
 | --- | ---: | ---: |
-| bias | 10 | 10 |
+| bias | 8 | 9 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 11 |
 | diagnostic and decomposition | 2 | 2 |
-| distribution and statistical comparison | 13 | 13 |
+| distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 18 | 16 |
 | normalized and relative error | 20 | 20 |
 | percentage error | 5 | 5 |
-| trend and direction | 2 | 2 |
+| trend and direction | 1 | 1 |
 
 ### Findings by type
 
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 66 | Low |
+| `consistent` | 61 | Low |
 
 ## bias
 
@@ -47,9 +47,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`MBD`](#metric-mbd) | Mean Bias Difference | `mean_bias_difference` | complete |
 | [`TS`](#metric-ts) | t-Statistic | `t_statistic` | complete |
 | [`MBF`](#metric-mbf) | Mean Bias Factor | `mean_bias_factor` | complete |
-| [`RMBF`](#metric-rmbf) | Relative Mean Bias Factor | `relative_mean_bias_factor` | complete |
 | [`NMBF`](#metric-nmbf) | Normalized Mean Bias Factor | `nmbf` | complete |
-| [`RNMBF`](#metric-rnmbf) | Relative Normalized Mean Bias Factor | `rnmbf` | complete |
 
 ## core error
 
@@ -149,8 +147,6 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`OVER`](#metric-over) | OVER Statistic | `over_metric` | complete |
 | [`IQR`](#metric-iqr) | Interquartile Range | `IQR` | complete |
 | [`STD`](#metric-std) | Standard Deviation | `STD` | complete |
-| [`nESkew`](#metric-neskew) | Normalized Error Skewness | `normalized_error_skewness` | complete |
-| [`nEKurt`](#metric-nekurt) | Normalized Error Kurtosis | `normalized_error_kurtosis` | complete |
 | [`FoM`](#metric-fom) | Figure of Merit | `figure_of_merit` | complete |
 | [`AD`](#metric-ad) | Anderson-Darling Distance | `anderson_darling_distance` | complete |
 | [`KLD`](#metric-kld) | Kullback-Leibler Divergence | `kullback_leibler_divergence` | complete |
@@ -168,7 +164,6 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Abbreviation | Name | Method | Status |
 | --- | --- | --- | --- |
-| [`TAcc`](#metric-tacc) | Trend Accuracy | `trend_accuracy` | complete |
 | [`PCD`](#metric-pcd) | Prediction of Change in Direction | `prediction_of_change_in_direction` | complete |
 
 ## Detailed metric records
@@ -3520,136 +3515,6 @@ No public parameters.
   - Impact: The sample form with divisor N - 1 gives a larger value. The docstring says so.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
-<a id="metric-neskew"></a>
-### `nESkew` — Normalized Error Skewness
-
-- Registered method: `normalized_error_skewness`
-- Category: distribution and statistical comparison
-- Return shape: scalar
-- Implemented range: unbounded signed scalar or NaN
-- Ideal value: 0 for symmetric normalized errors
-
-#### Implemented behavior
-
-- Formula: SciPy bias-corrected sample skewness of the errors prediction-observation, divided first by their largest absolute finite value
-- Preprocessing:
-  - Convert, flatten, and drop nonfinite pairs.
-  - Compute errors prediction-observation and keep the finite ones. Divide them by their largest absolute value, which is positive. If no finite error is nonzero, return NaN.
-  - Require at least three finite errors.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
-- Dependencies:
-  - SciPy skew with bias=False
-  - NumPy max, abs and isfinite
-
-#### Parameters
-
-No public parameters.
-
-#### Edge cases
-
-- NaN and infinity: Input nonfinite pairs are removed. Errors that overflow to infinity are removed. If none remain finite the result is NaN with a MetricWarning.
-- Zero inputs or denominators: A zero maximum prediction gives a number when the errors vary. Data in units as small as 1e-12 are evaluated.
-- Negative inputs: Accepted. The sign of the skewness follows the errors, not the sign of the predictions.
-- Constant series: Constant normalized errors have undefined skewness and return NaN with a MetricWarning; exact agreement returns 0 by rule.
-- No data after preprocessing: Construction raises ValueError.
-
-#### Scientific basis
-
-- Canonical or reference definition: No primary source was located for nESkew under this name or normalization; skewness itself is the standardized third central moment and runtime uses SciPy's bias-corrected sample coefficient.
-- References:
-  - [scipy.stats.skew documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.skew.html) — SciPy developers (2026), authoritative. Supports: Defines the adjusted Fisher-Pearson standardized moment returned with bias=False.
-- Known variants:
-  - No source defines this metric. The metrica package by Correndo et al. has no skewness or kurtosis metric (checked 2026-11-28).
-  - Population versus bias-corrected sample skewness differ. Dividing by a positive scale does not change skewness.
-
-#### Characterization and tests
-
-- Ordinary case: Errors proportional to [0,0,0,4] have bias-corrected skewness 2, also when all predictions are negative.
-- Edge case: Predictions [0,0,0,0] against [1,2,3,4] give 0. Fewer than three finite errors or constant errors return NaN.
-- Existing tests:
-  - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_numbers_for_zero_predictions
-- Characterization tests:
-  - tests/audit/test_characterization_batch_6.py::test_distribution_summary_and_moments_match_hand_calculations
-  - tests/audit/test_characterization_batch_6.py::test_normalized_moments_follow_the_errors_and_use_unbiased_fisher_conventions
-  - tests/test_formula_fixes.py::test_nes_skew_sign_follows_the_errors
-  - tests/test_formula_fixes.py::test_nes_shape_metrics_ignore_a_shift_of_all_values
-  - tests/test_formula_fixes.py::test_nes_shape_metrics_match_scipy_on_raw_errors_when_max_prediction_is_zero
-  - tests/test_formula_fixes.py::test_nes_shape_metrics_are_nan_without_exception_when_all_errors_overflow
-
-#### Findings and recommended future action
-
-- `consistent`
-  - Evidence: Runtime divides by the largest absolute error, a positive number, so the sign follows the errors.
-  - Impact: Reported asymmetry direction does not depend on the sign of the predictions.
-  - Recommended future action: None. Fixed in 0.2.0 (user decision 2026-11-28).
-- `consistent`
-  - Evidence: No published source defines this metric. The docstring says it is defined in this library and that the metrica package by Correndo et al. has no such metric. It states bias-corrected sample skewness (SciPy bias=False) and the need for at least 3 finite values.
-  - Impact: Users cannot assume equivalence to other definitions. The small-sample behavior is documented.
-  - Recommended future action: None. Documented in the 0.2.0 docstring.
-
-<a id="metric-nekurt"></a>
-### `nEKurt` — Normalized Error Kurtosis
-
-- Registered method: `normalized_error_kurtosis`
-- Category: distribution and statistical comparison
-- Return shape: scalar
-- Implemented range: unbounded scalar or NaN
-- Ideal value: 0 for normal-distribution excess kurtosis
-
-#### Implemented behavior
-
-- Formula: SciPy bias-corrected Fisher excess kurtosis of the errors prediction-observation, divided first by their largest absolute finite value
-- Preprocessing:
-  - Convert, flatten, and drop nonfinite pairs.
-  - Compute errors prediction-observation and keep the finite ones. Divide them by their largest absolute value, which is positive. If no finite error is nonzero, return NaN.
-  - Require at least four finite errors.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
-- Dependencies:
-  - SciPy kurtosis with fisher=True and bias=False
-  - NumPy max, abs and isfinite
-
-#### Parameters
-
-No public parameters.
-
-#### Edge cases
-
-- NaN and infinity: Input nonfinite pairs are removed. Errors that overflow to infinity are removed. If none remain finite the result is NaN with a MetricWarning.
-- Zero inputs or denominators: A zero maximum prediction gives a number when the errors vary. Data in units as small as 1e-12 are evaluated.
-- Negative inputs: Accepted. Kurtosis does not depend on the sign of the data.
-- Constant series: Constant normalized errors have undefined kurtosis and return NaN with a MetricWarning; exact agreement returns 0 by rule.
-- No data after preprocessing: Construction raises ValueError.
-
-#### Scientific basis
-
-- Canonical or reference definition: No primary source was located for nEKurt under this name or normalization; kurtosis is the standardized fourth central moment, and runtime returns SciPy bias-corrected Fisher excess.
-- References:
-  - [scipy.stats.kurtosis documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kurtosis.html) — SciPy developers (2026), authoritative. Supports: Defines Fisher versus Pearson conventions and bias correction.
-- Known variants:
-  - No source defines this metric. The metrica package by Correndo et al. has no skewness or kurtosis metric (checked 2026-11-28).
-  - Pearson kurtosis has normal ideal 3; runtime returns Fisher excess with normal ideal 0.
-
-#### Characterization and tests
-
-- Ordinary case: Errors proportional to [0,0,0,4] have bias-corrected Fisher excess kurtosis 4.
-- Edge case: Predictions [0,0,0,0] against [1,2,3,4] give -1.2. Fewer than four finite errors or constant errors return NaN.
-- Existing tests:
-  - tests/test_v2_robustness.py::test_normalized_error_shape_metrics_return_numbers_for_zero_predictions
-- Characterization tests:
-  - tests/audit/test_characterization_batch_6.py::test_distribution_summary_and_moments_match_hand_calculations
-  - tests/audit/test_characterization_batch_6.py::test_normalized_moments_follow_the_errors_and_use_unbiased_fisher_conventions
-  - tests/test_formula_fixes.py::test_nes_skew_sign_follows_the_errors
-  - tests/test_formula_fixes.py::test_nes_shape_metrics_ignore_a_shift_of_all_values
-  - tests/test_formula_fixes.py::test_nes_shape_metrics_match_scipy_on_raw_errors_when_max_prediction_is_zero
-  - tests/test_formula_fixes.py::test_nes_shape_metrics_are_nan_without_exception_when_all_errors_overflow
-
-#### Findings and recommended future action
-
-- `consistent`
-  - Evidence: No published source defines this metric. The docstring says it is defined in this library and that the metrica package by Correndo et al. has no such metric. It states bias-corrected excess kurtosis (SciPy fisher=True, bias=False) and the need for at least 4 finite values.
-  - Impact: Users cannot assume equivalence to other definitions. The values differ by three from Pearson convention and from biased estimates. The docstring says it is excess kurtosis.
-  - Recommended future action: None. Documented in the 0.2.0 docstring.
-
 <a id="metric-mbf"></a>
 ### `MBF` — Mean Bias Factor
 
@@ -3708,64 +3573,6 @@ No public parameters.
   - Evidence: Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation. The docstring gives the ratio of means, says the cited precipitation paper uses the reciprocal, and says the result is NaN when either mean is 0 or negative.
   - Impact: Over- and underprediction interpretation reverses across otherwise recognizable MBF definitions.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
-
-<a id="metric-rmbf"></a>
-### `RMBF` — Relative Mean Bias Factor
-
-- Registered method: `relative_mean_bias_factor`
-- Category: bias
-- Return shape: scalar
-- Implemented range: [0, infinity), or NaN
-- Ideal value: 0
-
-#### Implemented behavior
-
-- Formula: abs(MBF-1), where MBF=mean(predictions)/mean(observations) and both means must be positive.
-- Preprocessing:
-  - Convert, flatten, and drop nonfinite pairs.
-  - Delegate mean-domain validation to MBF.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
-- Dependencies:
-  - mean_bias_factor
-  - NumPy abs
-
-#### Parameters
-
-No public parameters.
-
-#### Edge cases
-
-- NaN and infinity: Nonfinite pairs are removed before delegated means.
-- Zero inputs or denominators: A nonpositive mean (zero up to rounding included) returns NaN with a MetricWarning through MBF instead of raising ValueError.
-- Negative inputs: Individual negatives are accepted only when both means remain positive; otherwise the result is NaN.
-- Constant series: Positive constants return absolute ratio distance from one; nonpositive constants return NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
-- No data after preprocessing: Construction raises ValueError.
-
-#### Scientific basis
-
-- Canonical or reference definition: Runtime defines RMBF locally as unsigned absolute distance of the mean ratio from unity.
-- References:
-  - [ErrorMetrics public API and source](https://github.com/chayanroyc/error-metrics) — error-metrics maintainers (2026), authoritative. Supports: Owns the RMBF identity and defines it as abs(MBF-1).
-- Known variants:
-  - Relative bias factor may instead preserve direction or symmetrize reciprocal over- and underprediction; no independent primary source was established for this exact RMBF name.
-
-#### Characterization and tests
-
-- Ordinary case: MBF 2 gives RMBF 1, whereas reciprocal MBF 1/2 gives RMBF 1/2, demonstrating factor-space asymmetry.
-- Edge case: Both-negative means return NaN with a MetricWarning through MBF rather than the local absolute ratio distance.
-- Existing tests:
-  - tests/test_v5_metrics.py::test_mean_bias_factors_match_hand_calculation
-  - tests/test_v5_metrics.py::test_mean_bias_factors_require_positive_means
-- Characterization tests:
-  - tests/audit/test_characterization_batch_6.py::test_bias_factors_distinguish_positive_domain_from_unrestricted_ratio
-  - tests/audit/test_characterization_batch_6.py::test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_means
-
-#### Findings and recommended future action
-
-- `consistent`
-  - Evidence: No independent primary scientific source was established for the exact unsigned abs(MBF-1) quantity under the RMBF name. The docstring describes RMBF as the distance of the mean bias factor from 1 without direction, says no published source defines it, and says it is defined in this library.
-  - Impact: Users cannot assume equivalence to other relative or symmetric bias-factor definitions. The docstring says the metric is defined in this library.
-  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-nmbf"></a>
 ### `NMBF` — Normalized Mean Bias Factor
@@ -3829,61 +3636,6 @@ No public parameters.
   - Evidence: For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. The NMBF docstring gives the formula, the sign rule and the NaN domain. It calls NMBF a symmetric bias factor but does not name MBF.
   - Impact: NMBF and MBF carry related information with different symmetry and domain handling.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
-
-<a id="metric-rnmbf"></a>
-### `RNMBF` — Relative Normalized Mean Bias Factor
-
-- Registered method: `rnmbf`
-- Category: bias
-- Return shape: scalar
-- Implemented range: [0, infinity) or NaN
-- Ideal value: 0
-
-#### Implemented behavior
-
-- Formula: abs(mean(predictions)/mean(observations) - 1), computed directly from the means
-- Preprocessing:
-  - Convert, flatten, and drop nonfinite pairs.
-  - Delegate zero-denominator handling to NMBF.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
-- Dependencies:
-  - Bottleneck nanmean
-  - NumPy abs
-
-#### Parameters
-
-No public parameters.
-
-#### Edge cases
-
-- NaN and infinity: Nonfinite pairs are removed before means.
-- Zero inputs or denominators: A zero observation mean (up to rounding) returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
-- Negative inputs: Accepted without sign-domain validation.
-- Constant series: Returns absolute ratio distance from one unless observation is zero.
-- No data after preprocessing: Construction raises ValueError.
-
-#### Scientific basis
-
-- Canonical or reference definition: No published source defines RNMBF. It is the absolute distance of the mean ratio from one and equals RMBF without the positive-mean requirement.
-- References:
-  - [ErrorMetrics public API and source](https://github.com/chayanroyc/error-metrics) — error-metrics maintainers (2026), authoritative. Supports: Owns the RNMBF identity and local transformation.
-- Known variants:
-  - Canonical NMBF (Gustafson and Yu 2012) is piecewise symmetric with ideal zero, so RNMBF is not derived from it.
-
-#### Characterization and tests
-
-- Ordinary case: Prediction mean 4 and observation mean 2 give 1.
-- Edge case: Zero observation mean returns NaN with a MetricWarning; exact all-zero agreement returns 0 by rule.
-- Existing tests:
-  - tests/test_v2_robustness.py::test_duplicate_abbreviations_use_documented_scalar_methods
-- Characterization tests:
-  - tests/audit/test_characterization_batch_7.py::test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations
-  - tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable
-  - tests/test_formula_fixes.py::test_rnmbf_keeps_its_value_as_absolute_ratio_distance_from_one
-
-#### Findings and recommended future action
-
-- No reviewed findings.
 
 <a id="metric-cpi"></a>
 ### `CPI` — Combined Performance Index
@@ -4537,64 +4289,6 @@ No public parameters.
 - `consistent`
   - Evidence: The registered probabilistic name accepts only one scalar prediction per observation and computes MAE. The docstring says a single-valued forecast reduces CRPS to the mean absolute error and that this library computes only that case.
   - Impact: Ensemble or distribution forecasts are not supported. The docstring says only the single-valued case is computed.
-  - Recommended future action: None. Documented in the 0.2.0 docstring.
-
-<a id="metric-tacc"></a>
-### `TAcc` — Trend Accuracy
-
-- Registered method: `trend_accuracy`
-- Category: trend and direction
-- Return shape: scalar
-- Implemented range: unbounded signed scalar, or NaN
-- Ideal value: 1
-
-#### Implemented behavior
-
-- Formula: 1 - |obs_slope - pred_slope| / |obs_slope|, with closed-form OLS slopes on the centered sample index (no stabilizer)
-- Preprocessing:
-  - Drop nonfinite pairs and compress the remaining sample index.
-  - Fit independent degree-one polynomials against indices 0..N-1.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
-- Dependencies:
-  - NumPy polyfit
-
-#### Parameters
-
-No public parameters.
-
-#### Edge cases
-
-- NaN and infinity: Nonfinite pairs are removed and a MetricWarning explains index compression.
-- Zero inputs or denominators: A flat observed trend (zero slope) or fewer than two points returns NaN with a MetricWarning; exact agreement returns 1 by rule.
-- Negative inputs: Accepted; only slopes affect the result.
-- Constant series: Equal constants return 1 by the perfect-forecast rule; a flat observation against a nonconstant prediction returns NaN with a MetricWarning.
-- No data after preprocessing: Construction raises ValueError.
-
-#### Scientific basis
-
-- Canonical or reference definition: No primary source was located for this exact registered name and relative slope-difference formula.
-- References:
-  - [numpy.polyfit documentation](https://numpy.org/doc/stable/reference/generated/numpy.polyfit.html) — NumPy developers (2026), authoritative. Supports: Defines the least-squares polynomial slope calculation used by runtime.
-- Known variants:
-  - Trend or direction accuracy commonly compares signs of successive changes rather than relative fitted slopes.
-
-#### Characterization and tests
-
-- Ordinary case: [2,4] and [1,3] both have fitted slope 2, giving one.
-- Edge case: One remaining pair or a flat observed trend returns NaN with a MetricWarning; the former 1e-10 stabilizer and polyfit failure no longer occur.
-- Existing tests:
-  - tests/test_v2_robustness.py::test_order_sensitive_metrics_warn_when_filtering_compresses_index
-  - tests/test_error_metrics.py::test_metrics_not_nan
-- Characterization tests:
-  - tests/audit/test_characterization_batch_8.py::test_percentage_probabilistic_trend_and_scale_metrics_match_hand_calculations
-  - tests/audit/test_characterization_batch_8.py::test_zero_short_constant_and_regression_failure_behaviors
-  - tests/audit/test_characterization_batch_8.py::test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected
-
-#### Findings and recommended future action
-
-- `consistent`
-  - Evidence: No source for the exact formula was located (searched again 2026-11-28). The docstring gives the formula 1 - |b_obs - b_pred| / |b_obs|, with b the least-squares slope against the position index, and says no published definition is recorded.
-  - Impact: Its scientific identity is unclear. The formula and units are documented.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-u2"></a>

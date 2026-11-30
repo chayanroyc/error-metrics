@@ -21,7 +21,7 @@ from error_metrics.core import _BEST_VALUES, _sum_is_zero
 ROOT = Path(__file__).resolve().parents[1]
 EXEMPT = {"IQR", "STD", "MEAN", "MEDIAN", "Gini"}
 # Metrics whose formula is itself undefined for a perfect varying forecast.
-UNDEFINED_ON_PERFECT_VARYING = {"TS", "nESkew", "nEKurt"}
+UNDEFINED_ON_PERFECT_VARYING = {"TS"}
 
 _RNG = np.random.default_rng(0)
 VARYING = _RNG.uniform(1, 10, 20)
@@ -174,7 +174,7 @@ def test_zero_mean_observations_give_nan_not_huge_numbers():
     for method in ("mean_bias_difference", "root_mean_square_difference",
                    "mean_absolute_difference", "standard_deviation_of_residual",
                    "uncertainty_95", "t_statistic", "nmse", "coefficient_of_residual_mass",
-                   "nmbf", "mean_bias_factor", "relative_mean_bias_factor", "nmaep", "red"):
+                   "nmbf", "mean_bias_factor", "nmaep", "red"):
         with pytest.warns(MetricWarning, match="observation mean is 0|mean is 0 or negative"):
             assert np.isnan(getattr(em, method)()), method
     for method in ("kling_gupta_efficiency", "modified_kling_gupta_efficiency",
@@ -215,26 +215,6 @@ def test_t_statistic_of_constant_offset_is_nan_with_warning_and_perfect_is_zero(
     assert ordinary.t_statistic() == pytest.approx(np.sqrt(2 * mbd ** 2 / (rmsd ** 2 - mbd ** 2)))
 
 
-def test_normalized_error_shape_metrics_work_in_units_of_1e_minus_12():
-    rng = np.random.default_rng(1)
-    pred = rng.uniform(1, 10, 50)
-    obs = pred + rng.normal(0, 1, 50)
-    unit = ErrorMetrics(pred, obs)
-    small = ErrorMetrics(pred * 1e-12, obs * 1e-12)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert small.normalized_error_skewness() == pytest.approx(unit.normalized_error_skewness(), rel=1e-6)
-        assert small.normalized_error_kurtosis() == pytest.approx(unit.normalized_error_kurtosis(), rel=1e-6)
-    assert np.isfinite(small.normalized_error_skewness())
-
-
-def test_constant_normalized_errors_are_nan_with_warning():
-    em = ErrorMetrics(VARYING + 1, VARYING)
-    for method, abbr in (("normalized_error_skewness", "nESkew"), ("normalized_error_kurtosis", "nEKurt")):
-        with pytest.warns(MetricWarning, match=rf"^{abbr} is NaN"):
-            assert np.isnan(getattr(em, method)())
-
-
 def test_lccc_of_flat_observations_that_miss_is_zero():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -257,7 +237,7 @@ def test_msle_rejects_any_value_below_zero_with_warning():
 
 def test_data_problems_do_not_raise_but_argument_errors_do():
     zero_mean = ErrorMetrics([1.0, 2.0], [-1.0, 1.0])
-    for method in ("mean_bias_factor", "relative_mean_bias_factor", "nmaep"):
+    for method in ("mean_bias_factor", "nmaep"):
         with pytest.warns(MetricWarning):
             assert np.isnan(getattr(zero_mean, method)())
     mixed = ErrorMetrics([-0.5, 2.0], [1.0, 1.0])
@@ -288,20 +268,6 @@ def test_construction_errors():
         ErrorMetrics([np.nan], [1.0])
     with pytest.raises(ValueError, match="same shape"):
         ErrorMetrics([1.0, 2.0], [1.0])
-
-
-def test_trend_accuracy_short_flat_and_perfect_series():
-    with pytest.warns(MetricWarning, match="fewer than 2 points"):
-        assert np.isnan(ErrorMetrics([1.0], [2.0]).trend_accuracy())
-    with pytest.warns(MetricWarning, match="predictions equal the observations"):
-        assert ErrorMetrics([1.0], [1.0]).trend_accuracy() == 1.0
-    with pytest.warns(MetricWarning, match="flat trend"):
-        assert np.isnan(ErrorMetrics([1.0, 2.0, 3.0], [4.0, 4.0, 4.0]).trend_accuracy())
-    with pytest.warns(MetricWarning, match="predictions equal the observations"):
-        assert ErrorMetrics([4.0, 4.0, 4.0], [4.0, 4.0, 4.0]).trend_accuracy() == 1.0
-    # No stabilizer: the exact ratio is returned.
-    assert ErrorMetrics([2.0, 4.0, 6.0], [1.0, 2.0, 3.0]).trend_accuracy() == pytest.approx(0.0, abs=1e-15)
-    assert ErrorMetrics([1.5, 3.0, 4.5], [1.0, 2.0, 3.0]).trend_accuracy() == pytest.approx(0.5)
 
 
 def test_pcd_warns_when_nan_pairs_were_dropped():
@@ -353,7 +319,7 @@ def test_diagnostic_efficiency_falls_back_to_np_trapz_when_trapezoid_is_missing(
 
 def test_nested_metric_calls_emit_a_single_warning():
     zero_mean = ErrorMetrics(np.linspace(-2, 2, 21) + 0.5, np.linspace(-2, 2, 21))
-    for abbr in ("U95", "TS", "RMBF", "CI", "TSS", "LME", "LCEf", "NNSE", "MSDdec"):
+    for abbr in ("U95", "TS", "CI", "TSS", "LME", "LCEf", "NNSE", "MSDdec"):
         result, caught = _records(abbr, zero_mean)
         assert len([w for w in caught if w.category is MetricWarning]) <= 1, abbr
     result, caught = _records("U95", zero_mean)

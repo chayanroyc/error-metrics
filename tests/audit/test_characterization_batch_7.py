@@ -10,22 +10,21 @@ from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("RNMBF", "CPI", "RED", "FoM", "MSDdec", "SS", "AD", "KLD", "MPE", "MAPE")
+BATCH = ("CPI", "RED", "FoM", "MSDdec", "SS", "AD", "KLD", "MPE", "MAPE")
 
 
 def test_batch_7_inventory_records_are_complete():
     inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
     metrics = list(inventory["metrics"].items())
     completed = [key for key, record in metrics if record["status"] == "complete"]
-    assert [(key, record["status"]) for key, record in metrics[:70]] == [
-        (key, "complete") for key, _ in metrics[:70]
+    assert [(key, record["status"]) for key, record in metrics[:66]] == [
+        (key, "complete") for key, _ in metrics[:66]
     ]
-    assert completed[60:70] == list(BATCH)
+    assert completed[57:66] == list(BATCH)
 
 
 def test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations():
     metrics = ErrorMetrics([2, 6], [1, 3])
-    assert metrics.rnmbf() == pytest.approx(1)
     assert metrics.red() == pytest.approx(np.sqrt(2))
     assert metrics.mean_percentage_error() == pytest.approx(100)
     assert metrics.mean_absolute_percentage_error() == pytest.approx(100)
@@ -129,7 +128,6 @@ def test_constant_and_zero_denominators_expose_metric_specific_behavior():
 
 
 def test_reviewed_edge_behaviors_are_executable():
-    assert np.isnan(ErrorMetrics([1, 3], [-1, 1]).rnmbf())
     assert ErrorMetrics([0, 0], [0, 0]).cpi() == pytest.approx(0)
     assert ErrorMetrics([2, 2], [2, 2]).cpi() == pytest.approx(0)
 
@@ -154,14 +152,14 @@ def test_reviewed_edge_behaviors_are_executable():
 def test_reviewed_edge_characterizations_are_linked_from_inventory():
     inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
     edge_test = "tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable"
-    for abbreviation in ("RNMBF", "CPI", "FoM", "MSDdec", "AD", "KLD"):
+    for abbreviation in ("CPI", "FoM", "MSDdec", "AD", "KLD"):
         assert edge_test in inventory[abbreviation]["verification"]["characterization_tests"]
 
 
 def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     filtered = ErrorMetrics([1, np.nan, 3, 5, np.inf], [2, 9, 3, 4, 8])
     direct = ErrorMetrics([1, 3, 5], [2, 3, 4])
-    methods = ("rnmbf", "cpi", "red", "figure_of_merit", "skill_score_against_climatology", "anderson_darling_distance", "kullback_leibler_divergence", "mean_percentage_error", "mean_absolute_percentage_error")
+    methods = ("cpi", "red", "figure_of_merit", "skill_score_against_climatology", "anderson_darling_distance", "kullback_leibler_divergence", "mean_percentage_error", "mean_absolute_percentage_error")
     for method in methods:
         assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
     assert filtered.msd_decomposition() == pytest.approx(direct.msd_decomposition(), nan_ok=True)

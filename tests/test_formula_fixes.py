@@ -43,12 +43,6 @@ def test_nmbf_is_undefined_when_the_divisor_mean_is_zero():
         assert np.isnan(ErrorMetrics([-1, 1], [1, 3]).nmbf())
 
 
-def test_rnmbf_keeps_its_value_as_absolute_ratio_distance_from_one():
-    assert ErrorMetrics([5, 5], [1, 1]).rnmbf() == pytest.approx(4)
-    assert ErrorMetrics([1, 1], [5, 5]).rnmbf() == pytest.approx(0.8)
-    assert ErrorMetrics([1, 1], [-5, -5]).rnmbf() == pytest.approx(1.2)
-
-
 def test_revised_nmbf_uses_eq4_and_eq5():
     nmbf, nmaef = ErrorMetrics([3, 5], [1, 2]).revised_nmbf()
     assert nmbf == pytest.approx(4 / 1.5 - 1)
@@ -338,17 +332,6 @@ def test_lambda_equals_lccc_for_nonnegative_covariance():
 def test_lambda_constant_series():
     assert ErrorMetrics([2, 2, 2], [1, 1, 1]).duveiller_agreement_coefficient() == pytest.approx(0.0)
     assert ErrorMetrics([1, 1], [1, 1]).duveiller_agreement_coefficient() == 1.0
-
-
-def test_rnmbf_names_overflow_not_a_zero_mean():
-    import warnings
-    from error_metrics.core import MetricWarning
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        value = ErrorMetrics([1, 2, 3], [1e308] * 3).rnmbf()
-    assert np.isnan(value)
-    texts = [str(w.message) for w in caught if issubclass(w.category, MetricWarning)]
-    assert texts == ["RNMBF is NaN because the observation sum overflows."]
 
 
 def test_red_keeps_zero_observations_and_matches_the_sfa_docstring_example():
@@ -658,48 +641,3 @@ def test_mnae_all_zero_observations_is_nan_with_warning():
         assert np.isnan(ErrorMetrics([1.0, 2.0], [0.0, 0.0]).mean_normalized_absolute_error())
 
 
-def test_nes_skew_sign_follows_the_errors():
-    # Errors are 0, 0, 0, +4 in both cases. Old code gave -2 for the negative case.
-    assert ErrorMetrics([1, 2, 3, 5], [1, 2, 3, 1]).normalized_error_skewness() == pytest.approx(2)
-    negative = ErrorMetrics([-5, -4, -3, -1], [-5, -4, -3, -5])
-    assert negative.normalized_error_skewness() == pytest.approx(2)
-
-
-@pytest.mark.parametrize("shift", [-100.0, 0.0, 100.0])
-def test_nes_shape_metrics_ignore_a_shift_of_all_values(shift):
-    pred = np.array([1.0, 2.5, 3.0, 7.0, 4.0, 2.0])
-    obs = np.array([1.5, 2.0, 3.5, 3.0, 4.5, 2.2])
-    base = ErrorMetrics(pred, obs)
-    moved = ErrorMetrics(pred + shift, obs + shift)
-    assert moved.normalized_error_skewness() == pytest.approx(base.normalized_error_skewness())
-    assert moved.normalized_error_kurtosis() == pytest.approx(base.normalized_error_kurtosis())
-
-
-def test_nes_shape_metrics_match_scipy_on_raw_errors_when_max_prediction_is_zero():
-    from scipy.stats import kurtosis, skew
-
-    pred = np.array([0.0, 0.0, 0.0, 0.0, 0.0])
-    obs = np.array([1.0, 2.0, 3.0, 4.0, 10.0])
-    errors = pred - obs
-    metrics = ErrorMetrics(pred, obs)
-    assert metrics.normalized_error_skewness() == pytest.approx(skew(errors, bias=False))
-    assert metrics.normalized_error_kurtosis() == pytest.approx(kurtosis(errors, fisher=True, bias=False))
-
-
-def test_nes_shape_metrics_are_nan_without_exception_when_all_errors_overflow():
-    with np.errstate(all="ignore"):
-        metrics = ErrorMetrics([1e308] * 4, [-1e308] * 4)
-    with pytest.warns(MetricWarning, match=r"^nESkew is NaN"):
-        assert np.isnan(metrics.normalized_error_skewness())
-    with pytest.warns(MetricWarning, match=r"^nEKurt is NaN"):
-        assert np.isnan(metrics.normalized_error_kurtosis())
-
-
-def test_nes_shape_metrics_stay_finite_for_errors_near_1e200():
-    from scipy.stats import skew
-
-    pred = np.array([1e200, 2e200, 3e200, 5e200])
-    obs = np.array([1e200, 2e200, 3e200, 1e200])
-    with np.errstate(all="ignore"):
-        assert not np.isfinite(skew(pred - obs, bias=False))
-    assert ErrorMetrics(pred, obs).normalized_error_skewness() == pytest.approx(2)

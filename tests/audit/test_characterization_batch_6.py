@@ -10,16 +10,16 @@ from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("PHI", "SUSE", "OVER", "IQR", "STD", "nESkew", "nEKurt", "MBF", "RMBF", "NMBF")
+BATCH = ("PHI", "SUSE", "OVER", "IQR", "STD", "MBF", "NMBF")
 
 
 def test_batch_6_inventory_records_are_complete():
     inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
     completed = [key for key, record in inventory["metrics"].items() if record["status"] == "complete"]
-    first_sixty = list(inventory["metrics"].items())[:60]
-    assert completed[50:60] == list(BATCH)
-    assert [key for key, _ in first_sixty] == completed[:60]
-    assert all(record["status"] == "complete" for _, record in first_sixty)
+    first_57 = list(inventory["metrics"].items())[:57]
+    assert completed[50:57] == list(BATCH)
+    assert [key for key, _ in first_57] == completed[:57]
+    assert all(record["status"] == "complete" for _, record in first_57)
 
 
 def test_histogram_metrics_match_hand_calculation_and_validate_bins():
@@ -49,18 +49,6 @@ def test_distribution_summary_and_moments_match_hand_calculations():
     assert summaries.IQR() == pytest.approx(3 / 2)
     assert summaries.STD() == pytest.approx(np.sqrt(5 / 4))
 
-    moments = ErrorMetrics([1, 2, 3, 5], [1, 2, 3, 1])
-    assert moments.normalized_error_skewness() == pytest.approx(2)
-    assert moments.normalized_error_kurtosis() == pytest.approx(4)
-
-
-def test_normalized_moments_follow_the_errors_and_use_unbiased_fisher_conventions():
-    metrics = ErrorMetrics([-5, -4, -3, -1], [-5, -4, -3, -5])
-    assert metrics.normalized_error_skewness() == pytest.approx(2)  # was -2, signed max(pred)
-    assert metrics.normalized_error_kurtosis() == pytest.approx(4)
-    assert np.isnan(ErrorMetrics([1, 2], [1, 1]).normalized_error_skewness())
-    assert np.isnan(ErrorMetrics([1, 2, 3], [1, 1, 1]).normalized_error_kurtosis())
-    assert ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4]).normalized_error_skewness() == pytest.approx(0.0, abs=1e-12)
 
 
 def test_over_integrates_gap_above_critical_value_and_normalizes_by_critical_area():
@@ -97,11 +85,7 @@ def test_constant_distributions_expose_metric_specific_behavior():
     assert identical.suse() == pytest.approx(0)
     assert identical.IQR() == pytest.approx(0)
     assert identical.STD() == pytest.approx(0)
-    # Perfect forecast: best values by rule (0 for the error-shape scores and OVER).
-    with pytest.warns(MetricWarning, match="predictions equal the observations"):
-        assert identical.normalized_error_skewness() == 0.0
-    with pytest.warns(MetricWarning, match="predictions equal the observations"):
-        assert identical.normalized_error_kurtosis() == 0.0
+    # Perfect forecast: best value by rule (0 for OVER).
     with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.over_metric() == 0.0
     assert identical.over_metric(normed=False) == pytest.approx(0)
@@ -110,14 +94,11 @@ def test_constant_distributions_expose_metric_specific_behavior():
 def test_bias_factors_distinguish_positive_domain_from_unrestricted_ratio():
     metrics = ErrorMetrics([2, 4], [1, 2])
     assert metrics.mean_bias_factor() == pytest.approx(2)
-    assert metrics.relative_mean_bias_factor() == pytest.approx(1)
     assert metrics.nmbf() == pytest.approx(1)  # Gustafson and Yu 2012 eq 4: |M| / |O| - 1; was 2
 
     negative = ErrorMetrics([-2, -4], [1, 2])
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(negative.mean_bias_factor())
-    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
-        assert np.isnan(negative.relative_mean_bias_factor())
     with pytest.warns(MetricWarning, match="means have different signs"):
         assert np.isnan(negative.nmbf())  # was -2
 
@@ -131,14 +112,11 @@ def test_bias_factors_distinguish_positive_domain_from_unrestricted_ratio():
 def test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_means():
     underprediction = ErrorMetrics([1, 2], [2, 4])
     assert underprediction.mean_bias_factor() == pytest.approx(1 / 2)
-    assert underprediction.relative_mean_bias_factor() == pytest.approx(1 / 2)
     assert underprediction.nmbf() == pytest.approx(-1)  # 1 - |O| / |M|; was 1/2
 
     both_negative = ErrorMetrics([-1, -2], [-2, -4])
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(both_negative.mean_bias_factor())
-    with pytest.warns(MetricWarning, match="mean is 0 or negative"):
-        assert np.isnan(both_negative.relative_mean_bias_factor())
     assert both_negative.nmbf() == pytest.approx(-1)  # was 1/2
 
 
@@ -147,14 +125,14 @@ def test_review_characterizations_are_linked_from_inventory_records():
     over_test = "tests/audit/test_characterization_batch_6.py::test_over_is_zero_when_every_gap_is_below_the_critical_value"
     bias_test = "tests/audit/test_characterization_batch_6.py::test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_means"
     assert over_test in inventory["OVER"]["verification"]["characterization_tests"]
-    for abbreviation in ("MBF", "RMBF", "NMBF"):
+    for abbreviation in ("MBF", "NMBF"):
         assert bias_test in inventory[abbreviation]["verification"]["characterization_tests"]
 
 
 def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     filtered = ErrorMetrics([1, np.nan, 2, 3, np.inf, 5], [1, 9, 2, 3, 8, 1])
     direct = ErrorMetrics([1, 2, 3, 5], [1, 2, 3, 1])
-    for method in ("phi", "suse", "over_metric", "IQR", "STD", "normalized_error_skewness", "normalized_error_kurtosis", "mean_bias_factor", "relative_mean_bias_factor", "nmbf"):
+    for method in ("phi", "suse", "over_metric", "IQR", "STD", "mean_bias_factor", "nmbf"):
         if method in ("phi", "suse"):
             abbr = method.upper()
             with pytest.warns(MetricWarning, match=re.escape(f"{abbr} has 4 points but 10 bins, so at least 6 bins are empty.")):

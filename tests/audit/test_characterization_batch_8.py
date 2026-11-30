@@ -10,15 +10,15 @@ from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("sMAPE", "CRPS", "TAcc", "U2", "BM", "dCor", "lambda", "iqRMSE", "SMA", "RNP")
+BATCH = ("sMAPE", "CRPS", "U2", "BM", "dCor", "lambda", "iqRMSE", "SMA", "RNP")
 
 
 def test_batch_8_inventory_records_are_complete():
     inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
     completed = [key for key, record in inventory["metrics"].items() if record["status"] == "complete"]
     registry_order = list(inventory["metrics"])
-    assert completed[:80] == registry_order[:80]
-    assert completed[70:80] == list(BATCH)
+    assert completed[:75] == registry_order[:75]
+    assert completed[66:75] == list(BATCH)
 
 
 def test_percentage_probabilistic_trend_and_scale_metrics_match_hand_calculations():
@@ -26,7 +26,6 @@ def test_percentage_probabilistic_trend_and_scale_metrics_match_hand_calculation
     expected_smape = 100 * ((1 / 1.5) + (1 / 3.5)) / 2
     assert metrics.symmetric_mean_absolute_percentage_error() == pytest.approx(expected_smape)
     assert metrics.continuous_ranked_probability_score() == pytest.approx(1)
-    assert metrics.trend_accuracy() == pytest.approx(1)
     assert metrics.theils_u2() == pytest.approx(0.5)
     assert metrics.interquartile_rmse() == pytest.approx(1)
 
@@ -85,15 +84,12 @@ def test_zero_short_constant_and_regression_failure_behaviors():
         ("berry_mielke_score", 1.0),
         ("distance_correlation", 1.0),
         ("interquartile_rmse", 0.0),
-        ("trend_accuracy", 1.0),
     ):
         with pytest.warns(MetricWarning, match="predictions equal the observations"):
             assert getattr(zeros, method)() == best
 
-    # A single point cannot define a trend or a distance correlation: NaN, never LinAlgError.
+    # A single point cannot define a distance correlation: NaN, never LinAlgError.
     one = ErrorMetrics([1], [2])
-    with pytest.warns(MetricWarning, match="fewer than 2 points"):
-        assert np.isnan(one.trend_accuracy())
     with pytest.warns(MetricWarning, match="fewer than 2 points"):
         assert np.isnan(one.distance_correlation())
 
@@ -130,8 +126,6 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     )
     for method in methods:
         assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
-    with pytest.warns(RuntimeWarning, match="uneven"):
-        assert filtered.trend_accuracy() == pytest.approx(direct.trend_accuracy())
     with pytest.warns(MetricWarning, match="U2 skipped 2 points"):
         assert filtered.theils_u2() == pytest.approx(direct.theils_u2())
     assert filtered.sma_metrics() == pytest.approx(direct.sma_metrics())

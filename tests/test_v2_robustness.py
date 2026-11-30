@@ -20,22 +20,7 @@ def test_rejects_input_with_no_valid_pairs():
 
 
 def test_duplicate_abbreviations_use_documented_scalar_methods():
-    assert MetricRegistry.get_metric("nESkew").function.__name__ == "normalized_error_skewness"
-    assert MetricRegistry.get_metric("nEKurt").function.__name__ == "normalized_error_kurtosis"
     assert MetricRegistry.get_metric("NMBF").function.__name__ == "nmbf"
-    assert MetricRegistry.get_metric("RNMBF").function.__name__ == "rnmbf"
-
-
-def test_normalized_error_shape_metrics_return_numbers_for_zero_predictions():
-    metrics = ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4])
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", MetricWarning)
-        assert metrics.normalized_error_skewness() == pytest.approx(0.0, abs=1e-12)
-        assert metrics.normalized_error_kurtosis() == pytest.approx(-1.2)
-    perfect = ErrorMetrics([0, 0, 0, 0], [0, 0, 0, 0])
-    with pytest.warns(MetricWarning, match="predictions equal the observations"):
-        assert perfect.normalized_error_skewness() == 0.0
 
 
 def test_linear_regression_is_undefined_for_constant_predictions():
@@ -97,7 +82,7 @@ def test_pearson_calculation_is_cached(monkeypatch):
 
 @pytest.mark.parametrize(
     "method_name",
-    ["mean_absolute_scaled_error", "trend_accuracy", "theils_u2"],
+    ["mean_absolute_scaled_error", "theils_u2"],
 )
 def test_time_ordered_metric_warns_after_pairs_are_dropped(method_name):
     metrics = ErrorMetrics([1.0, np.nan, 3.0, 4.0], [1.0, 2.0, 2.5, 4.2])

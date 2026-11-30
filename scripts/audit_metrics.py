@@ -563,15 +563,6 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## Unresolved source questions",
-            "",
-            "These are provenance questions preserved by the batch research, not inferred resolutions:",
-            "",
-            "- `nESkew` and `nEKurt`: no published source was found, and the metrica package by Correndo et al. has no such metric (checked 2026-11-28) ([batch 6](research/metric-audit-batch-6.md)).",
-            "- `RMBF`: no independent primary source for the exact unsigned transformation under this name was established ([batch 6](research/metric-audit-batch-6.md)).",
-            "- `RNMBF`: the docstring says no published source defines this metric, and it is defined in this library.",
-            "- `TAcc`: no source for the exact fitted-slope formula was located (searched again 2026-11-28) ([batch 8](research/metric-audit-batch-8.md)).",
-            "",
             "## Non-binding Phase 2 proposal",
             "",
             "Every proposal below requires separate approval. Ordering reflects scientific risk first, then compatibility impact and implementation dependency; it is not authorization to change behavior.",

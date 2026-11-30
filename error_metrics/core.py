@@ -51,7 +51,6 @@ from functools import cached_property, wraps
 import threading
 import warnings
 from scipy.spatial.distance import pdist, squareform
-from scipy.stats import skew as scipy_skew, kurtosis as scipy_kurtosis
 
 _EPS = float(np.finfo(float).eps)
 _LARGE_VALUE = 1e150  # squares of larger values overflow double precision
@@ -241,10 +240,10 @@ _BEST_VALUES = {
     "KGEdp": (1.0, 1.0, 1.0, 0.0), "DE": (0.0, 1.0, 0.0, 0.0),
     "LME": (1.0,) * 5, "LCEf": (1.0,) * 6,
     "WIA": 1.0, "WIAr": 1.0, "LCE": 1.0, "KSI": 0.0, "PHI": 1.0, "SUSE": 0.0,
-    "OVER": 0.0, "nESkew": 0.0, "nEKurt": 0.0, "MBF": 1.0, "RMBF": 0.0,
-    "NMBF": 0.0, "RNMBF": 0.0, "CPI": 0.0, "RED": 0.0, "FoM": 100.0,
+    "OVER": 0.0, "MBF": 1.0,
+    "NMBF": 0.0, "CPI": 0.0, "RED": 0.0, "FoM": 100.0,
     "MSDdec": (0.0, 0.0, 0.0, 0.0), "SS": 1.0, "AD": 0.0, "KLD": 0.0,
-    "MPE": 0.0, "MAPE": 0.0, "sMAPE": 0.0, "CRPS": 0.0, "TAcc": 1.0, "U2": 0.0,
+    "MPE": 0.0, "MAPE": 0.0, "sMAPE": 0.0, "CRPS": 0.0, "U2": 0.0,
     "BM": 1.0, "dCor": 1.0, "lambda": 1.0, "iqRMSE": 0.0,
     "SMA": (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), "RNP": (1.0, 1.0, 1.0, 1.0),
     "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "PCD": 1.0,
@@ -691,25 +690,6 @@ class ErrorMetrics:
                 or self.pred_mean <= 0 or self.obs_mean <= 0):
             raise _Undefined("the prediction or observation mean is 0 or negative")
         return float(self.pred_mean / self.obs_mean)
-
-    def _mean_bias_factor_deviation(self, positive_means: bool) -> float:
-        """|mean(pred) / mean(obs) - 1|; shared by RMBF and RNMBF.
-
-        positive_means=True (RMBF) requires both means above 0 and raises
-        _Undefined otherwise; False (RNMBF) only requires a nonzero
-        observation mean.
-        """
-        if positive_means:
-            ratio = self._mean_bias_factor_value()
-        else:
-            if not np.isfinite(np.sum(self.observations)):
-                raise _Undefined("the observation sum overflows")
-            if self._obs_mean_is_zero:
-                raise _Undefined("the observation mean is 0")
-            if not np.isfinite(np.sum(self.predictions)):
-                raise _Undefined("the prediction sum overflows")
-            ratio = self.pred_mean / self.obs_mean
-        return float(np.abs(ratio - 1.0))
 
     def _concordance(self, kappa: bool) -> float:
         """2 Cov / (Var(obs) + Var(pred) + (mean(pred) - mean(obs))^2); shared by LCCC and lambda.
@@ -2003,59 +1983,6 @@ class ErrorMetrics:
         """
         return self._obs_std
 
-    @MetricRegistry.register("Normalized Error Skewness", "nESkew", "Skewness of normalized error")
-    def normalized_error_skewness(self) -> float:
-        """Normalized Error Skewness (nESkew).
-
-        Asymmetry of the errors. Positive skew means a long tail of large over-predictions.
-
-        Formula: skewness of the errors pred - obs (SciPy skew, bias=False). The errors are divided by their largest absolute value first. This keeps the numbers between -1 and 1 and does not change the result.
-        Range: (-inf, +inf). Best value: 0 (symmetric errors). Units: none.
-        Undefined (NaN with a warning) when: fewer than 3 finite errors remain, or all errors are equal.
-        Before 0.2.0 the errors were divided by max(pred). This reversed the sign when max(pred) was negative and gave NaN when it was 0.
-        No published source defines this metric. It is defined in this library. Correndo et al.'s metrica package, credited here before, has no such metric.
-
-        References:
-            SciPy developers (2026). scipy.stats.skew documentation. https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.skew.html
-        """
-        ne = self._usable_normalized_error(3)
-        if ne is None:
-            return np.nan
-        return scipy_skew(ne, bias=False)
-
-    @MetricRegistry.register("Normalized Error Kurtosis", "nEKurt", "Kurtosis of normalized error")
-    def normalized_error_kurtosis(self) -> float:
-        """Normalized Error Kurtosis (nEKurt).
-
-        Tail weight of the errors. Positive values mean heavier tails than a normal distribution.
-
-        Formula: excess kurtosis of the errors pred - obs (SciPy kurtosis, fisher=True, bias=False). The errors are divided by their largest absolute value first. This keeps the numbers between -1 and 1 and does not change the result.
-        Range: (-inf, +inf). Best value: 0 (the normal distribution). Units: none.
-        Undefined (NaN with a warning) when: fewer than 4 finite errors remain, or all errors are equal.
-        Before 0.2.0 the errors were divided by max(pred). This gave NaN when max(pred) was 0.
-        No published source defines this metric. It is defined in this library. Correndo et al.'s metrica package, credited here before, has no such metric.
-
-        References:
-            SciPy developers (2026). scipy.stats.kurtosis documentation. https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kurtosis.html
-        """
-        ne = self._usable_normalized_error(4)
-        if ne is None:
-            return np.nan
-        return scipy_kurtosis(ne, fisher=True, bias=False)
-
-    def _usable_normalized_error(self, min_points: int) -> Optional[np.ndarray]:
-        """Finite normalized errors, or None when shape statistics are undefined."""
-        ne = self._normalized_error()
-        if ne is None:
-            return None
-        ne = ne[np.isfinite(ne)]
-        if len(ne) < min_points:
-            return None
-        center = _mean(ne)
-        if _std(ne, center) <= len(ne) * _EPS * abs(center):
-            return None  # constant normalized errors: shape statistics are noise
-        return ne
-
     def msd(self) -> float:
         """Calculate Mean Square Deviation. Available through msd_decomposition()."""
         return bn.nanmean(self.diff ** 2)
@@ -2080,23 +2007,6 @@ class ErrorMetrics:
             Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196, eq 10. https://doi.org/10.1007/s00703-003-0070-7
         """
         return self._mean_bias_factor_value()
-
-    @MetricRegistry.register("Relative Mean Bias Factor", "RMBF", "Absolute deviation of MBF from one")
-    def relative_mean_bias_factor(self) -> float:
-        """Relative Mean Bias Factor (RMBF).
-
-        Distance of the mean bias factor from 1, without direction.
-
-        Formula: |mean(pred) / mean(obs) - 1|
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: either mean is 0 or negative.
-        Shares its engine with RNMBF (same formula; differs only in the sign rule: RMBF requires positive means).
-        No published source defines this metric. It is defined in this library.
-
-        References:
-            error-metrics maintainers (2026). ErrorMetrics public API and source. https://github.com/chayanroyc/error-metrics
-        """
-        return self._mean_bias_factor_deviation(positive_means=True)
 
     def _nmbf_value(self) -> float:
         """Return NMBF by Gustafson and Yu (2012) eq 4 from the two means."""
@@ -2128,23 +2038,6 @@ class ErrorMetrics:
             Gustafson and Yu (2012). Generalized approach for using unbiased symmetric metrics with negative values. Atmos. Sci. Lett. 13:262-267. https://doi.org/10.1002/asl.393
         """
         return self._nmbf_value()
-
-    @MetricRegistry.register("Relative Normalized Mean Bias Factor", "RNMBF", "Measure of relative bias factor")
-    def rnmbf(self) -> float:
-        """Relative Normalized Mean Bias Factor (RNMBF).
-
-        Absolute distance of the mean-prediction to mean-observation ratio from 1.
-
-        Formula: |mean(pred) / mean(obs) - 1|
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding), or a sum overflows. Exact all-zero agreement returns 0.
-        Shares its engine with RMBF (same formula; differs only in the sign rule: RMBF needs both means above 0, RNMBF needs only a nonzero observation mean).
-        No published source defines this metric. It is defined in this library.
-
-        References:
-            error-metrics maintainers (2026). ErrorMetrics public API and source. https://github.com/chayanroyc/error-metrics
-        """
-        return self._mean_bias_factor_deviation(positive_means=False)
 
     @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure")
     def cpi(self) -> float:
@@ -2384,38 +2277,6 @@ class ErrorMetrics:
             Gneiting and Raftery (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American Statistical Association 102:359-378. https://doi.org/10.1198/016214506000001437
         """
         return self._mean_absolute_error_value()
-
-    @MetricRegistry.register("Trend Accuracy", "TAcc", "Trend accuracy")
-    def trend_accuracy(self) -> float:
-        """Trend Accuracy (TAcc).
-
-        How close the predicted linear trend is to the observed linear trend, relative to the observed trend.
-
-        Formula: 1 - |b_obs - b_pred| / |b_obs|, where b is the least-squares slope of a series against its position index.
-        Points with NaN or infinite values are removed first, so the index counts the kept points only. A warning reports the removal.
-        Range: (-inf, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: fewer than 2 points remain, or the observed slope is 0. Exact agreement returns 1.
-        No published definition is recorded for this metric.
-
-        References:
-            NumPy developers (2026). numpy.polyfit documentation (least-squares slope). https://numpy.org/doc/stable/reference/generated/numpy.polyfit.html
-        """
-        if self._n_dropped:
-            warnings.warn(
-                f"TAcc skipped {_points(self._n_dropped)} with NaN or infinite values."
-                + self._gap_sentence(),
-                MetricWarning,
-                stacklevel=2,
-            )
-        if self.N < 2:
-            raise _Undefined("there are fewer than 2 points")
-        index = np.arange(self.N) - (self.N - 1) / 2.0
-        spread = np.sum(index * index)
-        obs_trend = np.sum(index * (self.observations - self.obs_mean)) / spread
-        pred_trend = np.sum(index * (self.predictions - self.pred_mean)) / spread
-        if obs_trend == 0:
-            raise _Undefined("the observations have a flat trend")
-        return 1 - abs(obs_trend - pred_trend) / abs(obs_trend)
 
     @MetricRegistry.register("Theil's Inequality Coefficient", "U2", "Theil's U2: error relative to a no-change forecast")
     def theils_u2(self) -> float:
@@ -2676,21 +2537,6 @@ class ErrorMetrics:
         rnp = 1 - np.sqrt((rnp_alpha - 1)**2 + (rnp_beta - 1)**2 + (rnp_r - 1)**2)
         
         return rnp, rnp_r, rnp_alpha, rnp_beta
-
-    def _normalized_error(self) -> Optional[np.ndarray]:
-        """Return the errors pred - obs divided by their largest absolute finite value, or None."""
-        if hasattr(self, "_normalized_error_cache"):
-            return self._normalized_error_cache
-
-        errors = self.predictions - self.observations
-        finite = errors[np.isfinite(errors)]
-        scale = np.max(np.abs(finite)) if finite.size else 0.0
-        if not np.isfinite(scale) or scale == 0:
-            self._normalized_error_cache = None
-            return self._normalized_error_cache
-
-        self._normalized_error_cache = errors / scale
-        return self._normalized_error_cache
 
     @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score")
     def taylor_skill_score(self) -> float:

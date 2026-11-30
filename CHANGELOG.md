@@ -47,14 +47,10 @@
   series that misses gives 0 instead of NaN.
 - SD is a two-pass residual standard deviation; U95 follows. TS is NaN when the
   residual spread is zero relative to the bias.
-- `nESkew` and `nEKurt` work in units of 1e-12 and return NaN for constant
-  errors.
-- TAcc uses a closed-form slope without the 1e-10 stabilizer; flat observed
-  trend or fewer than 2 points gives NaN with a warning.
-- MSLE returns NaN for any value below 0. MBF, RMBF, NMAEp, MFB and MFE return
+- MSLE returns NaN for any value below 0. MBF, NMAEp, MFB and MFE return
   NaN with a warning for data problems instead of raising `ValueError`;
   invalid arguments (`p`, `n_bins`, `normed`, RSE `p`, MASE `m`) still raise.
-- PCD, MASE and TAcc warn with `MetricWarning` when invalid pairs were dropped.
+- PCD and MASE warn with `MetricWarning` when invalid pairs were dropped.
 - dCor with zero distance variance, iqRMSE with zero IQR, and KLD with a zero
   sum now return NaN (were 0, inf and 0).
 - SMA slope, intercept and MLP are NaN when observations are constant or r is
@@ -71,11 +67,9 @@
 
 Each metric now computes its published formula. Example values are old -> new.
 
-- `nESkew`, `nEKurt`: the errors are divided by their largest absolute value, not by max(pred). `nESkew` no longer reverses its sign when all predictions are negative. Both give a number, not NaN, when max(pred) is 0 and the errors vary. Obs -5, -4, -3, -5, pred -5, -4, -3, -1: -2.0 -> 2.0.
 - `VAF`: now 100 * (1 - Var(obs - pred) / Var(obs)), equal to `EV` * 100. It was 100 * the regression slope. Obs 1 to 5, pred 2, 4, 6, 8, 10: 200.0 -> 0.0.
 - `MAGE`: now mean(|pred - obs|), equal to `MAE` (Yu et al. 2006). It was normalized by the observation. Obs 1, 2, 4, pred 2, 2, 2: 0.5 -> 1.0.
 - `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0; mean pred 1, mean obs 5: 0.2 -> -4.0; mean pred 1, mean obs -5: -0.2 -> NaN.
-- `RNMBF`: value unchanged. It is now computed as |mean(pred) / mean(obs) - 1| directly.
 - `R2`: now the squared Pearson correlation (Moriasi et al. 2007), range [0, 1]. It was 1 - SSE/SST, which is `NSE`. Obs 1 to 5, pred 2, 4, 6, 8, 10: -4.5 -> 1.0.
 - `MASE`: the argument `m` now sets the lag of the scale. Obs 1, 3, 2, 4, 3, 5, pred = obs + 1: m = 2 gives 0.625 -> 1.0; m = 1 is unchanged at 0.625. `N <= m` gives NaN.
 - `WIAr`: the A > B branch is now B/A - 1 (Willmott et al. 2012). Obs 1, 2, 3, pred 3, 0, 5: 0.3333 -> -0.3333.
@@ -119,6 +113,8 @@ Each metric now computes its published formula. Example values are old -> new.
   a `MetricWarning`. Argument errors and bugs now raise.
 - `NAE` is removed. Use `FAE`, which computes the same formula. The registry
   and `get_metrics` raise `ValueError` for `NAE`.
+- `nESkew`, `nEKurt`, `RMBF`, `RNMBF` and `TAcc` are removed. No published
+  source defines them (searched 2026-11-28 and 2026-11-30).
 - Complex values for `p`, `m`, `n_bins` and `normed` raise a
   `ValueError` that says the value must be a real number. `NMAEp(p=1j)`
   raised `TypeError` before.
@@ -144,12 +140,11 @@ Each metric now computes its published formula. Example values are old -> new.
   variants, 2 overlaps, 0 documentation gaps.
 - Help text for SBF, U95, PHI, dCor, TSS and CRMSE now states the limits the
   audit found (e.g. SBF: pred = obs + 10 still scores 1).
-- MNAE cites Zheng et al. (2026) for its name. nESkew and nEKurt no longer
-  credit Correndo et al.
+- MNAE cites Zheng et al. (2026) for its name.
 
 ### Internal
 
-- Metrics with the same formula now share one private engine (NSE/EC/SS, MAE/CRPS/MAGE, MFE/FAE, MAPE/RE, MPE/MNB, MBD/CRM, RMBF/RNMBF, EV/VAF, LCCC/lambda); values are unchanged, and the only warning text that changed is RNMBF with a zero observation mean, which now names its reason.
+- Metrics with the same formula now share one private engine (NSE/EC/SS, MAE/CRPS/MAGE, MFE/FAE, MAPE/RE, MPE/MNB, MBD/CRM, EV/VAF, LCCC/lambda); values are unchanged.
 - `KGE` and `RED` share one engine. `KGE` values and warnings are unchanged. The new `RED` formula is listed under "Changed (formulas)".
 
 ### Known limitations

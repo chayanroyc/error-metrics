@@ -3,7 +3,6 @@ import pytest
 from error_metrics import ErrorMetrics, MetricWarning
 import numpy.ma as ma
 import numpy.random as rn
-from scipy.stats import skew as scipy_skew, kurtosis as scipy_kurtosis
 
 @pytest.fixture
 def sample_data():
@@ -289,17 +288,6 @@ def test_sma_metrics(sample_data):
     if mse > 0:
         assert np.isclose(pla + plp, 100)
 
-def test_normalized_error_skewness_kurtosis(sample_data):
-    obs, pred = sample_data
-    em = ErrorMetrics(pred, obs)
-
-    nE = pred - obs
-    expected_skew = scipy_skew(nE, bias=False)
-    expected_kurt = scipy_kurtosis(nE, fisher=True, bias=False)
-
-    assert np.isclose(em.normalized_error_skewness(), expected_skew)
-    assert np.isclose(em.normalized_error_kurtosis(), expected_kurt)
-
 def test_distance_correlation_metric():
     # Strong non-linear relationship (parabola)
     x = np.linspace(-5, 5, 50)
@@ -338,7 +326,6 @@ def test_advanced_metrics(error_metrics):
     assert not np.isnan(error_metrics.lc())
     assert not np.isnan(error_metrics.skill_score_against_climatology())
     assert not np.isnan(error_metrics.taylor_skill_score())
-    assert not np.isnan(error_metrics.trend_accuracy())
     assert not np.isnan(error_metrics.continuous_ranked_probability_score())
 
 def test_metric_bounds():

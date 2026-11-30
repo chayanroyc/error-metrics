@@ -5,12 +5,12 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![90 metrics](https://img.shields.io/badge/metrics-90-blue)
+![85 metrics](https://img.shields.io/badge/metrics-85-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 90 registered
+Error Metrics compares paired predictions and observations through 85 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -85,11 +85,11 @@ question, then check that its assumptions fit your data.
 | Error in original units | `MAE`, `RMSE`, `MedAE` | `RMSE` emphasizes large errors; `MedAE` is robust to isolated outliers but can hide their magnitude. |
 | Scale-independent error | `MASE`, `NMAEp`, `iqRMSE`, `FAE` | Normalization changes interpretation; `MASE` needs a valid lag baseline, `NMAEp` and `iqRMSE` need nonzero normalizers, and `FAE` is unstable when paired sums approach zero. |
 | Relative or percentage error | `MAPE`, `sMAPE`, `MAAPE`, `MPE` | Ratios are unstable around zero; `MAPE` and `MPE` divide by observations, while `sMAPE` can still encounter zero paired sums. |
-| Bias | `MB`, `MBF`, `RMBF`, `MFB`, `MFE` | Signed measures can cancel errors; `MBF`/`RMBF` require positive means and `MFB`/`MFE` require nonnegative pairs. |
+| Bias | `MB`, `MBF`, `MFB`, `MFE` | Signed measures can cancel errors; `MBF` requires positive means and `MFB`/`MFE` require nonnegative pairs. |
 | Hydrology or environmental performance | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | Efficiency and agreement scores depend on variance or component denominators and can be undefined for constant series. |
 | Association or agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `dCor` | Association does not measure error size; correlation can be strong despite systematic bias, and constant inputs can be undefined. |
 | Distribution similarity | `KLD`, `PHI`, `SUSE`, `AD` | `KLD` compares aligned entries after absolute-value normalization, so it is order-sensitive and needs nonzero totals; `PHI`, `SUSE`, and `AD` do not preserve ordinary pairwise error information, and histogram metrics depend on bins. |
-| Trends or direction | `TAcc`, `PCD` | These summaries ignore error magnitude; `TAcc` compares fitted slopes, while `PCD` needs sequential observations and only scores change direction. |
+| Trends or direction | `PCD` | This summary ignores error magnitude; `PCD` needs sequential observations and only scores change direction. |
 
 ### Data cautions
 
@@ -177,7 +177,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-90
+85
 mean_absolute_error
 ```
 
@@ -210,12 +210,12 @@ method's requirements:
 | --- | --- |
 | Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS` |
 | Normalized / relative | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2` |
-| Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `RMBF`, `NMBF`, `RNMBF` |
+| Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF` |
 | Correlation / agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `BM`, `dCor`, `lambda` |
 | Efficiency / environmental | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS` |
-| Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `nESkew`, `nEKurt`, `Gini` |
+| Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
-| Trend / direction | `TAcc`, `PCD`, `SBF` |
+| Trend / direction | `PCD`, `SBF` |
 | Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdec`, `SMA`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
@@ -282,12 +282,8 @@ supported; otherwise they are marked context-dependent.
 | `OVER` | OVER Statistic | `over_metric` | KSI area above the critical value | [0, ∞) | `0` |
 | `IQR` | Interquartile Range | `IQR` | Measure of statistical dispersion | [0, ∞) | Context-dependent |
 | `STD` | Standard Deviation | `STD` | Measure of data spread | [0, ∞) | Context-dependent |
-| `nESkew` | Normalized Error Skewness | `normalized_error_skewness` | Skewness of normalized error | Context-dependent | Context-dependent |
-| `nEKurt` | Normalized Error Kurtosis | `normalized_error_kurtosis` | Kurtosis of normalized error | Context-dependent | Context-dependent |
 | `MBF` | Mean Bias Factor | `mean_bias_factor` | Ratio of mean prediction to mean observation; requires strictly positive prediction and observation means | (0, ∞) | `1` |
-| `RMBF` | Relative Mean Bias Factor | `relative_mean_bias_factor` | Absolute deviation of MBF from one; requires strictly positive prediction and observation means | [0, ∞) | `0` |
 | `NMBF` | Normalized Mean Bias Factor | `nmbf` | Measure of bias factor | (-∞, ∞) | `0` |
-| `RNMBF` | Relative Normalized Mean Bias Factor | `rnmbf` | Measure of relative bias factor | [0, ∞) | `0` |
 | `CPI` | Combined Performance Index | `cpi` | Overall performance measure | [0, ∞) | `0` |
 | `RED` | Relative Euclidean Distance | `red` | Measure of relative distance | [0, ∞) | `0` |
 | `FoM` | Figure of Merit | `figure_of_merit` | Measure of model performance | Context-dependent | Context-dependent |
@@ -299,7 +295,6 @@ supported; otherwise they are marked context-dependent.
 | `MAPE` | Mean Absolute Percentage Error | `mean_absolute_percentage_error` | Mean absolute percentage error | [0, ∞) | `0` |
 | `sMAPE` | Symmetric Mean Absolute Percentage Error | `symmetric_mean_absolute_percentage_error` | Symmetric mean absolute percentage error | [0, 200] | `0` |
 | `CRPS` | Continuous Ranked Probability Score | `continuous_ranked_probability_score` | Continuous ranked probability score | [0, ∞) | `0` |
-| `TAcc` | Trend Accuracy | `trend_accuracy` | Trend accuracy | (-∞, 1] | `1` |
 | `U2` | Theil's Inequality Coefficient | `theils_u2` | Theil's U2: error relative to a no-change forecast | [0, ∞) | `0` |
 | `BM` | Berry-Mielke Index | `berry_mielke_score` | Berry & Mielke's agreement score: 0 is no better than a random pairing | [-1, 1] | `1` |
 | `dCor` | Distance Correlation | `distance_correlation` | Distance correlation (Székely et al. 2007) | [0, 1] | `1` |
@@ -321,8 +316,8 @@ supported; otherwise they are marked context-dependent.
 
 ### Bias metrics
 
-- `MBF = mean(predictions) / mean(observations)`; `RMBF = abs(MBF - 1)`.
-  Both require strictly positive prediction and observation means.
+- `MBF = mean(predictions) / mean(observations)`.
+  It requires strictly positive prediction and observation means.
 - `MFB = mean(2 * (predictions - observations) / (predictions + observations))`
   and `MFE = mean(2 * abs(predictions - observations) / (predictions + observations))`.
   Both require nonnegative paired inputs; an identical zero pair contributes

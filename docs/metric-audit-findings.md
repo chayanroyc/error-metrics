@@ -1,6 +1,6 @@
 # Metric Audit Findings and Phase 2 Proposal
 
-This synthesis is generated from the 90 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.
+This synthesis is generated from the 85 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.
 
 ## Review-priority summary
 
@@ -10,7 +10,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | --- | ---: |
 | High | 0 |
 | Medium | 21 |
-| Low | 68 |
+| Low | 63 |
 
 ## Evidence-backed possible defects
 
@@ -64,15 +64,6 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 
 | Metric record | Evidence | Impact | Reviewed future action |
 | --- | --- | --- | --- |
-
-## Unresolved source questions
-
-These are provenance questions preserved by the batch research, not inferred resolutions:
-
-- `nESkew` and `nEKurt`: no published source was found, and the metrica package by Correndo et al. has no such metric (checked 2026-11-28) ([batch 6](research/metric-audit-batch-6.md)).
-- `RMBF`: no independent primary source for the exact unsigned transformation under this name was established ([batch 6](research/metric-audit-batch-6.md)).
-- `RNMBF`: the docstring says no published source defines this metric, and it is defined in this library.
-- `TAcc`: no source for the exact fitted-slope formula was located (searched again 2026-11-28) ([batch 8](research/metric-audit-batch-8.md)).
 
 ## Non-binding Phase 2 proposal
 

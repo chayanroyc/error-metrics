@@ -91,7 +91,7 @@ No set meets the pre-set per-pair criterion of 0.8. For the earlier four-metric 
 
 ## Gap: timing
 
-On type A, four simple oracle features, led by the lag of the peak cross-correlation (`or_lag`), recover timing with R^2 0.92 (mean over lengths), against 0.60 for all 143 metric outputs and 0.59 for the chosen pair. Adding the oracle features to all 143 outputs gives 0.94. Bennett et al. (2013), Environmental Modelling and Software 40:1-20, Table 6 lists the cross-correlation function; this library has no metric that returns a cross-correlation lag. `PeakTiming` (Kratzert et al. 2021), added later, returns the offset between observed and predicted peaks; in a later check on the same simulations (window 12, distance 100, or 20 for n = 50) it raised timing recovery for the core pair from 0.59 to 0.68 on type A and from 0.56 to 0.62 on type P.
+On type A, four simple oracle features, led by the lag of the peak cross-correlation (`or_lag`), recover timing with R^2 0.92 (mean over lengths), against 0.60 for all 143 metric outputs and 0.59 for the chosen pair. Adding the oracle features to all 143 outputs gives 0.94. Bennett et al. (2013), Environmental Modelling and Software 40:1-20, Table 6 lists the cross-correlation function; this library has no metric that returns a cross-correlation lag. `PeakTiming` (Kratzert et al. 2021), added later, returns the offset between observed and predicted peaks; an informal later check, not stored in this repository, suggested it adds some timing information to the core pair; it is not part of the committed analysis.
 
 The gain does not carry over to type P: the oracle features alone give timing R^2 0.26 there, against 0.57 for all outputs. The reason was not investigated.
 

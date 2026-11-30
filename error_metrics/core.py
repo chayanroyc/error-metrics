@@ -80,6 +80,8 @@ def _fmt(value) -> str:
     """Format a float or a tuple of floats without NumPy type names."""
     if isinstance(value, tuple):
         return "(" + ", ".join(_fmt(v) for v in value) + ")"
+    if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+        return str(int(value))
     try:
         return repr(float(value))
     except (TypeError, ValueError):
@@ -433,7 +435,7 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         else:
             formula = _fmt(value)
         warnings.warn(
-            f"{abbr} is set to {_fmt(best)} because the predictions equal the observations. "
+            f"{abbr} is set to {_fmt(_best_output(best))} because the predictions equal the observations. "
             f"The formula alone gives {formula}.",
             MetricWarning,
             stacklevel=3,

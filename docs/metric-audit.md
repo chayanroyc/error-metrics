@@ -2371,7 +2371,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite input pairs are removed.
-- Zero inputs or denominators: Constant observations make the efficiency denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
+- Zero inputs or denominators: Constant observations make the efficiency denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 1 by rule. Both series are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow. The ratio is unchanged.
 - Negative inputs: Accepted without domain restriction.
 - Constant series: Constant observations return NaN; exact constant agreement returns 1 by the perfect-forecast rule.
 - No data after preprocessing: Construction raises ValueError.
@@ -5597,7 +5597,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed. Overflowing values give NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed. Both series are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow. The shares are unchanged. MSD, SB, SDSD and LCS are multiplied by the squared scale afterwards. Each one that overflows, or underflows to 0 while above 0 before the scale is undone, is NaN with a MetricWarning that says it is too large or too small to store as a float. The other values stay defined.
 - Zero inputs or denominators: MSD = 0 gives shares 0, as SMAdecomposition does for PLA and PLP. Exact agreement returns the ideal by rule.
 - Negative inputs: Accepted.
 - Constant series: Defined. LCS is computed from the covariance, so it is 0 when either SD is 0 and all seven values stay defined; the parts still add up to MSD.
@@ -5660,7 +5660,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed. Overflowing values give NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed. Both series are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow. All four values are unitless, so the scale is not undone.
 - Zero inputs or denominators: s_x = 0 gives all NaN with a MetricWarning. Exact agreement returns (1, 1, 0, 0) by rule.
 - Negative inputs: Accepted.
 - Constant series: Constant observations give all NaN with a MetricWarning. Constant predictions with varying observations: r is undefined so A and B are NaN, while SS and C stay defined.

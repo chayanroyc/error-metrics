@@ -66,9 +66,11 @@ class _Undefined(Exception):
     The reason is a short clause that completes "X is NaN because ...".
     """
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, value=None):
         super().__init__(reason)
         self.reason = reason
+        # A tuple result with NaN in the undefined parts; the edge-case rule returns it.
+        self.value = value
 
 
 def _fmt(value) -> str:
@@ -79,6 +81,11 @@ def _fmt(value) -> str:
         return repr(float(value))
     except (TypeError, ValueError):
         return str(value)
+
+
+def _name_list(names) -> str:
+    """Join names as "A", "A and B" or "A, B and C"."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def _points(n: int) -> str:
@@ -387,6 +394,8 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
             raise
         except _Undefined as exc:
             undefined, undefined_reason = True, exc.reason
+            if exc.value is not None:
+                value = exc.value
         except ArithmeticError as exc:
             undefined = True
             undefined_reason = _because_of(exc)
@@ -540,6 +549,11 @@ class ErrorMetrics:
         return bool(np.array_equal(self.predictions, self.observations))
 
     @cached_property
+    def _common_scale(self) -> float:
+        """Largest absolute value over predictions and observations."""
+        return float(np.max(np.abs(np.concatenate((self.predictions, self.observations)))))
+
+    @cached_property
     def _obs_var(self) -> float:
         return bn.nanmean((self.observations - self.obs_mean) ** 2)
 
@@ -649,8 +663,13 @@ class ErrorMetrics:
 
     def _skill_vs_mean_baseline(self) -> float:
         """1 - SSE / SST with the observation mean as baseline; shared by NSE, EC and SS."""
-        ss_res = bn.nansum(self.diff ** 2)
-        ss_tot = bn.nansum((self.observations - self.obs_mean) ** 2)
+        scale = self._common_scale
+        if scale == 0:
+            return np.nan
+        pred = self.predictions / scale
+        obs = self.observations / scale
+        ss_res = bn.nansum((pred - obs) ** 2)
+        ss_tot = bn.nansum((obs - _mean(obs)) ** 2)
         return 1 - _safe_divide(ss_res, ss_tot)
 
     def _mean_absolute_error_value(self) -> float:
@@ -952,6 +971,7 @@ class ErrorMetrics:
 
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
         Range: (-inf, 1]. Best value: 1. Units: none.
+        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
         Undefined (NaN with a warning) when: the observations are constant.
         Shares its engine with NSE and SS (same formula; differs only in name). R2 differs: since 0.2.0 it is the squared Pearson r.
 
@@ -1455,7 +1475,8 @@ class ErrorMetrics:
 
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
         Range: (-inf, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: the observations are constant, or a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
+        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Undefined (NaN with a warning) when: the observations are constant.
         Shares its engine with EC and SS (same formula; differs only in name).
 
         References:
@@ -1472,7 +1493,8 @@ class ErrorMetrics:
 
         Formula: 1 / (2 - NSE)
         Range: (0, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: NSE is undefined, which means the observations are constant, or a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
+        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Undefined (NaN with a warning) when: NSE is undefined, which means the observations are constant.
 
         References:
             Smith and coauthors (2020). Hyper Resolution Modeling of Urban Flood Inundation. NOAA Technical Report NWS 56, section 8.2, which defines NNSE. https://doi.org/10.25923/9t55-tn77
@@ -2166,6 +2188,7 @@ class ErrorMetrics:
 
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
         Range: (-inf, 1]. Best value: 1. Units: none. A score of 0 matches the climatology. A score below 0 is worse.
+        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
         Undefined (NaN with a warning) when: the observations are constant (zero denominator). Exact agreement returns 1.
         Shares its engine with NSE and EC (same formula; differs only in name).
 
@@ -3010,24 +3033,47 @@ class ErrorMetrics:
         Returns: the tuple (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). The last three are each part's share of the MSD, as in Gupta et al. (2009) eq 6; in econometrics the same shares are known as Theil's bias, variance and covariance proportions (U^M, U^S, U^C). Theil (1966) itself was not checked. The three shares add up to 1, and are all 0 when the MSD is 0.
         Range: MSD, SB, SDSD and LCS are nonnegative; each share is in [0, 1]. Best value: (0, 0, 0, 0, 0, 0, 0). Units: squared data units for the first four, none for the shares.
         Relation to SMAdecomposition: SB + SDSD equals its MLA and LCS equals its MLP; this method gives SB and SDSD separately.
-        Constant predictions or observations: LCS is 0 whenever either standard deviation is 0, so all seven values stay defined (the correlation itself is not needed). A single point is also defined. Undefined (NaN with a warning) only when a value is large enough to overflow. Exact agreement returns (0, 0, 0, 0, 0, 0, 0).
+        Constant predictions or observations: LCS is 0 whenever either standard deviation is 0, so all seven values stay defined (the correlation itself is not needed). A single point is also defined. Exact agreement returns (0, 0, 0, 0, 0, 0, 0).
+        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow. The shares stay exact at any scale. A squared-unit part (MSD, SB, SDSD or LCS) that overflows, or underflows to 0 while it is above 0 before the scale is undone, is NaN with a warning, and the other values stay defined.
 
         References:
             Kobayashi and Salam (2000). Comparing simulated and measured values using mean squared deviation and its components. Agronomy Journal 92(2):345-352, eq 13, 15, 17-19, 21, 22 and 24. https://doi.org/10.2134/agronj2000.922345x
             Gupta, Kling, Yilmaz and Martinez (2009). Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling. https://doi.org/10.1016/j.jhydrol.2009.08.003, eq 5-6.
         """
-        obs, pred = self.observations, self.predictions
-        sd_obs, sd_pred = self._obs_std, self._pred_std
-        cov = np.mean((pred - self.pred_mean) * (obs - self.obs_mean))
+        scale = self._common_scale
+        if scale == 0 or self._is_perfect:
+            return (0.0,) * 7
+        pred = self.predictions / scale
+        obs = self.observations / scale
+        mean_pred, mean_obs = _mean(pred), _mean(obs)
+        sd_pred, sd_obs = _std(pred, mean_pred), _std(obs, mean_obs)
+        cov = np.mean((pred - mean_pred) * (obs - mean_obs))
         msd = np.mean((pred - obs) ** 2)
-        sb = (self.pred_mean - self.obs_mean) ** 2
+        sb = (mean_pred - mean_obs) ** 2
         sdsd = (sd_pred - sd_obs) ** 2
         lcs = max(0.0, 2.0 * (sd_pred * sd_obs - cov))
         if msd == 0:
             shares = (0.0, 0.0, 0.0)
         else:
             shares = (sb / msd, sdsd / msd, lcs / msd)
-        return (float(msd), float(sb), float(sdsd), float(lcs), *(float(x) for x in shares))
+        # Scaled parts are in units of scale^2. Multiply back one factor at a time.
+        parts, too_small, too_large = [], [], []
+        for name, part in zip(("MSD", "SB", "SDSD", "LCS"), (msd, sb, sdsd, lcs)):
+            with np.errstate(all="ignore"):
+                restored = float(part * scale * scale)
+            if not np.isfinite(restored):
+                too_large.append(name)
+                restored = np.nan
+            elif restored == 0 and part > 0:
+                too_small.append(name)
+                restored = np.nan
+            parts.append(restored)
+        result = (*parts, *(float(x) for x in shares))
+        if too_small or too_large:
+            clauses = [f"{_name_list(names)} {'is' if len(names) == 1 else 'are'} too {size} to store as a float"
+                       for names, size in ((too_large, "large"), (too_small, "small")) if names]
+            raise _Undefined(", and ".join(clauses), value=result)
+        return result
 
     @MetricRegistry.register("Murphy NSE Decomposition", "NSEdecomposition", "Skill score against the observation mean (NSE) split into correlation, conditional bias and unconditional bias terms (Murphy 1988)")
     def nse_decomposition(self) -> Tuple[float, float, float, float]:
@@ -3042,6 +3088,7 @@ class ErrorMetrics:
             C = ((mean(pred) - mean(obs)) / s_x)^2, the unconditional bias
         A, B and C are Murphy's terms. Murphy eq 11 and Gupta et al. (2009) eq 4 write the same sum as 2 * alpha * r - alpha^2 - beta_n^2, with alpha = s_f / s_x and beta_n = (mean(pred) - mean(obs)) / s_x.
         Returns: the tuple (SS, A, B, C). SS equals nash_sutcliffe_efficiency() here.
+        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
         Range: SS in (-inf, 1], A in [0, 1], B and C in [0, inf). Best value: (1, 1, 0, 0). Units: none.
         Undefined (NaN with a warning) when: the observations are constant (all four values are NaN), or there are fewer than 2 points. When only the predictions are constant, r is undefined, so A and B are NaN while SS and C stay defined. Exact agreement returns (1, 1, 0, 0).
 
@@ -3054,12 +3101,15 @@ class ErrorMetrics:
             raise _Undefined("there are fewer than 2 points")
         if np.all(obs == obs[0]):
             raise _Undefined("the observations are constant, so the observation standard deviation is 0")
-        sd_obs, sd_pred = self._obs_std, self._pred_std
+        scale = self._common_scale
+        pred, obs = pred / scale, obs / scale
+        mean_pred, mean_obs = _mean(pred), _mean(obs)
+        sd_pred, sd_obs = _std(pred, mean_pred), _std(obs, mean_obs)
         skill = 1.0 - np.mean((pred - obs) ** 2) / sd_obs ** 2
-        c_term = ((self.pred_mean - self.obs_mean) / sd_obs) ** 2
+        c_term = ((mean_pred - mean_obs) / sd_obs) ** 2
         if np.all(pred == pred[0]):
             return (float(skill), np.nan, np.nan, float(c_term))
-        r = self._pearson_r
+        r = np.corrcoef(pred, obs)[0, 1]
         return (float(skill), float(r ** 2), float((r - sd_pred / sd_obs) ** 2), float(c_term))
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,

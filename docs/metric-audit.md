@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 90
-- Completed: 90
+- Total registered metrics: 92
+- Completed: 92
 - Pending: 0
 
 ### Metrics by category
@@ -15,7 +15,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | bias | 8 | 9 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 11 |
-| diagnostic and decomposition | 7 | 7 |
+| diagnostic and decomposition | 9 | 9 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 18 | 16 |
 | normalized and relative error | 20 | 20 |
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 66 | Low |
+| `consistent` | 68 | Low |
 
 ## bias
 
@@ -164,6 +164,8 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`QuantileDecomposition`](#metric-quantiledecomposition) | Quantile Decomposition | `quantile_decomposition` | complete |
 | [`MAEdecomposition`](#metric-maedecomposition) | MAE Decomposition | `mae_decomposition` | complete |
 | [`MSEsystematic`](#metric-msesystematic) | Systematic and Unsystematic MSE | `mse_systematic_unsystematic` | complete |
+| [`KSdecomposition`](#metric-ksdecomposition) | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | complete |
+| [`NSEdecomposition`](#metric-nsedecomposition) | Murphy NSE Decomposition | `nse_decomposition` | complete |
 
 ## trend and direction
 
@@ -5569,4 +5571,128 @@ No public parameters.
 - `consistent`
   - Evidence: The docstring gives the formula, the tuple order and the difference from MSDdecomposition.
   - Impact: Callers can tell the two decompositions apart.
+  - Recommended future action: None.
+
+<a id="metric-ksdecomposition"></a>
+### `KSdecomposition` — Kobayashi-Salam MSD Decomposition
+
+- Registered method: `kobayashi_salam_decomposition`
+- Category: diagnostic and decomposition
+- Return shape: 7-tuple (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD)
+- Implemented range: MSD, SB, SDSD, LCS [0, inf); each share [0, 1]
+- Ideal value: (0, 0, 0, 0, 0, 0, 0)
+
+#### Implemented behavior
+
+- Formula: MSD = mean((s - m)^2); SB = (mean(s) - mean(m))^2; SDSD = (SD_s - SD_m)^2; LCS = 2 * (SD_s * SD_m - cov(s, m)) = 2 * SD_s * SD_m * (1 - r); MSD = SB + SDSD + LCS; shares SB/MSD, SDSD/MSD, LCS/MSD are 0 when MSD is 0; population (1/N) SD and cov; s = predictions, m = observations.
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (0, 0, 0, 0, 0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy mean, sqrt
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. Overflowing values give NaN with a MetricWarning.
+- Zero inputs or denominators: MSD = 0 gives shares 0, as SMAdecomposition does for PLA and PLP. Exact agreement returns the ideal by rule.
+- Negative inputs: Accepted.
+- Constant series: Defined. LCS is computed from the covariance, so it is 0 when either SD is 0 and all seven values stay defined; the parts still add up to MSD.
+- No data after preprocessing: Construction raises ValueError. One point is defined (SB = MSD).
+
+#### Scientific basis
+
+- Canonical or reference definition: The MSD between simulated and measured values is the sum of the squared bias, the squared difference between the standard deviations and the lack of positive correlation weighted by the standard deviations.
+- References:
+  - [Comparing simulated and measured values using mean squared deviation and its components](https://doi.org/10.2134/agronj2000.922345x) — Kobayashi and Salam (2000), primary. Supports: Eq 13, 15, 17-19, 21, 22 and 24 define MSD, SB, SD, r, SDSD, LCS and their sum.
+  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003) — Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 5-6 give the same three parts as shares of the MSD. The same shares are Theil's U^M, U^S and U^C in econometrics; Theil (1966) was not checked.
+- Known variants:
+  - SB + SDSD equals the MLA and LCS equals the MLP of SMAdecomposition (Correndo et al. 2021).
+  - MSDdecomposition (Gauch et al. 2003) uses a different split (bias, nonunity slope, lack of correlation).
+
+#### Characterization and tests
+
+- Ordinary case: Observations [1,2,3,4] and predictions [2,2,5,3] give MSD 1.5, SB 0.25, SDSD 2.75 - 2*sqrt(1.875) = 0.0114, LCS 2*sqrt(1.875) - 1.5 = 1.2386.
+- Edge case: Constant predictions [3,3,3] with observations [1,2,4] give (2, 4/9, 14/9, 0, 2/9, 7/9, 0) without a warning; exact agreement returns all zeros.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_ks_murphy_decompositions.py::test_ks_hand_example
+  - tests/test_ks_murphy_decompositions.py::test_ks_parts_sum_and_fractions_sum_to_one
+  - tests/test_ks_murphy_decompositions.py::test_ks_matches_sma_mla_and_mlp
+  - tests/test_ks_murphy_decompositions.py::test_ks_lcs_matches_paper_form_with_r
+  - tests/test_ks_murphy_decompositions.py::test_ks_constant_series_stay_defined
+  - tests/test_ks_murphy_decompositions.py::test_ks_single_point_defined
+  - tests/test_ks_murphy_decompositions.py::test_nan_pairs_dropped
+  - tests/test_ks_murphy_decompositions.py::test_perfect_forecast_returns_ideal
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring gives the formulas, the share definitions with the Gupta and Theil naming, the link to SMAdecomposition and the constant-series behavior.
+  - Impact: Callers can read how the parts relate to SMAdecomposition and when the result is defined.
+  - Recommended future action: None.
+
+<a id="metric-nsedecomposition"></a>
+### `NSEdecomposition` — Murphy NSE Decomposition
+
+- Registered method: `nse_decomposition`
+- Category: diagnostic and decomposition
+- Return shape: 4-tuple (SS, A, B, C)
+- Implemented range: SS (-inf, 1]; A [0, 1]; B and C [0, inf)
+- Ideal value: (1, 1, 0, 0)
+
+#### Implemented behavior
+
+- Formula: SS = 1 - MSE / s_x^2; A = r^2; B = (r - s_f / s_x)^2; C = ((mean(f) - mean(x)) / s_x)^2; SS = A - B - C; population (1/N) SD, f = predictions, x = observations.
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (1, 1, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy mean, corrcoef
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. Overflowing values give NaN with a MetricWarning.
+- Zero inputs or denominators: s_x = 0 gives all NaN with a MetricWarning. Exact agreement returns (1, 1, 0, 0) by rule.
+- Negative inputs: Accepted.
+- Constant series: Constant observations give all NaN with a MetricWarning. Constant predictions with varying observations: r is undefined so A and B are NaN, while SS and C stay defined.
+- No data after preprocessing: Construction raises ValueError. Fewer than 2 points gives NaN with a MetricWarning.
+
+#### Scientific basis
+
+- Canonical or reference definition: The MSE skill score against the sample mean of the observations equals the squared correlation minus the squared conditional bias minus the squared unconditional bias.
+- References:
+  - [Skill scores based on the mean square error and their relationships to the correlation coefficient](https://doi.org/10.1175/1520-0493(1988)116<2417:SSBOTM>2.0.CO;2) — Murphy (1988), primary. Supports: Eq 11-12 define the skill score against the sample mean and its split into A, B and C.
+  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003) — Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 3-4 write NSE as 2 * alpha * r - alpha^2 - beta_n^2, the same sum.
+- Known variants:
+  - SS equals NSE (nash_sutcliffe_efficiency) in this library.
+
+#### Characterization and tests
+
+- Ordinary case: Observations [1,2,3,4] and predictions [2,2,5,3] give (-0.2, 0.3, 0.3, 0.2).
+- Edge case: Constant observations give all NaN with a warning; constant predictions give (SS, NaN, NaN, C); exact agreement returns (1, 1, 0, 0).
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_ks_murphy_decompositions.py::test_nse_hand_example
+  - tests/test_ks_murphy_decompositions.py::test_nse_parts_and_equals_nse
+  - tests/test_ks_murphy_decompositions.py::test_nse_constant_observations_all_nan_with_warning
+  - tests/test_ks_murphy_decompositions.py::test_nse_constant_predictions_partial_nan
+  - tests/test_ks_murphy_decompositions.py::test_nse_fewer_than_two_points_nan
+  - tests/test_ks_murphy_decompositions.py::test_nan_pairs_dropped
+  - tests/test_ks_murphy_decompositions.py::test_perfect_forecast_returns_ideal
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring names Murphy's terms, the equivalent alpha and beta_n form, the equality with NSE and the partial-NaN case.
+  - Impact: Callers can read how SS relates to NSE and which parts stay defined for constant predictions.
   - Recommended future action: None.

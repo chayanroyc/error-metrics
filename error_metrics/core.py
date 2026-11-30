@@ -252,6 +252,7 @@ _BEST_VALUES = {
     "BVdecomposition": (0.0, 0.0, 0.0), "BDSdecomposition": (0.0, 0.0, 0.0, 0.0),
     "QuantileDecomposition": (0.0,) * 5,
     "MAEdecomposition": (0.0, 0.0, 0.0, 0.0), "MSEsystematic": (0.0, 0.0, 0.0),
+    "KSdecomposition": (0.0,) * 7, "NSEdecomposition": (1.0, 1.0, 0.0, 0.0),
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -2993,6 +2994,73 @@ class ErrorMetrics:
         obs, pred = self.observations, self.predictions
         return (float(np.mean((pred - obs) ** 2)), float(np.mean((fitted - obs) ** 2)),
                 float(np.mean((pred - fitted) ** 2)))
+
+    @MetricRegistry.register("Kobayashi-Salam MSD Decomposition", "KSdecomposition", "Mean squared deviation split into squared bias, squared difference between standard deviations and lack of correlation (Kobayashi and Salam 2000)")
+    def kobayashi_salam_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
+        """Kobayashi-Salam MSD Decomposition (KSdecomposition).
+
+        Splits the mean squared deviation (MSD) between predictions and observations into three additive parts: the squared bias (SB), the squared difference between the standard deviations (SDSD) and the lack of positive correlation weighted by the standard deviations (LCS). The tuple also gives each part's share of the MSD.
+
+        Formula: MSD = SB + SDSD + LCS, with s = predictions, m = observations (eq 24) and
+            MSD = mean((s - m)^2)
+            SB = (mean(s) - mean(m))^2
+            SDSD = (SD_s - SD_m)^2
+            LCS = 2 * SD_s * SD_m * (1 - r) = 2 * (SD_s * SD_m - cov(s, m))
+        SD and cov use the population form (divide by N), as the paper defines them (eq 17-19), and r = cov / (SD_s * SD_m). LCS is computed from the covariance, which equals the paper's form whenever r is defined and stays defined when a series is constant.
+        Returns: the tuple (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). The last three are each part's share of the MSD, as in Gupta et al. (2009) eq 6; in econometrics the same shares are known as Theil's bias, variance and covariance proportions (U^M, U^S, U^C). Theil (1966) itself was not checked. The three shares add up to 1, and are all 0 when the MSD is 0.
+        Range: MSD, SB, SDSD and LCS are nonnegative; each share is in [0, 1]. Best value: (0, 0, 0, 0, 0, 0, 0). Units: squared data units for the first four, none for the shares.
+        Relation to SMAdecomposition: SB + SDSD equals its MLA and LCS equals its MLP; this method gives SB and SDSD separately.
+        Constant predictions or observations: LCS is 0 whenever either standard deviation is 0, so all seven values stay defined (the correlation itself is not needed). A single point is also defined. Undefined (NaN with a warning) only when a value is large enough to overflow. Exact agreement returns (0, 0, 0, 0, 0, 0, 0).
+
+        References:
+            Kobayashi and Salam (2000). Comparing simulated and measured values using mean squared deviation and its components. Agronomy Journal 92(2):345-352, eq 13, 15, 17-19, 21, 22 and 24. https://doi.org/10.2134/agronj2000.922345x
+            Gupta, Kling, Yilmaz and Martinez (2009). Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling. https://doi.org/10.1016/j.jhydrol.2009.08.003, eq 5-6.
+        """
+        obs, pred = self.observations, self.predictions
+        sd_obs, sd_pred = self._obs_std, self._pred_std
+        cov = np.mean((pred - self.pred_mean) * (obs - self.obs_mean))
+        msd = np.mean((pred - obs) ** 2)
+        sb = (self.pred_mean - self.obs_mean) ** 2
+        sdsd = (sd_pred - sd_obs) ** 2
+        lcs = max(0.0, 2.0 * (sd_pred * sd_obs - cov))
+        if msd == 0:
+            shares = (0.0, 0.0, 0.0)
+        else:
+            shares = (sb / msd, sdsd / msd, lcs / msd)
+        return (float(msd), float(sb), float(sdsd), float(lcs), *(float(x) for x in shares))
+
+    @MetricRegistry.register("Murphy NSE Decomposition", "NSEdecomposition", "Skill score against the observation mean (NSE) split into correlation, conditional bias and unconditional bias terms (Murphy 1988)")
+    def nse_decomposition(self) -> Tuple[float, float, float, float]:
+        """Murphy NSE Decomposition (NSEdecomposition).
+
+        Writes the skill score of the predictions against the observation mean, which is the Nash-Sutcliffe efficiency (NSE) in this library, as a correlation term minus two bias terms.
+
+        Formula: SS = A - B - C (Murphy 1988, eq 12), with s_f, s_x the population standard deviations of the predictions and observations, r their Pearson correlation and
+            SS = 1 - MSE / s_x^2, MSE = mean((pred - obs)^2)
+            A = r^2, the correlation strength
+            B = (r - s_f / s_x)^2, the conditional bias (the reliability of the predictions)
+            C = ((mean(pred) - mean(obs)) / s_x)^2, the unconditional bias
+        A, B and C are Murphy's terms. Murphy eq 11 and Gupta et al. (2009) eq 4 write the same sum as 2 * alpha * r - alpha^2 - beta_n^2, with alpha = s_f / s_x and beta_n = (mean(pred) - mean(obs)) / s_x.
+        Returns: the tuple (SS, A, B, C). SS equals nash_sutcliffe_efficiency() here.
+        Range: SS in (-inf, 1], A in [0, 1], B and C in [0, inf). Best value: (1, 1, 0, 0). Units: none.
+        Undefined (NaN with a warning) when: the observations are constant (all four values are NaN), or there are fewer than 2 points. When only the predictions are constant, r is undefined, so A and B are NaN while SS and C stay defined. Exact agreement returns (1, 1, 0, 0).
+
+        References:
+            Murphy (1988). Skill scores based on the mean square error and their relationships to the correlation coefficient. Monthly Weather Review 116:2417-2424, eq 11-12. https://doi.org/10.1175/1520-0493(1988)116<2417:SSBOTM>2.0.CO;2
+            Gupta, Kling, Yilmaz and Martinez (2009). Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling. https://doi.org/10.1016/j.jhydrol.2009.08.003, eq 3-4.
+        """
+        obs, pred = self.observations, self.predictions
+        if self.N < 2:
+            raise _Undefined("there are fewer than 2 points")
+        if np.all(obs == obs[0]):
+            raise _Undefined("the observations are constant, so the observation standard deviation is 0")
+        sd_obs, sd_pred = self._obs_std, self._pred_std
+        skill = 1.0 - np.mean((pred - obs) ** 2) / sd_obs ** 2
+        c_term = ((self.pred_mean - self.obs_mean) / sd_obs) ** 2
+        if np.all(pred == pred[0]):
+            return (float(skill), np.nan, np.nan, float(c_term))
+        r = self._pearson_r
+        return (float(skill), float(r ** 2), float((r - sd_pred / sd_obs) ** 2), float(c_term))
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

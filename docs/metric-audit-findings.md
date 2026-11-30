@@ -1,6 +1,6 @@
 # Metric Audit Findings and Phase 2 Proposal
 
-This synthesis is generated from the 90 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.
+This synthesis is generated from the 92 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.
 
 ## Review-priority summary
 
@@ -10,7 +10,7 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | --- | ---: |
 | High | 0 |
 | Medium | 21 |
-| Low | 68 |
+| Low | 70 |
 
 ## Evidence-backed possible defects
 

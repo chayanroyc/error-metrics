@@ -5,12 +5,12 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![90 metrics](https://img.shields.io/badge/metrics-90-blue)
+![92 metrics](https://img.shields.io/badge/metrics-92-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 90 registered
+Error Metrics compares paired predictions and observations through 92 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -177,7 +177,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-90
+92
 mean_absolute_error
 ```
 
@@ -216,7 +216,7 @@ method's requirements:
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend / direction | `PCD`, `SBF` |
-| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `MEAN`, `MEDIAN` |
+| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
 
@@ -317,6 +317,8 @@ supported; otherwise they are marked context-dependent.
 | `QuantileDecomposition` | Quantile Decomposition | `quantile_decomposition` | MSE split by observation quantile bins (Hodson et al. 2021); integer `n_bins >= 1`, default 4; returns (MSE, share_1, ..., share_k) | Each part [0, ∞) | All zeros (length `n_bins + 1`) |
 | `MAEdecomposition` | MAE Decomposition | `mae_decomposition` | MAE shared among bias, proportionality and unsystematic parts (Robeson and Willmott 2023); returns (MAE, MAE_b, MAE_p, MAE_u) | Each part [0, ∞) | `(0, 0, 0, 0)` |
 | `MSEsystematic` | Systematic and Unsystematic MSE | `mse_systematic_unsystematic` | MSE split into systematic and unsystematic parts from the OLS fit of predictions on observations (Willmott 1981); returns (MSE, MSE_s, MSE_u) | Each part [0, ∞) | `(0, 0, 0)` |
+| `KSdecomposition` | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD (Kobayashi and Salam 2000); returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD) | Parts [0, ∞); shares [0, 1] | `(0, 0, 0, 0, 0, 0, 0)` |
+| `NSEdecomposition` | Murphy NSE Decomposition | `nse_decomposition` | Skill score against the observation mean (NSE) as correlation strength minus conditional bias minus unconditional bias (Murphy 1988); returns (SS, A, B, C) | SS (-∞, 1]; A [0, 1]; B, C [0, ∞) | `(1, 1, 0, 0)` |
 <!-- metric-reference:end -->
 
 ### Bias metrics

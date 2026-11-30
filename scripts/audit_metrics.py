@@ -156,7 +156,7 @@ TAXONOMY_PROPERTY_VALUES = {
     "units": {"data", "squared_data", "percent", "none", "mixed"},
     "output_shape": {"scalar", "additive_tuple", "tuple"},
 }
-# Scalings that divide by a reference quantity. Only these can have a scaling order.
+# Scalings that divide by a reference quantity. Only these have a scaling order.
 TAXONOMY_SCALED = {
     "observations", "pred_plus_obs", "obs_spread_or_mean_baseline",
     "persistence_baseline",
@@ -228,11 +228,11 @@ def _validate_taxonomy(
     if not paired_point and aggregation not in (None, "not_applicable"):
         errors.append(f"{path}.aggregation: expected not_applicable unless coupling is paired_point")
     scaling_order = taxonomy.get("scaling_order")
-    if paired_point and taxonomy.get("scaling") in TAXONOMY_SCALED:
-        if scaling_order == "not_applicable":
-            errors.append(f"{path}.scaling_order: a scaled paired_point metric needs per_point or after_aggregation")
+    if taxonomy.get("scaling") in TAXONOMY_SCALED:
+        if scaling_order not in ("per_point", "after_aggregation"):
+            errors.append(f"{path}.scaling_order: a scaled metric needs per_point or after_aggregation")
     elif scaling_order not in (None, "not_applicable"):
-        errors.append(f"{path}.scaling_order: expected not_applicable unless a paired_point metric is scaled")
+        errors.append(f"{path}.scaling_order: expected not_applicable unless the metric is scaled")
     properties = taxonomy.get("properties")
     if _validate_object(properties, TAXONOMY_PROPERTY_FIELDS, f"{path}.properties", errors):
         for field in TAXONOMY_BOOLEAN_PROPERTIES:
@@ -785,7 +785,7 @@ This page is generated from the `taxonomy` object of each record in `audit/metri
 - **aspect**: which part of the mismatch is measured: accuracy, bias, spread, association, distribution shape, a composite score, a decomposition returned in parts, or a plain summary (Murphy 1988; Gupta et al. 2009).
 - **error_form**: the form of the discrepancy: signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, or moments such as means, SDs and correlation (Botchkarev 2019, point distances D1 to D5; Bennett et al. 2013, Table 3 for hit rates).
 - **scaling**: what the error is divided by or compared against: nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in NSE), a no-change persistence baseline (as in MASE), or dimensionless by construction (Botchkarev 2019, N1 to N5; Hyndman and Koehler 2006).
-- **scaling_order**: for scaled point-by-point metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` covers unscaled and dimensionless metrics and metrics that are not point-by-point.
+- **scaling_order**: for scaled metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` means the metric is not scaled. Scaled metrics of any coupling take one of the two values; for a ratio of means or a ratio of aggregates the order is `after_aggregation`.
 - **aggregation**: how point errors are combined (mean, median, sum, and so on). Only point-by-point metrics have one.
 - **swap_invariant**: whether swapping predictions and observations leaves the value unchanged.
 - **penalty_symmetric**: whether over-prediction and under-prediction of the same size are penalised equally.
@@ -869,7 +869,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
             "",
             "- Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.",
             "- Event-based scores: no hits, misses, false alarms or peak-error metrics (Bennett et al. 2013, Table 3, items 3.3 to 3.9). `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores.",
-            "- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` scale after aggregation, and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.",
+            "- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.",
             "",
         ]
     )

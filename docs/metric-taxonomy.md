@@ -8,7 +8,7 @@ This page is generated from the `taxonomy` object of each record in `audit/metri
 - **aspect**: which part of the mismatch is measured: accuracy, bias, spread, association, distribution shape, a composite score, a decomposition returned in parts, or a plain summary (Murphy 1988; Gupta et al. 2009).
 - **error_form**: the form of the discrepancy: signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, or moments such as means, SDs and correlation (Botchkarev 2019, point distances D1 to D5; Bennett et al. 2013, Table 3 for hit rates).
 - **scaling**: what the error is divided by or compared against: nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in NSE), a no-change persistence baseline (as in MASE), or dimensionless by construction (Botchkarev 2019, N1 to N5; Hyndman and Koehler 2006).
-- **scaling_order**: for scaled point-by-point metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` covers unscaled and dimensionless metrics and metrics that are not point-by-point.
+- **scaling_order**: for scaled metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` means the metric is not scaled. Scaled metrics of any coupling take one of the two values; for a ratio of means or a ratio of aggregates the order is `after_aggregation`.
 - **aggregation**: how point errors are combined (mean, median, sum, and so on). Only point-by-point metrics have one.
 - **swap_invariant**: whether swapping predictions and observations leaves the value unchanged.
 - **penalty_symmetric**: whether over-prediction and under-prediction of the same size are penalised equally.
@@ -29,7 +29,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`NMSE`](metric-audit.md#metric-nmse) | `paired_point` | `squared` | `pred_plus_obs` | `after_aggregation` | `mean` | yes | no |
 | [`RE`](metric-audit.md#metric-re) | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
 | [`EC`](metric-audit.md#metric-ec) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`MASE`](metric-audit.md#metric-mase) | `sequential` | `absolute` | `persistence_baseline` | `not_applicable` | `not_applicable` | no | yes |
+| [`MASE`](metric-audit.md#metric-mase) | `sequential` | `absolute` | `persistence_baseline` | `after_aggregation` | `not_applicable` | no | yes |
 | [`MAAPE`](metric-audit.md#metric-maape) | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
 | [`A10`](metric-audit.md#metric-a10) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | [`ME`](metric-audit.md#metric-me) | `paired_point` | `absolute` | `none` | `not_applicable` | `max` | yes | yes |
@@ -52,10 +52,10 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`MAPE`](metric-audit.md#metric-mape) | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
 | [`sMAPE`](metric-audit.md#metric-smape) | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
 | [`CRPS`](metric-audit.md#metric-crps) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | yes | yes |
-| [`U2`](metric-audit.md#metric-u2) | `sequential` | `squared` | `persistence_baseline` | `not_applicable` | `not_applicable` | no | yes |
+| [`U2`](metric-audit.md#metric-u2) | `sequential` | `squared` | `persistence_baseline` | `after_aggregation` | `not_applicable` | no | yes |
 | [`BM`](metric-audit.md#metric-bm) | `mixed` | `absolute` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
 | [`iqRMSE`](metric-audit.md#metric-iqrmse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `mean` | no | yes |
-| [`MSLE`](metric-audit.md#metric-msle) | `paired_point` | `log_ratio` | `observations` | `per_point` | `mean` | yes | no |
+| [`MSLE`](metric-audit.md#metric-msle) | `paired_point` | `log_ratio` | `none` | `not_applicable` | `mean` | yes | no |
 | [`NMAEp`](metric-audit.md#metric-nmaep) | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | no | yes |
 | [`PCD`](metric-audit.md#metric-pcd) | `sequential` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
 | [`AIndex`](metric-audit.md#metric-aindex) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
@@ -66,24 +66,24 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`MB`](metric-audit.md#metric-mb) | `unpaired` | `signed` | `none` | `not_applicable` | `not_applicable` | no | no |
-| [`CRM`](metric-audit.md#metric-crm) | `unpaired` | `signed` | `observations` | `not_applicable` | `not_applicable` | no | no |
+| [`CRM`](metric-audit.md#metric-crm) | `unpaired` | `signed` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`MNB`](metric-audit.md#metric-mnb) | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
 | [`FB`](metric-audit.md#metric-fb) | `paired_point` | `signed` | `pred_plus_obs` | `per_point` | `mean` | no | no |
 | [`MFB`](metric-audit.md#metric-mfb) | `paired_point` | `signed` | `pred_plus_obs` | `per_point` | `mean` | no | no |
-| [`GMB`](metric-audit.md#metric-gmb) | `unpaired` | `log_ratio` | `observations` | `not_applicable` | `not_applicable` | no | no |
-| [`MBD`](metric-audit.md#metric-mbd) | `unpaired` | `signed` | `observations` | `not_applicable` | `not_applicable` | no | no |
+| [`GMB`](metric-audit.md#metric-gmb) | `unpaired` | `log_ratio` | `observations` | `per_point` | `not_applicable` | no | no |
+| [`MBD`](metric-audit.md#metric-mbd) | `unpaired` | `signed` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`TS`](metric-audit.md#metric-ts) | `paired_point` | `moments` | `dimensionless_by_construction` | `not_applicable` | `mean` | yes | yes |
-| [`MBF`](metric-audit.md#metric-mbf) | `unpaired` | `moments` | `observations` | `not_applicable` | `not_applicable` | no | no |
-| [`NMBF`](metric-audit.md#metric-nmbf) | `unpaired` | `moments` | `pred_plus_obs` | `not_applicable` | `not_applicable` | no | no |
+| [`MBF`](metric-audit.md#metric-mbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
+| [`NMBF`](metric-audit.md#metric-nmbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`MPE`](metric-audit.md#metric-mpe) | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
 
 ### Spread (4)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`EV`](metric-audit.md#metric-ev) | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `not_applicable` | `not_applicable` | no | yes |
-| [`SD`](metric-audit.md#metric-sd) | `paired_pattern` | `squared` | `observations` | `not_applicable` | `not_applicable` | no | yes |
-| [`VAF`](metric-audit.md#metric-vaf) | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `not_applicable` | `not_applicable` | no | yes |
+| [`EV`](metric-audit.md#metric-ev) | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | yes |
+| [`SD`](metric-audit.md#metric-sd) | `paired_pattern` | `squared` | `observations` | `after_aggregation` | `not_applicable` | no | yes |
+| [`VAF`](metric-audit.md#metric-vaf) | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | yes |
 | [`CRMSE`](metric-audit.md#metric-crmse) | `paired_pattern` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | yes |
 
 ### Association (7)
@@ -140,7 +140,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`MAEdecomposition`](metric-audit.md#metric-maedecomposition) | `mixed` | `absolute` | `none` | `not_applicable` | `not_applicable` | no | yes |
 | [`MSEsystematic`](metric-audit.md#metric-msesystematic) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | yes |
 | [`KSdecomposition`](metric-audit.md#metric-ksdecomposition) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | no |
-| [`NSEdecomposition`](metric-audit.md#metric-nsedecomposition) | `mixed` | `squared` | `obs_spread_or_mean_baseline` | `not_applicable` | `not_applicable` | no | no |
+| [`NSEdecomposition`](metric-audit.md#metric-nsedecomposition) | `mixed` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | no |
 
 ### Summary (4)
 
@@ -183,6 +183,7 @@ Non-univariate metrics with the same answer on coupling, error_form, scaling, sc
 - [`RAE`](metric-audit.md#metric-rae), [`WIAr`](metric-audit.md#metric-wiar), [`LCE`](metric-audit.md#metric-lce) (coupling `paired_point`, error form `absolute`, scaling `obs_spread_or_mean_baseline`)
 - [`KGE`](metric-audit.md#metric-kge), [`KGE2012`](metric-audit.md#metric-kge2012), [`KGEdp`](metric-audit.md#metric-kgedp), [`LME`](metric-audit.md#metric-lme), [`LCEf`](metric-audit.md#metric-lcef), [`RED`](metric-audit.md#metric-red) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
 - [`KSI`](metric-audit.md#metric-ksi), [`PHI`](metric-audit.md#metric-phi), [`SUSE`](metric-audit.md#metric-suse), [`AD`](metric-audit.md#metric-ad) (coupling `unpaired`, error form `distribution_distance`, scaling `dimensionless_by_construction`)
+- [`MBF`](metric-audit.md#metric-mbf), [`NMBF`](metric-audit.md#metric-nmbf) (coupling `unpaired`, error form `moments`, scaling `observations`)
 - [`MSDdecomposition`](metric-audit.md#metric-msddecomposition), [`SMAdecomposition`](metric-audit.md#metric-smadecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
 - [`BDSdecomposition`](metric-audit.md#metric-bdsdecomposition), [`KSdecomposition`](metric-audit.md#metric-ksdecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
 
@@ -202,4 +203,4 @@ The library has no metric for these. Each absence was checked in `error_metrics/
 
 - Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.
 - Event-based scores: no hits, misses, false alarms or peak-error metrics (Bennett et al. 2013, Table 3, items 3.3 to 3.9). `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores.
-- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` scale after aggregation, and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.
+- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.

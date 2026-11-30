@@ -467,7 +467,7 @@ def test_taxonomy_rules_reject_inconsistent_labels():
     info = next(iter(MetricRegistry.get_all_metrics().values()))
     cases = {
         "coupling": ("unpaired", "aggregation: expected not_applicable"),
-        "scaling": ("observations", "scaling_order: a scaled paired_point"),
+        "scaling": ("observations", "scaling_order: a scaled metric"),
         "aspect": ("summary", "'summary' is for univariate"),
         "shares_engine_with": (["NOPE"], "not a registered metric"),
     }
@@ -475,6 +475,13 @@ def test_taxonomy_rules_reject_inconsistent_labels():
         record = valid_complete_record(info)
         record["taxonomy"][field] = value
         assert any(message in error for error in validate_single(record)), field
+
+    record = valid_complete_record(info)
+    record["taxonomy"].update(coupling="unpaired", aspect="bias", aggregation="not_applicable",
+                              scaling="observations", scaling_order="not_applicable")
+    assert any("scaling_order: a scaled metric" in e for e in validate_single(record))
+    record["taxonomy"]["scaling_order"] = "after_aggregation"
+    assert not any("scaling_order" in e for e in validate_single(record))
 
     record = valid_complete_record(info)
     record["taxonomy"]["extra"] = 1

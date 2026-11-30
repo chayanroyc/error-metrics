@@ -9,7 +9,7 @@ The experiment is in `experiments/metric_selection/`. Numbers below come from `r
 The cleanest test is type A, the zero-mean data, because the error recipes are exact on the raw scale there (see "Limits" for type P).
 
 - On type A, the two-metric set recovers the true error sizes as well as all 143 metric outputs used together: mean held-out R^2 0.44 for the set and 0.44 for the 143-column ceiling (mean over six error factors and three lengths).
-- In the per-case forward selection, KGEdp is picked first in all 6 data-type and length cases, and a rank correlation (KendallTau or SpearmanR) is picked in 5 of 6.
+- In the per-case forward selection, KGEdp is picked first in all 6 data-type and length cases, and a rank correlation (KendallTau or SpearmanR) is picked in all 6 (KendallTau in four, SpearmanR in two).
 - Both metrics stay defined on zero-mean data. The metrics that do not are listed under "Limits".
 
 ## What was pre-set and what was added after seeing results
@@ -91,7 +91,7 @@ No set meets the pre-set per-pair criterion of 0.8. For the earlier four-metric 
 
 ## Gap: timing
 
-On type A, the lag of the peak cross-correlation alone (oracle feature `or_lag` plus three other oracle features) recovers timing with R^2 0.92 (mean over lengths), against 0.60 for all 143 metric outputs and 0.59 for the chosen pair. Adding the oracle features to all 143 outputs gives 0.94. Bennett et al. (2013), Environmental Modelling and Software 40:1-20, Table 6 lists the cross-correlation function; this library has no metric that returns a lag.
+On type A, four simple oracle features, led by the lag of the peak cross-correlation (`or_lag`), recover timing with R^2 0.92 (mean over lengths), against 0.60 for all 143 metric outputs and 0.59 for the chosen pair. Adding the oracle features to all 143 outputs gives 0.94. Bennett et al. (2013), Environmental Modelling and Software 40:1-20, Table 6 lists the cross-correlation function; this library has no metric that returns a lag.
 
 The gain does not carry over to type P: the oracle features alone give timing R^2 0.26 there, against 0.57 for all outputs. The reason was not investigated.
 
@@ -103,7 +103,7 @@ The gain does not carry over to type P: the oracle features alone give timing R^
 - 20 metrics are undefined (NaN) on 29% to 87% of type A cases and 0% of type P cases, so they are unsuitable as defaults for data that crosses zero: NMSE, CRM, MFB, MFE, MBD, RMSD, MAD, SD, U95, TS, KGE, KGE2012, LME, LCEf, MBF, NMBF, RED, RNP, MSLE, NMAEp. TS also responded to no error.
 - One series family (seasonal plus AR(1)) and two data types. Real series with trends, intermittency or heavy tails may differ. Timing shifts of 1 to 10 steps are small against a 365-step season.
 - The R^2 values depend on the tree model, the mixture ranges (offset up to 2 SD, amplitude 0.3 to 3, timing up to 10, noise up to 0.9, outliers up to 10%, shape up to 1.5) and the 400 training mixtures.
-- The forward selection and the follow-up were added after the results were seen. The 0.02 stopping threshold was fixed before the results but is arbitrary.
+- The forward selection and the follow-up were added after the results were seen. The 0.02 stopping threshold is recorded in analyse.py as set before the results; the repository history cannot confirm that order, and the value is arbitrary.
 
 ## Figures
 

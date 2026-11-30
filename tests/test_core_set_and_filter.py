@@ -87,3 +87,10 @@ def test_core_set_is_defined_and_runs_on_zero_mean_data():
             out = ErrorMetrics(pred, obs).get_metrics(names)
             assert list(out) == list(CORE_SET)
             assert all(np.isfinite(_flatten(v)).all() for v in out.values())
+
+
+def test_filter_rejects_unhashable_value_with_value_error():
+    import pytest
+    from error_metrics import MetricRegistry
+    with pytest.raises(ValueError):
+        MetricRegistry.filter(aspect=["bias"])

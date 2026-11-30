@@ -568,7 +568,7 @@ class MetricRegistry:
                 raise ValueError(
                     f"Unknown taxonomy key {key!r}. Allowed: "
                     f"{', '.join(list(_TAXONOMY_AXES) + props)}.")
-            if (type(value), value) not in {(type(v), v) for v in seen}:
+            if not any(type(v) is type(value) and v == value for v in seen):
                 allowed = ", ".join(repr(v) for v in sorted(seen, key=repr))
                 raise ValueError(f"No metric has {key}={value!r}. Allowed values: {allowed}.")
 

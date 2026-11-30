@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import pprint
 from pathlib import Path
 import sys
 from typing import Any, Dict, List, Mapping
@@ -13,6 +14,7 @@ INVENTORY_PATH = ROOT / "audit" / "metrics.yaml"
 REPORT_PATH = ROOT / "docs" / "metric-audit.md"
 TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
 FINDINGS_PATH = ROOT / "docs" / "metric-audit-findings.md"
+TAXONOMY_MODULE_PATH = ROOT / "error_metrics" / "_taxonomy.py"
 
 PENDING_FIELDS = ("status", "name", "method")
 COMPLETE_FIELDS = PENDING_FIELDS + (
@@ -876,6 +878,23 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def render_taxonomy_module(inventory: Mapping[str, Any]) -> str:
+    """Render error_metrics/_taxonomy.py: abbreviation -> taxonomy dict."""
+    table = {
+        abbreviation: record["taxonomy"]
+        for abbreviation, record in sorted(inventory["metrics"].items())
+        if "taxonomy" in record
+    }
+    body = pprint.pformat(table, width=100, sort_dicts=False)
+    return (
+        '"""Metric taxonomy labels, generated from audit/metrics.yaml.\n\n'
+        "Do not edit by hand. Regenerate with\n"
+        "`python scripts/audit_metrics.py render --write`; "
+        '`render --check` fails when this file is stale.\n"""\n\n'
+        f"TAXONOMY = {body}\n"
+    )
+
+
 def _live_registry() -> Mapping[str, Any]:
     sys.path.insert(0, str(ROOT))
     from error_metrics import MetricRegistry
@@ -898,6 +917,7 @@ def _render_command(check: bool, write: bool) -> int:
     rendered = render_markdown(load_inventory(INVENTORY_PATH))
     findings_rendered = render_findings_markdown(load_inventory(INVENTORY_PATH))
     taxonomy_rendered = render_taxonomy_markdown(load_inventory(INVENTORY_PATH))
+    module_rendered = render_taxonomy_module(load_inventory(INVENTORY_PATH))
     if write:
         REPORT_PATH.write_text(rendered, encoding="utf-8")
         FINDINGS_PATH.write_text(findings_rendered, encoding="utf-8")
@@ -905,6 +925,8 @@ def _render_command(check: bool, write: bool) -> int:
         print(f"Wrote {REPORT_PATH.relative_to(ROOT)}")
         print(f"Wrote {FINDINGS_PATH.relative_to(ROOT)}")
         print(f"Wrote {TAXONOMY_PATH.relative_to(ROOT)}")
+        TAXONOMY_MODULE_PATH.write_text(module_rendered, encoding="utf-8")
+        print(f"Wrote {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
         return 0
     if check:
         if not REPORT_PATH.is_file() or REPORT_PATH.read_text(encoding="utf-8") != rendered:
@@ -916,6 +938,11 @@ def _render_command(check: bool, write: bool) -> int:
         if not TAXONOMY_PATH.is_file() or TAXONOMY_PATH.read_text(encoding="utf-8") != taxonomy_rendered:
             print(f"Out of date: {TAXONOMY_PATH.relative_to(ROOT)}")
             return 1
+        if (not TAXONOMY_MODULE_PATH.is_file()
+                or TAXONOMY_MODULE_PATH.read_text(encoding="utf-8") != module_rendered):
+            print(f"Out of date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
+            return 1
+        print(f"Up to date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
         print(f"Up to date: {REPORT_PATH.relative_to(ROOT)}")
         print(f"Up to date: {FINDINGS_PATH.relative_to(ROOT)}")
         print(f"Up to date: {TAXONOMY_PATH.relative_to(ROOT)}")

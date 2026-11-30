@@ -4,6 +4,8 @@
 
 ### Added
 
+- `CORE_SET = ("KGEdp", "KendallTau")`, a default starting pair chosen by a known-truth simulation experiment (`experiments/metric_selection/`, `docs/metric-selection.md`). The result is partial; the page lists what the set does not recover.
+- `MetricRegistry.taxonomy(abbr)` and `MetricRegistry.filter(**criteria)` expose the taxonomy labels at runtime. Labels ship in the generated module `error_metrics/_taxonomy.py`; `python scripts/audit_metrics.py render --write` regenerates it and `render --check` fails when it is stale.
 - Metric taxonomy: every record in `audit/metrics.yaml` has a validated `taxonomy` object, and `docs/metric-taxonomy.md` is generated from it with tables of confirmed duplicates, candidate duplicates and literature gaps. `tests/test_taxonomy.py` re-runs the invariance probes against the stored labels.
 
 ### Changed

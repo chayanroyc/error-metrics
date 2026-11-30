@@ -1,0 +1,2148 @@
+{
+ "nan_rate": {
+  "MB": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MAE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MedAE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "RMSE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "R": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "SpearmanR": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "KendallTau": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "LCCC": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "EV": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "NMSE": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "CRM": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "RE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "EC": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MASE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MAAPE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "A10": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "CI": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "ME": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "R2": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MNB": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MNAE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "FB": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "FAE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MFB": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "MFE": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "MAGE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "GMB": {
+   "P": 0.0,
+   "A": 0.0022222222222222222
+  },
+  "FAC2": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MBD": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "RMSD": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "MAD": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "SD": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "SBF": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "U95": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "TS": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "NSE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "NNSE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "RAE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "VAF": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "RSE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "KGE": {
+   "P": 0.0,
+   "A": 0.43333333333333335
+  },
+  "KGE2012": {
+   "P": 0.0,
+   "A": 0.65
+  },
+  "KGEdp": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "DE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "LME": {
+   "P": 0.0,
+   "A": 0.3466666666666667
+  },
+  "LCEf": {
+   "P": 0.0,
+   "A": 0.2888888888888889
+  },
+  "WIA": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "WIAr": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "LCE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "KSI": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "PHI": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "SUSE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "OVER": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MBF": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "NMBF": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "CPI": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "RED": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "FoM": {
+   "P": 0.0,
+   "A": 0.0033333333333333335
+  },
+  "MSDdecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "SS": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "AD": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "KLD": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MPE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MAPE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "sMAPE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "CRPS": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "U2": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "BM": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "dCor": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "lambda": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "iqRMSE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "SMAdecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "RNP": {
+   "P": 0.0,
+   "A": 0.65
+  },
+  "TSS": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "CRMSE": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MSLE": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "NMAEp": {
+   "P": 0.0,
+   "A": 0.8666666666666667
+  },
+  "PCD": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "AIndex": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "A20": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "BVdecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "BDSdecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "QuantileDecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MAEdecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "MSEsystematic": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "KSdecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  },
+  "NSEdecomposition": {
+   "P": 0.0,
+   "A": 0.0
+  }
+ },
+ "silent": [],
+ "coverage": {
+  "MB": [
+   "amplitude/P",
+   "offset/A",
+   "offset/P",
+   "shape/P"
+  ],
+  "MAE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MedAE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "RMSE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "R": [
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "SpearmanR": [
+   "noise/A",
+   "noise/P",
+   "outliers/A",
+   "outliers/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "KendallTau": [
+   "noise/A",
+   "noise/P",
+   "outliers/A",
+   "outliers/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "LCCC": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "EV": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "NMSE": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "timing/P"
+  ],
+  "CRM": [
+   "amplitude/P",
+   "offset/P",
+   "shape/P"
+  ],
+  "RE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "EC": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "MASE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MAAPE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "A10": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "CI": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "ME": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "shape/A",
+   "timing/A"
+  ],
+  "R2": [
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MNB": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "MNAE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "FB": [
+   "amplitude/A",
+   "amplitude/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/P"
+  ],
+  "FAE": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "MFB": [
+   "amplitude/P",
+   "offset/P",
+   "outliers/P",
+   "shape/P"
+  ],
+  "MFE": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "MAGE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "GMB": [
+   "amplitude/A",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P"
+  ],
+  "FAC2": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MBD": [
+   "amplitude/P",
+   "offset/P",
+   "shape/P"
+  ],
+  "RMSD": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "timing/P"
+  ],
+  "MAD": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "SD": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "timing/P"
+  ],
+  "SBF": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "U95": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "timing/P"
+  ],
+  "TS": [],
+  "NSE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "NNSE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "RAE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "VAF": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "RSE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "KGE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "KGE2012": [
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "KGEdp": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "DE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "LME": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "LCEf": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "WIA": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "WIAr": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "LCE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "KSI": [
+   "amplitude/A",
+   "noise/A",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A"
+  ],
+  "PHI": [
+   "amplitude/A",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A"
+  ],
+  "SUSE": [
+   "amplitude/A",
+   "amplitude/P",
+   "offset/P",
+   "shape/A",
+   "shape/P"
+  ],
+  "OVER": [
+   "amplitude/A",
+   "offset/A",
+   "offset/P",
+   "outliers/P",
+   "shape/A"
+  ],
+  "MBF": [
+   "amplitude/P",
+   "offset/P",
+   "shape/P"
+  ],
+  "NMBF": [
+   "amplitude/P",
+   "offset/P",
+   "shape/P"
+  ],
+  "CPI": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "RED": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "timing/P"
+  ],
+  "FoM": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MSDdecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "SS": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "AD": [
+   "amplitude/A",
+   "amplitude/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P"
+  ],
+  "KLD": [
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MPE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "MAPE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "sMAPE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "CRPS": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "U2": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "BM": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "dCor": [
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "lambda": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "iqRMSE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "SMAdecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "RNP": [
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "TSS": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "CRMSE": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "MSLE": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "NMAEp": [
+   "amplitude/P",
+   "noise/P",
+   "offset/P",
+   "outliers/P",
+   "shape/P",
+   "timing/P"
+  ],
+  "PCD": [
+   "noise/A",
+   "noise/P",
+   "outliers/A",
+   "outliers/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "AIndex": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "A20": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "BVdecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "BDSdecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "QuantileDecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MAEdecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "MSEsystematic": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "timing/A",
+   "timing/P"
+  ],
+  "KSdecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ],
+  "NSEdecomposition": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ]
+ },
+ "clusters": {
+  "1": [
+   "KendallTau",
+   "PCD",
+   "SpearmanR"
+  ],
+  "2": [
+   "R",
+   "R2",
+   "dCor"
+  ],
+  "3": [
+   "KLD"
+  ],
+  "4": [
+   "AD",
+   "MB"
+  ],
+  "5": [
+   "MedAE"
+  ],
+  "6": [
+   "KSdecomposition",
+   "SMAdecomposition"
+  ],
+  "7": [
+   "GMB",
+   "OVER"
+  ],
+  "8": [
+   "BDSdecomposition",
+   "BM",
+   "BVdecomposition",
+   "CI",
+   "CPI",
+   "CRPS",
+   "EC",
+   "KGEdp",
+   "KSI",
+   "LCCC",
+   "LCE",
+   "MAAPE",
+   "MAE",
+   "MAEdecomposition",
+   "MAGE",
+   "MASE",
+   "MSDdecomposition",
+   "MSEsystematic",
+   "NNSE",
+   "NSE",
+   "NSEdecomposition",
+   "PHI",
+   "QuantileDecomposition",
+   "RAE",
+   "RMSE",
+   "RSE",
+   "SS",
+   "U2",
+   "WIA",
+   "WIAr",
+   "iqRMSE",
+   "lambda",
+   "sMAPE"
+  ],
+  "9": [
+   "A10",
+   "A20",
+   "AIndex",
+   "FAC2",
+   "ME"
+  ],
+  "10": [
+   "FoM"
+  ],
+  "11": [
+   "KGE2012",
+   "RNP"
+  ],
+  "12": [
+   "CRM",
+   "FAE",
+   "MAD",
+   "MBD",
+   "MBF",
+   "MFB",
+   "MFE",
+   "MSLE",
+   "NMAEp",
+   "NMBF",
+   "NMSE",
+   "RED",
+   "RMSD",
+   "SD",
+   "U95"
+  ],
+  "13": [
+   "MAPE",
+   "MNAE",
+   "MNB",
+   "MPE",
+   "RE"
+  ],
+  "14": [
+   "FB"
+  ],
+  "15": [
+   "SBF",
+   "SUSE"
+  ],
+  "16": [
+   "CRMSE",
+   "DE",
+   "EV",
+   "KGE",
+   "LCEf",
+   "LME",
+   "TSS",
+   "VAF"
+  ],
+  "17": [
+   "TS"
+  ]
+ },
+ "pc1_check": {
+  "P": {
+   "pc1_share": 0.7061506395002214,
+   "n_clusters_after": 29,
+   "pairs_same_cluster_primary": 692,
+   "of_which_still_same_after_pc1": 76
+  },
+  "A": {
+   "pc1_share": 0.6390862930764684,
+   "n_clusters_after": 25,
+   "pairs_same_cluster_primary": 568,
+   "of_which_still_same_after_pc1": 82
+  }
+ },
+ "cover_set": [
+  "A10"
+ ],
+ "cover_uncovered": [],
+ "cover_by_member": {
+  "A10": [
+   "amplitude/A",
+   "amplitude/P",
+   "noise/A",
+   "noise/P",
+   "offset/A",
+   "offset/P",
+   "outliers/A",
+   "outliers/P",
+   "shape/A",
+   "shape/P",
+   "timing/A",
+   "timing/P"
+  ]
+ },
+ "cover_set_recovery": {
+  "P/50": {
+   "t_offset": 0.1163858557464933,
+   "t_loga": 0.28844686136509545,
+   "t_timing": 0.021640697983283275,
+   "t_noise": 0.0011500159194532955,
+   "t_outliers": -0.0028709433337024137,
+   "t_shape": -0.022236605193126424
+  },
+  "P/365": {
+   "t_offset": 0.14815226281577354,
+   "t_loga": 0.3279528669644055,
+   "t_timing": -0.014114951413003674,
+   "t_noise": -0.05065757035172247,
+   "t_outliers": 0.0005180370178639038,
+   "t_shape": -0.033534808018074624
+  },
+  "P/3650": {
+   "t_offset": 0.030311718830855372,
+   "t_loga": 0.4754214462684234,
+   "t_timing": -0.029051993618363525,
+   "t_noise": -0.042015589711120294,
+   "t_outliers": 0.0017994802306477986,
+   "t_shape": -0.08990811974893465
+  },
+  "A/50": {
+   "t_offset": -0.022038304815134913,
+   "t_loga": 0.04496234791633458,
+   "t_timing": -0.007307192160283638,
+   "t_noise": -0.022568391357087325,
+   "t_outliers": -0.036959426394105765,
+   "t_shape": -0.018915144514207505
+  },
+  "A/365": {
+   "t_offset": -0.019736217391538524,
+   "t_loga": 0.24070262210151794,
+   "t_timing": 0.0008081720511556867,
+   "t_noise": 0.029386296064998207,
+   "t_outliers": -0.014088798148715886,
+   "t_shape": -0.0022477710162764897
+  },
+  "A/3650": {
+   "t_offset": -0.10729754885749565,
+   "t_loga": 0.2577953358155104,
+   "t_timing": -0.07650226361413437,
+   "t_noise": -0.05592152650945148,
+   "t_outliers": -0.1338308284386518,
+   "t_shape": -0.08828871896146762
+  }
+ },
+ "cover_set_cinkus": {
+  "overall": {
+   "A/50": 0.4533333333333333,
+   "A/365": 0.5766666666666667,
+   "A/3650": 0.63,
+   "P/50": 0.4866666666666667,
+   "P/365": 0.565,
+   "P/3650": 0.6016666666666667
+  },
+  "worst_pair": {
+   "A/50": 0.0,
+   "A/365": 0.0,
+   "A/3650": 0.0,
+   "P/50": 0.0,
+   "P/365": 0.0,
+   "P/3650": 0.0
+  }
+ },
+ "fwd_candidates": [
+  "MB",
+  "MAE",
+  "MedAE",
+  "RMSE",
+  "R",
+  "SpearmanR",
+  "KendallTau",
+  "LCCC",
+  "EV",
+  "RE",
+  "EC",
+  "MASE",
+  "MAAPE",
+  "A10",
+  "CI",
+  "ME",
+  "R2",
+  "MNB",
+  "MNAE",
+  "FB",
+  "FAE",
+  "MAGE",
+  "GMB",
+  "FAC2",
+  "SBF",
+  "NSE",
+  "NNSE",
+  "RAE",
+  "VAF",
+  "RSE",
+  "KGEdp",
+  "DE",
+  "WIA",
+  "WIAr",
+  "LCE",
+  "KSI",
+  "PHI",
+  "SUSE",
+  "OVER",
+  "CPI",
+  "FoM",
+  "MSDdecomposition",
+  "SS",
+  "AD",
+  "KLD",
+  "MPE",
+  "MAPE",
+  "sMAPE",
+  "CRPS",
+  "U2",
+  "BM",
+  "dCor",
+  "lambda",
+  "iqRMSE",
+  "SMAdecomposition",
+  "TSS",
+  "CRMSE",
+  "PCD",
+  "AIndex",
+  "A20",
+  "BVdecomposition",
+  "BDSdecomposition",
+  "QuantileDecomposition",
+  "MAEdecomposition",
+  "MSEsystematic",
+  "KSdecomposition",
+  "NSEdecomposition"
+ ],
+ "fwd_set": [
+  "KGEdp",
+  "KendallTau",
+  "PHI",
+  "GMB"
+ ],
+ "fwd_history": [
+  [
+   "KGEdp",
+   0.2867695162800805
+  ],
+  [
+   "KendallTau",
+   0.35649578519909525
+  ],
+  [
+   "PHI",
+   0.3902060861092705
+  ],
+  [
+   "GMB",
+   0.4126642759258419
+  ]
+ ],
+ "fwd_set_recovery": {
+  "P/50": {
+   "t_offset": 0.8964344528409037,
+   "t_loga": 0.7698169294644314,
+   "t_timing": 0.7710550234190233,
+   "t_noise": 0.027471361803776406,
+   "t_outliers": -0.03980660612365505,
+   "t_shape": -0.04056486903180234
+  },
+  "P/365": {
+   "t_offset": 0.8344359687542553,
+   "t_loga": 0.8519756610598842,
+   "t_timing": 0.31606064678563495,
+   "t_noise": 0.18558927276023995,
+   "t_outliers": 0.09572470057385762,
+   "t_shape": -0.027545557361965844
+  },
+  "P/3650": {
+   "t_offset": 0.7655459536389833,
+   "t_loga": 0.7549767276104257,
+   "t_timing": 0.6142508767768746,
+   "t_noise": 0.4097778631482213,
+   "t_outliers": 0.08905472644912515,
+   "t_shape": 0.38988815510967056
+  },
+  "A/50": {
+   "t_offset": 0.8940886991377583,
+   "t_loga": 0.8306614941150526,
+   "t_timing": 0.749126191185485,
+   "t_noise": 0.01506929062405915,
+   "t_outliers": -0.12648144810132922,
+   "t_shape": -0.023191058215564997
+  },
+  "A/365": {
+   "t_offset": 0.9136311525136158,
+   "t_loga": 0.8446827161475267,
+   "t_timing": 0.5323578364335853,
+   "t_noise": 0.2553093407511271,
+   "t_outliers": 0.21489608133348326,
+   "t_shape": -0.02815147199350232
+  },
+  "A/3650": {
+   "t_offset": 0.9356248999025748,
+   "t_loga": 0.8786408152772636,
+   "t_timing": 0.5164356484907452,
+   "t_noise": 0.4129561851888839,
+   "t_outliers": 0.23806313723421313,
+   "t_shape": 0.04683815168903538
+  }
+ },
+ "fwd_set_cinkus": {
+  "overall": {
+   "A/50": 0.9283333333333333,
+   "A/365": 0.95,
+   "A/3650": 0.975,
+   "P/50": 0.93,
+   "P/365": 0.9066666666666666,
+   "P/3650": 0.8766666666666667
+  },
+  "worst_pair": {
+   "A/50": 0.65,
+   "A/365": 0.45,
+   "A/3650": 0.75,
+   "P/50": 0.5,
+   "P/365": 0.4,
+   "P/3650": 0.05
+  }
+ },
+ "fwd_clusters": {
+  "KGEdp": 8,
+  "KendallTau": 1,
+  "PHI": 8,
+  "GMB": 7
+ },
+ "baseline_recovery": {
+  "RMSE": {
+   "P/50": {
+    "t_offset": 0.1319633891308346,
+    "t_loga": 0.16606411850608194,
+    "t_timing": -0.0078681627180901,
+    "t_noise": -0.006739835721785603,
+    "t_outliers": -0.007369853258583969,
+    "t_shape": -7.835529917255002e-05
+   },
+   "P/365": {
+    "t_offset": 0.0008893625089623214,
+    "t_loga": 0.004124094671383527,
+    "t_timing": -0.00993169848727149,
+    "t_noise": -0.022708403989718517,
+    "t_outliers": -0.011794315433354852,
+    "t_shape": -0.0012083406159200116
+   },
+   "P/3650": {
+    "t_offset": -0.010145699234966887,
+    "t_loga": 0.02374473085153339,
+    "t_timing": 0.0034556402838334943,
+    "t_noise": -0.00014508863654549842,
+    "t_outliers": 0.002851778802138827,
+    "t_shape": 0.00233980583682758
+   },
+   "A/50": {
+    "t_offset": -0.2036490186305877,
+    "t_loga": 0.6773277913553833,
+    "t_timing": -0.0012155780695619622,
+    "t_noise": -0.19465147972692276,
+    "t_outliers": -0.05218774202533094,
+    "t_shape": -0.15817227578141102
+   },
+   "A/365": {
+    "t_offset": -0.09550734009455097,
+    "t_loga": 0.7386656622801779,
+    "t_timing": -0.011277644784782437,
+    "t_noise": -0.06699434238081325,
+    "t_outliers": -0.07710751674005145,
+    "t_shape": -0.029206106292504197
+   },
+   "A/3650": {
+    "t_offset": -0.06812602732996287,
+    "t_loga": 0.760818490969361,
+    "t_timing": 0.02336973692188804,
+    "t_noise": -0.0690135156959304,
+    "t_outliers": 0.027537511816002613,
+    "t_shape": -0.038340484521897755
+   }
+  },
+  "KGE": {
+   "P/50": {
+    "t_offset": 0.7697550584000857,
+    "t_loga": 0.6402172334758833,
+    "t_timing": 0.20065507922795256,
+    "t_noise": -0.020321240348368574,
+    "t_outliers": -0.021216921032963132,
+    "t_shape": 0.002068458320797828
+   },
+   "P/365": {
+    "t_offset": 0.5918043682626508,
+    "t_loga": 0.6724269916328267,
+    "t_timing": 0.20397197960631885,
+    "t_noise": 0.04027495866483077,
+    "t_outliers": 0.0258139935828281,
+    "t_shape": 0.03613475860820625
+   },
+   "P/3650": {
+    "t_offset": 0.27921806003833727,
+    "t_loga": 0.40281187852918265,
+    "t_timing": 0.10735917692670505,
+    "t_noise": -0.06974014661479577,
+    "t_outliers": 0.05215004339492646,
+    "t_shape": 0.10989430898498387
+   },
+   "A/50": {
+    "t_offset": -0.19790632329470137,
+    "t_loga": 0.8990265639338754,
+    "t_timing": 0.6523443592716878,
+    "t_noise": -0.019784090445451374,
+    "t_outliers": -0.06725041654555497,
+    "t_shape": -0.12456035006386901
+   },
+   "A/365": {
+    "t_offset": -0.09644812344625997,
+    "t_loga": 0.9215767249997179,
+    "t_timing": 0.48105337386888936,
+    "t_noise": 0.05543346398053017,
+    "t_outliers": 0.13704683882447954,
+    "t_shape": -0.05731844253131402
+   },
+   "A/3650": {
+    "t_offset": -0.06162685931279932,
+    "t_loga": 0.9318732307152715,
+    "t_timing": 0.4859813096863842,
+    "t_noise": 0.12939695382318073,
+    "t_outliers": 0.12661580656841165,
+    "t_shape": -0.06640110479916639
+   }
+  },
+  "NSE": {
+   "P/50": {
+    "t_offset": 0.000780904235285651,
+    "t_loga": 0.0010528849465427648,
+    "t_timing": -0.0026073112531450615,
+    "t_noise": -0.0016943280741066324,
+    "t_outliers": -0.000600209386294015,
+    "t_shape": -0.0002009287280166916
+   },
+   "P/365": {
+    "t_offset": -0.0005296441304283306,
+    "t_loga": -6.122986923084994e-05,
+    "t_timing": -0.009807180851062247,
+    "t_noise": -0.022910996394613692,
+    "t_outliers": -0.011608022007566943,
+    "t_shape": -0.0018897780125102237
+   },
+   "P/3650": {
+    "t_offset": -0.013577488503467405,
+    "t_loga": 0.003669527159751884,
+    "t_timing": 0.0002536701855812007,
+    "t_noise": -0.0015991869613971588,
+    "t_outliers": 0.0013263768869016257,
+    "t_shape": -0.011384405735598735
+   },
+   "A/50": {
+    "t_offset": -0.166330571229504,
+    "t_loga": 0.7776211706765133,
+    "t_timing": 0.013847832154726514,
+    "t_noise": -0.08769016845649946,
+    "t_outliers": -0.06991878607170876,
+    "t_shape": -0.042398094269945785
+   },
+   "A/365": {
+    "t_offset": -0.03776788953982457,
+    "t_loga": 0.6573368768934138,
+    "t_timing": 0.006556717022872527,
+    "t_noise": -0.034033979036515616,
+    "t_outliers": -0.023518152417759897,
+    "t_shape": -0.03293649184448433
+   },
+   "A/3650": {
+    "t_offset": -0.047336978511708816,
+    "t_loga": 0.7069444352214895,
+    "t_timing": -0.009572102401185223,
+    "t_noise": -0.025112808553009236,
+    "t_outliers": 0.005482183409688868,
+    "t_shape": -0.023630328238134712
+   }
+  },
+  "MAE": {
+   "P/50": {
+    "t_offset": 0.09279746813756973,
+    "t_loga": 0.15327987604655358,
+    "t_timing": 0.00297300945158252,
+    "t_noise": -0.005783800314581589,
+    "t_outliers": 0.008236238161002385,
+    "t_shape": 0.009288442095139238
+   },
+   "P/365": {
+    "t_offset": 0.002354792392346927,
+    "t_loga": 0.004521255802431456,
+    "t_timing": -0.009878026532822659,
+    "t_noise": -0.022694254160438687,
+    "t_outliers": -0.011686386605566534,
+    "t_shape": -0.0008079983542337299
+   },
+   "P/3650": {
+    "t_offset": -0.0008365229378257677,
+    "t_loga": 0.05091371350532037,
+    "t_timing": 0.00355568179744703,
+    "t_noise": -0.001441870660264355,
+    "t_outliers": 0.003683986889591928,
+    "t_shape": 0.0027390641214211087
+   },
+   "A/50": {
+    "t_offset": -0.14757702962422514,
+    "t_loga": 0.6414037043325165,
+    "t_timing": -0.029413869716070185,
+    "t_noise": -0.14334799080352023,
+    "t_outliers": -0.08273704384803526,
+    "t_shape": -0.05724221519532158
+   },
+   "A/365": {
+    "t_offset": -0.06888093527974215,
+    "t_loga": 0.6285440653895014,
+    "t_timing": -0.03384641644762487,
+    "t_noise": -0.10405119118043027,
+    "t_outliers": -0.05064299039196429,
+    "t_shape": -0.06203742170202209
+   },
+   "A/3650": {
+    "t_offset": -0.036204889042162236,
+    "t_loga": 0.6398383315071121,
+    "t_timing": -0.03532851504241319,
+    "t_noise": -0.04293430190176539,
+    "t_outliers": 0.028003203282757405,
+    "t_shape": -0.0861096431921542
+   }
+  }
+ },
+ "baseline_cinkus": {
+  "RMSE": {
+   "overall": {
+    "A/50": 0.9116666666666666,
+    "A/365": 0.955,
+    "A/3650": 0.9383333333333334,
+    "P/50": 0.74,
+    "P/365": 0.7583333333333333,
+    "P/3650": 0.805
+   },
+   "worst_pair": {
+    "A/50": 0.2,
+    "A/365": 0.6,
+    "A/3650": 0.4,
+    "P/50": 0.35,
+    "P/365": 0.4,
+    "P/3650": 0.5
+   }
+  },
+  "KGE": {
+   "overall": {
+    "A/50": 0.7933333333333333,
+    "A/365": 0.8483333333333334,
+    "A/3650": 0.8383333333333334,
+    "P/50": 0.8216666666666667,
+    "P/365": 0.8883333333333333,
+    "P/3650": 0.9083333333333333
+   },
+   "worst_pair": {
+    "A/50": 0.0,
+    "A/365": 0.0,
+    "A/3650": 0.0,
+    "P/50": 0.4,
+    "P/365": 0.45,
+    "P/3650": 0.5
+   }
+  },
+  "NSE": {
+   "overall": {
+    "A/50": 0.9116666666666666,
+    "A/365": 0.955,
+    "A/3650": 0.9383333333333334,
+    "P/50": 0.74,
+    "P/365": 0.7583333333333333,
+    "P/3650": 0.805
+   },
+   "worst_pair": {
+    "A/50": 0.2,
+    "A/365": 0.6,
+    "A/3650": 0.4,
+    "P/50": 0.35,
+    "P/365": 0.4,
+    "P/3650": 0.5
+   }
+  },
+  "MAE": {
+   "overall": {
+    "A/50": 0.8783333333333333,
+    "A/365": 0.9066666666666666,
+    "A/3650": 0.8983333333333333,
+    "P/50": 0.8133333333333334,
+    "P/365": 0.83,
+    "P/3650": 0.8816666666666667
+   },
+   "worst_pair": {
+    "A/50": 0.1,
+    "A/365": 0.25,
+    "A/3650": 0.0,
+    "P/50": 0.3,
+    "P/365": 0.5,
+    "P/3650": 0.5
+   }
+  }
+ },
+ "cinkus_single_metric_overall": {
+  "MB": 0.6563888888888888,
+  "MAE": 0.8680555555555555,
+  "MedAE": 0.8122222222222223,
+  "RMSE": 0.8513888888888888,
+  "R": 0.7238888888888888,
+  "SpearmanR": 0.5961111111111111,
+  "KendallTau": 0.5922222222222223,
+  "LCCC": 0.8672222222222222,
+  "EV": 0.7758333333333334,
+  "NMSE": 0.7805555555555556,
+  "CRM": 0.6405555555555557,
+  "RE": 0.8330555555555555,
+  "EC": 0.8513888888888888,
+  "MASE": 0.8680555555555555,
+  "MAAPE": 0.7866666666666667,
+  "A10": 0.5522222222222223,
+  "CI": 0.8797222222222224,
+  "ME": 0.8113888888888888,
+  "R2": 0.7427777777777776,
+  "MNB": 0.7147222222222224,
+  "MNAE": 0.8330555555555555,
+  "FB": 0.6733333333333333,
+  "FAE": 0.7594444444444445,
+  "MFB": 0.7005555555555555,
+  "MFE": 0.8316666666666667,
+  "MAGE": 0.8680555555555555,
+  "GMB": 0.60355660128332,
+  "FAC2": 0.8438888888888889,
+  "MBD": 0.6461111111111111,
+  "RMSD": 0.7677777777777778,
+  "MAD": 0.8416666666666667,
+  "SD": 0.7400000000000001,
+  "SBF": 0.6866666666666666,
+  "U95": 0.7572222222222221,
+  "TS": 0.5511111111111111,
+  "NSE": 0.8513888888888888,
+  "NNSE": 0.8513888888888888,
+  "RAE": 0.8680555555555555,
+  "VAF": 0.7761111111111111,
+  "RSE": 0.8513888888888888,
+  "KGE": 0.8497222222222223,
+  "KGE2012": 0.7955555555555556,
+  "KGEdp": 0.9152777777777777,
+  "DE": 0.8694444444444445,
+  "LME": 0.8222222222222223,
+  "LCEf": 0.7519444444444444,
+  "WIA": 0.8861111111111111,
+  "WIAr": 0.8680555555555555,
+  "LCE": 0.8680555555555555,
+  "KSI": 0.595,
+  "PHI": 0.6102777777777778,
+  "SUSE": 0.6422222222222222,
+  "OVER": 0.4975,
+  "MBF": 0.6016666666666667,
+  "NMBF": 0.645,
+  "CPI": 0.8799999999999999,
+  "RED": 0.7705555555555555,
+  "FoM": 0.5790762312245471,
+  "MSDdecomposition": 0.8925000000000001,
+  "SS": 0.8513888888888888,
+  "AD": 0.7033333333333333,
+  "KLD": 0.7638888888888888,
+  "MPE": 0.7147222222222224,
+  "MAPE": 0.8330555555555555,
+  "sMAPE": 0.8597222222222222,
+  "CRPS": 0.8680555555555555,
+  "U2": 0.8513888888888888,
+  "BM": 0.8919444444444445,
+  "dCor": 0.7505555555555555,
+  "lambda": 0.8613888888888889,
+  "iqRMSE": 0.8513888888888888,
+  "SMAdecomposition": 0.8536111111111112,
+  "RNP": 0.765,
+  "TSS": 0.8291666666666666,
+  "CRMSE": 0.7708333333333334,
+  "MSLE": 0.9055555555555556,
+  "NMAEp": 0.8416666666666667,
+  "PCD": 0.5513888888888888,
+  "AIndex": 0.5822222222222222,
+  "A20": 0.5822222222222222,
+  "BVdecomposition": 0.8652777777777777,
+  "BDSdecomposition": 0.8638888888888889,
+  "QuantileDecomposition": 0.8647222222222223,
+  "MAEdecomposition": 0.8683333333333333,
+  "MSEsystematic": 0.8472222222222222,
+  "KSdecomposition": 0.7769444444444443,
+  "NSEdecomposition": 0.8938888888888888
+ },
+ "stability": {
+  "cover": {
+   "P/50": {
+    "set": [
+     "A10"
+    ],
+    "uncovered": []
+   },
+   "P/365": {
+    "set": [
+     "A10"
+    ],
+    "uncovered": []
+   },
+   "P/3650": {
+    "set": [
+     "A10"
+    ],
+    "uncovered": []
+   },
+   "A/50": {
+    "set": [
+     "A10"
+    ],
+    "uncovered": []
+   },
+   "A/365": {
+    "set": [
+     "A10"
+    ],
+    "uncovered": []
+   },
+   "A/3650": {
+    "set": [
+     "A10"
+    ],
+    "uncovered": []
+   }
+  },
+  "forward": {
+   "P/50": [
+    "KGEdp",
+    "KendallTau",
+    "WIAr"
+   ],
+   "P/365": [
+    "KGEdp",
+    "KSI",
+    "SpearmanR",
+    "GMB"
+   ],
+   "P/3650": [
+    "KGEdp",
+    "KSI",
+    "SpearmanR",
+    "GMB",
+    "PHI"
+   ],
+   "A/50": [
+    "KGEdp",
+    "KendallTau"
+   ],
+   "A/365": [
+    "KGEdp",
+    "KendallTau"
+   ],
+   "A/3650": [
+    "KGEdp",
+    "KendallTau",
+    "ME"
+   ]
+  }
+ }
+}

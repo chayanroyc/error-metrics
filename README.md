@@ -77,6 +77,20 @@ abbreviation raises `ValueError` and names the closest matches.
 
 ## Choosing metrics
 
+**Core set.** `CORE_SET = ("KGEdp", "KendallTau")` is the default starting pair. On zero-mean data it recovers the true error sizes as well as all 143 metric outputs together (mean R^2 0.44 against 0.44), and both metrics stay defined there. `KGEdp` covers offset, amplitude and pairing; `KendallTau` is a rank correlation that covers timing, noise and outliers. The result is partial: timing is better read from a peak cross-correlation lag (not in this library), and noise, outliers and shape were not recovered by any subset tested. Evidence and limits: [docs/metric-selection.md](docs/metric-selection.md).
+
+```python
+from error_metrics import CORE_SET, ErrorMetrics, MetricRegistry
+
+ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET))
+
+MetricRegistry.filter(aspect="bias", requires_positive=False)  # sorted abbreviations
+MetricRegistry.filter(coupling="sequential")                   # ['MASE', 'PCD', 'U2']
+MetricRegistry.taxonomy("KendallTau")["coupling"]              # 'paired_pattern'
+```
+
+`MetricRegistry.filter` takes any taxonomy axis or property name as a keyword. An unknown key or a value no metric carries raises `ValueError` and lists the allowed ones.
+
 [docs/metric-taxonomy.md](docs/metric-taxonomy.md) classifies every metric by how it matches predictions to observations, which aspect of the mismatch it measures, how it is scaled, and whether it is symmetric. It also lists metrics that share an engine, candidate duplicates, and gaps named in the literature.
 
 ## Which metric should I use?

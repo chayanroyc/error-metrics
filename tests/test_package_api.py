@@ -11,6 +11,7 @@ def test_package_exports_supported_api():
     assert error_metrics.MetricInfo is not None
     assert issubclass(error_metrics.MetricWarning, RuntimeWarning)
     assert set(error_metrics.__all__) == {
+        "CORE_SET",
         "ErrorMetrics",
         "MetricInfo",
         "MetricRegistry",

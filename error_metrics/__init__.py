@@ -1,5 +1,5 @@
 """Statistical error metrics for predictions and observations."""
 
-from .core import ErrorMetrics, MetricInfo, MetricRegistry, MetricWarning
+from .core import CORE_SET, ErrorMetrics, MetricInfo, MetricRegistry, MetricWarning
 
-__all__ = ["ErrorMetrics", "MetricInfo", "MetricRegistry", "MetricWarning"]
+__all__ = ["CORE_SET", "ErrorMetrics", "MetricInfo", "MetricRegistry", "MetricWarning"]

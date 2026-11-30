@@ -99,3 +99,8 @@ cython_debug/
 
 # macOS
 .DS_Store
+
+# metric-selection raw simulation output (regenerate with experiments/metric_selection/run.py)
+experiments/metric_selection/results/*.csv.gz
+experiments/metric_selection/results/response_components.csv
+experiments/metric_selection/__pycache__/

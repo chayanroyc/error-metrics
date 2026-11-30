@@ -41,6 +41,7 @@ class _NanReductions:
 
 
 bn = _NanReductions()
+import copy
 import decimal
 import difflib
 import inspect
@@ -51,6 +52,8 @@ from functools import cached_property, wraps
 import threading
 import warnings
 from scipy.spatial.distance import pdist, squareform
+
+from ._taxonomy import TAXONOMY as _TAXONOMY
 
 _EPS = float(np.finfo(float).eps)
 _LARGE_VALUE = 1e150  # squares of larger values overflow double precision
@@ -447,6 +450,24 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
     return value
 
 
+_TAXONOMY_AXES = (
+    "coupling", "aspect", "error_form", "scaling", "scaling_order", "aggregation",
+    "swap_invariant", "penalty_symmetric",
+)
+
+CORE_SET = ("KGEdp", "KendallTau")
+"""Default starting set of metrics: ``KGEdp`` and ``KendallTau``.
+
+``KGEdp`` responds to offset, amplitude and pairing errors; ``KendallTau`` is a
+rank correlation that responds to timing, noise and outliers. Both stay defined
+on zero-mean data. The result is partial: noise, outliers and shape were not
+recovered by any metric subset tested, and timing is recovered better by a
+peak cross-correlation lag, which this library does not have. Evidence, method
+and limits: ``docs/metric-selection.md``. Use as
+``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))``.
+"""
+
+
 class MetricRegistry:
     """Registry for error metrics to make the system extensible."""
     _metrics: Dict[str, MetricInfo] = {}
@@ -502,6 +523,63 @@ class MetricRegistry:
     def get_all_metrics(cls) -> Dict[str, MetricInfo]:
         """Get all registered metrics."""
         return cls._metrics.copy()
+
+    @classmethod
+    def taxonomy(cls, abbreviation: str) -> Dict[str, Any]:
+        """Return a copy of the taxonomy labels of one metric.
+
+        Keys: coupling, aspect, error_form, scaling, scaling_order, aggregation,
+        swap_invariant, penalty_symmetric, properties, shares_engine_with, note.
+        See docs/metric-taxonomy.md for the meaning of each label.
+
+        Raises:
+            ValueError: the abbreviation was removed from the library.
+            KeyError: the abbreviation is not registered.
+        """
+        cls.get_metric(abbreviation)
+        return copy.deepcopy(_TAXONOMY[abbreviation])
+
+    @classmethod
+    def filter(cls, **criteria: Any) -> List[str]:
+        """Return the sorted abbreviations whose taxonomy matches every criterion.
+
+        A criterion is a top-level axis (``coupling``, ``aspect``, ``error_form``,
+        ``scaling``, ``scaling_order``, ``aggregation``, ``swap_invariant``,
+        ``penalty_symmetric``) or a property name (``requires_nonnegative``,
+        ``requires_positive``, ``requires_nonzero_obs``, ``requires_nonzero_mean``,
+        ``requires_time_order``, ``min_n``, ``outlier_sensitivity``, ``units``,
+        ``output_shape``). Values are compared by equality. With no criteria,
+        every metric is returned.
+
+        Example: ``MetricRegistry.filter(aspect="bias", requires_positive=False)``.
+
+        Raises:
+            ValueError: unknown key or a value no metric carries; the message
+                lists the allowed ones.
+        """
+        records = {a: _TAXONOMY[a] for a in cls._metrics if a in _TAXONOMY}
+        props = sorted({k for r in records.values() for k in r["properties"]})
+        for key, value in criteria.items():
+            if key in _TAXONOMY_AXES:
+                seen = {r[key] for r in records.values()}
+            elif key in props:
+                seen = {r["properties"][key] for r in records.values()}
+            else:
+                raise ValueError(
+                    f"Unknown taxonomy key {key!r}. Allowed: "
+                    f"{', '.join(list(_TAXONOMY_AXES) + props)}.")
+            if (type(value), value) not in {(type(v), v) for v in seen}:
+                allowed = ", ".join(repr(v) for v in sorted(seen, key=repr))
+                raise ValueError(f"No metric has {key}={value!r}. Allowed values: {allowed}.")
+
+        def matches(record):
+            for key, value in criteria.items():
+                have = record[key] if key in _TAXONOMY_AXES else record["properties"][key]
+                if have != value or type(have) is not type(value):
+                    return False
+            return True
+
+        return sorted(a for a, r in records.items() if matches(r))
 
 class ErrorMetrics:
     """Class for calculating various error metrics between predictions and observations."""

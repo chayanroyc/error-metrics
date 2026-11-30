@@ -133,11 +133,16 @@ def _sum_is_zero(values) -> bool:
 def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:
     """Histogram bin edges; undefined when the data range cannot be binned."""
     try:
-        return np.histogram_bin_edges(data, bins=n_bins)
+        with np.errstate(over="ignore", invalid="ignore"):
+            edges = np.histogram_bin_edges(data, bins=n_bins)
     except ValueError as exc:
         raise _Undefined(
             f"the values are too large for histogram bins. NumPy says: {str(exc).rstrip('.')}"
         ) from exc
+    # NumPy 1.x returns nonfinite edges here instead of raising, as NumPy 2 does.
+    if not np.all(np.isfinite(edges)):
+        raise _Undefined("the values are too large for histogram bins")
+    return edges
 
 
 def _ecdf(sample: np.ndarray, x: np.ndarray) -> np.ndarray:
@@ -803,7 +808,7 @@ class ErrorMetrics:
         Formula: numpy.corrcoef(pred, obs)[0, 1]
         Range: [-1, 1]. Best value: 1. Units: none.
         Undefined (NaN with a warning) when: there are fewer than 2 points, or either series is constant.
-        Exception: predictions exactly equal to the observations return 1 with a warning, even when both series are constant.
+        Exception: predictions exactly equal to the observations return 1, even when both series are constant. A warning is added only when the formula alone would give NaN (constant series or a single point).
 
         References:
             NumPy maintainers (undated). numpy.corrcoef. https://numpy.org/doc/stable/reference/generated/numpy.corrcoef.html

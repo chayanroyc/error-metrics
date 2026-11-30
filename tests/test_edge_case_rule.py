@@ -331,6 +331,8 @@ def _de_reference():
 
 
 def test_diagnostic_efficiency_works_without_np_trapz(monkeypatch):
+    if not hasattr(np, "trapezoid"):
+        pytest.skip("this NumPy has no trapezoid")
     expected = _de_reference().diagnostic_efficiency()
     monkeypatch.delattr(np, "trapz", raising=False)
     assert not hasattr(np, "trapz")

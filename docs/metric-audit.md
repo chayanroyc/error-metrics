@@ -4413,7 +4413,7 @@ No public parameters.
 - `consistent`
   - Evidence: BM now computes 1 - delta / mu as in Kyriakidis et al. (2015) eq 4-6, with no constant in mu. The argument c is removed. Obs 1, 2 with pred 2, 1 gives -1, where the factor 2 gave 0.
   - Impact: Zero means no better than random pairing and the range is [-1, 1]. Values from before 0.2.0 are higher.
-  - Recommended future action: Read Berry and Mielke (1988) when full text is available.
+  - Recommended future action: None. Verified from Kyriakidis et al. (2015), a secondary source. Berry and Mielke (1988) is not read; reopen if its full text becomes available (user decision 2026-11-30).
 
 <a id="metric-dcor"></a>
 ### `dCor` — Distance Correlation

@@ -319,7 +319,7 @@ def test_diagnostic_efficiency_falls_back_to_np_trapz_when_trapezoid_is_missing(
 
 def test_nested_metric_calls_emit_a_single_warning():
     zero_mean = ErrorMetrics(np.linspace(-2, 2, 21) + 0.5, np.linspace(-2, 2, 21))
-    for abbr in ("U95", "TS", "CI", "TSS", "LME", "LCEf", "NNSE", "MSDdec"):
+    for abbr in ("U95", "TS", "CI", "TSS", "LME", "LCEf", "NNSE", "MSDdecomposition"):
         result, caught = _records(abbr, zero_mean)
         assert len([w for w in caught if w.category is MetricWarning]) <= 1, abbr
     result, caught = _records("U95", zero_mean)

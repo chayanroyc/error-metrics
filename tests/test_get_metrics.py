@@ -78,6 +78,17 @@ def test_nae_is_removed(em):
     with pytest.raises(ValueError) as info:
         MetricRegistry.get_metric("NAE")
     assert str(info.value) == message
+
+
+@pytest.mark.parametrize("old, new", [("MSDdec", "MSDdecomposition"), ("SMA", "SMAdecomposition")])
+def test_renamed_metrics_point_to_the_new_name(em, old, new):
+    message = f"{old} was renamed in 0.2.0. Use {new}."
+    with pytest.raises(ValueError) as info:
+        em.get_metrics([old])
+    assert str(info.value) == message
+    with pytest.raises(ValueError) as info:
+        MetricRegistry.get_metric(old)
+    assert str(info.value) == message
     assert "NAE" not in MetricRegistry.get_all_metrics()
     assert not hasattr(ErrorMetrics, "normalized_absolute_error")
     with pytest.warns(MetricWarning, match=re.escape(PHI_NOTE)):

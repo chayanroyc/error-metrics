@@ -280,7 +280,7 @@ def test_theils_u2_and_berry_mielke():
 def test_sma_metrics(sample_data):
     obs, pred = sample_data
     em = ErrorMetrics(pred, obs)
-    slope, intercept, mse, mla, mlp, pla, plp = em.sma_metrics()
+    slope, intercept, mse, mla, mlp, pla, plp = em.sma_decomposition()
     assert isinstance(slope, float)
     assert isinstance(intercept, float)
     assert np.isclose(mse, em.root_mean_squared_error() ** 2)

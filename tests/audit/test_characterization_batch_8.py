@@ -10,7 +10,7 @@ from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("sMAPE", "CRPS", "U2", "BM", "dCor", "lambda", "iqRMSE", "SMA", "RNP")
+BATCH = ("sMAPE", "CRPS", "U2", "BM", "dCor", "lambda", "iqRMSE", "SMAdecomposition", "RNP")
 
 
 def test_batch_8_inventory_records_are_complete():
@@ -58,7 +58,7 @@ def test_duveiller_coefficient_uses_population_variances_bias_and_kappa():
 
 
 def test_sma_tuple_order_and_component_meanings_are_executable():
-    result = ErrorMetrics([1, 3, 5], [2, 3, 4]).sma_metrics()
+    result = ErrorMetrics([1, 3, 5], [2, 3, 4]).sma_decomposition()
     slope, intercept, mse, mla, mlp, pla_percent, plp_percent = result
     assert result == pytest.approx((2, -3, 2 / 3, 2 / 3, 0, 100, 0))
     assert mse == pytest.approx(mla + mlp)
@@ -103,7 +103,7 @@ def test_zero_short_constant_and_regression_failure_behaviors():
 
 def test_constant_regression_and_rnp_components_preserve_runtime_nans():
     with pytest.warns(MetricWarning, match="all observations are equal"):
-        sma = ErrorMetrics([2, 2, 2], [1, 1, 1]).sma_metrics()
+        sma = ErrorMetrics([2, 2, 2], [1, 1, 1]).sma_decomposition()
     with pytest.warns(MetricWarning, match="all observations are equal"):
         rnp = ErrorMetrics([2, 2, 2], [1, 1, 1]).rnp()
     # The SMA slope, intercept and lack of precision are undefined; MSE, MLA and PLA remain.
@@ -128,7 +128,7 @@ def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
         assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
     with pytest.warns(MetricWarning, match="U2 skipped 2 points"):
         assert filtered.theils_u2() == pytest.approx(direct.theils_u2())
-    assert filtered.sma_metrics() == pytest.approx(direct.sma_metrics())
+    assert filtered.sma_decomposition() == pytest.approx(direct.sma_decomposition())
     assert filtered.rnp() == pytest.approx(direct.rnp())
     with pytest.raises(ValueError, match="No valid data points after preprocessing"):
         ErrorMetrics([np.nan, np.inf], [1, 2])

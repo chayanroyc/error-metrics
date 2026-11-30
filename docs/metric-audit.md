@@ -157,8 +157,8 @@ Priority is synthesis triage, not a change to the reviewed finding.
 
 | Abbreviation | Name | Method | Status |
 | --- | --- | --- | --- |
-| [`MSDdec`](#metric-msddec) | MSD Decomposition | `msd_decomposition` | complete |
-| [`SMA`](#metric-sma) | SMA Regression Metrics | `sma_metrics` | complete |
+| [`MSDdecomposition`](#metric-msddecomposition) | MSD Decomposition | `msd_decomposition` | complete |
+| [`SMAdecomposition`](#metric-smadecomposition) | SMA Decomposition | `sma_decomposition` | complete |
 
 ## trend and direction
 
@@ -3824,8 +3824,8 @@ No public parameters.
   - Impact: The value is unchanged. The warning flags values that can leave [0, 100].
   - Recommended future action: None. Warns since 0.2.0.
 
-<a id="metric-msddec"></a>
-### `MSDdec` — MSD Decomposition
+<a id="metric-msddecomposition"></a>
+### `MSDdecomposition` — MSD Decomposition
 
 - Registered method: `msd_decomposition`
 - Category: diagnostic and decomposition
@@ -4589,10 +4589,10 @@ No public parameters.
   - Impact: Values are finite or explicitly undefined, never infinite.
   - Recommended future action: Maintain the NaN-for-zero-IQR behavior in future changes.
 
-<a id="metric-sma"></a>
-### `SMA` — SMA Regression Metrics
+<a id="metric-smadecomposition"></a>
+### `SMAdecomposition` — SMA Decomposition
 
-- Registered method: `sma_metrics`
+- Registered method: `sma_decomposition`
 - Category: diagnostic and decomposition
 - Return shape: 7-tuple (slope, intercept, MSE, MLA, MLP, PLA%, PLP%)
 - Implemented range: mixed signed/nonnegative components; NaNs possible

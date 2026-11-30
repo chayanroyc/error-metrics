@@ -10,7 +10,7 @@ from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("CPI", "RED", "FoM", "MSDdec", "SS", "AD", "KLD", "MPE", "MAPE")
+BATCH = ("CPI", "RED", "FoM", "MSDdecomposition", "SS", "AD", "KLD", "MPE", "MAPE")
 
 
 def test_batch_7_inventory_records_are_complete():
@@ -152,7 +152,7 @@ def test_reviewed_edge_behaviors_are_executable():
 def test_reviewed_edge_characterizations_are_linked_from_inventory():
     inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
     edge_test = "tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable"
-    for abbreviation in ("CPI", "FoM", "MSDdec", "AD", "KLD"):
+    for abbreviation in ("CPI", "FoM", "MSDdecomposition", "AD", "KLD"):
         assert edge_test in inventory[abbreviation]["verification"]["characterization_tests"]
 
 

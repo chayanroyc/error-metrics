@@ -103,6 +103,8 @@ class _ArgumentError(ValueError):
 
 _REMOVED_METRICS = {
     "NAE": "NAE was removed in 0.2.0. Use FAE, which computes the same formula.",
+    "MSDdec": "MSDdec was renamed in 0.2.0. Use MSDdecomposition.",
+    "SMA": "SMA was renamed in 0.2.0. Use SMAdecomposition.",
 }
 
 
@@ -242,10 +244,10 @@ _BEST_VALUES = {
     "WIA": 1.0, "WIAr": 1.0, "LCE": 1.0, "KSI": 0.0, "PHI": 1.0, "SUSE": 0.0,
     "OVER": 0.0, "MBF": 1.0,
     "NMBF": 0.0, "CPI": 0.0, "RED": 0.0, "FoM": 100.0,
-    "MSDdec": (0.0, 0.0, 0.0, 0.0), "SS": 1.0, "AD": 0.0, "KLD": 0.0,
+    "MSDdecomposition": (0.0, 0.0, 0.0, 0.0), "SS": 1.0, "AD": 0.0, "KLD": 0.0,
     "MPE": 0.0, "MAPE": 0.0, "sMAPE": 0.0, "CRPS": 0.0, "U2": 0.0,
     "BM": 1.0, "dCor": 1.0, "lambda": 1.0, "iqRMSE": 0.0,
-    "SMA": (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), "RNP": (1.0, 1.0, 1.0, 1.0),
+    "SMAdecomposition": (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), "RNP": (1.0, 1.0, 1.0, 1.0),
     "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "PCD": 1.0,
 }
 # Length of tuple results of exempt metrics (needed to build all-NaN tuples).
@@ -2114,9 +2116,9 @@ class ErrorMetrics:
         _, r2 = self.linear_regression()
         return (1 - r2) * self._obs_var
 
-    @MetricRegistry.register("MSD Decomposition", "MSDdec", "Mean Square Deviation decomposition (Gauche)")
+    @MetricRegistry.register("MSD Decomposition", "MSDdecomposition", "Mean Square Deviation decomposition (Gauch, Hwang and Fick 2003)")
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
-        """MSD Decomposition (MSDdec).
+        """MSD Decomposition (MSDdecomposition).
 
         Splits the mean square deviation between predictions and observations into three additive parts.
 
@@ -2446,9 +2448,9 @@ class ErrorMetrics:
             raise _Undefined("the IQR of the observations is 0")
         return rmse / iqr
 
-    @MetricRegistry.register("SMA Regression Metrics", "SMA", "SMA regression and error decomposition (Correndo et al. 2021)")
-    def sma_metrics(self) -> Tuple[float, float, float, float, float, float, float]:
-        """SMA Regression Metrics (SMA).
+    @MetricRegistry.register("SMA Decomposition", "SMAdecomposition", "SMA regression and error decomposition (Correndo et al. 2021)")
+    def sma_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
+        """SMA Decomposition (SMAdecomposition).
 
         Standardized major axis (SMA) regression of predictions on observations, plus a split of the MSE into a lack of accuracy (MLA) and a lack of precision (MLP).
 

@@ -115,6 +115,10 @@ Each metric now computes its published formula. Example values are old -> new.
   and `get_metrics` raise `ValueError` for `NAE`.
 - `nESkew`, `nEKurt`, `RMBF`, `RNMBF` and `TAcc` are removed. No published
   source defines them (searched 2026-11-28 and 2026-11-30).
+- `MSDdec` is renamed `MSDdecomposition`. `SMA` is renamed `SMAdecomposition`,
+  and its method `sma_metrics()` is renamed `sma_decomposition()`. The old
+  names raise a `ValueError` that names the new one, in the registry and in
+  `get_metrics`.
 - Complex values for `p`, `m`, `n_bins` and `normed` raise a
   `ValueError` that says the value must be a real number. `NMAEp(p=1j)`
   raised `TypeError` before.

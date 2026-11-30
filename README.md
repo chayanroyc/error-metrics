@@ -216,7 +216,7 @@ method's requirements:
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend / direction | `PCD`, `SBF` |
-| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdec`, `SMA`, `MEAN`, `MEDIAN` |
+| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
 
@@ -287,7 +287,7 @@ supported; otherwise they are marked context-dependent.
 | `CPI` | Combined Performance Index | `cpi` | Overall performance measure | [0, ∞) | `0` |
 | `RED` | Relative Euclidean Distance | `red` | Measure of relative distance | [0, ∞) | `0` |
 | `FoM` | Figure of Merit | `figure_of_merit` | Measure of model performance | Context-dependent | Context-dependent |
-| `MSDdec` | MSD Decomposition | `msd_decomposition` | Mean Square Deviation decomposition (Gauche) | Context-dependent | Context-dependent |
+| `MSDdecomposition` | MSD Decomposition | `msd_decomposition` | Mean Square Deviation decomposition (Gauch, Hwang and Fick 2003) | Context-dependent | Context-dependent |
 | `SS` | Skill Score vs Climatology | `skill_score_against_climatology` | Skill score against climatology | (-∞, 1] | `1` |
 | `AD` | Anderson-Darling Distance | `anderson_darling_distance` | Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987) | [0, ∞) | `0` |
 | `KLD` | Kullback-Leibler Divergence | `kullback_leibler_divergence` | Kullback-Leibler divergence | [0, ∞) | `0` |
@@ -300,7 +300,7 @@ supported; otherwise they are marked context-dependent.
 | `dCor` | Distance Correlation | `distance_correlation` | Distance correlation (Székely et al. 2007) | [0, 1] | `1` |
 | `lambda` | Duveiller Agreement Coefficient | `duveiller_agreement_coefficient` | Symmetric agreement coefficient with the kappa correction (Duveiller et al. 2016) | [0, 1] | `1` |
 | `iqRMSE` | Inter-Quartile RMSE | `interquartile_rmse` | Inter-Quartile Root Mean Squared Error | [0, ∞) | `0` |
-| `SMA` | SMA Regression Metrics | `sma_metrics` | SMA regression and error decomposition (Correndo et al. 2021) | Context-dependent | Context-dependent |
+| `SMAdecomposition` | SMA Decomposition | `sma_decomposition` | SMA regression and error decomposition (Correndo et al. 2021) | Context-dependent | Context-dependent |
 | `RNP` | Non-parametric KGE | `rnp` | Non-parametric Kling-Gupta efficiency | Context-dependent | `1` |
 | `TSS` | Taylor Skill Score | `taylor_skill_score` | Taylor skill score | Context-dependent | `1` |
 | `MEAN` | Mean Values | `meann` | Mean values of observations and predictions | Context-dependent | Context-dependent |

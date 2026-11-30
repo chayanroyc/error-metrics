@@ -9,10 +9,12 @@ def test_package_exports_supported_api():
     assert error_metrics.ErrorMetrics is CoreErrorMetrics
     assert error_metrics.MetricRegistry is not None
     assert error_metrics.MetricInfo is not None
+    assert issubclass(error_metrics.MetricWarning, RuntimeWarning)
     assert set(error_metrics.__all__) == {
         "ErrorMetrics",
         "MetricInfo",
         "MetricRegistry",
+        "MetricWarning",
     }
 
 
@@ -29,9 +31,13 @@ class BlockBottleneck(importlib.abc.MetaPathFinder):
 
 sys.meta_path.insert(0, BlockBottleneck())
 from error_metrics import ErrorMetrics
-from error_metrics.core import bn
+from error_metrics.core import bn, _HAS_BOTTLENECK
 import numpy as np
-assert bn is np
+assert _HAS_BOTTLENECK is False
+assert "bottleneck" not in sys.modules
+value = bn.nanmean(np.array([1.0, 2.0]))
+assert type(value) is np.float64
+assert type(bn.nansum(np.array([1.0, 2.0]))) is np.float64
 assert ErrorMetrics([1, 2], [1, 1]).mean_absolute_error() == 0.5
 '''
     result = subprocess.run(

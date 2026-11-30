@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics
+from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -70,16 +70,22 @@ def test_perfect_predictions_reach_implemented_ideal_values():
 
 
 def test_constant_series_characterizes_undefined_association_and_agreement():
-    metrics = ErrorMetrics([2.0, 2.0, 2.0], [2.0, 2.0, 2.0])
+    metrics = ErrorMetrics([3.0, 3.0, 3.0], [2.0, 2.0, 2.0])
 
-    with np.errstate(all="ignore"):
-        assert np.isnan(metrics.correlation_coefficient())
-        with pytest.warns(RuntimeWarning, match="constant"):
-            assert np.isnan(metrics.spearman_r())
-        assert np.isnan(metrics.kendall_tau())
-        assert np.isnan(metrics.lccc())
-        assert np.isnan(metrics.ev())
-    assert metrics.nmse() == pytest.approx(0.0)
+    for method in ("correlation_coefficient", "spearman_r", "kendall_tau", "ev"):
+        with pytest.warns(MetricWarning, match="all observations are equal"):
+            assert np.isnan(getattr(metrics, method)())
+    # LCCC uses population moments, so a flat series that misses gives 0, not NaN.
+    assert metrics.lccc() == pytest.approx(0.0)
+    assert metrics.nmse() == pytest.approx(1.0 / 6.0)
+
+    identical = ErrorMetrics([2.0, 2.0, 2.0], [2.0, 2.0, 2.0])
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
+        assert identical.correlation_coefficient() == 1.0
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
+        assert identical.ev() == 1.0
+    assert identical.lccc() == 1.0
+    assert identical.nmse() == pytest.approx(0.0)
 
 
 def test_kendall_tau_uses_tie_adjusted_tau_b():

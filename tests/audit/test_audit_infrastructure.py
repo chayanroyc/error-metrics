@@ -94,7 +94,7 @@ def test_inventory_matches_live_registry_order_and_identity():
     registry = MetricRegistry.get_all_metrics()
 
     assert list(inventory["metrics"]) == list(registry)
-    assert len(inventory["metrics"]) == 89
+    assert len(inventory["metrics"]) == len(registry)
     assert [
         (abbreviation, record["name"], record["method"])
         for abbreviation, record in inventory["metrics"].items()
@@ -190,7 +190,7 @@ def test_renderer_emits_a_complete_anchored_section_for_every_metric():
     inventory = audit_metrics.load_inventory(INVENTORY_PATH)
     rendered = audit_metrics.render_markdown(inventory)
 
-    assert rendered.count('<a id="metric-') == 89
+    assert rendered.count('<a id="metric-') == len(inventory["metrics"]) == len(MetricRegistry.get_all_metrics())
     assert '<a id="metric-mb"></a>\n### `MB` — Mean Bias' in rendered
     assert "#### Scientific basis" in rendered
     canonical_definition = inventory["metrics"]["MB"]["scientific_basis"][
@@ -202,7 +202,7 @@ def test_renderer_emits_a_complete_anchored_section_for_every_metric():
     assert "Some fields define bias with observation minus prediction" in rendered
     assert "mean(predictions) - mean(observations)" in rendered
     assert "tests/audit/test_characterization_batch_1.py::" in rendered
-    assert "Document the prediction-minus-observation convention" in rendered
+    assert "positive means predictions are higher than observations" in rendered
 
 
 def test_renderer_includes_parameters_output_and_all_edge_case_labels():
@@ -215,8 +215,8 @@ def test_renderer_includes_parameters_output_and_all_edge_case_labels():
         in rendered
     )
     assert (
-        "| `m` | `1` | any runtime object | "
-        "None; the parameter is never inspected."
+        "| `m` | `1` | int excluding bool | "
+        "Must be an integer >= 1 (bool and numpy bool are rejected)."
     ) in rendered
     assert "- Return shape: scalar" in rendered
     for label in (
@@ -233,7 +233,7 @@ def test_final_inventory_is_complete_and_characterized():
     inventory = load_audit_module().load_inventory(INVENTORY_PATH)
     records = inventory["metrics"].values()
 
-    assert len(inventory["metrics"]) == 89
+    assert len(inventory["metrics"]) == len(MetricRegistry.get_all_metrics())
     assert all(record["status"] == "complete" for record in records)
     assert all(record["verification"]["ordinary_case"].strip() for record in records)
     assert all(record["verification"]["edge_case"].strip() for record in records)
@@ -262,7 +262,12 @@ def test_final_inventory_uses_every_controlled_finding_type():
         for finding in record["findings"]
     }
 
-    assert observed == audit_metrics.FINDING_TYPES
+    # No metric has an open possible-defect since FB became a definition variant.
+    # Documentation and test gaps may all be closed, so only the subset, the
+    # absence of possible-defect, and the presence of consistent are required.
+    assert observed <= audit_metrics.FINDING_TYPES
+    assert "possible-defect" not in observed
+    assert "consistent" in observed
 
 
 def test_synthesis_reports_are_deterministic_and_committed():
@@ -276,8 +281,8 @@ def test_synthesis_reports_are_deterministic_and_committed():
 
     assert first_audit == second_audit == REPORT_PATH.read_text()
     assert first_findings == second_findings == FINDINGS_PATH.read_text()
-    assert "| `possible-defect` | 16 | High |" in first_audit
-    assert "| High | 16 |" in first_findings
+    assert "| `possible-defect` | 0 | High |" in first_audit
+    assert "| High | 0 |" in first_findings
     assert "requires separate approval" in first_findings
 
 
@@ -290,7 +295,7 @@ def test_validate_cli_runs_from_repository_root():
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout == "Inventory valid: 89 metrics\n"
+    assert result.stdout == f"Inventory valid: {len(MetricRegistry.get_all_metrics())} metrics\n"
 
 
 def test_validator_is_total_for_non_object_scientific_basis():

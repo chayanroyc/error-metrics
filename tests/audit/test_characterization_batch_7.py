@@ -1,11 +1,12 @@
 import json
+import re
 import warnings
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics
+from error_metrics import ErrorMetrics, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,7 +26,7 @@ def test_batch_7_inventory_records_are_complete():
 def test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations():
     metrics = ErrorMetrics([2, 6], [1, 3])
     assert metrics.rnmbf() == pytest.approx(1)
-    assert metrics.red() == pytest.approx(1)
+    assert metrics.red() == pytest.approx(np.sqrt(2))
     assert metrics.mean_percentage_error() == pytest.approx(100)
     assert metrics.mean_absolute_percentage_error() == pytest.approx(100)
 
@@ -34,7 +35,7 @@ def test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations():
 
 
 def test_cpi_is_unscaled_average_of_ksi_over_and_double_rmse(monkeypatch):
-    metrics = ErrorMetrics([1, 2], [1, 2])
+    metrics = ErrorMetrics([1, 2], [1, 3])
     calls = []
 
     def ksi(normed=True):
@@ -69,34 +70,47 @@ def test_skill_score_uses_observation_mean_climatology_and_squared_error():
     assert perfect.skill_score_against_climatology() == pytest.approx(1)
 
 
-def test_ad_is_directional_and_uses_observation_ecdf_for_weights():
+def test_ad_is_the_symmetric_two_sample_rank_statistic():
+    # Scholz and Stephens 1987 eq 7 with k = 2. Old values: forward 1.0, reverse above 1e8 (directional).
     predictions = [0, 1, 3]
     observations = [0, 2, 4]
     forward = ErrorMetrics(predictions, observations).anderson_darling_distance()
     reverse = ErrorMetrics(observations, predictions).anderson_darling_distance()
-    assert forward == pytest.approx(1)
-    assert reverse > 1e8
-    assert reverse != pytest.approx(forward)
+    assert forward == pytest.approx(0.2638204707170224)
+    assert reverse == pytest.approx(forward)
 
 
 def test_kld_normalizes_absolute_magnitudes_and_orders_observations_first():
     metrics = ErrorMetrics([-1, -3], [2, 2])
     expected = 0.5 * np.log(0.5 / 0.25) + 0.5 * np.log(0.5 / 0.75)
-    reverse = ErrorMetrics([2, 2], [-1, -3]).kullback_leibler_divergence()
-    assert metrics.kullback_leibler_divergence() == pytest.approx(expected)
+    with pytest.warns(MetricWarning, match=re.escape("KLD got negative values.")):
+        reverse = ErrorMetrics([2, 2], [-1, -3]).kullback_leibler_divergence()
+    with pytest.warns(MetricWarning, match=re.escape("KLD got negative values.")):
+        assert metrics.kullback_leibler_divergence() == pytest.approx(expected)
     assert reverse != pytest.approx(expected)
 
 
-def test_zero_observations_are_omitted_from_red_mpe_and_mape():
+def test_red_is_the_relative_euclidean_distance_and_keeps_zero_observations():
+    # pred [1, 2], obs [0, 1]: mean term (1.5 - 0.5) / 0.5 = 2, std terms 0, r = 1, so D = 2.
+    assert ErrorMetrics([1, 2], [0, 1]).red() == pytest.approx(2.0)
+    # pred [2, 6], obs [1, 3]: mean term 1, std term 1, r = 1, so D = sqrt(2).
+    assert ErrorMetrics([2, 6], [1, 3]).red() == pytest.approx(np.sqrt(2))
+    with pytest.warns(MetricWarning, match="the observation mean is 0"):
+        assert np.isnan(ErrorMetrics([3, -3], [-2, 2]).red())
+    with pytest.warns(MetricWarning, match="all observations are 0"):
+        assert np.isnan(ErrorMetrics([1, 2], [0, 0]).red())
+
+
+def test_zero_observations_are_omitted_from_mpe_and_mape():
     metrics = ErrorMetrics([100, 4, 1], [0, 2, 2])
-    assert metrics.red() == pytest.approx(np.sqrt((1 + 0.25) / 2))
-    assert metrics.mean_percentage_error() == pytest.approx(25)
-    assert metrics.mean_absolute_percentage_error() == pytest.approx(75)
+    with pytest.warns(MetricWarning, match=re.escape("MPE skipped 1 point where the observation is 0.")):
+        assert metrics.mean_percentage_error() == pytest.approx(25)
+    with pytest.warns(MetricWarning, match=re.escape("MAPE skipped 1 point where the observation is 0.")):
+        assert metrics.mean_absolute_percentage_error() == pytest.approx(75)
 
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         all_zero = ErrorMetrics([1, 2], [0, 0])
-        assert np.isnan(all_zero.red())
         assert np.isnan(all_zero.mean_percentage_error())
         assert np.isnan(all_zero.mean_absolute_percentage_error())
 
@@ -106,8 +120,12 @@ def test_constant_and_zero_denominators_expose_metric_specific_behavior():
         warnings.simplefilter("ignore", RuntimeWarning)
         constant = ErrorMetrics([2, 2, 2], [1, 1, 1])
         assert np.isnan(constant.skill_score_against_climatology())
-        assert np.isnan(ErrorMetrics([0, 0], [0, 0]).figure_of_merit())
-        assert ErrorMetrics([0, 0], [0, 0]).kullback_leibler_divergence() == pytest.approx(0)
+        assert ErrorMetrics([0, 0], [1, 1]).figure_of_merit() == pytest.approx(0)
+        # A perfect all-zero forecast takes the best value by rule.
+        with pytest.warns(MetricWarning, match="predictions equal the observations"):
+            assert ErrorMetrics([0, 0], [0, 0]).figure_of_merit() == 100.0
+        with pytest.warns(MetricWarning, match="predictions equal the observations"):
+            assert ErrorMetrics([0, 0], [0, 0]).kullback_leibler_divergence() == 0.0
 
 
 def test_reviewed_edge_behaviors_are_executable():
@@ -115,7 +133,8 @@ def test_reviewed_edge_behaviors_are_executable():
     assert ErrorMetrics([0, 0], [0, 0]).cpi() == pytest.approx(0)
     assert ErrorMetrics([2, 2], [2, 2]).cpi() == pytest.approx(0)
 
-    signed_fom = ErrorMetrics([-3, -3], [-3, -2]).figure_of_merit()
+    with pytest.warns(MetricWarning, match=re.escape("FoM got negative values.")):
+        signed_fom = ErrorMetrics([-3, -3], [-3, -2]).figure_of_merit()
     assert signed_fom == pytest.approx(120)
     assert not 0 <= signed_fom <= 100
 
@@ -125,9 +144,11 @@ def test_reviewed_edge_behaviors_are_executable():
     assert np.isnan(nonuniformity)
     assert np.isnan(lack_of_correlation)
 
+    # Old value 1e10 (the 1e-10 stabilizer); the rank statistic of two separated constants is 3.
     separated = ErrorMetrics([1, 1], [0, 0]).anderson_darling_distance()
-    assert separated == pytest.approx(1e10)
-    assert np.isinf(ErrorMetrics([0, 1], [1, 1]).kullback_leibler_divergence())
+    assert separated == pytest.approx(3.0)
+    with pytest.warns(MetricWarning, match=r"^KLD is NaN"):
+        assert np.isnan(ErrorMetrics([0, 1], [1, 1]).kullback_leibler_divergence())
 
 
 def test_reviewed_edge_characterizations_are_linked_from_inventory():

@@ -1,9 +1,8 @@
 import numpy as np
 import pytest
-from error_metrics import ErrorMetrics
+from error_metrics import ErrorMetrics, MetricWarning
 import numpy.ma as ma
 import numpy.random as rn
-import bottleneck as bn
 from scipy.stats import skew as scipy_skew, kurtosis as scipy_kurtosis
 
 @pytest.fixture
@@ -81,8 +80,11 @@ def test_zero_values(zero_data):
     assert np.isclose(em.mean_absolute_error(), 0.0)
     assert np.isclose(em.root_mean_squared_error(), 0.0)
     # Test metrics that might have issues with zeros
-    assert np.isnan(em.mean_normalized_bias())
-    assert np.isnan(em.mean_normalized_absolute_error())
+    # Predictions equal observations (all zero): best value by rule, with a warning.
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
+        assert em.mean_normalized_bias() == 0.0
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
+        assert em.mean_normalized_absolute_error() == 0.0
 
 def test_negative_values(negative_data):
     obs, pred = negative_data
@@ -128,7 +130,10 @@ def test_single_value_handling(single_value):
     # Test metrics with single value
     assert not np.isnan(em.mean_bias())
     assert not np.isnan(em.mean_absolute_error())
-    assert np.isnan(em.correlation_coefficient())  # Correlation undefined for single value
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
+        assert em.correlation_coefficient() == 1.0  # a single perfect pair takes the best value by rule
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
+        assert np.isnan(ErrorMetrics([1.0], [2.0]).correlation_coefficient())  # undefined for one point
 
 def test_large_numbers(large_numbers):
     obs, pred = large_numbers
@@ -149,7 +154,7 @@ def test_small_numbers(small_numbers):
 def test_correlation_metrics(error_metrics):
     # Test correlation-based metrics
     assert np.isclose(error_metrics.correlation_coefficient(), 0.993383264459765)
-    assert np.isclose(error_metrics.coefficient_of_determination(), 0.986)
+    assert np.isclose(error_metrics.coefficient_of_determination(), 0.9868103101087394)  # r^2; was 0.986
     # Both sample vectors have identical increasing rank order.
     assert np.isclose(error_metrics.spearman_r(), 1.0)
     assert np.isclose(error_metrics.lccc(), 0.9929789368104314)
@@ -188,8 +193,8 @@ def test_efficiency_metrics(error_metrics):
     assert not np.isnan(de)
     assert not np.isnan(b_area)
     assert not np.isnan(b_rel_mean)
-    # DE should be <= 1 (higher is better, 1 is perfect)
-    assert de <= 1
+    # DE is sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2): nonnegative, 0 is perfect
+    assert de >= 0
     
     # Test Liu Model Efficiency (Liu 2020)
     lme, r_lme, alpha_lme, beta_lme, slope_term = error_metrics.liu_model_efficiency()
@@ -251,35 +256,26 @@ def test_interquartile_rmse(sample_data):
     iqrmse = em.interquartile_rmse()
     assert iqrmse >= 0
 
-    # If IQR is zero, metric should return inf
+    # If IQR is zero the metric is undefined: NaN with a warning, never infinity
     obs_flat = np.ones(5)
-    pred_flat = np.ones(5)
-    em_flat = ErrorMetrics(pred_flat, obs_flat)
-    assert np.isinf(em_flat.interquartile_rmse())
-
-def test_normalized_error_skewness_kurtosis(sample_data):
-    obs, pred = sample_data
-    em = ErrorMetrics(pred, obs)
-    ne = (pred - obs) / np.max(pred)
-    expected_skew = scipy_skew(ne, bias=False)
-    expected_kurt = scipy_kurtosis(ne, fisher=True, bias=False)
-    assert np.isclose(em.normalized_error_skewness(), expected_skew)
-    assert np.isclose(em.normalized_error_kurtosis(), expected_kurt)
+    em_flat = ErrorMetrics(np.full(5, 2.0), obs_flat)
+    with pytest.warns(MetricWarning, match="the IQR of the observations is 0"):
+        assert np.isnan(em_flat.interquartile_rmse())
+    # A perfect flat forecast takes the best value by rule
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
+        assert ErrorMetrics(obs_flat, obs_flat).interquartile_rmse() == 0.0
 
 def test_theils_u2_and_berry_mielke():
     obs = np.array([1.0, 2.0])
     pred = np.array([2.0, 1.0])
     em = ErrorMetrics(pred, obs)
 
-    rmse = np.sqrt(np.mean((pred - obs) ** 2))
-    obs_rms = np.sqrt(np.mean(obs ** 2))
-    expected_u2 = rmse / obs_rms
+    # Hand value at t=2: error 1 - 2 = -1, observed change 2 - 1 = 1, so U2 = 1 / 1.
+    expected_u2 = 1.0
     assert np.isclose(em.theils_u2(), expected_u2)
 
-    delta = np.mean(np.abs(pred - obs))
-    pairwise = np.abs(np.subtract.outer(pred, obs))
-    expected_mu = (2 / (len(obs) ** 2)) * np.sum(pairwise)
-    expected_bm = 1 - delta / expected_mu
+    # Hand value: delta = 1, mu = (1 + 0 + 0 + 1) / 4 = 0.5, so BM = 1 - 1 / 0.5 = -1.
+    expected_bm = -1.0
     assert np.isclose(em.berry_mielke_score(), expected_bm)
 
 def test_sma_metrics(sample_data):
@@ -297,7 +293,7 @@ def test_normalized_error_skewness_kurtosis(sample_data):
     obs, pred = sample_data
     em = ErrorMetrics(pred, obs)
 
-    nE = (pred - obs) / np.max(pred)
+    nE = pred - obs
     expected_skew = scipy_skew(nE, bias=False)
     expected_kurt = scipy_kurtosis(nE, fisher=True, bias=False)
 
@@ -571,8 +567,9 @@ def test_prediction_of_change_in_direction():
     assert np.isclose(pcd_mixed, 1.0/3.0)  # 1 out of 3 correct
     
     # Test edge case: insufficient data
-    short_metrics = ErrorMetrics([1.0], [1.0])
-    pcd_short = short_metrics.prediction_of_change_in_direction()
+    short_metrics = ErrorMetrics([1.0], [2.0])
+    with pytest.warns(MetricWarning, match="fewer than 2 points"):
+        pcd_short = short_metrics.prediction_of_change_in_direction()
     assert np.isnan(pcd_short)  # Should return NaN for < 2 points
     
     # Test range validation

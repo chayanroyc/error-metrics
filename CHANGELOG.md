@@ -1,0 +1,165 @@
+# Changelog
+
+## Unreleased (0.2.0)
+
+### Changed
+
+- Degenerate inputs no longer crash only when `bottleneck` is installed.
+  Reductions now go through an internal shim that returns NumPy scalars
+  (`np.float64`) in both cases. Previously, with bottleneck installed,
+  inputs such as constant series or zero denominators raised
+  `ZeroDivisionError` or `OverflowError` from Python floats. They now return
+  NumPy `nan` or `inf`, as already happened without bottleneck. Known
+  remaining differences between the two backends: last-digit rounding
+  (amplified when an observed mean is zero up to rounding), and NumPy emits
+  some `RuntimeWarning`s (for example "Mean of empty slice") that bottleneck
+  does not. The edge-case rule (below) removes the warning difference and the
+  amplified zero-mean case; differences around 1e-16 remain.
+- Characterization tests that pinned `ZeroDivisionError` now assert the
+  `nan`/`inf` results.
+- Hardcoded metric counts in tests and `scripts/audit_metrics.py` are derived
+  from the live registry and inventory.
+- Version is now `0.2.0.dev0`.
+- `statsmodels` is no longer a dependency. `KSI`, `OVER` and `CPI` compute the
+  empirical CDF with NumPy, using the same arithmetic as the statsmodels
+  `ECDF`. An old-versus-new check of all 90 metrics on 1019 inputs found no
+  difference in any value or warning.
+
+### Added (edge-case rule)
+
+- `MetricWarning` (a `RuntimeWarning` subclass), exported from `error_metrics`.
+- One edge-case rule, applied by the outermost registered metric call (direct
+  calls and `get_metrics`): a perfect forecast (exact equality after
+  preprocessing) returns the metric's best value, with a `MetricWarning` when
+  the formula itself does not give it; otherwise a defined formula returns its
+  number; otherwise the result is NaN with a `MetricWarning` naming the metric
+  and the cause (a separate warning may also report dropped invalid pairs). Infinities are never returned, and
+  `ZeroDivisionError`/`OverflowError` never escape. Descriptive metrics (IQR,
+  STD, MEAN, MEDIAN) and Gini are exempt from the perfect-forecast value.
+  Values outside a metric's intended domain return the formula's number plus a
+  `MetricWarning`.
+- Signed means and sums that are zero up to rounding (`|sum| <= 4*sqrt(n)*eps*sum|x|`)
+  are treated as zero.
+
+### Changed (edge-case rule)
+
+- LCCC uses population moments (`2*cov/(var_p + var_o + bias^2)`), so a flat
+  series that misses gives 0 instead of NaN.
+- SD is a two-pass residual standard deviation; U95 follows. TS is NaN when the
+  residual spread is zero relative to the bias.
+- `nESkew` and `nEKurt` work in units of 1e-12 and return NaN for constant
+  errors.
+- TAcc uses a closed-form slope without the 1e-10 stabilizer; flat observed
+  trend or fewer than 2 points gives NaN with a warning.
+- MSLE returns NaN for any value below 0. MBF, RMBF, NMAEp, MFB and MFE return
+  NaN with a warning for data problems instead of raising `ValueError`;
+  invalid arguments (`p`, `n_bins`, `normed`, RSE `p`, MASE `m`) still raise.
+- PCD, MASE and TAcc warn with `MetricWarning` when invalid pairs were dropped.
+- dCor with zero distance variance, iqRMSE with zero IQR, and KLD with a zero
+  sum now return NaN (were 0, inf and 0).
+- SMA slope, intercept and MLP are NaN when observations are constant or r is
+  undefined (were 0). RSE with non-positive degrees of freedom is NaN.
+- LME and LCEf return NaN instead of +/-inf when a component is undefined.
+- GMB's nonpositive-value warning is now a `MetricWarning`.
+- `ErrorMetrics(None, None)` raises `ValueError("inputs contain no numeric values")`.
+- DE looks up `np.trapezoid` at call time (falls back to `np.trapz`).
+- `MetricWarning` text is now short plain sentences that follow ASD-STE100
+  structure rules (no semicolons, at most 20 words per sentence). iqRMSE now
+  names a zero IQR as the cause.
+
+### Changed (formulas)
+
+Each metric now computes its published formula. Example values are old -> new.
+
+- `nESkew`, `nEKurt`: the errors are divided by their largest absolute value, not by max(pred). `nESkew` no longer reverses its sign when all predictions are negative. Both give a number, not NaN, when max(pred) is 0 and the errors vary. Obs -5, -4, -3, -5, pred -5, -4, -3, -1: -2.0 -> 2.0.
+- `VAF`: now 100 * (1 - Var(obs - pred) / Var(obs)), equal to `EV` * 100. It was 100 * the regression slope. Obs 1 to 5, pred 2, 4, 6, 8, 10: 200.0 -> 0.0.
+- `MAGE`: now mean(|pred - obs|), equal to `MAE` (Yu et al. 2006). It was normalized by the observation. Obs 1, 2, 4, pred 2, 2, 2: 0.5 -> 1.0.
+- `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0; mean pred 1, mean obs 5: 0.2 -> -4.0; mean pred 1, mean obs -5: -0.2 -> NaN.
+- `RNMBF`: value unchanged. It is now computed as |mean(pred) / mean(obs) - 1| directly.
+- `R2`: now the squared Pearson correlation (Moriasi et al. 2007), range [0, 1]. It was 1 - SSE/SST, which is `NSE`. Obs 1 to 5, pred 2, 4, 6, 8, 10: -4.5 -> 1.0.
+- `MASE`: the argument `m` now sets the lag of the scale. Obs 1, 3, 2, 4, 3, 5, pred = obs + 1: m = 2 gives 0.625 -> 1.0; m = 1 is unchanged at 0.625. `N <= m` gives NaN.
+- `WIAr`: the A > B branch is now B/A - 1 (Willmott et al. 2012). Obs 1, 2, 3, pred 3, 0, 5: 0.3333 -> -0.3333.
+- `lambda`: adds Duveiller et al. (2016) kappa (0 if covariance >= 0, else 2|covariance|) to the denominator, so the range is [0, 1]. It equaled LCCC before. Obs [1, 2, 3], pred [3, 2, 1]: -1.0 -> 0.0; LCCC stays -1.0. Positive covariance still equals LCCC.
+- `FAC2`: now the share of points with obs/pred in [0.5, 2], a fraction from 0 to 1 (best 1). It was multiplied by 100 and used pred/obs. A (0, 0) pair is now a hit; it was a miss. Obs [1, 2, 4, 0], pred [2, 5, 4, 0]: 50.0 -> 0.75.
+- `BM`: the unsourced factor c (default 2) is removed from mu, as in Kyriakidis et al. (2015) eq 6. 0 now means no better than random pairing (it was 0.5). The argument `c` is removed. Range [-1, 1]. Obs 1, 2, pred 2, 1: 0.0 -> -1.0.
+- `A10`: now the share of points with obs/pred in [0.9, 1.1]. It was |error/obs| <= 0.1. Obs 100, pred 111: 0.0 -> 1.0; obs 100, pred 90.5: 1.0 -> 0.0. A (0, 0) pair is a hit.
+- `CRM`: formula unchanged. Means of different signs now give NaN (Gustafson and Yu 2012). Pred 1, 1, obs -2, -3: -1.4 -> NaN.
+- `DE`: now returns sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
+- `U2`: now Theil's (1966) form on changes, sqrt(sum (pred_t - obs_t)^2) / sqrt(sum (obs_t - obs_(t-1))^2) over t = 2..N, so a forecast that repeats the previous observation scores 1. It was RMSE / RMS(obs) on raw values (Kyriakidis et al. 2015 eq 3). The data must be in time order. Constant nonzero observations now give NaN (they gave a number before). Obs 10, 11, 12, pred 10, 10, 11: 0.074 -> 1.0.
+- `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures); constant observations are undefined. It was the uncentered L2 ratio. Same input: 0.2320 -> 0.4167.
+- `OVER`: now integrates max(|F_obs - F_pred| - 1.63/sqrt(N), 0) (Gueymard 2014 eq 15; Espinar et al. 2009). It was the one-sided area max(F_pred - F_obs, 0) with no cutoff. The name is now "OVER Statistic" (was "Over-estimation Metric"). Obs 1, 2, 3, 4, pred = obs + 10: raw 0.0 -> 1.295, normalized 0.0 -> 12.2227. `CPI` follows: 7.5 -> 7.82375.
+- `AD`: now the two-sample Anderson-Darling rank statistic A2akN, midrank form (Scholz and Stephens 1987 eq 7), range [0, inf), best 0. It weighted only by the observation ECDF with a 1e-10 stabilizer and came from no published source. `scipy.stats.anderson_ksamp` reports the standardized T = (A2 - 1)/sigma_N instead. Pred 2, 2, 4, 3, 12, obs 1, 2, 3, 4, 10: 400000000.25 -> 0.282.
+- `MNAE`: now divides by |obs|, as Zheng et al. (2026) section 4.1.1 define it. Same result for positive observations. It now equals `RE` and shares its engine. Obs -2, 4, pred -1, 5: -0.125 -> 0.375.
+- `RED`: now the published relative Euclidean distance, sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), equal to 1 - `KGE`. It was the root mean square of the pointwise relative errors. Obs 1, 3, pred 2, 6: 1.0 -> 1.4142. Points with obs = 0 are no longer dropped. A zero observation mean gives NaN.
+
+### Added
+
+- Warnings when a metric gets data it is not made for: negative values (FB,
+  FAE, FAC2, FoM, KLD), opposite-sign means (NMSE), a negative observation mean
+  (RMSD, MAD, SD), skipped zero observations (MAPE, RE, MNAE, MPE, MNB), fewer
+  points than bins (SUSE, PHI). Values are unchanged. Example: FB with obs 1, pred
+  -0.5 still gives -6.0, now with a warning.
+- `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in
+  [1 - tolerance, 1 + tolerance]; tolerance must satisfy 0 < tolerance < 1.
+  `A20` is `AIndex` with tolerance 0.20. Obs 100, pred 85: ratio 1.176, a hit
+  for `AIndex` and `A20`, a miss for `A10`.
+
+### Changed (get_metrics)
+
+- `get_metrics` and `all_metrics` return full precision by default
+  (`round_factor=None`). Pass an integer of 0 or more to round floats,
+  including floats inside tuples.
+- Results are plain Python floats (tuple elements too), not NumPy scalars.
+- Unknown metric names raise `ValueError` and list the closest matches.
+  Arguments are checked before any metric is computed.
+- New `params` argument: `{abbreviation: {keyword: value}}` is passed to that
+  metric. A key that is not in `metric_names`, or a keyword the metric does not
+  accept, raises `ValueError` before anything is computed.
+- `get_metrics` no longer catches exceptions. Data problems still give NaN and
+  a `MetricWarning`. Argument errors and bugs now raise.
+- `NAE` is removed. Use `FAE`, which computes the same formula. The registry
+  and `get_metrics` raise `ValueError` for `NAE`.
+- Complex values for `p`, `m`, `n_bins` and `normed` raise a
+  `ValueError` that says the value must be a real number. `NMAEp(p=1j)`
+  raised `TypeError` before.
+- `PHI` and `SUSE` accept NumPy integers for `n_bins`, as `MASE` already does
+  for `m`. `phi(n_bins=np.int64(10))` raised `ValueError` before.
+
+### Documentation
+
+- Every metric docstring states its formula, range, best value, NaN cases
+  and sources. Each source in `audit/metrics.yaml` was checked against
+  Crossref, and `tests/test_docstring_sources.py` fails if a docstring
+  drops one.
+- `KSI` and `OVER` with `normed=True` return NaN with a warning when the
+  pooled value range overflows. They returned 0.0 before.
+- `SUSE`, `PHI` and `NMAEp` now cite Wu et al. (2026), which defines all three
+  as computed here. The audit claim that SUSE is divided by ln(n_bins) had no
+  source and is removed.
+- CI and iqRMSE sources are corrected. CI's dead link is replaced.
+  iqRMSE now cites the metrica and HydroErr definitions.
+- Audit findings: 26 documentation and test findings already covered by the
+  0.2.0 docstrings are marked consistent. Variant and overlap findings now say
+  where both forms are documented. Open: 0 validation gaps, 21 definition
+  variants, 2 overlaps, 0 documentation gaps.
+- Help text for SBF, U95, PHI, dCor, TSS and CRMSE now states the limits the
+  audit found (e.g. SBF: pred = obs + 10 still scores 1).
+- MNAE cites Zheng et al. (2026) for its name. nESkew and nEKurt no longer
+  credit Correndo et al.
+
+### Internal
+
+- Metrics with the same formula now share one private engine (NSE/EC/SS, MAE/CRPS/MAGE, MFE/FAE, MAPE/RE, MPE/MNB, MBD/CRM, RMBF/RNMBF, EV/VAF, LCCC/lambda); values are unchanged, and the only warning text that changed is RNMBF with a zero observation mean, which now names its reason.
+- `KGE` and `RED` share one engine. `KGE` values and warnings are unchanged. The new `RED` formula is listed under "Changed (formulas)".
+
+### Known limitations
+
+- Warning capture inside metrics uses `warnings.catch_warnings`, which is not
+  thread-safe in Python; results are unaffected.
+- `BM` and `dCor` build N x N arrays, so their memory use grows with N squared.
+
+### Testing
+
+- Set `ERROR_METRICS_BLOCK_BOTTLENECK=1` to run the whole test suite on the
+  NumPy path even in an environment where bottleneck is installed
+  (`tests/conftest.py`).

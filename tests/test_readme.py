@@ -38,7 +38,7 @@ def test_readme_metric_reference_matches_registry():
         for key, info in MetricRegistry.get_all_metrics().items()
     ]
 
-    assert len(rows) == 89
+    assert len(rows) == len(registered)
     assert all(len(row) == 6 for row in cells)
     assert len(abbreviations) == len(set(abbreviations))
     assert abbreviations == [key for key, _ in registered]

@@ -5,13 +5,12 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![89 metrics](https://img.shields.io/badge/metrics-89-blue)
-![70 tests](https://img.shields.io/badge/tests-70-blue)
+![90 metrics](https://img.shields.io/badge/metrics-90-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 89 registered
+Error Metrics compares paired predictions and observations through 90 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -32,8 +31,8 @@ directly from GitHub:
 python -m pip install "git+https://github.com/chayanroyc/error-metrics.git"
 ```
 
-NumPy, SciPy, and Statsmodels are required dependencies. Bottleneck is
-available through the optional `speed` extra:
+NumPy and SciPy are required dependencies. Bottleneck is available
+through the optional `speed` extra:
 
 ```bash
 python -m pip install "error-metrics[speed] @ git+https://github.com/chayanroyc/error-metrics.git"
@@ -69,11 +68,12 @@ print(metrics.get_metrics(["MAE", "RMSE", "MBF"]))
 ```
 
 ```text
-{'MAE': 0.16, 'RMSE': 0.17, 'MBF': 1.01}
+{'MAE': 0.15999999999999998, 'RMSE': 0.16733200530681508, 'MBF': 1.0133333333333334}
 ```
 
-`get_metrics` returns a dictionary keyed by abbreviation and rounds values to
-two decimal places by default.
+`get_metrics` returns a dictionary keyed by abbreviation at full precision by
+default, as plain Python floats. An unknown
+abbreviation raises `ValueError` and names the closest matches.
 
 ## Which metric should I use?
 
@@ -83,7 +83,7 @@ question, then check that its assumptions fit your data.
 | Goal | Start with | Tradeoff |
 | --- | --- | --- |
 | Error in original units | `MAE`, `RMSE`, `MedAE` | `RMSE` emphasizes large errors; `MedAE` is robust to isolated outliers but can hide their magnitude. |
-| Scale-independent error | `MASE`, `NMAEp`, `iqRMSE`, `NAE` | Normalization changes interpretation; `MASE` needs a valid lag baseline, `NMAEp` and `iqRMSE` need nonzero normalizers, and `NAE` is unstable when paired sums approach zero. |
+| Scale-independent error | `MASE`, `NMAEp`, `iqRMSE`, `FAE` | Normalization changes interpretation; `MASE` needs a valid lag baseline, `NMAEp` and `iqRMSE` need nonzero normalizers, and `FAE` is unstable when paired sums approach zero. |
 | Relative or percentage error | `MAPE`, `sMAPE`, `MAAPE`, `MPE` | Ratios are unstable around zero; `MAPE` and `MPE` divide by observations, while `sMAPE` can still encounter zero paired sums. |
 | Bias | `MB`, `MBF`, `RMBF`, `MFB`, `MFE` | Signed measures can cancel errors; `MBF`/`RMBF` require positive means and `MFB`/`MFE` require nonnegative pairs. |
 | Hydrology or environmental performance | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | Efficiency and agreement scores depend on variance or component denominators and can be undefined for constant series. |
@@ -133,8 +133,8 @@ Direct methods use Python method names and return raw floating-point values.
 
 ### 2. Dispatch several metrics by abbreviation
 
-The quick start shows the default multi-metric dispatch. Set `round_factor` to
-choose another precision:
+The quick start shows the default multi-metric dispatch at full precision. Set
+`round_factor` to an integer of 0 or more to round float results:
 
 ```python
 print(metrics.get_metrics(["MAE", "RMSE"], round_factor=3))
@@ -144,7 +144,19 @@ print(metrics.get_metrics(["MAE", "RMSE"], round_factor=3))
 {'MAE': 0.16, 'RMSE': 0.167}
 ```
 
-`get_metrics` does not accept arbitrary metric-specific keywords.
+Pass metric-specific keywords with `params`, a dictionary of
+`{abbreviation: {keyword: value}}`. Every key must also be in `metric_names`, and every keyword must be one the
+metric accepts:
+
+```python
+print(metrics.get_metrics(["MAE", "NMAEp", "PHI"], params={"NMAEp": {"p": 2.0}, "PHI": {"n_bins": 5}}))
+```
+
+```text
+{'MAE': 0.15999999999999998, 'NMAEp': 0.055777335102271695, 'PHI': 0.8}
+```
+
+`NAE` was removed in 0.2.0. Use `FAE`, which computes the same formula.
 
 ### 3. Pass parameters and inspect the registry
 
@@ -165,25 +177,25 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-89
+90
 mean_absolute_error
 ```
 
-`get_metrics` cannot forward `n_bins`, `p`, or other metric-specific keyword
-arguments, so use direct calls when changing those defaults.
+`get_metrics` forwards `params` to the matching metrics, so direct calls and
+`get_metrics` give the same values for the same keywords.
 
 ### Tuple-valued metrics
 
-Some direct methods return several related components. For example, `rnp`
+Some metrics return several related components. For example, `RNP`
 returns the overall non-parametric KGE followed by its rank-correlation,
 flow-duration-curve, and mean-ratio components:
 
 ```python
-print(metrics.rnp())
+print(metrics.get_metrics(["RNP"]))
 ```
 
 ```text
-(0.9716666666666666, 0.9999999999999999, 0.975, 1.0133333333333334)
+{'RNP': (0.9716666666666666, 0.9999999999999999, 0.975, 1.0133333333333334)}
 ```
 
 The tuple is `(RNP, r, alpha, beta)`. Abbreviation dispatch preserves a tuple
@@ -197,14 +209,14 @@ method's requirements:
 | Family | Relevant abbreviations |
 | --- | --- |
 | Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS` |
-| Normalized / relative | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `NAE`, `U2` |
+| Normalized / relative | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2` |
 | Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `RMBF`, `NMBF`, `RNMBF` |
 | Correlation / agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `BM`, `dCor`, `lambda` |
 | Efficiency / environmental | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS` |
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `nESkew`, `nEKurt`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend / direction | `TAcc`, `PCD`, `SBF` |
-| Diagnostic / decomposition | `A10`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdec`, `SMA`, `MEAN`, `MEDIAN` |
+| Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdec`, `SMA`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
 
@@ -233,16 +245,16 @@ supported; otherwise they are marked context-dependent.
 | `A10` | A10 Index | `a10_index` | A10 Index | [0, 1] | `1` |
 | `CI` | Confidence Index | `confidence_index` | Confidence Index | [-1, 1] | `1` |
 | `ME` | Max Error | `max_error` | Max Error | [0, ∞) | `0` |
-| `R2` | Coefficient of Determination | `coefficient_of_determination` | R-squared | (-∞, 1] | `1` |
+| `R2` | Coefficient of Determination | `coefficient_of_determination` | R-squared | [0, 1] | `1` |
 | `MNB` | Mean Normalized Bias | `mean_normalized_bias` | Mean Normalized Bias | Unbounded | `0` |
-| `MNAE` | Mean Normalized Absolute Error | `mean_normalized_absolute_error` | Mean Normalized Absolute Error | Context-dependent | `0` |
+| `MNAE` | Mean Normalized Absolute Error | `mean_normalized_absolute_error` | Mean Normalized Absolute Error | [0, ∞) | `0` |
 | `FB` | Fractional Bias | `fb` | Measure of relative bias | Unbounded | `0` |
 | `FAE` | Fractional Absolute Error | `fae` | Measure of relative absolute error | Context-dependent | Context-dependent |
 | `MFB` | Mean Fractional Bias | `mean_fractional_bias` | Pointwise mean fractional bias; requires nonnegative paired inputs | [-2, 2] | `0` |
 | `MFE` | Mean Fractional Error | `mean_fractional_error` | Pointwise mean fractional absolute error; requires nonnegative paired inputs | [0, 2] | `0` |
-| `MAGE` | Mean Absolute Gross Error | `mean_absolute_gross_error` | Mean Absolute Gross Error | Context-dependent | `0` |
+| `MAGE` | Mean Absolute Gross Error | `mean_absolute_gross_error` | Mean Absolute Gross Error | [0, ∞) | `0` |
 | `GMB` | Geometric Mean Bias | `geometric_mean_bias` | Geometric Mean Bias | (0, ∞) | `1` |
-| `FAC2` | Factor of Observations 2 | `factor_of_observations2` | Factor of Observations 2 | [0, 100] | `100` |
+| `FAC2` | Factor of Observations 2 | `factor_of_observations2` | Share of points with observation/prediction in [0.5, 2] | [0, 1] | `1` |
 | `MBD` | Mean Bias Difference | `mean_bias_difference` | Mean Bias Difference | Unbounded | `0` |
 | `RMSD` | Root Mean Square Difference | `root_mean_square_difference` | Root Mean Square Difference | Context-dependent | `0` |
 | `MAD` | Mean Absolute Difference | `mean_absolute_difference` | Mean Absolute Difference | Context-dependent | `0` |
@@ -258,7 +270,7 @@ supported; otherwise they are marked context-dependent.
 | `KGE` | Kling-Gupta Efficiency | `kling_gupta_efficiency` | Kling-Gupta Efficiency (2009 version) | (-∞, 1] | `1` |
 | `KGE2012` | Modified Kling-Gupta Efficiency | `modified_kling_gupta_efficiency` | Kling-Gupta Efficiency (2012 version) | (-∞, 1] | `1` |
 | `KGEdp` | Kling-Gupta Efficiency Double Prime | `kling_gupta_efficiency_double_prime` | Kling-Gupta Efficiency (Tang et al. 2021) | (-∞, 1] | `1` |
-| `DE` | Diagnostic Efficiency | `diagnostic_efficiency` | Diagnostic Efficiency (Schwemmle et al. 2021) | (-∞, 1] | `1` |
+| `DE` | Diagnostic Efficiency | `diagnostic_efficiency` | Diagnostic Efficiency (Schwemmle et al. 2021) | [0, ∞) | `0` |
 | `LME` | Liu Model Efficiency | `liu_model_efficiency` | Liu Model Efficiency (Liu 2020) | (-∞, 1] | `1` |
 | `LCEf` | Least-squares Combined Efficiency | `least_squares_combined_efficiency` | Least-squares Combined Efficiency (Lee & Choi 2022) | (-∞, 1] | `1` |
 | `WIA` | Willmott's Index of Agreement | `willmotts_index_of_agreement` | Willmott's Index of Agreement | [0, 1] | `1` |
@@ -267,31 +279,31 @@ supported; otherwise they are marked context-dependent.
 | `KSI` | Kolmogorov-Smirnov Test Integral | `ksi` | Measure of distribution similarity | [0, ∞) | `0` |
 | `PHI` | Percentage of Histogram Intersection | `phi` | Histogram-overlap distribution similarity; requires integer `n_bins >= 1` | [0, 1] | `1` |
 | `SUSE` | Scaled and Unscaled Shannon Entropy Difference | `suse` | Entropy-based variability similarity; requires integer `n_bins >= 1` | [0, ∞) | `0` |
-| `OVER` | Over-estimation Metric | `over_metric` | Measure of over-estimation | [0, ∞) | `0` |
+| `OVER` | OVER Statistic | `over_metric` | KSI area above the critical value | [0, ∞) | `0` |
 | `IQR` | Interquartile Range | `IQR` | Measure of statistical dispersion | [0, ∞) | Context-dependent |
 | `STD` | Standard Deviation | `STD` | Measure of data spread | [0, ∞) | Context-dependent |
-| `nESkew` | Normalized Error Skewness | `normalized_error_skewness` | Skewness of normalized error (Correndo et al. 2021) | Context-dependent | Context-dependent |
-| `nEKurt` | Normalized Error Kurtosis | `normalized_error_kurtosis` | Kurtosis of normalized error (Correndo et al. 2021) | Context-dependent | Context-dependent |
+| `nESkew` | Normalized Error Skewness | `normalized_error_skewness` | Skewness of normalized error | Context-dependent | Context-dependent |
+| `nEKurt` | Normalized Error Kurtosis | `normalized_error_kurtosis` | Kurtosis of normalized error | Context-dependent | Context-dependent |
 | `MBF` | Mean Bias Factor | `mean_bias_factor` | Ratio of mean prediction to mean observation; requires strictly positive prediction and observation means | (0, ∞) | `1` |
 | `RMBF` | Relative Mean Bias Factor | `relative_mean_bias_factor` | Absolute deviation of MBF from one; requires strictly positive prediction and observation means | [0, ∞) | `0` |
-| `NMBF` | Normalized Mean Bias Factor | `nmbf` | Measure of bias factor | Context-dependent | `1` |
+| `NMBF` | Normalized Mean Bias Factor | `nmbf` | Measure of bias factor | (-∞, ∞) | `0` |
 | `RNMBF` | Relative Normalized Mean Bias Factor | `rnmbf` | Measure of relative bias factor | [0, ∞) | `0` |
 | `CPI` | Combined Performance Index | `cpi` | Overall performance measure | [0, ∞) | `0` |
 | `RED` | Relative Euclidean Distance | `red` | Measure of relative distance | [0, ∞) | `0` |
 | `FoM` | Figure of Merit | `figure_of_merit` | Measure of model performance | Context-dependent | Context-dependent |
 | `MSDdec` | MSD Decomposition | `msd_decomposition` | Mean Square Deviation decomposition (Gauche) | Context-dependent | Context-dependent |
 | `SS` | Skill Score vs Climatology | `skill_score_against_climatology` | Skill score against climatology | (-∞, 1] | `1` |
-| `AD` | Anderson-Darling Distance | `anderson_darling_distance` | Anderson-Darling distance | [0, ∞) | `0` |
+| `AD` | Anderson-Darling Distance | `anderson_darling_distance` | Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987) | [0, ∞) | `0` |
 | `KLD` | Kullback-Leibler Divergence | `kullback_leibler_divergence` | Kullback-Leibler divergence | [0, ∞) | `0` |
 | `MPE` | Mean Percentage Error | `mean_percentage_error` | Mean percentage error | Context-dependent | `0` |
 | `MAPE` | Mean Absolute Percentage Error | `mean_absolute_percentage_error` | Mean absolute percentage error | [0, ∞) | `0` |
 | `sMAPE` | Symmetric Mean Absolute Percentage Error | `symmetric_mean_absolute_percentage_error` | Symmetric mean absolute percentage error | [0, 200] | `0` |
 | `CRPS` | Continuous Ranked Probability Score | `continuous_ranked_probability_score` | Continuous ranked probability score | [0, ∞) | `0` |
 | `TAcc` | Trend Accuracy | `trend_accuracy` | Trend accuracy | (-∞, 1] | `1` |
-| `U2` | Theil's Inequality Coefficient | `theils_u2` | Theil's U2 coefficient | [0, ∞) | `0` |
-| `BM` | Berry-Mielke Index | `berry_mielke_score` | Berry & Mielke's agreement score | Context-dependent | `1` |
+| `U2` | Theil's Inequality Coefficient | `theils_u2` | Theil's U2: error relative to a no-change forecast | [0, ∞) | `0` |
+| `BM` | Berry-Mielke Index | `berry_mielke_score` | Berry & Mielke's agreement score: 0 is no better than a random pairing | [-1, 1] | `1` |
 | `dCor` | Distance Correlation | `distance_correlation` | Distance correlation (Székely et al. 2007) | [0, 1] | `1` |
-| `lambda` | Duveiller Agreement Coefficient | `duveiller_agreement_coefficient` | Symmetric agreement coefficient (Duveiller et al. 2016) | (-∞, 1] | `1` |
+| `lambda` | Duveiller Agreement Coefficient | `duveiller_agreement_coefficient` | Symmetric agreement coefficient with the kappa correction (Duveiller et al. 2016) | [0, 1] | `1` |
 | `iqRMSE` | Inter-Quartile RMSE | `interquartile_rmse` | Inter-Quartile Root Mean Squared Error | [0, ∞) | `0` |
 | `SMA` | SMA Regression Metrics | `sma_metrics` | SMA regression and error decomposition (Correndo et al. 2021) | Context-dependent | Context-dependent |
 | `RNP` | Non-parametric KGE | `rnp` | Non-parametric Kling-Gupta efficiency | Context-dependent | `1` |
@@ -301,9 +313,10 @@ supported; otherwise they are marked context-dependent.
 | `CRMSE` | Centered Root Mean Square | `centered_root_mean_square` | Centered root mean square error | [0, ∞) | `0` |
 | `MSLE` | Mean Squared Logarithmic Error | `mean_squared_logarithmic_error` | Mean squared logarithmic error | [0, ∞) | `0` |
 | `NMAEp` | Normalized Mean Absolute p-Error | `nmaep` | Lp-norm accuracy normalized by mean observation; requires finite `p > 0` and nonzero observation mean | [0, ∞) | `0` |
-| `NAE` | Normalized Absolute Error | `normalized_absolute_error` | Normalized Absolute Error | Context-dependent | `0` |
 | `Gini` | Gini Coefficient | `gini_coefficient` | Gini coefficient for ranking evaluation | Context-dependent | `1` |
 | `PCD` | Prediction of Change in Direction | `prediction_of_change_in_direction` | Prediction of Change in Direction | [0, 1] | `1` |
+| `AIndex` | A-Index | `a_index` | Share of points with observation/prediction within 1 +/- tolerance (default 0.20, 0 < tolerance < 1) | [0, 1] | `1` |
+| `A20` | A20 Index | `a20_index` | A20 Index | [0, 1] | `1` |
 <!-- metric-reference:end -->
 
 ### Bias metrics
@@ -343,6 +356,7 @@ fails if no valid pairs remain.
 - A zero denominator may produce `NaN` or trigger a metric-specific validation
   error. Check the selected method's requirements, especially for constant
   series, zero means, percentage metrics, and normalized metrics.
+- `NaN` means the score cannot be computed for that data. It does not mean the predictions are bad.
 - Some parameterized methods validate their parameters. For example, `PHI` and
   `SUSE` require an integer `n_bins >= 1`, and `NMAEp` requires a finite
   `p > 0`.

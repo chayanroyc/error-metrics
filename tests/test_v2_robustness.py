@@ -1,7 +1,9 @@
+import warnings
+
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricRegistry
+from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 
 def test_rejects_same_size_arrays_with_different_shapes():
@@ -24,11 +26,16 @@ def test_duplicate_abbreviations_use_documented_scalar_methods():
     assert MetricRegistry.get_metric("RNMBF").function.__name__ == "rnmbf"
 
 
-def test_normalized_error_shape_metrics_return_nan_for_zero_predictions():
-    metrics = ErrorMetrics([0, 0, 0, 0], [0, 0, 0, 0])
+def test_normalized_error_shape_metrics_return_numbers_for_zero_predictions():
+    metrics = ErrorMetrics([0, 0, 0, 0], [1, 2, 3, 4])
 
-    assert np.isnan(metrics.normalized_error_skewness())
-    assert np.isnan(metrics.normalized_error_kurtosis())
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", MetricWarning)
+        assert metrics.normalized_error_skewness() == pytest.approx(0.0, abs=1e-12)
+        assert metrics.normalized_error_kurtosis() == pytest.approx(-1.2)
+    perfect = ErrorMetrics([0, 0, 0, 0], [0, 0, 0, 0])
+    with pytest.warns(MetricWarning, match="predictions equal the observations"):
+        assert perfect.normalized_error_skewness() == 0.0
 
 
 def test_linear_regression_is_undefined_for_constant_predictions():
@@ -67,7 +74,7 @@ def test_registry_allows_same_qualified_method_to_reregister():
         replacement.__qualname__ = original.__qualname__
         MetricRegistry.register("Original", abbreviation)(original)
         MetricRegistry.register("Replacement", abbreviation)(replacement)
-        assert MetricRegistry.get_metric(abbreviation).function is replacement
+        assert MetricRegistry.get_metric(abbreviation).function.__wrapped__ is replacement
     finally:
         MetricRegistry._metrics.pop(abbreviation, None)
 
@@ -90,11 +97,11 @@ def test_pearson_calculation_is_cached(monkeypatch):
 
 @pytest.mark.parametrize(
     "method_name",
-    ["mean_absolute_scaled_error", "trend_accuracy"],
+    ["mean_absolute_scaled_error", "trend_accuracy", "theils_u2"],
 )
 def test_time_ordered_metric_warns_after_pairs_are_dropped(method_name):
     metrics = ErrorMetrics([1.0, np.nan, 3.0, 4.0], [1.0, 2.0, 2.5, 4.2])
-    with pytest.warns(RuntimeWarning, match="time|trend|ordered"):
+    with pytest.warns(RuntimeWarning, match="uneven"):
         getattr(metrics, method_name)()
 
 
@@ -106,11 +113,10 @@ def test_safe_divide_returns_nan_for_zero_denominator():
 
 
 def test_zero_denominator_metrics_return_nan():
-    metrics = ErrorMetrics([0.0, 0.0], [0.0, 0.0])
-    with np.errstate(all="ignore"):
-        assert np.isnan(metrics.lccc())
-        assert np.isnan(metrics.ev())
-        assert np.isnan(metrics.nmse())
-        assert np.isnan(metrics.coefficient_of_residual_mass())
-        assert np.isnan(metrics.efficiency_coefficient())
-        assert np.isnan(metrics.coefficient_of_determination())
+    metrics = ErrorMetrics([1.0, 2.0], [0.0, 0.0])
+    # LCCC uses population moments, so flat observations give 0 rather than NaN.
+    assert metrics.lccc() == 0.0
+    for method, abbr in (("ev", "EV"), ("nmse", "NMSE"), ("coefficient_of_residual_mass", "CRM"),
+                         ("efficiency_coefficient", "EC"), ("coefficient_of_determination", "R2")):
+        with pytest.warns(MetricWarning, match=rf"^{abbr} is NaN"):
+            assert np.isnan(getattr(metrics, method)())

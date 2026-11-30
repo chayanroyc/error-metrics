@@ -476,7 +476,7 @@ No public parameters.
 - `consistent`
   - Evidence: The method delegates the standard product-moment calculation to NumPy and explicitly handles fewer than two pairs.
   - Impact: Nondegenerate results have the expected linear-association interpretation.
-  - Recommended future action: Document the constant-series and perfect-forecast rules and retain the characterization baseline.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-spearmanr"></a>
 ### `SpearmanR` — Spearman Rank Correlation
@@ -2211,7 +2211,7 @@ No public parameters.
 - `consistent`
   - Evidence: Runtime matches the OLS-with-intercept slope with observations as x and predictions as y.
   - Impact: Ordinary slope values have the expected interpretation.
-  - Recommended future action: Document axis orientation and constant-observation NaN.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 - `consistent`
   - Evidence: The docstring says a slope of 1 shows that the predictions change one for one with the observations, not that they agree. It says the intercept can be nonzero and gives pred = obs + 10 as an example.
   - Impact: Users are told not to read a slope of 1 as agreement.
@@ -2339,7 +2339,7 @@ No public parameters.
 - `consistent`
   - Evidence: Runtime algebra matches the cited specialized MBE/RMSE statistic when components are finite.
   - Impact: Ordinary values follow the published convention.
-  - Recommended future action: Document the application-specific meaning and assumptions.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-nse"></a>
 ### `NSE` — Nash-Sutcliffe Efficiency
@@ -2399,7 +2399,7 @@ No public parameters.
 - `consistent`
   - Evidence: Runtime matches the Nash-Sutcliffe squared-error efficiency formula.
   - Impact: Ordinary behavior and range are canonical.
-  - Recommended future action: Document constant-observation NaN.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-nnse"></a>
 ### `NNSE` — Normalized NSE
@@ -2457,7 +2457,7 @@ No public parameters.
 - `consistent`
   - Evidence: Runtime exactly applies the published monotone NSE transform.
   - Impact: Finite canonical NSE values map to the stated normalized interval.
-  - Recommended future action: Document that NSE zero maps to 0.5 and constant targets remain undefined.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 - `consistent`
   - Evidence: The docstring no longer calls the transformation more objective. It describes NNSE as NSE mapped onto (0, 1] with the formula 1 / (2 - NSE) and cites Smith and coauthors (2020) section 8.2.
   - Impact: NNSE is a remapping of NSE. The docstring makes no claim that it is a better criterion.
@@ -2637,7 +2637,7 @@ No public parameters.
 - `consistent`
   - Evidence: For valid predictor count and same-sample fitted predictions, runtime matches sqrt(RSS/(n-p-1)).
   - Impact: Ordinary values follow the standard regression formula.
-  - Recommended future action: Document that p excludes the intercept and predictions should derive from the fitted model.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kge"></a>
 ### `KGE` — Kling-Gupta Efficiency
@@ -2698,7 +2698,7 @@ No public parameters.
 - `consistent`
   - Evidence: The returned components and score match the original 2009 definition for nondegenerate data.
   - Impact: The tuple makes each diagnostic component visible.
-  - Recommended future action: Document tuple order and undefined constant/zero-mean cases.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kge2012"></a>
 ### `KGE2012` — Modified Kling-Gupta Efficiency
@@ -2756,7 +2756,7 @@ No public parameters.
 - `consistent`
   - Evidence: The ordinary formula uses the published CV ratio and mean ratio.
   - Impact: It is distinct from KGE 2009 despite the local alpha variable name.
-  - Recommended future action: Document the third returned component as gamma/CV ratio.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kgedp"></a>
 ### `KGEdp` — Kling-Gupta Efficiency Double Prime
@@ -2813,7 +2813,7 @@ No public parameters.
 - `consistent`
   - Evidence: Runtime uses additive normalized bias with ideal zero, distinct from both earlier KGE variants.
   - Impact: Zero-mean observations can be evaluated when their spread is nonzero.
-  - Recommended future action: Document the component's zero ideal and constant-series failure.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-de"></a>
 ### `DE` — Diagnostic Efficiency
@@ -2924,7 +2924,7 @@ No public parameters.
 - `consistent`
   - Evidence: Ordinary behavior matches the published combined forward-slope and bias formula.
   - Impact: Five returned values expose the calculation.
-  - Recommended future action: Document tuple order and nonfinite degeneracies.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-lcef"></a>
 ### `LCEf` — Least-squares Combined Efficiency
@@ -2980,7 +2980,7 @@ No public parameters.
 - `consistent`
   - Evidence: Ordinary runtime matches Lee and Choi's bidirectional-slope formula.
   - Impact: The local abbreviation differs only to disambiguate registry identities.
-  - Recommended future action: Document that LCEf corresponds to published LCE.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-wia"></a>
 ### `WIA` — Willmott's Index of Agreement
@@ -3037,7 +3037,7 @@ No public parameters.
 - `consistent`
   - Evidence: The nondegenerate formula matches the original squared index of agreement.
   - Impact: Ordinary values have the established interpretation.
-  - Recommended future action: Document the exact-constant exception.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-wiar"></a>
 ### `WIAr` — Refined Index of Agreement
@@ -3147,7 +3147,7 @@ No public parameters.
 - `consistent`
   - Evidence: Runtime matches the Legates-McCabe absolute-error efficiency formula.
   - Impact: It is less outlier-sensitive than squared NSE.
-  - Recommended future action: Document the E1 literature notation and constant-series NaN.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 - `consistent`
   - Evidence: The abbreviation LCE is not the paper's standard notation and overlaps conceptually with published least-squares combined efficiency. The docstring names E1 as the literature name and says the paper by Lee and Choi uses LCE for a different metric, which is LCEf here.
   - Impact: Users are told that LCE here is not the Lee and Choi LCE.
@@ -3215,7 +3215,7 @@ No public parameters.
 - `definition-variant`
   - Evidence: Runtime uses a left-rectangle sum on the pooled discontinuity grid and fixed 1.63 critical factor. Source presentations describe the integral and commonly trapezoidal numerical evaluation. The docstring gives sum(D * dx) on the pooled grid and Ac = 1.63 / sqrt(N) * (x_max - x_min).
   - Impact: Discrete numerical values and normalization depend on grid and convention.
-  - Recommended future action: Name the left-rectangle rule in the docstring and say what N means in the critical area.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-phi"></a>
 ### `PHI` — Percentage of Histogram Intersection
@@ -3828,7 +3828,7 @@ No public parameters.
 - `duplicate-or-overlap`
   - Evidence: For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. The NMBF docstring gives the formula, the sign rule and the NaN domain. It calls NMBF a symmetric bias factor but does not name MBF.
   - Impact: NMBF and MBF carry related information with different symmetry and domain handling.
-  - Recommended future action: Name MBF in the NMBF docstring as the related metric.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-rnmbf"></a>
 ### `RNMBF` — Relative Normalized Mean Bias Factor
@@ -5403,7 +5403,7 @@ No public parameters.
 - `definition-variant`
   - Evidence: Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. The docstring says the score is unnormalized, not in [0, 1], depends on the observations, and depends on input order for tied predictions.
   - Impact: Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative.
-  - Recommended future action: The unnormalized signed scale, the data-dependent range and the tie behavior are documented in the 0.2.0 docstring. Still open: state any restriction on the outcome (observation) domain. The docstring gives a range only for nonnegative observations.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-pcd"></a>
 ### `PCD` — Prediction of Change in Direction

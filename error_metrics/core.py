@@ -803,6 +803,7 @@ class ErrorMetrics:
         Formula: numpy.corrcoef(pred, obs)[0, 1]
         Range: [-1, 1]. Best value: 1. Units: none.
         Undefined (NaN with a warning) when: there are fewer than 2 points, or either series is constant.
+        Exception: predictions exactly equal to the observations return 1 with a warning, even when both series are constant.
 
         References:
             NumPy maintainers (undated). numpy.corrcoef. https://numpy.org/doc/stable/reference/generated/numpy.corrcoef.html
@@ -1427,6 +1428,7 @@ class ErrorMetrics:
         Range: [0, +inf). Best value: 0. Units: none.
         Sign: none. The absolute value discards the direction of the bias.
         Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding), there is one point, or every error is the same nonzero value.
+        It is a score, not a significance test. No p-value or critical value is computed, and the formula assumes nothing beyond the population standard deviation of the errors.
 
         References:
             Jacovides and Kontoyiannis (1995). Statistical procedures for the evaluation of evapotranspiration computing models. https://doi.org/10.1016/0378-3774(95)01152-9
@@ -1520,9 +1522,10 @@ class ErrorMetrics:
         Formula: sqrt(sum((pred - obs)^2) / (N - p - 1))
         Range: [0, +inf). Best value: 0. Units: same as data.
         Undefined (NaN with a warning) when: N - p - 1 <= 0.
+        The predictions should come from the fitted model with p predictors, so that the degrees of freedom are right.
 
         Args:
-            p: Number of predictors, an integer >= 0 (default 1). Other values raise ValueError.
+            p: Number of predictors, an integer >= 0 (default 1). The intercept is not counted in p, because the formula already subtracts 1 for it. Other values raise ValueError.
 
         References:
             NIST/SEMATECH (2012). Residual standard deviation. https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm
@@ -1823,6 +1826,7 @@ class ErrorMetrics:
         Area between the empirical cumulative distribution functions (ECDF) of the observations and the predictions. It compares the two distributions and ignores the pairing of points.
 
         Formula: sum(D * dx), with D(x) = |F_obs(x) - F_pred(x)| on the pooled grid of all values. With normed=True the result is 100 * KSI / Ac, with Ac = 1.63 / sqrt(N) * (x_max - x_min) (Gueymard 2014, eq 12-14). With normed=False it is the raw area.
+        The integral is a left-rectangle sum: each gap dx between neighbouring pooled values is weighted by D at its left end. N is the number of pairs kept after dropping nonfinite pairs, which is the size of each series, not of the pooled grid.
         Range: [0, +inf). Best value: 0. Units: percent of the critical area when normed, data units otherwise.
         Undefined (NaN with a warning) when: normed=True and all values are equal, so the critical area is 0, or normed=True and the pooled value range overflows.
 
@@ -2109,6 +2113,7 @@ class ErrorMetrics:
         Bias factor made symmetric: an over-prediction by a factor of 2 and an under-prediction by a factor of 2 give values of equal size and opposite sign.
 
         Formula: with M = mean(pred) and O = mean(obs), NMBF = |M| / |O| - 1 if |M| >= |O|, and 1 - |O| / |M| if |M| < |O| (Gustafson and Yu 2012, eq 4). For positive means this is Yu et al. (2006) eq 3.
+        Related metric: MBF = M / O. For positive means, NMBF = MBF - 1 when MBF >= 1, and 1 - 1 / MBF otherwise.
         Range: (-inf, +inf). Best value: 0. Units: none.
         Sign: positive means the mean prediction is larger in magnitude than the mean observation.
         Undefined (NaN with a warning) when: either mean is 0, or the two means have different signs.
@@ -2843,6 +2848,7 @@ class ErrorMetrics:
 
         Formula: (1 / N) * sum_k (L_k - k / N), where L_k is the cumulative share of the observations in the first k pairs of that order.
         Range: data-dependent, not [0, 1]. For nonnegative observations it lies within +/- (N - 1) / (2N). Units: none.
+        Observations: meant for nonnegative values (losses, counts). Negative observations are accepted when they do not sum to 0. The shares L_k are then relative to a total that can be small or negative, they can leave [0, 1], and the +/- (N - 1) / (2N) bound does not hold.
         Best value: the largest value reachable with the given observations, which is when the predictions rank the observations from highest to lowest.
         Tied predictions are ordered by argsort, so the score can depend on input order. There is no perfect-forecast value.
         Undefined (NaN with a warning) when: the observations sum to 0 (up to rounding) or the sum overflows.

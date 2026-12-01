@@ -101,6 +101,9 @@ def _cases():
         return p
 
     add("trap_lag_changes_sign", "trap", ["displacement"], lag_flip, trap="lag_flip")
+    # unrelated predictions (added with the chance-level lag test; rules fixed before it was implemented)
+    add("trap_unrelated_smooth", "trap", [], lambda o, r, s: make_observations(int(r.integers(1, 10**9))), trap="unrelated")
+    add("trap_unrelated_white", "trap", [], lambda o, r, s: r.normal(o.mean(), o.std(), o.size), trap="unrelated")
     add("trap_short_n100", "trap", ["displacement"], lambda o, r, s: delay(o, 2) + r.normal(0, 0.2 * s, o.size),
         lag=2, n=100, trap="short")
     return cases

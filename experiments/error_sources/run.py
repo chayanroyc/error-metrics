@@ -32,6 +32,7 @@ GROWING_NOISE_NONLIN_MAX = 0.05    # mean non-linearity share
 TREND_LAG_BIAS_MAX = 0.10          # trend + lag: mean bias share
 FLIP_ZERO_SEEDS_MIN = 18           # lag that changes sign halfway: lag 0 accepted in >= 18 of 20 seeds
 SHORT_LAG_SEEDS_MIN = 16           # n = 100: lag 2 recovered in >= 16 of 20 seeds
+UNRELATED_NONZERO_MAX = 1           # unrelated predictions (smooth series from the same generator, or white noise): accepted non-zero lag in at most 1 of 20 seeds (added with the chance-level test; all rules above unchanged)
 SUM_TOL = 1e-9                     # parts add up to MSE (relative)
 # -----------------------------------------------------------------------------------------
 
@@ -91,6 +92,9 @@ def check(name, spec, rows):
         out.append((f"lag 0 in >= {LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
         lo, hi = NORMAL_RATIO_RANGE
         out.append(("RMSE/MAE median in 1.15-1.40", lo <= med_ratio <= hi, f"{med_ratio:.2f}"))
+    elif trap == "unrelated":
+        nz = sum(l != 0 for l in lags)
+        out.append((f"accepted non-zero lag in <= {UNRELATED_NONZERO_MAX} of {N_SEEDS} seeds", nz <= UNRELATED_NONZERO_MAX, f"{nz} of {N_SEEDS}"))
     elif trap == "growing_noise":
         out.append(("non-linearity share <= 5%", mean["nonlinearity"] <= GROWING_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
     elif trap == "trend_lag":

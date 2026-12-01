@@ -327,3 +327,18 @@ def test_negative_cv_gain_is_clamped_to_zero_nonlinearity():
     r = error_sources(o, p)
     assert r.parts["nonlinearity"] == 0.0
     assert r.parts["random"] > 0
+
+
+def test_missing_prediction_hint():
+    q = np.random.default_rng(1).normal(size=100)
+    pq = q.copy()
+    pq[::7] = np.nan
+    with pytest.raises(ValueError, match="smaller max_lag"):
+        error_sources(q, pq, max_lag=5)
+
+
+def test_near_constant_observations_are_treated_as_constant():
+    o = 0.1 + (np.arange(100) % 2) * 1e-15
+    with pytest.warns(MetricWarning, match="constant"):
+        r = error_sources(o, np.random.default_rng(0).normal(size=100))
+    assert np.isnan(r.slope)

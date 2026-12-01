@@ -352,7 +352,9 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         in_window = n
     N = int(idx.size)
     if N < MIN_POINTS:
-        raise ValueError(f"At least {MIN_POINTS} valid points are needed on the comparison window, found {N}.")
+        hint = (f" With max_lag={L}, one missing prediction removes up to {2 * L + 1} indices; try a smaller max_lag or max_lag=None."
+                if test_lags and not np.all(fin_p) else "")
+        raise ValueError(f"At least {MIN_POINTS} valid points are needed on the comparison window, found {N}." + hint)
     if N < in_window:
         notes.append(f"{in_window - N} of {in_window} points on the comparison window were dropped because of missing or non-finite values"
                      + (" (an index is dropped if any value needed at any tested shift is missing)." if test_lags else "."))
@@ -366,8 +368,9 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         notes.append("time_step is ignored because no timing step was run.")
     notes.append("Observations are assumed much more accurate than the model, and equally spaced in time.")
 
-    finite_vals = np.concatenate((obs[fin_o], pred[fin_p]))
-    scale = float(np.max(np.abs(finite_vals)))
+    scale = float(np.max(np.abs(obs[idx])))
+    for k in range(-L, L + 1):
+        scale = max(scale, float(np.max(np.abs(pred[idx + k]))))
     o_all = obs / scale if scale > 0 else obs
     p_all = pred / scale if scale > 0 else pred
     o = o_all[idx]
@@ -421,7 +424,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         zero = _empty_shares(0.0)
         return build(zero, 0.0, 0.0, 1.0, 0.0, 0, None, 0.0, True, None, nan, notes)
 
-    constant = bool(np.all(o == o[0]))
+    constant = bool(np.ptp(o) <= 1e-12 * float(np.max(np.abs(o))))
     if constant:
         bias_s = float(np.mean(p0) - np.mean(o))
         text = ("The observations are constant on the window, so the amplitude (slope of the predictions on the "

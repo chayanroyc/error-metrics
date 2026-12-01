@@ -284,6 +284,28 @@ x1 only        3           3     3                3       3                    3
 
 `method` is `"meanrank"` (default), `"topsis"` or `"compromise"`. `rank_table` does the same for a table of values you already have. A tuple metric needs a component, such as `"KGE[2]"`. Methods can disagree and the order depends on the metrics and weights, so `stability=True` adds weight, method, leave-one-metric-out and leave-one-candidate-out checks. Ranking over repeats (folds, years, sites) is planned. Details and cautions: [docs/ranking.md](docs/ranking.md).
 
+## Where does the error come from?
+
+`error_sources` splits the mean squared error of one prediction series into timing, bias, amplitude, non-linearity and random parts that add up to it, plus a check for a few dominant large errors. Give `max_lag` (in time steps) to test for a time shift; leave it out for unordered data.
+
+```python
+from error_metrics import error_sources
+print(error_sources(obs, pred, max_lag=6, time_step="1 h"))
+```
+
+```text
+ErrorSourcesResult(MSE 36.9 in squared data units, 1428 points)
+  timing:        model late by 2 steps (2 h); removes 49% of the MSE
+  bias:          -1.42 (model low); 5%
+  amplitude:     slope 0.67 (model too flat, varies too little); 25%
+  non-linearity: 9%; the curve lies below the straight line at both ends and above it in the middle observed values
+  random:        12%
+  outliers:      RMSE/MAE 1.24 (normal noise gives 1.25): errors look like ordinary noise (indicator, not part of the sum)
+  2 note(s): see .notes
+```
+
+It assumes equal time spacing and observations much more accurate than the model. Formulas, sources and validation: [docs/error-sources.md](docs/error-sources.md).
+
 ## Metric families
 
 Use this compact index to narrow the complete registry before consulting each

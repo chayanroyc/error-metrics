@@ -1,0 +1,136 @@
+"""Run the error_sources validation and apply the pass rules.
+
+The rules below were fixed before the first run and are not changed after seeing
+results. Run from this folder:  python run.py
+Writes results/raw.csv (not in git) and results/summary.json.
+"""
+
+import csv
+import json
+import math
+import sys
+import warnings
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).parents[2]))
+from generate import CASES, MAX_LAG, N_SEEDS, PARTS, make_observations  # noqa: E402
+from error_metrics import error_sources  # noqa: E402
+
+# ---- Pass rules (fixed before running) -------------------------------------------------
+RIGHT_MIN = 0.80        # single or pair: expected parts together take >= 80% of the MSE (mean over seeds)
+EACH_RIGHT_MIN = 0.10   # pair: each expected part takes >= 10% (mean over seeds), unless only one is expected
+LEAK_MAX = 0.10         # every part that is not expected takes <= 10% (mean over seeds)
+LAG_SEEDS_MIN = 19      # of 20 seeds: accepted lag equals the injected lag (0 where none injected)
+HEAVY_RATIO_MIN = 1.6   # median RMSE/MAE for heavy-tailed errors
+MIXED_RATIO_MIN = 1.4   # median RMSE/MAE for spikes plus noise
+NORMAL_RATIO_RANGE = (1.15, 1.40)  # median RMSE/MAE for plain and pure noise
+PURE_NOISE_NONLIN_MAX = 0.02       # mean non-linearity share
+GROWING_NOISE_NONLIN_MAX = 0.05    # mean non-linearity share
+TREND_LAG_BIAS_MAX = 0.10          # trend + lag: mean bias share
+FLIP_ZERO_SEEDS_MIN = 18           # lag that changes sign halfway: lag 0 accepted in >= 18 of 20 seeds
+SHORT_LAG_SEEDS_MIN = 16           # n = 100: lag 2 recovered in >= 16 of 20 seeds
+SUM_TOL = 1e-9                     # parts add up to MSE (relative)
+# -----------------------------------------------------------------------------------------
+
+
+def run_case(name, spec):
+    rows = []
+    for seed in range(N_SEEDS):
+        o = make_observations(seed, spec["n"])
+        if spec.get("trend"):
+            o = o + spec["trend"] * np.arange(o.size)
+        rng = np.random.default_rng(10_000 + seed)
+        p = spec["build"](o, rng, float(o.std()))
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            r = error_sources(o, p, max_lag=MAX_LAG if spec["n"] > 100 else 4)
+        total = sum(r.parts.values())
+        rows.append(dict(case=name, seed=seed, lag=r.lag, lag_gain=r.lag_gain, mse=r.mse,
+                         sum_error=abs(total - r.mse) / r.mse if r.mse > 0 else 0.0,
+                         ratio=r.outlier_ratio, slope=r.slope, bias=r.bias,
+                         **{f"share_{k}": r.shares[k] for k in PARTS}))
+    return rows
+
+
+def check(name, spec, rows):
+    """Return a list of (rule, passed, detail)."""
+    mean = {k: float(np.mean([r[f"share_{k}"] for r in rows])) for k in PARTS}
+    lags = [r["lag"] for r in rows]
+    ratios = [r["ratio"] for r in rows]
+    med_ratio = float(np.median(ratios))
+    out = []
+    out.append(("parts sum to MSE", max(r["sum_error"] for r in rows) <= SUM_TOL, f"max relative error {max(r['sum_error'] for r in rows):.2e}"))
+    expect = spec["expect"]
+    kind, trap = spec["kind"], spec.get("trap")
+    injected = spec["lag"] if spec["lag"] is not None else 0
+    n_ok = sum(l == injected for l in lags)
+
+    if kind in ("single", "pair"):
+        right = sum(mean[k] for k in expect)
+        out.append(("expected parts >= 80%", right >= RIGHT_MIN, f"{right:.3f}"))
+        if len(expect) > 1:
+            low = min(mean[k] for k in expect)
+            out.append(("each expected part >= 10%", low >= EACH_RIGHT_MIN, f"smallest {low:.3f}"))
+        wrong = {k: mean[k] for k in PARTS if k not in expect}
+        worst = max(wrong, key=wrong.get)
+        out.append(("each wrong part <= 10%", wrong[worst] <= LEAK_MAX, f"worst {worst} {wrong[worst]:.3f}"))
+        out.append((f"lag == {injected} in >= {LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
+        kind_out = spec.get("outlier")
+        if kind_out == "heavy":
+            out.append(("RMSE/MAE median >= 1.6", med_ratio >= HEAVY_RATIO_MIN, f"{med_ratio:.2f}"))
+        elif kind_out == "heavy_mixed":
+            out.append(("RMSE/MAE median >= 1.4", med_ratio >= MIXED_RATIO_MIN, f"{med_ratio:.2f}"))
+        elif kind_out == "normal":
+            lo, hi = NORMAL_RATIO_RANGE
+            out.append(("RMSE/MAE median in 1.15-1.40", lo <= med_ratio <= hi, f"{med_ratio:.2f}"))
+    elif trap == "pure_noise":
+        out.append(("non-linearity share <= 2%", mean["nonlinearity"] <= PURE_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
+        out.append((f"lag 0 in >= {LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
+        lo, hi = NORMAL_RATIO_RANGE
+        out.append(("RMSE/MAE median in 1.15-1.40", lo <= med_ratio <= hi, f"{med_ratio:.2f}"))
+    elif trap == "growing_noise":
+        out.append(("non-linearity share <= 5%", mean["nonlinearity"] <= GROWING_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
+    elif trap == "trend_lag":
+        out.append((f"lag 2 in >= {LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
+        out.append(("displacement share >= 80%", mean["displacement"] >= RIGHT_MIN, f"{mean['displacement']:.3f}"))
+        out.append(("bias share <= 10%", mean["bias"] <= TREND_LAG_BIAS_MAX, f"{mean['bias']:.3f}"))
+    elif trap == "lag_flip":
+        zero = sum(l == 0 for l in lags)
+        out.append((f"lag 0 in >= {FLIP_ZERO_SEEDS_MIN} of {N_SEEDS} seeds", zero >= FLIP_ZERO_SEEDS_MIN, f"{zero} of {N_SEEDS}"))
+    elif trap == "short":
+        out.append((f"lag 2 in >= {SHORT_LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= SHORT_LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
+    return out, mean, dict(lag_counts={int(k): int(v) for k, v in zip(*np.unique(lags, return_counts=True))}, median_ratio=med_ratio)
+
+
+def main():
+    out_dir = Path(__file__).parent / "results"
+    out_dir.mkdir(exist_ok=True)
+    all_rows, summary = [], {}
+    for name, spec in CASES.items():
+        rows = run_case(name, spec)
+        all_rows.extend(rows)
+        rules, mean, extra = check(name, spec, rows)
+        summary[name] = dict(kind=spec["kind"], expected=list(spec["expect"]), injected_lag=spec["lag"], mean_shares=mean,
+                             rules=[dict(rule=r, passed=bool(p), value=d) for r, p, d in rules], **extra)
+        print(name)
+        for r, p, d in rules:
+            print(f"   {'PASS' if p else 'FAIL'}  {r}: {d}")
+    with open(out_dir / "raw.csv", "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=list(all_rows[0]))
+        w.writeheader()
+        w.writerows(all_rows)
+    n_rules = sum(len(c["rules"]) for c in summary.values())
+    n_pass = sum(r["passed"] for c in summary.values() for r in c["rules"])
+    failed = [(n, r["rule"]) for n, c in summary.items() for r in c["rules"] if not r["passed"]]
+    with open(out_dir / "summary.json", "w") as fh:
+        json.dump(dict(seeds=N_SEEDS, max_lag=MAX_LAG, rules_total=n_rules, rules_passed=n_pass, failed=failed, cases=summary), fh, indent=1)
+    print(f"\n{n_pass} of {n_rules} rules passed")
+    for n, r in failed:
+        print(f"  FAILED: {n}: {r}")
+
+
+if __name__ == "__main__":
+    main()

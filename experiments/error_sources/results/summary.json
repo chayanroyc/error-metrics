@@ -1,0 +1,1071 @@
+{
+ "seeds": 20,
+ "max_lag": 8,
+ "rules_total": 107,
+ "rules_passed": 106,
+ "failed": [
+  [
+   "saturation_q0.3",
+   "each wrong part <= 10%"
+  ]
+ ],
+ "cases": {
+  "lag_1": {
+   "kind": "single",
+   "expected": [
+    "displacement"
+   ],
+   "injected_lag": 1,
+   "mean_shares": {
+    "displacement": 1.0,
+    "bias": 0.0,
+    "amplitude": 0.0,
+    "nonlinearity": 0.0,
+    "random": 0.0
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 0.00e+00"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.000"
+    },
+    {
+     "rule": "lag == 1 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "1": 20
+   },
+   "median_ratio": NaN
+  },
+  "lag_2": {
+   "kind": "single",
+   "expected": [
+    "displacement"
+   ],
+   "injected_lag": 2,
+   "mean_shares": {
+    "displacement": 1.0,
+    "bias": 0.0,
+    "amplitude": 0.0,
+    "nonlinearity": 0.0,
+    "random": 0.0
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 0.00e+00"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.000"
+    },
+    {
+     "rule": "lag == 2 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "2": 20
+   },
+   "median_ratio": NaN
+  },
+  "lag_4": {
+   "kind": "single",
+   "expected": [
+    "displacement"
+   ],
+   "injected_lag": 4,
+   "mean_shares": {
+    "displacement": 1.0,
+    "bias": 0.0,
+    "amplitude": 0.0,
+    "nonlinearity": 0.0,
+    "random": 0.0
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 0.00e+00"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.000"
+    },
+    {
+     "rule": "lag == 4 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "4": 20
+   },
+   "median_ratio": NaN
+  },
+  "bias_0.25": {
+   "kind": "single",
+   "expected": [
+    "bias"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.9999999999999991,
+    "amplitude": 1.9669523601319333e-31,
+    "nonlinearity": 0.0,
+    "random": 5.257063725448323e-30
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 8.14e-15"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst random 0.000"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2453921328370199
+  },
+  "bias_0.5": {
+   "kind": "single",
+   "expected": [
+    "bias"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.9999999999999993,
+    "amplitude": 4.961411821203893e-32,
+    "nonlinearity": 0.0,
+    "random": 1.1749837323082547e-30
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 3.16e-15"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst random 0.000"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2775028157394228
+  },
+  "bias_1.0": {
+   "kind": "single",
+   "expected": [
+    "bias"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.9999999999999998,
+    "amplitude": 1.1143945854987322e-32,
+    "nonlinearity": 0.0,
+    "random": 3.3293034205784236e-31
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.17e-15"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst random 0.000"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2268284823950846
+  },
+  "slope_0.6": {
+   "kind": "single",
+   "expected": [
+    "amplitude"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 3.685832129030557e-05,
+    "amplitude": 0.9999631416787098,
+    "nonlinearity": 0.0,
+    "random": 9.099339234969298e-31
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 1.32e-15"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.000"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2212910587666903
+  },
+  "slope_0.8": {
+   "kind": "single",
+   "expected": [
+    "amplitude"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 3.685832129030743e-05,
+    "amplitude": 0.9999631416787096,
+    "nonlinearity": 0.0,
+    "random": 4.57097604550259e-30
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 1.76e-15"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.000"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.276949900326089
+  },
+  "slope_1.2": {
+   "kind": "single",
+   "expected": [
+    "amplitude"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 3.685832129029678e-05,
+    "amplitude": 0.99996314167871,
+    "nonlinearity": 0.0,
+    "random": 7.542716877293933e-30
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.36e-15"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.000"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2590806114463753
+  },
+  "saturation_q0.6": {
+   "kind": "single",
+   "expected": [
+    "nonlinearity"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 3.6901525059242935e-05,
+    "amplitude": 0.039528992417529926,
+    "nonlinearity": 0.9598671582450707,
+    "random": 0.000566947812340082
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 4.26e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.960"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst amplitude 0.040"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": NaN
+  },
+  "saturation_q0.45": {
+   "kind": "single",
+   "expected": [
+    "nonlinearity"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 3.564800434365828e-05,
+    "amplitude": 0.07592342893066004,
+    "nonlinearity": 0.923561355659514,
+    "random": 0.00047956740548224346
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 4.50e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.924"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst amplitude 0.076"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": NaN
+  },
+  "saturation_q0.3": {
+   "kind": "single",
+   "expected": [
+    "nonlinearity"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 4.3996816684402305e-05,
+    "amplitude": 0.1304609043879184,
+    "nonlinearity": 0.8691908090106562,
+    "random": 0.0003042897847411142
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.89e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.869"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": false,
+     "value": "worst amplitude 0.130"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": NaN
+  },
+  "spikes_0.25": {
+   "kind": "single",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.0009144716380096035,
+    "amplitude": 0.0006945508953435102,
+    "nonlinearity": 0.0,
+    "random": 0.9983909774666468
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 4.30e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.998"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.001"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median >= 1.6",
+     "passed": true,
+     "value": "1.63"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.6342156227114875
+  },
+  "spikes_0.5": {
+   "kind": "single",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.0009144716380096133,
+    "amplitude": 0.000694550895343515,
+    "nonlinearity": 0.0,
+    "random": 0.9983909774666468
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 3.14e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.998"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.001"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median >= 1.6",
+     "passed": true,
+     "value": "1.63"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.6342156227114875
+  },
+  "spikes_1.0": {
+   "kind": "single",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.000914471638009605,
+    "amplitude": 0.000694550895343513,
+    "nonlinearity": 0.0,
+    "random": 0.9983909774666468
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 3.79e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.998"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.001"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median >= 1.6",
+     "passed": true,
+     "value": "1.63"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.6342156227114875
+  },
+  "noise_0.25": {
+   "kind": "single",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.0005231619766658686,
+    "amplitude": 0.0004597484292125243,
+    "nonlinearity": 0.0,
+    "random": 0.9990170895941215
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 3.15e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.999"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.001"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median in 1.15-1.40",
+     "passed": true,
+     "value": "1.25"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2488831510943306
+  },
+  "noise_0.5": {
+   "kind": "single",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.000523161976665866,
+    "amplitude": 0.00045974842921252636,
+    "nonlinearity": 5.814318486128251e-07,
+    "random": 0.9990165081622729
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.77e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.999"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.001"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median in 1.15-1.40",
+     "passed": true,
+     "value": "1.25"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2488831510943306
+  },
+  "noise_1.0": {
+   "kind": "single",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.0005231619766658705,
+    "amplitude": 0.0004597484292125256,
+    "nonlinearity": 0.00010257950103266162,
+    "random": 0.998914510093089
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 3.15e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.999"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst bias 0.001"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median in 1.15-1.40",
+     "passed": true,
+     "value": "1.25"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2488831510943306
+  },
+  "pair_lag2_bias": {
+   "kind": "pair",
+   "expected": [
+    "displacement",
+    "bias"
+   ],
+   "injected_lag": 2,
+   "mean_shares": {
+    "displacement": 0.48850405749938125,
+    "bias": 0.5114959425006185,
+    "amplitude": 2.5835695888371303e-32,
+    "nonlinearity": 0.0,
+    "random": 6.017503553016368e-31
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 1.61e-15"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each expected part >= 10%",
+     "passed": true,
+     "value": "smallest 0.489"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst random 0.000"
+    },
+    {
+     "rule": "lag == 2 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "2": 20
+   },
+   "median_ratio": 1.2775028157394228
+  },
+  "pair_slope_saturation": {
+   "kind": "pair",
+   "expected": [
+    "amplitude",
+    "nonlinearity"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 3.756063311384125e-05,
+    "amplitude": 0.3653403134062722,
+    "nonlinearity": 0.6342906476408837,
+    "random": 0.0003314783197303665
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 7.39e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "each expected part >= 10%",
+     "passed": true,
+     "value": "smallest 0.365"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst random 0.000"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": NaN
+  },
+  "pair_spikes_noise": {
+   "kind": "pair",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.0006127537209227672,
+    "amplitude": 0.0008061210183453909,
+    "nonlinearity": 0.0,
+    "random": 0.998581125260732
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 3.72e-16"
+    },
+    {
+     "rule": "expected parts >= 80%",
+     "passed": true,
+     "value": "0.999"
+    },
+    {
+     "rule": "each wrong part <= 10%",
+     "passed": true,
+     "value": "worst amplitude 0.001"
+    },
+    {
+     "rule": "lag == 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median >= 1.4",
+     "passed": true,
+     "value": "1.49"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.491284223234865
+  },
+  "trap_pure_noise": {
+   "kind": "trap",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.0028932461258558305,
+    "amplitude": 0.0017806226493844017,
+    "nonlinearity": 0.0,
+    "random": 0.9953261312247598
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 3.71e-16"
+    },
+    {
+     "rule": "non-linearity share <= 2%",
+     "passed": true,
+     "value": "0.0000"
+    },
+    {
+     "rule": "lag 0 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "RMSE/MAE median in 1.15-1.40",
+     "passed": true,
+     "value": "1.26"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.255822324580696
+  },
+  "trap_noise_grows_with_level": {
+   "kind": "trap",
+   "expected": [
+    "random"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 0.0005740826349996877,
+    "amplitude": 0.0006783019682061233,
+    "nonlinearity": 0.0,
+    "random": 0.9987476153967941
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.91e-16"
+    },
+    {
+     "rule": "non-linearity share <= 5%",
+     "passed": true,
+     "value": "0.0000"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.3416473685840788
+  },
+  "trap_trend_lag": {
+   "kind": "trap",
+   "expected": [
+    "displacement"
+   ],
+   "injected_lag": 2,
+   "mean_shares": {
+    "displacement": 1.0,
+    "bias": 0.0,
+    "amplitude": 0.0,
+    "nonlinearity": 0.0,
+    "random": 0.0
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 0.00e+00"
+    },
+    {
+     "rule": "lag 2 in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    },
+    {
+     "rule": "displacement share >= 80%",
+     "passed": true,
+     "value": "1.000"
+    },
+    {
+     "rule": "bias share <= 10%",
+     "passed": true,
+     "value": "0.000"
+    }
+   ],
+   "lag_counts": {
+    "2": 20
+   },
+   "median_ratio": NaN
+  },
+  "trap_lag_changes_sign": {
+   "kind": "trap",
+   "expected": [
+    "displacement"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "displacement": 0.0,
+    "bias": 4.830332065820604e-05,
+    "amplitude": 0.06036240713380668,
+    "nonlinearity": 0.0,
+    "random": 0.9395892895455351
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.94e-16"
+    },
+    {
+     "rule": "lag 0 in >= 18 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.1830667375080859
+  },
+  "trap_short_n100": {
+   "kind": "trap",
+   "expected": [
+    "displacement"
+   ],
+   "injected_lag": 2,
+   "mean_shares": {
+    "displacement": 0.864036731486407,
+    "bias": 0.0012225625982401713,
+    "amplitude": 0.0018264718395904402,
+    "nonlinearity": 0.0,
+    "random": 0.13291423407576236
+   },
+   "rules": [
+    {
+     "rule": "parts sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.95e-16"
+    },
+    {
+     "rule": "lag 2 in >= 16 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "2": 20
+   },
+   "median_ratio": 1.2436194375478191
+  }
+ }
+}

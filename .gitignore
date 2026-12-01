@@ -104,3 +104,4 @@ cython_debug/
 experiments/metric_selection/results/*.csv.gz
 experiments/metric_selection/results/response_components.csv
 experiments/metric_selection/__pycache__/
+experiments/error_sources/results/raw.csv

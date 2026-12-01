@@ -13,11 +13,13 @@ def test_package_exports_supported_api():
     assert set(error_metrics.__all__) == {
         "CORE_SET",
         "ErrorMetrics",
+        "ErrorSourcesResult",
         "MetricInfo",
         "MetricRegistry",
         "MetricWarning",
         "RankGrid",
         "RankResult",
+        "error_sources",
         "plot_ranks",
         "rank",
         "rank_table",

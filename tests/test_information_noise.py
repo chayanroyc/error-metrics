@@ -226,3 +226,12 @@ def test_rank_ignores_ine_climatology_when_ine_is_not_ranked():
     # The climatology is not cut or length-checked. The generic unused-params error is the only one raised.
     with pytest.raises(ValueError, match="not in metric_names"):
         rank(obs, cands, ["RMSE"], metric_params={"INE": {"climatology": obs[:3]}})
+
+
+def test_constant_climatology_far_from_data_matches_no_climatology():
+    rng = np.random.default_rng(3)
+    obs = rng.normal(1, 0.05, 50) * 1e-9
+    pred = obs + rng.normal(0, 0.01, 50) * 1e-9
+    plain = ErrorMetrics(pred, obs).information_noise()
+    far = ErrorMetrics(pred, obs).information_noise(climatology=300.0)
+    np.testing.assert_allclose(far, plain, rtol=1e-12)

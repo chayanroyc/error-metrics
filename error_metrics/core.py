@@ -3505,7 +3505,7 @@ class ErrorMetrics:
         Arguments: climatology is None, a number, or an array. The array has the shape of the inputs or the same number of values flattened. It is given for the original inputs, before non-finite pairs are dropped, and must be finite at every kept point. subtract_mean=True (default) removes the mean of each anomaly, as in Appendix A of the paper (ECMWF practice). subtract_mean=False needs a climatology and raises ValueError without one, because uncentred values depend on the zero point of the unit.
         With climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' part of error_sources. NE^2 equals its 'nonlinearity' plus 'random' parts at lag 0 (error_metrics/diagnose.py).
         Adding the same constant to pred, obs and climatology leaves the six values unchanged. Multiplying all three by a positive factor multiplies total, IE and NE by it and leaves FI, ACC and the ratio unchanged.
-        Undefined (NaN with a warning) when: the observed anomaly is 0 or negligible (SDAV is below 1e-10 of the largest value after rescaling). ACC alone is NaN when the forecast anomaly is 0 or negligible (SDAF is below that bound).
+        Undefined (NaN with a warning) when the observed anomaly is 0 or negligible. Negligible means SDAV is at or below 1e-12 times max(1, C), where the data are divided by their largest absolute value and C is the largest absolute climatology on that scale (after its mean is removed when subtract_mean=True). ACC alone is NaN when SDAF is at or below the same bound.
 
         References:
             Bonavita and Geer (2026). Forecast verification using information and noise. Quarterly Journal of the Royal Meteorological Society 152:e70109, Eq. 1-15 and Appendix A. https://doi.org/10.1002/qj.70109
@@ -3524,22 +3524,24 @@ class ErrorMetrics:
         scale = self._common_scale or 1.0
         pred = self.predictions / scale
         obs = self.observations / scale
-        clim = clim / scale
-        d_f, d_t, err = pred - clim, obs - clim, pred - obs
+        clim = np.broadcast_to(np.asarray(clim, dtype=float), pred.shape) / scale
         if subtract_mean:
-            d_f = d_f - _mean(d_f)
-            d_t = d_t - _mean(d_t)
-            err = err - _mean(err)
+            # Centre each series before taking differences. This equals removing the mean of each
+            # anomaly, and it avoids losing digits when the climatology is far from the data.
+            pred = pred - _mean(pred)
+            obs = obs - _mean(obs)
+            clim = clim - _mean(clim)
+        d_f, d_t, err = pred - clim, obs - clim, pred - obs
         var_f = _mean(d_f ** 2)
         var_t = _mean(d_t ** 2)
-        # After rescaling, pred and obs are at most 1 in size. An anomaly spread below 1e-10 of the
-        # largest value (including the climatology) is rounding noise: dividing by it gives a
-        # meaningless FI. Real small anomalies do not reach this bound because the rescaling
-        # removes the data's unit, so data scaled by 1e-6 is unaffected.
-        floor = 1e-10 * max(1.0, float(np.max(np.abs(clim))))
+        # After rescaling, pred and obs are at most 1 in size. An anomaly spread at or below 1e-12 of
+        # max(1, largest |climatology| after the same centring and rescaling) is rounding noise, and
+        # dividing by it gives a meaningless FI. Data scaled by 1e-6 or 1e-12 is unaffected, because
+        # the rescaling removes the data's unit.
+        floor = 1e-12 * max(1.0, float(np.max(np.abs(clim))))
         sd_f, sd_t = np.sqrt(var_f), np.sqrt(var_t)
         if sd_t <= floor:
-            raise _Undefined("the observed anomaly is 0 or negligible next to the data (SDAV is 0)")
+            raise _Undefined("the observed anomaly is 0 or below the rounding bound")
         p = _mean(d_f * d_t)
         fi = p / var_t + 0.0
         total = np.sqrt(_mean(err ** 2))
@@ -3547,7 +3549,7 @@ class ErrorMetrics:
         ne = np.sqrt(_mean((d_f - fi * d_t) ** 2))
         ratio = sd_f / sd_t
         if sd_f <= floor:
-            raise _Undefined("the forecast anomaly is 0 or negligible next to the data (SDAF is 0)",
+            raise _Undefined("the forecast anomaly is 0 or below the rounding bound",
                              value=(total * scale, ie * scale, ne * scale, fi, np.nan, ratio))
         acc = min(1.0, max(-1.0, p / (sd_f * sd_t)))
         return total * scale, ie * scale, ne * scale, fi, acc, ratio

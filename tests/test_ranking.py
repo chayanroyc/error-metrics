@@ -546,26 +546,43 @@ def test_chebyshev_dominator_can_tie():
 
 # ---- repr summary -----------------------------------------------------------
 
+IDL3 = {"a": 0.0, "b": 0.0, "c": 0.0}
+
+
 def _three(**kw):
     table = {"A": {"a": 3.0, "b": 3.0, "c": 3.0}, "B": {"a": 2.0, "b": 2.0, "c": 2.0},
              "C": {"a": 1.0, "b": 1.5, "c": 1.2}}
-    return rank_table(table, ideals={"a": 0.0, "b": 0.0, "c": 0.0}, **kw)
+    return rank_table(table, ideals=IDL3, **kw)
 
 
 def test_repr_without_stability():
     text = repr(_three())
     assert text == str(_three())
-    assert "dominance: C is at least as good as every other candidate on every metric" in text
+    assert "dominance: 'C' is at least as good as every other candidate on every metric" in text
     assert "stability: not computed (pass stability=True)" in text
     assert "note(s): see .notes" in text
+
+
+def test_repr_zero_weight_says_weighted_metric():
+    table = {"A": {"a": 1.0, "b": 9.0}, "B": {"a": 2.0, "b": 1.0}, "C": {"a": 3.0, "b": 5.0}}
+    res = rank_table(table, ideals={"a": 0.0, "b": 0.0}, weights={"a": 1, "b": 0})
+    assert "'A' is at least as good as every other candidate on every weighted metric" in repr(res)
+
+
+def test_repr_matched_or_beaten_wording_with_tie_in_a_metric():
+    # B ties A on a and is worse on b: A matches or beats B everywhere, strictly on one.
+    table = {"A": {"a": 1.0, "b": 1.0}, "B": {"a": 1.0, "b": 2.0}, "C": {"a": 0.5, "b": 3.0}}
+    text = repr(rank_table(table, ideals={"a": 0.0, "b": 0.0}))
+    assert "'B' is matched or beaten on every metric by 'A', and beaten on at least one by each" in text
+    assert "is beaten on every metric by" not in text
 
 
 def test_repr_with_stability_and_dominated():
     table = {"A": {"a": 3.0, "b": 3.0, "c": 1.0}, "B": {"a": 2.0, "b": 2.0, "c": 2.0},
              "C": {"a": 1.0, "b": 1.5, "c": 3.0}, "D": {"a": 4.0, "b": 4.0, "c": 4.0}}
-    res = rank_table(table, ideals={"a": 0.0, "b": 0.0, "c": 0.0}, stability=True, seed=0, n_draws=100)
+    res = rank_table(table, ideals=IDL3, stability=True, seed=0, n_draws=100)
     text = repr(res)
-    assert "dominance: D is beaten on every metric by A, B, C" in text
+    assert "'D' is matched or beaten on every metric by 'A', 'B' and 'C'" in text
     assert "  stability:\n" in text
     assert "(100 draws)" in text and "%" in text
     assert "first by method: meanrank" in text and "; topsis" in text and "; compromise" in text
@@ -584,16 +601,118 @@ def test_repr_two_metric_sweep():
     res = rank_table({"X": {"a": 1.0, "b": 2.0}, "Y": {"a": 2.0, "b": 1.0}},
                      ideals={"a": 0.0, "b": 0.0}, stability=True)
     text = repr(res)
-    assert "X first for a weight 0.50-1.00" in text
-    assert "Y first for a weight 0.00-0.50" in text
+    assert "first by weight on a: 'X' for 0.50-1.00; 'Y' for 0.00-0.50" in text
+
+
+def test_repr_one_metric_weights_line():
+    res = rank_table({"A": {"MAE": 1.0}, "B": {"MAE": 2.0}}, stability=True)
+    assert "weights: only one metric, nothing to shake" in repr(res)
+
+
+def test_pct_helper():
+    from error_metrics.ranking import _pct
+    assert _pct(0.004) == "<1%" and _pct(0.996) == ">99%"
+    assert _pct(0.0) == "0%" and _pct(1.0) == "100%"
+    assert _pct(0.005) == "1%" and _pct(0.995) == ">99%"
+    assert _pct(0.125) == "13%" and _pct(0.025) == "3%"  # half rounds up
+
+
+def test_repr_percentages_and_tie_note():
+    # the weight draws on 3 metrics where X and Y tie for first on some draws
+    table = {"X": {"a": 1.0, "b": 2.0, "c": 1.0}, "Y": {"a": 2.0, "b": 1.0, "c": 1.0},
+             "Z": {"a": 3.0, "b": 3.0, "c": 3.0}}
+    res = rank_table(table, ideals=IDL3, stability=True, seed=0, n_draws=50)
+    shares = res.stability["weights"]["p_rank1"]
+    text = repr(res)
+    if sum(shares.values()) > 1 + 1e-9:
+        assert "ties count for each tied candidate" in text
+    else:
+        assert "ties count" not in text
+    assert "'Z' 0%" in text
+
+
+def test_repr_tie_note_when_shares_exceed_one():
+    # X and Y tie in first for every weight (mirror images under equal weights is not enough),
+    # so use a case that ties on all draws: identical rows.
+    table = {"X": {"a": 1.0, "b": 2.0, "c": 3.0}, "Y": {"a": 1.0, "b": 2.0, "c": 3.0},
+             "Z": {"a": 5.0, "b": 5.0, "c": 5.0}}
+    res = rank_table(table, ideals=IDL3, stability=True, seed=0, n_draws=20)
+    assert sum(res.stability["weights"]["p_rank1"].values()) == pytest.approx(2.0)
+    assert "ties count for each tied candidate" in repr(res)
+    assert "'X' 100%, 'Y' 100% and 'Z' 0%" in repr(res)
 
 
 def test_repr_tie_in_first_and_long_lists():
     res = rank_table({"X": {"a": 1.0, "b": 2.0}, "Y": {"a": 2.0, "b": 1.0}},
                      ideals={"a": 0.0, "b": 0.0}, stability=True, weights={"a": 1, "b": 1})
-    assert "meanrank X and Y" in repr(res)
+    assert "meanrank 'X' and 'Y'" in repr(res)
     rng = np.random.default_rng(0)
     table = {f"c{i}": {"a": float(rng.uniform(1, 5)), "b": float(rng.uniform(1, 5)),
                        "c": float(rng.uniform(1, 5))} for i in range(8)}
-    big = rank_table(table, ideals={"a": 0.0, "b": 0.0, "c": 0.0}, stability=True, seed=1)
+    big = rank_table(table, ideals=IDL3, stability=True, seed=1)
     assert "and 3 more" in repr(big)
+
+
+def test_repr_names_with_and_are_quoted():
+    table = {"x1 and x2": {"a": 1.0, "b": 2.0}, "all, 12": {"a": 2.0, "b": 1.0}}
+    text = repr(rank_table(table, ideals={"a": 0.0, "b": 0.0}, stability=True))
+    assert "'x1 and x2' for" in text and "'all, 12' for" in text
+
+
+def test_repr_leave_one_metric_out_tied_first():
+    # Dropping c leaves X and Y tied for first, which differs from the baseline winner X.
+    table = {"X": {"a": 1.0, "b": 2.0, "c": 1.0}, "Y": {"a": 2.0, "b": 1.0, "c": 3.0},
+             "Z": {"a": 4.0, "b": 4.0, "c": 4.0}}
+    res = rank_table(table, ideals=IDL3, stability=True, seed=0)
+    first = res.stability["leave_one_metric_out_first"]
+    assert set(first["c"]) == {"X", "Y"}
+    assert set(res.order[:1]) == {"X"}
+    text = repr(res)
+    assert "winner changes when a and c are dropped (to a tie of 'X' and 'Y')" in text
+
+
+def test_repr_leave_one_metric_out_all_none():
+    # Each leave-one-out run leaves metrics that are constant across candidates.
+    table = {"A": {"a": 1.0, "b": 2.0, "c": 2.0}, "B": {"a": 2.0, "b": 2.0, "c": 2.0},
+             "C": {"a": 3.0, "b": 2.0, "c": 2.0}}
+    res = rank_table(table, ideals=IDL3, stability=True, seed=0)
+    assert set(res.weights) == {"a"}
+    assert res.stability["leave_one_metric_out"] is None  # one metric left
+    two = {"A": {"a": 1.0, "b": 2.0, "c": 5.0}, "B": {"a": 2.0, "b": 1.0, "c": 5.0},
+           "C": {"a": 3.0, "b": 3.0, "c": 5.0}}
+    res2 = rank_table(two, ideals=IDL3, stability=True, seed=0)
+    assert res2.stability["leave_one_metric_out"] is None
+    # direct check of the wording with an all-None entry
+    from error_metrics.ranking import RankResult
+    st = dict(res.stability)
+    st["leave_one_metric_out"] = {"a": None}
+    st["leave_one_metric_out_first"] = {"a": None}
+    fake = RankResult(**{**res.__dict__, "stability": st})
+    assert "drop one metric: could not be checked (too few non-constant metrics)" in repr(fake)
+    st["leave_one_metric_out_first"] = {"a": None, "b": ("A",)}
+    fake = RankResult(**{**res.__dict__, "stability": st})
+    assert "not checked for a" in repr(fake)
+
+
+def test_repr_drop_candidate_wording():
+    from error_metrics.ranking import RankResult
+    res = _three(stability=True, seed=0)
+    st = dict(res.stability)
+    st["leave_one_candidate_out"] = {"A": {"order": ("C", "B"), "reversal": True},
+                                     "B": {"order": ("C", "A"), "reversal": False}}
+    fake = RankResult(**{**res.__dict__, "stability": st})
+    assert "at least one pair of the others swaps when 'A' is dropped" in repr(fake)
+
+
+def test_repr_hidden_share_reported():
+    from error_metrics.ranking import RankResult
+    names = [f"c{i}" for i in range(7)]
+    table = {c: {"a": float(i + 1), "b": float(7 - i), "c": 1.0 + (i % 3)} for i, c in enumerate(names)}
+    res = rank_table(table, ideals=IDL3, stability=True, seed=0, n_draws=10)
+    st = {k: v for k, v in res.stability.items()}
+    p = {c: 0.0 for c in names}
+    p.update({"c0": 0.5, "c1": 0.3, "c2": 0.1, "c3": 0.05, "c4": 0.03, "c5": 0.02, "c6": 0.004})
+    st["weights"] = {**dict(res.stability["weights"]), "p_rank1": p}
+    fake = RankResult(**{**res.__dict__, "stability": st})
+    assert "and 2 more (up to 2%)" in repr(fake)
+    assert "'c0' 50%" in repr(fake)

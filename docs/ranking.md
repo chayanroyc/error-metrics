@@ -48,7 +48,15 @@ It is opt-in because it costs more and, with random weights, depends on `seed`.
 
 ## Reading the printout
 
-`print(result)` shows the ranking table, then a short summary: whether any candidate is beaten on every metric (or one candidate is at least as good as all others), and, when `stability=True`, how often each candidate is first under shaken weights (or the weight intervals for 2 metrics), who is first by each method, whether dropping one metric or one candidate changes the winner or the order. Lines for checks that were not computed are left out, and without `stability=True` the summary says so. Lists of more than 5 names are cut to "and N more". The full numbers are in `result.stability` and `result.dominance`.
+`print(result)` shows the ranking table, then a short summary. Candidate names are quoted so names containing "and" or commas stay clear.
+
+- **Dominance.** Either one candidate "is at least as good as every other candidate on every metric", or lists of candidates "matched or beaten on every metric" by others (no worse anywhere, worse on at least one), or "no candidate is beaten on every metric". If any metric has weight 0, the text says "weighted metric", because only metrics with positive weight count.
+- **First under shaken weights.** Share of random weight sets in which each candidate is first, as whole percentages ("<1%" and ">99%" for the extremes, rounding half up). Ties count for each tied candidate, so shares can add to more than 100%, and the line says so. With 2 metrics it prints the weight intervals where each candidate is first. With 1 metric it says there is nothing to shake.
+- **First by method.** Who is first under mean rank, TOPSIS and compromise.
+- **Drop one metric.** Whether the set of first-place candidates changes when a metric is removed (3 or more metrics). Metrics that cannot be checked are named.
+- **Drop one candidate.** Whether at least one pair of the others swaps order when a candidate is removed (3 or more candidates).
+
+Lines for checks that were not computed are left out, and without `stability=True` the summary says so. Lists of more than 5 names are cut to "and N more", with the largest hidden share. The full numbers are in `result.stability` and `result.dominance`.
 
 ## Planned
 

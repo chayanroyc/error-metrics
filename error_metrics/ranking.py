@@ -104,12 +104,28 @@ def _freeze(value):
     return value
 
 
-def _join(names, sep=", ", limit=5):
-    """Join names, showing at most ``limit`` and then 'and N more'."""
+def _q(name) -> str:
+    return repr(str(name))
+
+
+def _list(names, limit=5):
+    """'A, B and C'; at most ``limit`` names, then 'and N more'."""
     names = [str(n) for n in names]
-    if len(names) <= limit:
-        return sep.join(names)
-    return ", ".join(names[:limit]) + f" and {len(names) - limit} more"
+    if len(names) > limit:
+        return ", ".join(names[:limit]) + f" and {len(names) - limit} more"
+    if len(names) < 2:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _pct(p: float) -> str:
+    if p <= 0:
+        return "0%"
+    if p < 0.005:
+        return "<1%"
+    if 0.995 <= p < 1:
+        return ">99%"
+    return f"{int(math.floor(100 * p + 0.5))}%"
 
 
 @dataclass(frozen=True, repr=False)
@@ -174,18 +190,73 @@ class RankResult:
         """Short plain-English lines on dominance and stability for the repr."""
         lines = []
         dom = self.dominance
+        wt = "weighted metric" if any(v == 0 for v in self.weights.values()) else "metric"
         if dom["dominator"] is not None:
-            lines.append(f"  dominance: {dom['dominator']} is at least as good as every other "
-                         f"candidate on every metric")
+            lines.append(f"  dominance: {_q(dom['dominator'])} is at least as good as every other "
+                         f"candidate on every {wt}")
         else:
-            beaten = [f"{c} is beaten on every metric by {_join(by)}"
+            beaten = [f"{_q(c)} is matched or beaten on every {wt} by {_list([_q(x) for x in by])}, "
+                      f"and beaten on at least one by each"
                       for c, by in dom["dominated_by"].items() if by]
-            lines.append("  dominance: " + ("; ".join(beaten) if beaten
-                                            else "no candidate is beaten on every metric"))
+            if len(beaten) > 5:
+                text = "; ".join(beaten[:5]) + f"; and {len(beaten) - 5} more"
+            else:
+                text = "; ".join(beaten)
+            lines.append("  dominance: " + (text if beaten else "no candidate is beaten on every "
+                                            f"{wt}"))
         st = self.stability
         if st is None:
             lines.append("  stability: not computed (pass stability=True)")
             return lines
+        lines.append("  stability:")
+        w = st["weights"]
+        if w["mode"] == "dirichlet":
+            ranked = sorted(self.order, key=lambda c: -w["p_rank1"][c])
+            shown = [f"{_q(c)} {_pct(w['p_rank1'][c])}" for c in ranked[:5]]
+            text = ", ".join(shown[:-1]) + " and " + shown[-1] if len(shown) > 1 else shown[0]
+            hidden = ranked[5:]
+            if hidden:
+                top = max(w["p_rank1"][c] for c in hidden)
+                text += f" and {len(hidden)} more" + (f" (up to {_pct(top)})" if top > 0 else "")
+            extra = "; ties count for each tied candidate" if sum(w["p_rank1"].values()) > 1 + 1e-9 else ""
+            lines.append(f"    first under shaken weights: {text}  ({w['n_draws']} draws{extra})")
+        elif w["mode"] == "sweep":
+            parts = [f"{_q(c)} for {lo:.2f}-{hi:.2f}" for c in self.order
+                     for lo, hi in w["rank1_intervals"][c]]
+            lines.append(f"    first by weight on {w['sweep_metric']}: " + "; ".join(parts))
+        else:
+            lines.append("    weights: only one metric, nothing to shake")
+        agree = st["method_agreement"]["first_by_method"]
+        lines.append("    first by method: " + "; ".join(
+            f"{m} {_list([_q(c) for c in agree[m]]) if agree[m] else 'none'}" for m in agree))
+        base = {c for c in self.order if self.ranks[c] == 1}
+        loo = st["leave_one_metric_out_first"]
+        if loo is not None:
+            skipped = [m for m, v in loo.items() if v is None]
+            if len(skipped) == len(loo):
+                text = "could not be checked (too few non-constant metrics)"
+            else:
+                moved = {}
+                for metric, first in loo.items():
+                    if first is not None and set(first) != base:
+                        moved.setdefault(tuple(first), []).append(metric)
+                if moved:
+                    text = "; ".join(
+                        f"winner changes when {_list(ms)} {'is' if len(ms) == 1 else 'are'} dropped "
+                        f"(to {'a tie of ' if len(fs) > 1 else ''}{_list([_q(c) for c in fs])})"
+                        for fs, ms in moved.items())
+                else:
+                    text = "winner does not change"
+                if skipped:
+                    text += f"; not checked for {_list(skipped)} (too few non-constant metrics)"
+            lines.append("    drop one metric: " + text)
+        loc = st["leave_one_candidate_out"]
+        if loc is not None:
+            rev = [_q(c) for c, v in loc.items() if v is not None and v["reversal"]]
+            lines.append("    drop one candidate: " + (
+                f"at least one pair of the others swaps when {_list(rev)} is dropped" if rev
+                else "no order reversals"))
+        return lines
         lines.append("  stability:")
         w = st["weights"]
         if w["mode"] == "dirichlet":
@@ -572,18 +643,22 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
 
     # 3. leave one metric out
     if k >= 3:
-        loo = {}
+        loo, loo_first = {}, {}
         for j, mname in enumerate(metric_names):
             keep = [i for i in range(k) if i != j]
             s, h = _evaluate(D[:, keep], w[keep], method, normalization, p)
             if s is None:
                 loo[mname] = None
+                loo_first[mname] = None
                 continue
             g = s if h else -s
             loo[mname] = tuple(names[i] for i in np.argsort(-g, kind="stable"))
+            loo_first[mname] = tuple(c for c, rk in zip(names, _rank_min(g, True)) if rk == 1)
         out["leave_one_metric_out"] = loo
+        out["leave_one_metric_out_first"] = loo_first
     else:
         out["leave_one_metric_out"] = None
+        out["leave_one_metric_out_first"] = None
 
     # 4. leave one candidate out (rank reversal check)
     base_good = scores if higher else -scores

@@ -265,10 +265,11 @@ class ErrorSourcesResult:
             return f"{steps * val:+g}" if signed else f"{steps * val:g}"
         return f"{steps:+d}" if signed else f"{steps:d}"
 
-    def _unit(self):
+    def _unit(self, steps=None):
+        """The unit after a number; ``steps=1`` gives the singular "step" when no time_step was given."""
         if self.step is not None:
             return " " + (self.step[1] or "time units")
-        return " steps"
+        return " step" if steps is not None and abs(steps) == 1 else " steps"
 
     def __repr__(self) -> str:
         sh, pt = self.shares, self.parts
@@ -282,17 +283,15 @@ class ErrorSourcesResult:
                 rows.append(("timing:", f"no shift found (tested up to {self.max_lag} steps); 0%"))
             else:
                 lo, hi = self.lag_range
-                rows.append(("timing:", f"can't tell if there is a timing shift (likely range {self._dur(lo, True)} to {self._dur(hi, True)}{self._unit()}); lag 0 is used for the split; 0%"))
+                rows.append(("timing:", f"can't tell if there is a timing shift (bootstrap range {self._dur(lo, True)} to {self._dur(hi, True)}{self._unit()} includes 0); lag 0 is used for the split; 0%"))
         else:
             side = "late" if self.lag > 0 else "early"
-            if self.step is not None:
-                head = f"about {self._dur(abs(self.lag))}{self._unit()} {side}"
-            else:
-                head = f"model {side} by {abs(self.lag)} step{'s' if abs(self.lag) != 1 else ''}"
+            head = f"model {self._dur(abs(self.lag))}{self._unit(self.lag)} {side}"
             rng_text = ""
             if self.lag_range is not None:
                 a, b = sorted(abs(v) for v in self.lag_range)
-                rng_text = (f" (likely {self._dur(a)}{self._unit()} only)" if a == b else f" (likely {self._dur(a)} to {self._dur(b)}{self._unit()})")
+                rng_text = (f" (bootstrap range {self._dur(a)}{self._unit(a)})" if a == b
+                            else f" (bootstrap range {self._dur(a)} to {self._dur(b)}{self._unit()})")
             rows.append(("timing:", f"{head}{rng_text}; removes {_pct(sh['displacement'])} of the error"))
         if math.isnan(sh["bias"]):
             rows.append(("bias:", "undefined"))

@@ -52,7 +52,7 @@ A non-zero lag is used for the split only if all of the following hold.
 - k* is not at the edge of the search (k* = +-L with a gain of at least 5 percent). The result then has `lag_at_edge=True`, `best_lag` holds k*, the printout says "the true lag may be larger, widen max_lag", and lag 0 is used.
 - The accepted shift lowers the plain MSE (otherwise lag 0, so displacement is never negative).
 
-When the range includes 0 the printout says "can't tell if there is a timing shift (likely range a to b ...)" and lag 0 is used. `n_boot=0` skips the bootstrap; the 5 percent rule then decides alone. `seed` (int or `numpy.random.Generator`) makes the range reproducible. `lag_sign_share` is the share of resamples whose best shift has the sign of k*. Runtime for n = 1440, max_lag = 6, n_boot = 500: about 0.004 s; memory about N * (2 * max_lag + 1) numbers.
+When the range includes 0 the printout says "can't tell if there is a timing shift (bootstrap range a to b ... includes 0)" and lag 0 is used. `n_boot=0` skips the bootstrap; the 5 percent rule then decides alone. `seed` (int or `numpy.random.Generator`) makes the range reproducible. `lag_sign_share` is the share of resamples whose best shift has the sign of k*. Runtime for n = 1440, max_lag = 6, n_boot = 500: about 0.004 s; memory about N * (2 * max_lag + 1) numbers.
 
 ## Assumptions and limits
 

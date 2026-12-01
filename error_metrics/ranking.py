@@ -8,11 +8,11 @@ the stability checks.
 Three methods are offered, all on the distance of each metric value from its
 perfect value (lower is better):
 
-* ``"meanrank"``: rank the candidates on each metric, then take the weighted
+* ``"mean_rank"``: rank the candidates on each metric, then take the weighted
   mean rank. Magnitudes are ignored, so one very bad candidate cannot squeeze
   the others together.
 * ``"topsis"``: discrete TOPSIS of Hwang and Yoon (1981).
-* ``"compromise"``: weighted L-p distance from the perfect point.
+* ``"distance_to_perfect"``: weighted L-p distance from the perfect point.
 """
 
 import math
@@ -37,7 +37,7 @@ from .core import (
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
-_METHODS = ("meanrank", "topsis", "compromise")
+_METHODS = ("mean_rank", "topsis", "distance_to_perfect")
 _NORMALIZATIONS = ("vector", "max", "minmax")
 _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
 
@@ -128,7 +128,7 @@ def _pct(p: float) -> str:
     return f"{int(math.floor(100 * p + 0.5))}%"
 
 
-_METHOD_LABELS = {"meanrank": "averaging ranks", "topsis": "TOPSIS", "compromise": "distance-to-perfect"}
+_METHOD_LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_perfect": "distance to perfect"}
 
 
 class RankGrid:
@@ -136,7 +136,7 @@ class RankGrid:
 
     Attributes:
         candidates: row labels, best first by the result's own method.
-        columns: metric names, then "averaging ranks", "TOPSIS", "distance-to-perfect".
+        columns: metric names, then "mean rank", "TOPSIS", "distance to perfect".
         ranks: 2-D integer array (candidates x columns), 1 is best, ties share the
             lower rank. Read-only.
         n_metrics: how many leading columns are metrics.
@@ -185,12 +185,12 @@ class RankResult:
     Attributes:
         order: candidate names, best first (ties keep the input order).
         scores: the method's score per candidate. Lower is better when
-            ``higher_is_better`` is False (mean rank, compromise), higher is
+            ``higher_is_better`` is False (mean rank, distance to perfect), higher is
             better for TOPSIS closeness.
         ranks: rank per candidate, 1 is best; tied candidates share the lower
             rank (1, 1, 3).
         higher_is_better: direction of ``scores``.
-        method: ``"meanrank"``, ``"topsis"`` or ``"compromise"``.
+        method: ``"mean_rank"``, ``"topsis"`` or ``"distance_to_perfect"``.
         normalization: ``"vector"``, ``"max"``, ``"minmax"``, or None for mean
             rank, which does not use one.
         weights: weight per metric actually used (sum 1). Metrics dropped for
@@ -201,13 +201,13 @@ class RankResult:
             "dominated_by": {candidate: names}}. A dominator is at least as
             good as every other candidate on every metric with positive weight
             and better on one against each. With positive weights it is first
-            by mean rank, TOPSIS and compromise with finite p; with p=inf it
+            by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it
             is never ranked below the candidates it dominates but can tie.
         stability: None unless requested, else a nested read-only mapping.
         notes: plain-English remarks about choices made and data dropped.
-        p: the exponent used by ``"compromise"``, else None.
+        p: the exponent used by ``"distance_to_perfect"``, else None.
         method_ranks: {method: {candidate: rank}} for all three methods
-            (``"meanrank"``, ``"topsis"``, ``"compromise"``), computed with this
+            (``"mean_rank"``, ``"topsis"``, ``"distance_to_perfect"``), computed with this
             result's weights, normalization and p. ``method_ranks[method]``
             equals ``ranks``. None only if the result was built by hand.
     """
@@ -231,8 +231,8 @@ class RankResult:
         """Ranks of every candidate on every metric and under every method.
 
         Rows follow ``order`` (best first). Columns are the metrics (those in
-        ``weights``, including any with weight 0), then ``"averaging ranks"``,
-        ``"TOPSIS"`` and ``"distance-to-perfect"``. In every column 1 is best
+        ``weights``, including any with weight 0), then ``"mean rank"``,
+        ``"TOPSIS"`` and ``"distance to perfect"``. In every column 1 is best
         and tied candidates share the lower rank (1, 1, 3). A metric column
         ranks candidates by distance from the perfect value on that metric
         alone. See ``plot_ranks`` to draw it.
@@ -327,7 +327,7 @@ class RankResult:
         rows.append((label, text))
 
         agree = st["method_agreement"]["first_by_method"]
-        names = {"meanrank": "averaging ranks", "topsis": "TOPSIS", "compromise": "distance-to-perfect"}
+        names = _METHOD_LABELS
         groups = {}
         for m, first in agree.items():
             groups.setdefault(tuple(first), []).append(names[m])
@@ -595,11 +595,11 @@ def _normalize(D: np.ndarray, how: str) -> np.ndarray:
 
 def _scorer(D: np.ndarray, method: str, normalization: str, p: float):
     """Return (function weights -> scores, higher_is_better) for non-constant D."""
-    if method == "meanrank":
+    if method == "mean_rank":
         R = _avg_ranks(D)
         return (lambda w: R @ w), False
     N = _normalize(D, normalization)
-    if method == "compromise":
+    if method == "distance_to_perfect":
         if np.isinf(p):
             return (lambda w: (N * w).max(axis=1)), False
         return (lambda w: (N ** p @ w) ** (1.0 / p)), False
@@ -833,7 +833,7 @@ def _to_sequence(value):
     return None
 
 
-def rank_table(scores, metrics=None, method="meanrank", normalization="vector", weights=None,
+def rank_table(scores, metrics=None, method="mean_rank", normalization="vector", weights=None,
                ideals=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
                p=2.0) -> RankResult:
     """Rank candidates from a table of metric values.
@@ -849,9 +849,9 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
             total-first decompositions). The last element of ``PeakTiming`` is a
             count and is rejected. Metrics without a perfect value (STD, MEAN,
             MEDIAN, IQR, Gini) and custom metrics need ``ideals``.
-        method: ``"meanrank"`` (default), ``"topsis"`` or ``"compromise"``.
+        method: ``"mean_rank"`` (default), ``"topsis"`` or ``"distance_to_perfect"``.
         normalization: ``"vector"`` (default), ``"max"`` or ``"minmax"``, used by
-            TOPSIS and compromise. Mean rank does not use it.
+            TOPSIS and distance to perfect. Mean rank does not use it.
         weights: None for equal weights, or {metric: weight >= 0} for every
             metric; they are scaled to sum to 1.
         ideals: {metric: perfect value} to supply or override perfect values.
@@ -863,7 +863,7 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
         n_draws: number of random weight sets for the weight check (3 or more
             metrics).
         seed: int or numpy Generator for the random weights.
-        p: exponent of ``"compromise"`` (1 or more, ``np.inf`` allowed). For
+        p: exponent of ``"distance_to_perfect"`` (1 or more, ``np.inf`` allowed). For
             finite p the score is (sum_j w_j * N_ij^p)^(1/p) with N the
             normalized distances; for ``np.inf`` it is the weighted Chebyshev
             form max_j (w_j * N_ij).
@@ -997,13 +997,13 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
     if dom["dominator"] is not None and positive.sum() >= 2:
         notes.append(f"{dom['dominator']!r} is at least as good as every other candidate on every metric with "
                      f"positive weight and better on one. With positive weights it is first by mean rank, "
-                     f"TOPSIS and compromise with finite p; with p=inf it is never below the candidates it "
+                     f"TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it "
                      f"dominates but can tie with them.")
     notes.extend(_redundancy_notes(specs))
-    if method == "meanrank":
+    if method == "mean_rank":
         notes.append("Mean rank ignores how far apart candidates are; normalization is not used.")
-    elif method in ("topsis", "compromise"):
-        notes.append("TOPSIS and compromise scale each metric by the candidate pool, so adding or removing a "
+    elif method in ("topsis", "distance_to_perfect"):
+        notes.append("TOPSIS and distance to perfect scale each metric by the candidate pool, so adding or removing a "
                      "candidate (especially a very bad one) can change the order of the others.")
 
     method_ranks = {}
@@ -1028,19 +1028,19 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
         ranks=_freeze({c: int(ranks[i]) for i, c in enumerate(names)}),
         higher_is_better=bool(higher),
         method=method,
-        normalization=None if method == "meanrank" else normalization,
+        normalization=None if method == "mean_rank" else normalization,
         weights=_freeze({mn: float(w[j]) for j, mn in enumerate(metric_names)}),
         raw=_freeze(table(raw)),
         distances=_freeze(table(D)),
         dominance=_freeze(dom),
         stability=None if stab is None else _freeze(stab),
         notes=tuple(notes),
-        p=float(p) if method == "compromise" else None,
+        p=float(p) if method == "distance_to_perfect" else None,
         method_ranks=_freeze(method_ranks),
     )
 
 
-def rank(observations, candidates, metrics, method="meanrank", normalization="vector", weights=None,
+def rank(observations, candidates, metrics, method="mean_rank", normalization="vector", weights=None,
          metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
          p=2.0, ideals=None) -> RankResult:
     """Score every candidate with library metrics and rank them.

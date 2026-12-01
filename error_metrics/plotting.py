@@ -9,7 +9,7 @@ def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
     """Draw the rank grid of a ranking as a heatmap.
 
     Rows are candidates (best first), columns are the metrics followed by the
-    three combining methods (averaging ranks, TOPSIS, distance-to-perfect). Each
+    three combining methods (mean rank, TOPSIS, distance to perfect). Each
     cell holds a rank; 1 is best and is drawn darkest. A thin gap separates the
     metric columns from the method columns. The idea follows Figure 8 of Gomez
     et al. (2024, Int. J. Climatol. 44:4907, doi 10.1002/joc.8619).

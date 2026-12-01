@@ -15,7 +15,7 @@ TABLE = {
     "B": {"MAE": 2.0, "RMSE": 2.0},
     "C": {"MAE": 3.0, "RMSE": 3.0},
 }
-LABELS = {"meanrank": "averaging ranks", "topsis": "TOPSIS", "compromise": "distance-to-perfect"}
+LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_perfect": "distance to perfect"}
 
 
 def col(grid, name):
@@ -27,11 +27,11 @@ def test_grid_values_by_hand():
     grid = rank_table(TABLE).rank_grid()
     assert isinstance(grid, RankGrid)
     assert grid.candidates == ("B", "A", "C")
-    assert grid.columns == ("MAE", "RMSE", "averaging ranks", "TOPSIS", "distance-to-perfect")
+    assert grid.columns == ("MAE", "RMSE", "mean rank", "TOPSIS", "distance to perfect")
     assert grid.n_metrics == 2
     assert col(grid, "MAE") == {"A": 1, "B": 2, "C": 3}
     assert col(grid, "RMSE") == {"A": 3, "B": 1, "C": 2}
-    assert col(grid, "averaging ranks") == {"B": 1, "A": 2, "C": 3}
+    assert col(grid, "mean rank") == {"B": 1, "A": 2, "C": 3}
     assert grid.ranks.shape == (3, 5)
     assert grid.ranks.dtype.kind == "i"
 
@@ -51,13 +51,13 @@ def test_ties_share_lowest_rank():
     assert col(grid, "y") == {"A": 2, "B": 1, "C": 3}
 
 
-@pytest.mark.parametrize("method", ["meanrank", "topsis", "compromise"])
+@pytest.mark.parametrize("method", ["mean_rank", "topsis", "distance_to_perfect"])
 def test_main_method_column_equals_ranks(method):
     res = rank_table(TABLE, method=method)
     assert col(res.rank_grid(), LABELS[method]) == dict(res.ranks)
 
 
-@pytest.mark.parametrize("main", ["meanrank", "topsis", "compromise"])
+@pytest.mark.parametrize("main", ["mean_rank", "topsis", "distance_to_perfect"])
 @pytest.mark.parametrize("normalization", ["vector", "minmax"])
 def test_method_columns_match_rank_table(main, normalization):
     table = {"A": {"MAE": 1.0, "RMSE": 4.0, "R": 0.9}, "B": {"MAE": 2.0, "RMSE": 2.0, "R": 0.5},
@@ -71,7 +71,7 @@ def test_method_columns_match_rank_table(main, normalization):
 def test_method_ranks_stored_without_stability():
     res = rank_table(TABLE)
     assert res.stability is None
-    assert set(res.method_ranks) == {"meanrank", "topsis", "compromise"}
+    assert set(res.method_ranks) == {"mean_rank", "topsis", "distance_to_perfect"}
 
 
 def test_zero_weight_metric_keeps_its_column_but_not_the_ranking():
@@ -100,7 +100,7 @@ def test_as_rows_and_csv(tmp_path):
 
 
 def test_rank_result_repr_is_unchanged_by_the_grid():
-    assert "averaging ranks" not in repr(rank_table(TABLE))
+    assert "mean rank" not in repr(rank_table(TABLE))
 
 
 def test_import_does_not_load_matplotlib():

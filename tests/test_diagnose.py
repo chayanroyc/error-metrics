@@ -66,8 +66,8 @@ def test_pure_lag_recovered_with_right_sign():
         assert r.lag_label == f"{k} h"
         assert r.lag_gain > 0.9
     text = repr(error_sources(o, _late(o, 2), max_lag=6, time_step="30 min"))
-    assert "about 60 min late (likely 60 min only)" in text
-    assert "model early by 3 steps" in repr(error_sources(o, _late(o, -3), max_lag=6))
+    assert "model 60 min late (bootstrap range 60 min)" in text
+    assert "model 3 steps early" in repr(error_sources(o, _late(o, -3), max_lag=6))
 
 
 def test_pure_bias_pure_amplitude():
@@ -298,7 +298,7 @@ def test_repr_is_plain_language():
     o, rng = _series(seed=16)
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
     text = repr(error_sources(o, p, max_lag=6, time_step="1 h"))
-    for word in ("timing:", "bias:", "amplitude:", "non-linearity:", "random:", "outliers:", "about 2 h late", "too flat"):
+    for word in ("timing:", "bias:", "amplitude:", "non-linearity:", "random:", "outliers:", "model 2 h late", "too flat"):
         assert word in text
     assert "—" not in text
 
@@ -370,7 +370,7 @@ def test_noisy_true_lag_is_accepted_with_a_range_around_it():
     assert 0 < lo <= 2 <= hi
     assert r.lag_sign_share > 0.9
     text = repr(r)
-    assert "about 2 h late (likely" in text and "of the error" in text
+    assert "model 2 h late (bootstrap range" in text and "of the error" in text
 
 
 def test_bootstrap_reproducible_with_seed_and_generator():
@@ -418,9 +418,9 @@ def test_bootstrap_with_missing_values():
 def test_time_step_labels_range_in_units():
     o, _ = _series(seed=24)
     r = error_sources(o, _late(o, 3), max_lag=6, time_step="30 min", seed=0)
-    assert "about 90 min late" in repr(r)
+    assert "model 90 min late" in repr(r)
     r0 = error_sources(o, _late(o, 3), max_lag=6, seed=0)
-    assert "model late by 3 steps" in repr(r0)
+    assert "model 3 steps late" in repr(r0)
 
 
 def test_skipped_timing_paths_report_max_lag_none_and_reasons():

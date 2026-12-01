@@ -22,7 +22,7 @@ def test_exports():
     assert error_metrics.RankResult is RankResult
 
 
-def test_meanrank_by_hand():
+def test_mean_rank_by_hand():
     # Ranks on MAE: A1 B2 C3. Ranks on RMSE: A3 B1 C2. Mean ranks: A 2, B 1.5, C 2.5.
     res = rank_table(TABLE)
     assert res.scores == {"A": 2.0, "B": 1.5, "C": 2.5}
@@ -32,7 +32,7 @@ def test_meanrank_by_hand():
     assert res.normalization is None
 
 
-def test_meanrank_weighted_and_ties():
+def test_mean_rank_weighted_and_ties():
     res = rank_table(TABLE, weights={"MAE": 3, "RMSE": 1})
     assert res.weights == {"MAE": 0.75, "RMSE": 0.25}
     assert res.scores["A"] == pytest.approx(0.75 * 1 + 0.25 * 3)
@@ -69,23 +69,23 @@ def test_topsis_matches_independent_formula_on_random_data():
         assert res.scores[f"c{i}"] == pytest.approx(dm[i] / (dp[i] + dm[i]))
 
 
-def test_compromise_by_hand():
+def test_distance_to_perfect_by_hand():
     # max normalization: MAE [1/3, 2/3, 1], RMSE [1, 1/2, 3/4]; p = 2, weights 0.5.
-    res = rank_table(TABLE, method="compromise", normalization="max")
+    res = rank_table(TABLE, method="distance_to_perfect", normalization="max")
     assert res.scores["A"] == pytest.approx(math.sqrt(0.5 * (1 / 9 + 1)))
     assert res.scores["B"] == pytest.approx(math.sqrt(0.5 * (4 / 9 + 0.25)))
     assert res.scores["C"] == pytest.approx(math.sqrt(0.5 * (1 + 0.5625)))
     assert res.order == ("B", "A", "C")
     assert res.p == 2.0
-    p1 = rank_table(TABLE, method="compromise", normalization="max", p=1)
+    p1 = rank_table(TABLE, method="distance_to_perfect", normalization="max", p=1)
     assert p1.scores["A"] == pytest.approx(0.5 * (1 / 3 + 1))
-    inf = rank_table(TABLE, method="compromise", normalization="max", p=np.inf)
+    inf = rank_table(TABLE, method="distance_to_perfect", normalization="max", p=np.inf)
     assert inf.scores["A"] == pytest.approx(0.5)   # max(0.5 * 1/3, 0.5 * 1)
     assert inf.scores["B"] == pytest.approx(1 / 3)  # max(0.5 * 2/3, 0.5 * 1/2)
 
 
 def test_minmax_normalization():
-    res = rank_table(TABLE, method="compromise", normalization="minmax", p=1)
+    res = rank_table(TABLE, method="distance_to_perfect", normalization="minmax", p=1)
     # MAE (D - 1) / 2 = [0, .5, 1]; RMSE (D - 2) / 2 = [1, 0, .5]
     assert res.scores["A"] == pytest.approx(0.5)
     assert res.scores["B"] == pytest.approx(0.25)
@@ -95,13 +95,13 @@ def test_minmax_normalization():
 def test_identical_candidates_tie():
     table = {"A": {"MAE": 1.0, "RMSE": 2.0}, "B": {"MAE": 1.0, "RMSE": 2.0},
              "C": {"MAE": 5.0, "RMSE": 6.0}}
-    for method in ("meanrank", "topsis", "compromise"):
+    for method in ("mean_rank", "topsis", "distance_to_perfect"):
         res = rank_table(table, method=method)
         assert res.ranks["A"] == res.ranks["B"] == 1
         assert res.ranks["C"] == 3
 
 
-@pytest.mark.parametrize("method", ["meanrank", "topsis", "compromise"])
+@pytest.mark.parametrize("method", ["mean_rank", "topsis", "distance_to_perfect"])
 @pytest.mark.parametrize("normalization", ["vector", "max", "minmax"])
 def test_dominance_implies_rank_one(method, normalization):
     rng = np.random.default_rng(11)
@@ -161,7 +161,7 @@ def test_rank_equals_rank_table_on_get_metrics_output():
     cands = {"good": obs + rng.normal(0, 0.5, 150), "biased": obs * 1.3 + 1, "noisy": obs + rng.normal(0, 3, 150)}
     names = ["KGEdp", "KendallTau", "MAE"]
     table = {k: ErrorMetrics(v, obs).get_metrics(names) for k, v in cands.items()}
-    for method in ("meanrank", "topsis", "compromise"):
+    for method in ("mean_rank", "topsis", "distance_to_perfect"):
         a = rank(obs, cands, names, method=method)
         b = rank_table(table, names, method=method)
         assert a.order == b.order
@@ -226,7 +226,7 @@ def test_method_agreement_and_leave_one_out():
     ideals = {f"m{j}": 0.0 for j in range(4)}
     res = rank_table(table, ideals=ideals, stability=True, seed=1)
     agree = res.stability["method_agreement"]["spearman"]
-    assert set(agree) == {"meanrank vs topsis", "meanrank vs compromise", "topsis vs compromise"}
+    assert set(agree) == {"mean_rank vs topsis", "mean_rank vs distance_to_perfect", "topsis vs distance_to_perfect"}
     assert all(-1.0 <= v <= 1.0 for v in agree.values())
     assert set(res.stability["leave_one_metric_out"]) == {"m0", "m1", "m2", "m3"}
     assert all(len(o) == 5 for o in res.stability["leave_one_metric_out"].values())
@@ -243,12 +243,12 @@ def test_leave_one_metric_out_needs_three_metrics():
 
 
 def test_rank_reversal_detected():
-    # Classic reversal under max-normalization compromise when a candidate is removed.
+    # Classic reversal under max-normalization distance to perfect when a candidate is removed.
     table = {
         "A": {"x": 1.0, "y": 8.0}, "B": {"x": 4.0, "y": 4.0}, "C": {"x": 8.0, "y": 1.0},
         "D": {"x": 100.0, "y": 100.0},
     }
-    res = rank_table(table, method="compromise", normalization="max", ideals={"x": 0.0, "y": 0.0},
+    res = rank_table(table, method="distance_to_perfect", normalization="max", ideals={"x": 0.0, "y": 0.0},
                      stability=True)
     loc = res.stability["leave_one_candidate_out"]
     assert all(isinstance(v["reversal"], bool) for v in loc.values())
@@ -483,7 +483,7 @@ def test_no_warning_noise_on_clean_run():
 
 # ---- review fixes -----------------------------------------------------------
 
-@pytest.mark.parametrize("method", ["compromise", "topsis"])
+@pytest.mark.parametrize("method", ["distance_to_perfect", "topsis"])
 def test_tiny_distances_are_not_tied(method):
     res = rank_table({"a": {"M": 1e-14}, "b": {"M": 5e-14}, "c": {"M": 1.0}}, ["M"], ideals={"M": 0.0},
                      method=method)
@@ -505,7 +505,7 @@ def test_rank_accepts_ideals():
 
 def test_chebyshev_is_weighted_max():
     D = np.array([[1.0, 4.0], [2.0, 2.0], [3.0, 3.0]])
-    res = rank_table(TABLE, method="compromise", normalization="max", p=np.inf,
+    res = rank_table(TABLE, method="distance_to_perfect", normalization="max", p=np.inf,
                      weights={"MAE": 0.8, "RMSE": 0.2})
     N = D / D.max(axis=0)
     expected = (N * np.array([0.8, 0.2])).max(axis=1)
@@ -535,12 +535,12 @@ def test_chebyshev_dominator_can_tie():
     table = {"a": {"x": 1.0, "y": 1.0, "z": 4.0}, "b": {"x": 2.0, "y": 2.0, "z": 4.0},
              "c": {"x": 3.0, "y": 3.0, "z": 1.0}}
     ideals = {"x": 0.0, "y": 0.0, "z": 0.0}
-    res = rank_table(table, ideals=ideals, method="compromise", normalization="max", p=np.inf)
+    res = rank_table(table, ideals=ideals, method="distance_to_perfect", normalization="max", p=np.inf)
     assert res.dominance["dominated_by"]["b"] == ("a",)
     assert res.scores["a"] == pytest.approx(1 / 3)
     assert res.scores["b"] == pytest.approx(1 / 3)
     assert res.ranks["a"] == res.ranks["b"] == 1
-    finite = rank_table(table, ideals=ideals, method="compromise", normalization="max", p=2)
+    finite = rank_table(table, ideals=ideals, method="distance_to_perfect", normalization="max", p=2)
     assert finite.ranks["a"] < finite.ranks["b"]
 
 
@@ -676,12 +676,12 @@ def test_repr_one_metric_wording():
 def test_repr_methods_grouped_in_plain_words():
     res = rank_table(MIRROR, ideals=IDL2, stability=True)
     line = _line(repr(res), "other ranking methods")
-    assert "averaging ranks, TOPSIS and distance-to-perfect all pick 'X' and 'Y'" in line
+    assert "mean rank, TOPSIS and distance to perfect all pick 'X' and 'Y'" in line
     fake = _with_stability(res, method_agreement={
-        "first_by_method": {"meanrank": ("X",), "topsis": ("Y",), "compromise": ("Y",)},
+        "first_by_method": {"mean_rank": ("X",), "topsis": ("Y",), "distance_to_perfect": ("Y",)},
         "spearman": {}, "note": ""})
     line = _line(repr(fake), "other ranking methods")
-    assert "averaging ranks picks 'X'; TOPSIS and distance-to-perfect pick 'Y'" in line
+    assert "mean rank picks 'X'; TOPSIS and distance to perfect pick 'Y'" in line
 
 
 def test_pct_helper():
@@ -746,10 +746,10 @@ def test_repr_drop_candidate_wording():
 
 
 def test_verdict_does_not_call_a_tied_dominator_the_clear_winner():
-    # With p=inf compromise a dominator can tie with a candidate it dominates.
+    # With p=inf distance to perfect a dominator can tie with a candidate it dominates.
     scores = {"A": {"x": 1, "y": 5}, "B": {"x": 2, "y": 5}, "C": {"x": 10, "y": 9}}
     for stability in (False, True):
-        r = rank_table(scores, ["x", "y"], method="compromise", p=np.inf,
+        r = rank_table(scores, ["x", "y"], method="distance_to_perfect", p=np.inf,
                        ideals={"x": 0, "y": 0}, stability=stability, seed=0)
         verdict = _line(str(r), "verdict:")
         assert "clear winner" not in verdict

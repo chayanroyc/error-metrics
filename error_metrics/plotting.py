@@ -5,7 +5,7 @@ import numpy as np
 __all__ = ["plot_ranks"]
 
 
-def plot_ranks(result, ax=None, cmap="viridis", annotate=True):
+def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
     """Draw the rank grid of a ranking as a heatmap.
 
     Rows are candidates (best first), columns are the metrics followed by the
@@ -52,7 +52,7 @@ def plot_ranks(result, ax=None, cmap="viridis", annotate=True):
             continue
         x_edges = np.concatenate([xs[lo:hi] - 0.5, [xs[hi - 1] + 0.5]])
         mesh = ax.pcolormesh(x_edges, np.arange(n_rows + 1) - 0.5, ranks[:, lo:hi],
-                             cmap=cm_, norm=norm, edgecolors="white", linewidth=1.0)
+                             cmap=cm_, norm=norm, edgecolors="0.8", linewidth=1.0)
     if annotate:
         for i in range(n_rows):
             for j in range(n_cols):

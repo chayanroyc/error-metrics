@@ -70,7 +70,7 @@ Lines for checks that were not computed are left out. Lists of more than 5 names
 - A method column is that method's full overall rank, computed with the weights, normalization and `p` of the result. The column of the method you chose equals `result.ranks`. The three sets of ranks are stored in `result.method_ranks` on every result, with or without `stability=True`.
 - Save it with `grid.to_csv("ranks.csv")`, or `np.savetxt("ranks.csv", grid.ranks, fmt="%d", delimiter=",")` for the numbers alone. `grid.as_rows()` gives a header row and one list per candidate.
 
-`plot_ranks(result, ax=None, cmap="viridis", annotate=True)` draws the grid as a heatmap (rank 1 darkest, rank number in each cell, a gap between the metric and method columns, a colourbar labelled "rank (1 = best)") and returns the matplotlib Axes. It never calls `plt.show()`. matplotlib is optional: `pip install "error-metrics[plot]"`; without it the call raises `ImportError`, and `import error_metrics` never loads matplotlib.
+`plot_ranks(result, ax=None, cmap="Blues_r", annotate=True)` draws the grid as a heatmap (rank 1 darkest, rank number in each cell, a gap between the metric and method columns, a colourbar labelled "rank (1 = best)") and returns the matplotlib Axes. It never calls `plt.show()`. matplotlib is optional: `pip install "error-metrics[plot]"`; without it the call raises `ImportError`, and `import error_metrics` never loads matplotlib.
 
 ![Rank grid for the README example](figures/rank_grid_example.png)
 

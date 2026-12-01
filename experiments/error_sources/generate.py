@@ -104,6 +104,10 @@ def _cases():
     # unrelated predictions (added with the chance-level lag test; rules fixed before it was implemented)
     add("trap_unrelated_smooth", "trap", [], lambda o, r, s: make_observations(int(r.integers(1, 10**9))), trap="unrelated")
     add("trap_unrelated_white", "trap", [], lambda o, r, s: r.normal(o.mean(), o.std(), o.size), trap="unrelated")
+    # true 2-step lag plus white noise (added with the bootstrap lag guard; rules fixed before it was implemented)
+    for z in (0.25, 0.5, 1.0):
+        add(f"noisy_lag2_{z}", "trap", ["displacement"], lambda o, r, s, z=z: delay(o, 2) + r.normal(0, z * s, o.size),
+            lag=2, trap="noisy_lag", report_only=(z == 1.0))
     add("trap_short_n100", "trap", ["displacement"], lambda o, r, s: delay(o, 2) + r.normal(0, 0.2 * s, o.size),
         lag=2, n=100, trap="short")
     return cases

@@ -104,6 +104,14 @@ def _freeze(value):
     return value
 
 
+def _join(names, sep=", ", limit=5):
+    """Join names, showing at most ``limit`` and then 'and N more'."""
+    names = [str(n) for n in names]
+    if len(names) <= limit:
+        return sep.join(names)
+    return ", ".join(names[:limit]) + f" and {len(names) - limit} more"
+
+
 @dataclass(frozen=True, repr=False)
 class RankResult:
     """Outcome of a ranking. All containers are read-only.
@@ -157,11 +165,61 @@ class RankResult:
         for c in self.order:
             lines.append(f"  {self.ranks[c]:>4}  {str(c):<{width}}  {self.scores[c]:.6g}")
         lines.append(f"  metrics: {', '.join(self.weights)}")
-        if self.dominance["dominator"] is not None:
-            lines.append(f"  {self.dominance['dominator']} dominates all others.")
+        lines.extend(self._summary_lines())
         if self.notes:
             lines.append(f"  {len(self.notes)} note(s): see .notes")
         return "\n".join(lines)
+
+    def _summary_lines(self):
+        """Short plain-English lines on dominance and stability for the repr."""
+        lines = []
+        dom = self.dominance
+        if dom["dominator"] is not None:
+            lines.append(f"  dominance: {dom['dominator']} is at least as good as every other "
+                         f"candidate on every metric")
+        else:
+            beaten = [f"{c} is beaten on every metric by {_join(by)}"
+                      for c, by in dom["dominated_by"].items() if by]
+            lines.append("  dominance: " + ("; ".join(beaten) if beaten
+                                            else "no candidate is beaten on every metric"))
+        st = self.stability
+        if st is None:
+            lines.append("  stability: not computed (pass stability=True)")
+            return lines
+        lines.append("  stability:")
+        w = st["weights"]
+        if w["mode"] == "dirichlet":
+            ranked = sorted(self.order, key=lambda c: -w["p_rank1"][c])
+            lines.append("    first under shaken weights: "
+                         + _join([f"{c} {round(100 * w['p_rank1'][c])}%" for c in ranked], ", ")
+                         + f"  ({w['n_draws']} draws)")
+        elif w["mode"] == "sweep":
+            parts = [f"{c} first for {w['sweep_metric']} weight {lo:.2f}-{hi:.2f}" for c in self.order
+                     for lo, hi in w["rank1_intervals"][c]]
+            lines.append("    " + "; ".join(parts))
+        agree = st["method_agreement"]["first_by_method"]
+        lines.append("    first by method: " + "; ".join(
+            f"{m} {_join(agree[m], ' and ') if agree[m] else 'none'}" for m in agree))
+        first = {c for c in self.order if self.ranks[c] == 1}
+        loo = st["leave_one_metric_out"]
+        if loo is not None:
+            moved = {}
+            for metric, order in loo.items():
+                if order is not None and order[0] not in first:
+                    moved.setdefault(order[0], []).append(metric)
+            if moved:
+                text = "; ".join(f"winner changes when {_join(ms, ' or ')} is dropped (to {c})"
+                                 for c, ms in moved.items())
+            else:
+                text = "winner does not change"
+            lines.append("    drop one metric: " + text)
+        loc = st["leave_one_candidate_out"]
+        if loc is not None:
+            rev = [c for c, v in loc.items() if v is not None and v["reversal"]]
+            lines.append("    drop one candidate: " + (
+                f"order of the others reverses when {_join(rev, ' or ')} is dropped" if rev
+                else "no order reversals"))
+        return lines
 
 
 # ---------------------------------------------------------------------------

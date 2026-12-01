@@ -46,6 +46,10 @@ It is opt-in because it costs more and, with random weights, depends on `seed`.
 - **Leave one metric out** (3 or more metrics). The order obtained when each metric is removed in turn. A winner that changes when one metric goes depends on that metric.
 - **Leave one candidate out** (3 or more candidates). Whether the relative order of the remaining candidates changes after one candidate is removed (a rank reversal; see Wang and Triantaphyllou 2008, doi 10.1016/j.omega.2005.12.003, who study it for ELECTRE methods). Mean rank can show it too, since ranks depend on the pool.
 
+## Reading the printout
+
+`print(result)` shows the ranking table, then a short summary: whether any candidate is beaten on every metric (or one candidate is at least as good as all others), and, when `stability=True`, how often each candidate is first under shaken weights (or the weight intervals for 2 metrics), who is first by each method, whether dropping one metric or one candidate changes the winner or the order. Lines for checks that were not computed are left out, and without `stability=True` the summary says so. Lists of more than 5 names are cut to "and N more". The full numbers are in `result.stability` and `result.dominance`.
+
 ## Planned
 
 Ranking over repeats (cross-validation folds, years, sites) is planned and is not in this version. When added, repeats that are folds of one dataset will not be treated as independent.

@@ -542,3 +542,58 @@ def test_chebyshev_dominator_can_tie():
     assert res.ranks["a"] == res.ranks["b"] == 1
     finite = rank_table(table, ideals=ideals, method="compromise", normalization="max", p=2)
     assert finite.ranks["a"] < finite.ranks["b"]
+
+
+# ---- repr summary -----------------------------------------------------------
+
+def _three(**kw):
+    table = {"A": {"a": 3.0, "b": 3.0, "c": 3.0}, "B": {"a": 2.0, "b": 2.0, "c": 2.0},
+             "C": {"a": 1.0, "b": 1.5, "c": 1.2}}
+    return rank_table(table, ideals={"a": 0.0, "b": 0.0, "c": 0.0}, **kw)
+
+
+def test_repr_without_stability():
+    text = repr(_three())
+    assert text == str(_three())
+    assert "dominance: C is at least as good as every other candidate on every metric" in text
+    assert "stability: not computed (pass stability=True)" in text
+    assert "note(s): see .notes" in text
+
+
+def test_repr_with_stability_and_dominated():
+    table = {"A": {"a": 3.0, "b": 3.0, "c": 1.0}, "B": {"a": 2.0, "b": 2.0, "c": 2.0},
+             "C": {"a": 1.0, "b": 1.5, "c": 3.0}, "D": {"a": 4.0, "b": 4.0, "c": 4.0}}
+    res = rank_table(table, ideals={"a": 0.0, "b": 0.0, "c": 0.0}, stability=True, seed=0, n_draws=100)
+    text = repr(res)
+    assert "dominance: D is beaten on every metric by A, B, C" in text
+    assert "  stability:\n" in text
+    assert "(100 draws)" in text and "%" in text
+    assert "first by method: meanrank" in text and "; topsis" in text and "; compromise" in text
+    assert "drop one metric:" in text and "drop one candidate:" in text
+
+
+def test_repr_no_dominance_and_omitted_checks():
+    res = rank_table({"A": {"a": 1.0, "b": 2.0}, "B": {"a": 2.0, "b": 1.0}},
+                     ideals={"a": 0.0, "b": 0.0}, stability=True)
+    text = repr(res)
+    assert "no candidate is beaten on every metric" in text
+    assert "drop one metric" not in text and "drop one candidate" not in text
+
+
+def test_repr_two_metric_sweep():
+    res = rank_table({"X": {"a": 1.0, "b": 2.0}, "Y": {"a": 2.0, "b": 1.0}},
+                     ideals={"a": 0.0, "b": 0.0}, stability=True)
+    text = repr(res)
+    assert "X first for a weight 0.50-1.00" in text
+    assert "Y first for a weight 0.00-0.50" in text
+
+
+def test_repr_tie_in_first_and_long_lists():
+    res = rank_table({"X": {"a": 1.0, "b": 2.0}, "Y": {"a": 2.0, "b": 1.0}},
+                     ideals={"a": 0.0, "b": 0.0}, stability=True, weights={"a": 1, "b": 1})
+    assert "meanrank X and Y" in repr(res)
+    rng = np.random.default_rng(0)
+    table = {f"c{i}": {"a": float(rng.uniform(1, 5)), "b": float(rng.uniform(1, 5)),
+                       "c": float(rng.uniform(1, 5))} for i in range(8)}
+    big = rank_table(table, ideals={"a": 0.0, "b": 0.0, "c": 0.0}, stability=True, seed=1)
+    assert "and 3 more" in repr(big)

@@ -226,6 +226,11 @@ class ErrorSourcesResult:
             on the full window (0 counts as its own sign).
         block_length: block length of the bootstrap actually used (None if it was not run).
         step: the parsed ``time_step`` as (number, unit), or None.
+        best_lag: the best shift on the full window (k*) before the acceptance rules, or None when no
+            shift was tested. Equals ``lag`` when the shift was accepted.
+        lag_at_edge: True when k* is at the edge of the search (+-max_lag) with a gain of at least 5%.
+            The shift is then not accepted (``lag`` is 0 for the split): the true lag may be larger,
+            so widen ``max_lag``.
     """
 
     mse: float
@@ -250,6 +255,8 @@ class ErrorSourcesResult:
     lag_sign_share: Optional[float] = None
     block_length: Optional[int] = None
     step: Optional[Tuple[float, str]] = None
+    best_lag: Optional[int] = None
+    lag_at_edge: bool = False
 
     def _dur(self, steps, signed=False):
         """A number of steps as text, in the unit of time_step when one was given."""
@@ -268,6 +275,8 @@ class ErrorSourcesResult:
         rows = []
         if self.max_lag is None:
             rows.append(("timing:", "not tested (max_lag not given)"))
+        elif self.lag_at_edge:
+            rows.append(("timing:", f"lag at the search edge (best shift {self.best_lag:+d} steps, limit +-{self.max_lag}); the true lag may be larger, widen max_lag; lag 0 is used for the split; 0%"))
         elif self.lag == 0:
             if self.lag_range is None or self.lag_range == (0, 0):
                 rows.append(("timing:", f"no shift found (tested up to {self.max_lag} steps); 0%"))
@@ -371,7 +380,8 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     is chosen on the mean-removed MSE over k in [-max_lag, max_lag] (positive k: the model is late, so
     prediction[i + k] is compared with observation[i]), and accepted only if it cuts that MSE by
     at least 5% and the 90% range of the best lag over a moving block bootstrap (Kuensch 1989)
-    excludes 0; otherwise the lag is 0 and a note says so. Bias, amplitude and the linear residual are
+    excludes 0; otherwise the lag is 0 and a note says so. A best shift at the edge of the
+    search (+-max_lag) is not accepted: ``lag_at_edge`` is set and the lag is 0. Bias, amplitude and the linear residual are
     the systematic and unsystematic parts of ``MSEsystematic`` (Willmott 1981) on the shifted
     series. Non-linearity is the gain in time-blocked cross-validated squared error of an isotonic
     curve over a straight line, and random is the linear residual minus it. The non-linearity
@@ -530,8 +540,11 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             ordered = np.sort(boot)
             lo_hi = (int(ordered[int(math.floor(_RANGE_LOW * (n_boot - 1)))]), int(ordered[int(math.ceil(_RANGE_HIGH * (n_boot - 1)))]))
             sign_share = float(np.mean(np.sign(boot) == np.sign(kstar)))
-        lag_extra = dict(lag_range=lo_hi, lag_sign_share=sign_share, block_length=blen)
-        if kstar != 0:
+        lag_extra = dict(lag_range=lo_hi, lag_sign_share=sign_share, block_length=blen, best_lag=kstar)
+        if kstar != 0 and abs(kstar) == L and lag_gain >= _ACCEPT_GAIN:
+            lag_extra["lag_at_edge"] = True
+            notes.append(f"The best shift, {kstar:+d} steps, is at the edge of the tested range (+-{L}); the true lag may be larger, widen max_lag. Lag 0 is used for the split.")
+        elif kstar != 0:
             why = None
             if lag_gain < _ACCEPT_GAIN:
                 why = f"it cut the mean-removed MSE by {100 * lag_gain:.1f}% (at least {100 * _ACCEPT_GAIN:.0f}% needed)"
@@ -544,8 +557,6 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
                     why = "it did not reduce the plain MSE"
             if why is None:
                 lag = kstar
-                if abs(kstar) == L:
-                    notes.append(f"The best shift is at the edge of the tested range (+-{L}); the true lag may be larger.")
             else:
                 notes.append(f"A shift of {kstar:+d} steps was rejected because {why}; lag set to 0.")
         if n_boot == 0:

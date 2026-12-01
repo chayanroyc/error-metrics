@@ -94,11 +94,17 @@ def test_lag_rejected_when_only_part_of_the_series_is_shifted():
     assert len(r.lag_curve["lags"]) == 13 and r.lag_gain > 0.05
 
 
-def test_lag_flag_at_edge():
+def test_best_shift_at_search_edge_is_flagged_not_accepted():
     o, _ = _series(seed=6)
-    r = error_sources(o, _late(o, 4), max_lag=4)
-    assert r.lag == 4
-    assert any("true lag may be larger" in n for n in r.notes)
+    r = error_sources(o, _late(o, 4), max_lag=4, seed=0)
+    assert r.lag == 0 and r.lag_at_edge and r.best_lag == 4
+    assert r.parts["displacement"] == 0
+    assert any("widen max_lag" in n for n in r.notes)
+    assert "lag at the search edge" in repr(r) and "widen max_lag" in repr(r)
+    r2 = error_sources(o, _late(o, -6), max_lag=6, seed=0)
+    assert r2.lag_at_edge and r2.best_lag == -6
+    ok = error_sources(o, _late(o, 4), max_lag=6, seed=0)
+    assert ok.lag == 4 and not ok.lag_at_edge and ok.best_lag == 4
 
 
 def test_trend_does_not_fake_a_lag():

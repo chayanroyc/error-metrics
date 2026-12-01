@@ -1,0 +1,837 @@
+"""Rank candidate predictions on several metrics at once.
+
+``rank`` scores every candidate with the library metrics and ranks them.
+``rank_table`` ranks a table of metric values you already have. Both give a
+``RankResult``. See docs/ranking.md for how to choose a method and how to read
+the stability checks.
+
+Three methods are offered, all on the distance of each metric value from its
+perfect value (lower is better):
+
+* ``"meanrank"``: rank the candidates on each metric, then take the weighted
+  mean rank. Magnitudes are ignored, so one very bad candidate cannot squeeze
+  the others together.
+* ``"topsis"``: discrete TOPSIS of Hwang and Yoon (1981).
+* ``"compromise"``: weighted L-p distance from the perfect point.
+"""
+
+import math
+import re
+import warnings
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+
+import numpy as np
+from scipy.stats import rankdata
+
+from .core import (
+    _BEST_THEN_COUNT,
+    _BEST_VALUES,
+    _BEST_ZEROS_PER_BIN,
+    ErrorMetrics,
+    MetricRegistry,
+    MetricWarning,
+    _best_value_for,
+)
+
+__all__ = ["rank", "rank_table", "RankResult"]
+
+_METHODS = ("meanrank", "topsis", "compromise")
+_NORMALIZATIONS = ("vector", "max", "minmax")
+_NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
+
+# Scalar metrics that are true ratios with a perfect value of 1. A ratio of 2 is
+# as far from perfect as a ratio of 0.5, so these are scored by |ln(value)|.
+_RATIO_SCALARS = frozenset({
+    "GMB",  # geometric mean of prediction / observation, always positive
+    "MBF",  # mean(prediction) / mean(observation), both means required positive
+})
+# Not ratios, although their best value is 1 (scored by |value - 1|):
+#   SBF: a regression slope. It can be zero or negative, and the sign matters,
+#        so ln is undefined and the plain distance is the honest choice.
+#   R, NSE, KGE (overall), WIA, FAC2, A10, ...: bounded or skill scores.
+
+# Ratio components of tuple metrics, by index (ideal 1, positive when defined).
+_RATIO_COMPONENTS = {
+    "KGE": frozenset({2, 3}),      # alpha = SD ratio, beta = mean ratio
+    "KGE2012": frozenset({2, 3}),  # gamma = CV ratio, beta = mean ratio
+    "KGEdp": frozenset({2}),       # alpha = SD ratio; [3] is a normalized bias with ideal 0
+    "LME": frozenset({2, 3}),      # alpha, beta; [4] = r * alpha is a signed slope
+    "LCEf": frozenset({2, 3}),     # alpha, beta; [4] and [5] are signed slopes
+    "RNP": frozenset({3}),         # beta = mean ratio; [2] is a flow-duration overlap in [0, 1]
+    "SPAEF": frozenset({2}),       # b = CV ratio (negative when the means differ in sign)
+    "Esp": frozenset({2}),         # g = CV ratio
+    "WASPAEF": frozenset({2}),     # c = SD ratio
+}
+
+# Tuple metrics that may be named without an index. For each, element 0 is the
+# overall score (or the total that the other elements add up to).
+_OVERALL_FIRST = frozenset({
+    "KGE", "KGE2012", "KGEdp",   # overall KGE score
+    "RNP",                       # overall non-parametric KGE
+    "LME", "LCEf",               # overall efficiency
+    "DE",                        # overall diagnostic efficiency (a distance, 0 is best)
+    "SPAEF", "Esp", "MSPAEF",    # overall spatial score
+    "WASPAEF",                   # overall spatial distance (0 is best)
+    "NSEdecomposition",          # element 0 is the NSE skill score
+    "MSDdecomposition",          # element 0 is the total mean square deviation
+    "BVdecomposition",           # element 0 is the total MSE
+    "BDSdecomposition",          # element 0 is the total MSE
+    "QuantileDecomposition",     # element 0 is the total MSE
+    "MAEdecomposition",          # element 0 is the total MAE
+    "MSEsystematic",             # element 0 is the total MSE
+    "KSdecomposition",           # element 0 is the total MSD
+})
+# Not in the list: SMAdecomposition (element 0 is a slope, not a score) and
+# PeakTiming (mean offset is not a total; its last element is a count and is
+# never rankable).
+
+_INDEXED = re.compile(r"(.+)\[(\d+)\]")
+_TIE_REL = 1e-9
+_TIE_ABS = 1e-12
+_GRID = 2000
+
+
+# ---------------------------------------------------------------------------
+# Result object
+# ---------------------------------------------------------------------------
+
+def _freeze(value):
+    if isinstance(value, dict):
+        return MappingProxyType({k: _freeze(v) for k, v in value.items()})
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze(v) for v in value)
+    return value
+
+
+@dataclass(frozen=True, repr=False)
+class RankResult:
+    """Outcome of a ranking. All containers are read-only.
+
+    Attributes:
+        order: candidate names, best first (ties keep the input order).
+        scores: the method's score per candidate. Lower is better when
+            ``higher_is_better`` is False (mean rank, compromise), higher is
+            better for TOPSIS closeness.
+        ranks: rank per candidate, 1 is best; tied candidates share the lower
+            rank (1, 1, 3).
+        higher_is_better: direction of ``scores``.
+        method: ``"meanrank"``, ``"topsis"`` or ``"compromise"``.
+        normalization: ``"vector"``, ``"max"``, ``"minmax"``, or None for mean
+            rank, which does not use one.
+        weights: weight per metric actually used (sum 1). Metrics dropped for
+            NaN or for being constant are absent.
+        raw: {candidate: {metric: value}}, the single numbers that were ranked.
+        distances: {candidate: {metric: distance from the perfect value}}.
+        dominance: {"non_dominated": names, "dominator": name or None,
+            "dominated_by": {candidate: names}}. A dominator is at least as
+            good as every other candidate on every metric and better on one
+            against each, so it is first for any weights and any method.
+        stability: None unless requested, else a nested read-only mapping.
+        notes: plain-English remarks about choices made and data dropped.
+        p: the exponent used by ``"compromise"``, else None.
+    """
+
+    order: Tuple[Any, ...]
+    scores: Mapping[Any, float]
+    ranks: Mapping[Any, int]
+    higher_is_better: bool
+    method: str
+    normalization: Optional[str]
+    weights: Mapping[str, float]
+    raw: Mapping[Any, Mapping[str, float]]
+    distances: Mapping[Any, Mapping[str, float]]
+    dominance: Mapping[str, Any]
+    stability: Optional[Mapping[str, Any]]
+    notes: Tuple[str, ...]
+    p: Optional[float] = None
+
+    def __repr__(self) -> str:
+        direction = "higher is better" if self.higher_is_better else "lower is better"
+        norm = f", normalization={self.normalization!r}" if self.normalization else ""
+        lines = [f"RankResult(method={self.method!r}{norm}, score: {direction})"]
+        width = max([len(str(c)) for c in self.order] + [9])
+        lines.append(f"  rank  {'candidate':<{width}}  score")
+        for c in self.order:
+            lines.append(f"  {self.ranks[c]:>4}  {str(c):<{width}}  {self.scores[c]:.6g}")
+        lines.append(f"  metrics: {', '.join(self.weights)}")
+        if self.dominance["dominator"] is not None:
+            lines.append(f"  {self.dominance['dominator']} dominates all others.")
+        if self.notes:
+            lines.append(f"  {len(self.notes)} note(s): see .notes")
+        return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Validation helpers
+# ---------------------------------------------------------------------------
+
+def _is_number(x) -> bool:
+    return isinstance(x, (int, float, np.integer, np.floating)) and not isinstance(x, (bool, np.bool_))
+
+
+def _check_options(method, normalization, nan_policy, stability, n_draws, p):
+    if method not in _METHODS:
+        raise ValueError(f"method must be one of {', '.join(map(repr, _METHODS))}, got {method!r}.")
+    if normalization not in _NORMALIZATIONS:
+        raise ValueError(
+            f"normalization must be one of {', '.join(map(repr, _NORMALIZATIONS))}, got {normalization!r}.")
+    if nan_policy not in _NAN_POLICIES:
+        raise ValueError(
+            f"nan_policy must be one of {', '.join(map(repr, _NAN_POLICIES))}, got {nan_policy!r}.")
+    if not isinstance(stability, (bool, np.bool_)):
+        raise ValueError("stability must be True or False.")
+    if not _is_number(n_draws) or int(n_draws) != n_draws or n_draws < 1:
+        raise ValueError("n_draws must be an integer of at least 1.")
+    if not _is_number(p) or np.isnan(p) or p < 1:
+        raise ValueError("p must be a number of at least 1 (np.inf is allowed).")
+
+
+def _split_name(name: str) -> Tuple[str, Optional[int]]:
+    match = _INDEXED.fullmatch(name)
+    if match:
+        return match.group(1), int(match.group(2))
+    return name, None
+
+
+@dataclass
+class _Spec:
+    name: str
+    base: str
+    index: Optional[int]
+    ideal: float
+    ratio: bool
+
+
+def _resolve_metric(name, ideals, params=None) -> _Spec:
+    """Work out the base abbreviation, component, ideal and distance form."""
+    if not isinstance(name, str) or not name:
+        raise ValueError(f"Metric names must be non-empty strings, got {name!r}.")
+    if ideals and name in ideals:
+        base, index = _split_name(name)
+        return _Spec(name, base, index, float(ideals[name]), False)
+    base, index = _split_name(name)
+    best = _BEST_VALUES.get(base)
+    if best is None:
+        if base in MetricRegistry.get_all_metrics():
+            raise ValueError(
+                f"{base} has no fixed perfect value, so it cannot be ranked by distance from perfect. "
+                f"Pass ideals={{{name!r}: value}} to choose one.")
+        raise ValueError(
+            f"{name!r} is not a library metric. For a custom metric pass ideals={{{name!r}: perfect_value}}.")
+    if not isinstance(best, tuple):
+        if index is not None:
+            raise ValueError(f"{base} returns one number, so {name!r} is not a valid component name.")
+        return _Spec(name, base, None, float(best), base in _RATIO_SCALARS)
+    # Tuple metric.
+    if index is not None and base in _BEST_THEN_COUNT and index >= len(best):
+        raise ValueError(f"{name!r} is a count, not a score, so it cannot be ranked.")
+    per_bin = base in _BEST_ZEROS_PER_BIN
+    if params is None:
+        full, n = best, (None if per_bin else len(best))  # per-bin length is checked on the data
+    else:
+        full = _best_value_for(base, (), params.get(base, {}))
+        n = len(full)
+    if index is None:
+        if base not in _OVERALL_FIRST:
+            comps = ", ".join(f"{base}[{i}]" for i in range(len(best)))
+            raise ValueError(
+                f"{base} returns several values and none is an overall score. "
+                f"Name one component: {comps}.")
+        return _Spec(name, base, None, float(full[0]), False)
+    if n is not None and index >= n:
+        raise ValueError(f"{name!r}: {base} has components 0 to {n - 1} for this call.")
+    ideal = 0.0 if per_bin else float(full[index])
+    return _Spec(name, base, index, ideal, index in _RATIO_COMPONENTS.get(base, ()))
+
+
+def _check_weights(weights, metrics) -> np.ndarray:
+    k = len(metrics)
+    if weights is None:
+        return np.full(k, 1.0 / k)
+    if not isinstance(weights, dict):
+        raise ValueError("weights must be None or a dict {metric: weight}.")
+    unknown = [w for w in weights if w not in metrics]
+    if unknown:
+        raise ValueError(f"weights has keys that are not in metrics: {unknown}.")
+    missing = [m for m in metrics if m not in weights]
+    if missing:
+        raise ValueError(f"weights must give every metric a weight; missing: {missing}.")
+    w = []
+    for m in metrics:
+        value = weights[m]
+        if not _is_number(value) or not np.isfinite(value) or value < 0:
+            raise ValueError(f"The weight of {m!r} must be a finite number of 0 or more, got {value!r}.")
+        w.append(float(value))
+    w = np.asarray(w)
+    if w.sum() <= 0:
+        raise ValueError("The weights are all zero.")
+    return w / w.sum()
+
+
+def _check_ideals(ideals, metrics):
+    if ideals is None:
+        return {}
+    if not isinstance(ideals, dict):
+        raise ValueError("ideals must be None or a dict {metric: perfect_value}.")
+    for key, value in ideals.items():
+        if key not in metrics:
+            raise ValueError(f"ideals has a key {key!r} that is not in metrics.")
+        if not _is_number(value) or not np.isfinite(value):
+            raise ValueError(f"The ideal of {key!r} must be a finite number, got {value!r}.")
+    return dict(ideals)
+
+
+def _check_metric_list(metrics):
+    if isinstance(metrics, str) or not isinstance(metrics, Sequence):
+        raise ValueError("metrics must be a list of metric names.")
+    metrics = list(metrics)
+    if not metrics:
+        raise ValueError("metrics is empty. Give at least one metric.")
+    for m in metrics:
+        if not isinstance(m, str):
+            raise ValueError(f"Metric names must be strings, got {type(m).__name__}.")
+    dup = sorted({m for m in metrics if metrics.count(m) > 1})
+    if dup:
+        raise ValueError(f"metrics lists {dup} more than once.")
+    return metrics
+
+
+# ---------------------------------------------------------------------------
+# Numerical building blocks
+# ---------------------------------------------------------------------------
+
+def _snap(values: np.ndarray) -> np.ndarray:
+    """Make values that differ only by rounding noise exactly equal."""
+    order = np.argsort(values, kind="stable")
+    out = values.astype(float).copy()
+    anchor = None
+    for i in order:
+        if anchor is not None and abs(out[i] - anchor) <= 1e-12 * max(abs(out[i]), abs(anchor)):
+            out[i] = anchor
+        else:
+            anchor = out[i]
+    return out
+
+
+def _avg_ranks(matrix: np.ndarray) -> np.ndarray:
+    """Average ranks per column, smallest value = rank 1."""
+    return np.column_stack([rankdata(_snap(matrix[:, j]), method="average")
+                            for j in range(matrix.shape[1])])
+
+
+def _rank_min(score: np.ndarray, higher: bool) -> np.ndarray:
+    """Rank 1 = best; ties share the lower rank."""
+    good = score if higher else -score
+    order = np.argsort(-good, kind="stable")
+    ranks = np.empty(len(score), dtype=int)
+    for pos, i in enumerate(order):
+        if pos and np.isclose(good[i], good[order[pos - 1]], rtol=_TIE_REL, atol=_TIE_ABS):
+            ranks[i] = ranks[order[pos - 1]]
+        else:
+            ranks[i] = pos + 1
+    return ranks
+
+
+def _constant_columns(D: np.ndarray) -> np.ndarray:
+    top = np.abs(D).max(axis=0)
+    return (D.max(axis=0) - D.min(axis=0)) <= 1e-12 * np.where(top > 0, top, 1.0)
+
+
+def _normalize(D: np.ndarray, how: str) -> np.ndarray:
+    lo, hi = D.min(axis=0), D.max(axis=0)
+    if how == "minmax":
+        return (D - lo) / (hi - lo)
+    scaled = D / hi  # hi > 0 for a column that is not constant (distances >= 0)
+    if how == "max":
+        return scaled
+    return scaled / np.sqrt((scaled ** 2).sum(axis=0))
+
+
+def _scorer(D: np.ndarray, method: str, normalization: str, p: float):
+    """Return (function weights -> scores, higher_is_better) for non-constant D."""
+    if method == "meanrank":
+        R = _avg_ranks(D)
+        return (lambda w: R @ w), False
+    N = _normalize(D, normalization)
+    if method == "compromise":
+        if np.isinf(p):
+            return (lambda w: np.where(w > 0, N, 0.0).max(axis=1)), False
+        return (lambda w: (N ** p @ w) ** (1.0 / p)), False
+
+    def topsis(w):
+        V = N * w
+        ideal, anti = V.min(axis=0), V.max(axis=0)
+        d_plus = np.sqrt(((V - ideal) ** 2).sum(axis=1))
+        d_minus = np.sqrt(((V - anti) ** 2).sum(axis=1))
+        total = d_plus + d_minus
+        return np.where(total > 0, d_minus / np.where(total > 0, total, 1.0), 0.5)
+
+    return topsis, True
+
+
+def _evaluate(D, w, method, normalization, p):
+    """Score a distance matrix; constant columns are ignored. Returns (scores, higher)."""
+    keep = ~_constant_columns(D)
+    if not keep.any():
+        return None, method == "topsis"
+    D, w = D[:, keep], w[keep]
+    if w.sum() > 0:
+        w = w / w.sum()
+    scorer, higher = _scorer(D, method, normalization, p)
+    return scorer(w), higher
+
+
+def _dominance(D: np.ndarray, names) -> Dict[str, Any]:
+    m = D.shape[0]
+    dominated_by = {c: [] for c in names}
+    for a in range(m):
+        for b in range(m):
+            if a == b:
+                continue
+            le = (D[a] <= D[b]) | np.isclose(D[a], D[b], rtol=1e-12, atol=0)
+            lt = (D[a] < D[b]) & ~np.isclose(D[a], D[b], rtol=1e-12, atol=0)
+            if le.all() and lt.any():
+                dominated_by[names[b]].append(names[a])
+    non_dominated = tuple(c for c in names if not dominated_by[c])
+    dominator = None
+    if len(non_dominated) == 1 and len(dominated_by) > 1:
+        sole = non_dominated[0]
+        if all(sole in dominated_by[c] for c in names if c != sole):
+            dominator = sole
+    return {"non_dominated": non_dominated, "dominator": dominator,
+            "dominated_by": {c: tuple(v) for c, v in dominated_by.items()}}
+
+
+# ---------------------------------------------------------------------------
+# Stability
+# ---------------------------------------------------------------------------
+
+def _percentile_ranks(ranks: np.ndarray) -> Tuple[int, int]:
+    s = np.sort(ranks)
+    n = len(s)
+    return int(s[int(math.floor(0.05 * (n - 1)))]), int(s[int(math.ceil(0.95 * (n - 1)))])
+
+
+def _weight_summary(rank_matrix, names, extra):
+    """rank_matrix: draws x candidates of min-ranks."""
+    out = {
+        "p_rank1": {c: float((rank_matrix[:, i] == 1).mean()) for i, c in enumerate(names)},
+        "median_rank": {c: float(np.median(rank_matrix[:, i])) for i, c in enumerate(names)},
+        "rank_5_95": {c: _percentile_ranks(rank_matrix[:, i]) for i, c in enumerate(names)},
+    }
+    out.update(extra)
+    return out
+
+
+def _sweep_two(scorer, higher, names, metric_names):
+    """Sweep the weight t on the first metric over [0, 1] (second gets 1 - t)."""
+    def ranks_at(t):
+        return _rank_min(scorer(np.array([t, 1.0 - t])), higher)
+
+    mids = (np.arange(_GRID) + 0.5) / _GRID
+    rank_matrix = np.array([ranks_at(t) for t in mids])
+    intervals = {}
+    for i, c in enumerate(names):
+        member = rank_matrix[:, i] == 1
+        spans, start = [], (0.0 if member[0] else None)
+        for j in range(1, _GRID):
+            if member[j] != member[j - 1]:
+                lo, hi = mids[j - 1], mids[j]
+                for _ in range(60):
+                    mid = 0.5 * (lo + hi)
+                    if (ranks_at(mid)[i] == 1) == member[j - 1]:
+                        lo = mid
+                    else:
+                        hi = mid
+                edge = 0.5 * (lo + hi)
+                if member[j]:
+                    start = edge
+                else:
+                    spans.append((float(start), float(edge)))
+                    start = None
+        if start is not None:
+            spans.append((float(start), 1.0))
+        intervals[c] = tuple(spans)
+    return _weight_summary(rank_matrix, names, {
+        "mode": "sweep",
+        "sweep_metric": metric_names[0],
+        "rank1_intervals": intervals,
+        "note": (f"Two metrics: the weight on {metric_names[0]} was swept from 0 to 1 (the other metric "
+                 f"gets the rest) and each interval is the range of that weight where the candidate is "
+                 f"first. Interval edges are found by bisection; an interval narrower than "
+                 f"{1 / _GRID:.4f} can be missed. The weights you passed are not used here."),
+    })
+
+
+def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng, scores, higher):
+    m, k = D.shape
+    out: Dict[str, Any] = {}
+    scorer, _ = _scorer(D, method, normalization, p)
+
+    # 1. weight shaking
+    if k == 1:
+        out["weights"] = {"mode": "none", "note": "One metric left: there are no weights to vary."}
+    elif k == 2:
+        out["weights"] = _sweep_two(scorer, higher, names, metric_names)
+    else:
+        draws = rng.dirichlet(np.ones(k), size=int(n_draws))
+        rank_matrix = np.array([_rank_min(scorer(d), higher) for d in draws])
+        out["weights"] = _weight_summary(rank_matrix, names, {
+            "mode": "dirichlet", "n_draws": int(n_draws),
+            "note": ("Weights were drawn flat over all weight sets (weight-agnostic). This is not a "
+                     "perturbation of the weights you passed.")})
+
+    # 2. method agreement
+    good = {}
+    for meth in _METHODS:
+        s, h = _evaluate(D, w, meth, normalization, p)
+        good[meth] = None if s is None else (s if h else -s)
+    spearman = {}
+    for i, a in enumerate(_METHODS):
+        for b in _METHODS[i + 1:]:
+            if good[a] is None or good[b] is None:
+                rho = float("nan")
+            else:
+                ra, rb = rankdata(_snap(good[a])), rankdata(_snap(good[b]))
+                rho = float("nan") if ra.std() == 0 or rb.std() == 0 else float(np.corrcoef(ra, rb)[0, 1])
+            spearman[f"{a} vs {b}"] = rho
+    first = {}
+    for meth in _METHODS:
+        if good[meth] is None:
+            first[meth] = ()
+        else:
+            r = _rank_min(good[meth], True)
+            first[meth] = tuple(c for c, rk in zip(names, r) if rk == 1)
+    out["method_agreement"] = {
+        "spearman": spearman, "first_by_method": first,
+        "note": ("The three methods are related (all use distances from perfect), so agreement is "
+                 "weaker evidence than agreement of independent methods. Spearman is the rank "
+                 "correlation of the candidate orders."),
+    }
+
+    # 3. leave one metric out
+    if k >= 3:
+        loo = {}
+        for j, mname in enumerate(metric_names):
+            keep = [i for i in range(k) if i != j]
+            s, h = _evaluate(D[:, keep], w[keep], method, normalization, p)
+            if s is None:
+                loo[mname] = None
+                continue
+            g = s if h else -s
+            loo[mname] = tuple(names[i] for i in np.argsort(-g, kind="stable"))
+        out["leave_one_metric_out"] = loo
+    else:
+        out["leave_one_metric_out"] = None
+
+    # 4. leave one candidate out (rank reversal check)
+    base_good = scores if higher else -scores
+    if m >= 3:
+        loc = {}
+        for i, cname in enumerate(names):
+            keep = [r for r in range(m) if r != i]
+            s, h = _evaluate(D[keep], w, method, normalization, p)
+            if s is None:
+                loc[cname] = None
+                continue
+            g = s if h else -s
+            reversal = False
+            for x in range(len(keep)):
+                for y in range(x + 1, len(keep)):
+                    old = base_good[keep[x]] - base_good[keep[y]]
+                    new = g[x] - g[y]
+                    old_tie = np.isclose(base_good[keep[x]], base_good[keep[y]], rtol=_TIE_REL, atol=_TIE_ABS)
+                    new_tie = np.isclose(g[x], g[y], rtol=_TIE_REL, atol=_TIE_ABS)
+                    if not old_tie and not new_tie and old * new < 0:
+                        reversal = True
+            loc[cname] = {"order": tuple(names[keep[r]] for r in np.argsort(-g, kind="stable")),
+                          "reversal": reversal}
+        out["leave_one_candidate_out"] = loc
+    else:
+        out["leave_one_candidate_out"] = None
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Public functions
+# ---------------------------------------------------------------------------
+
+def _redundancy_notes(specs):
+    notes = []
+    seen = {}
+    for s in specs:
+        seen.setdefault(s.base, s.name)
+    bases = list(seen)
+    for i, a in enumerate(bases):
+        for b in bases[i + 1:]:
+            try:
+                linked = (b in MetricRegistry.taxonomy(a)["shares_engine_with"]
+                          or a in MetricRegistry.taxonomy(b)["shares_engine_with"])
+            except (KeyError, ValueError):
+                continue
+            if linked:
+                notes.append(f"{seen[a]} and {seen[b]} share a calculation engine, so they carry nearly "
+                             f"the same information and count twice in the ranking.")
+    return notes
+
+
+def _to_sequence(value):
+    if isinstance(value, (tuple, list)):
+        return list(value)
+    if isinstance(value, np.ndarray) and value.ndim == 1:
+        return list(value)
+    return None
+
+
+def rank_table(scores, metrics=None, method="meanrank", normalization="vector", weights=None,
+               ideals=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
+               p=2.0) -> RankResult:
+    """Rank candidates from a table of metric values.
+
+    Args:
+        scores: {candidate: {metric: value}}, the shape ``get_metrics`` returns.
+            A value is a number or, for tuple metrics, a tuple.
+        metrics: list of names to rank on, or None for every key of the first
+            candidate. A tuple metric needs a component, written ``"KGE[2]"``
+            (0 is the first element), unless it is one of the metrics whose
+            first element is the overall score (KGE, KGE2012, KGEdp, RNP, LME,
+            LCEf, DE, SPAEF, Esp, MSPAEF, WASPAEF, NSEdecomposition and the
+            total-first decompositions). The last element of ``PeakTiming`` is a
+            count and is rejected. Metrics without a perfect value (STD, MEAN,
+            MEDIAN, IQR, Gini) and custom metrics need ``ideals``.
+        method: ``"meanrank"`` (default), ``"topsis"`` or ``"compromise"``.
+        normalization: ``"vector"`` (default), ``"max"`` or ``"minmax"``, used by
+            TOPSIS and compromise. Mean rank does not use it.
+        weights: None for equal weights, or {metric: weight >= 0} for every
+            metric; they are scaled to sum to 1.
+        ideals: {metric: perfect value} to supply or override perfect values.
+            A metric listed here is scored by |value - ideal|.
+        nan_policy: what to do with a NaN or infinite value: ``"drop_candidate"``
+            (default, with a MetricWarning), ``"drop_metric"`` (with a
+            MetricWarning) or ``"raise"``.
+        stability: True to add weight, method, metric and candidate checks.
+        n_draws: number of random weight sets for the weight check (3 or more
+            metrics).
+        seed: int or numpy Generator for the random weights.
+        p: exponent of ``"compromise"`` (1 or more, ``np.inf`` allowed).
+
+    Returns:
+        RankResult.
+
+    Raises:
+        ValueError: any bad argument, fewer than 2 candidates or no metric left.
+    """
+    _check_options(method, normalization, nan_policy, stability, n_draws, p)
+    if not isinstance(scores, dict) or not all(isinstance(v, dict) for v in scores.values()):
+        raise ValueError("scores must be a dict of {candidate: {metric: value}}.")
+    if len(scores) < 2:
+        raise ValueError("Ranking needs at least 2 candidates.")
+    names = list(scores)
+    if metrics is None:
+        metrics = list(scores[names[0]])
+    metrics = _check_metric_list(metrics)
+    ideals = _check_ideals(ideals, metrics)
+    w_full = _check_weights(weights, metrics)
+    specs = [_resolve_metric(m, ideals) for m in metrics]
+
+    notes = []
+    m, k = len(names), len(metrics)
+    raw = np.full((m, k), np.nan)
+    D = np.full((m, k), np.nan)
+    reason = {}
+    for j, spec in enumerate(specs):
+        for i, c in enumerate(names):
+            row = scores[c]
+            key = spec.name if spec.name in row else spec.base
+            if key not in row:
+                raise ValueError(f"Candidate {c!r} has no value for {spec.base!r}.")
+            value = row[key]
+            seq = _to_sequence(value)
+            if seq is not None:
+                if spec.index is None:
+                    if spec.base not in _OVERALL_FIRST:
+                        comps = ", ".join(f"{spec.base}[{q}]" for q in range(len(seq)))
+                        raise ValueError(f"{spec.base} returned several values for candidate {c!r}. "
+                                         f"Name one component: {comps}.")
+                    value = seq[0]
+                else:
+                    if spec.index >= len(seq):
+                        raise ValueError(f"{spec.name!r}: candidate {c!r} has only {len(seq)} values.")
+                    if spec.base in _BEST_THEN_COUNT and spec.index >= len(_BEST_VALUES[spec.base]):
+                        raise ValueError(f"{spec.name!r} is a count, not a score, so it cannot be ranked.")
+                    value = seq[spec.index]
+            elif spec.index is not None and key != spec.name:
+                raise ValueError(f"{spec.name!r} names a component but candidate {c!r} has one number "
+                                 f"for {spec.base!r}.")
+            if not _is_number(value):
+                raise ValueError(f"The value of {spec.name!r} for candidate {c!r} is not a number: {value!r}.")
+            value = float(value)
+            raw[i, j] = value
+            if not np.isfinite(value):
+                reason[(i, j)] = "not finite"
+                raw[i, j] = np.nan
+            elif spec.ratio:
+                if value <= 0:
+                    reason[(i, j)] = "not positive, but a ratio is scored by |ln(value)|"
+                    continue
+                D[i, j] = abs(math.log(value))
+            else:
+                D[i, j] = abs(value - spec.ideal)
+    ratio_names = [s.name for s in specs if s.ratio]
+    if ratio_names:
+        notes.append(f"Ratio metrics {', '.join(ratio_names)} are scored by |ln(value)|, so a ratio of 2 "
+                     f"and a ratio of 0.5 are equally far from perfect.")
+
+    # NaN handling
+    bad = np.isnan(D)
+    if bad.any():
+        if nan_policy == "raise":
+            i, j = map(int, np.argwhere(bad)[0])
+            raise ValueError(f"Candidate {names[i]!r} has an unusable value for {specs[j].name!r} "
+                             f"({reason.get((i, j), 'NaN')}). Use nan_policy='drop_candidate' or "
+                             f"'drop_metric' to continue.")
+        if nan_policy == "drop_candidate":
+            drop = np.where(bad.any(axis=1))[0]
+            for i in drop:
+                cols = [specs[j].name for j in np.where(bad[i])[0]]
+                text = f"Candidate {names[i]!r} was dropped: no usable value for {', '.join(cols)}."
+                warnings.warn(text, MetricWarning, stacklevel=2)
+                notes.append(text)
+            rows = np.setdiff1d(np.arange(m), drop)
+            names = [names[i] for i in rows]
+            raw, D = raw[rows], D[rows]
+            m = len(names)
+            if m < 2:
+                raise ValueError("Fewer than 2 candidates are left after dropping candidates with "
+                                 "unusable values.")
+        else:
+            drop = np.where(bad.any(axis=0))[0]
+            for j in drop:
+                who = [names[i] for i in np.where(bad[:, j])[0]]
+                text = f"Metric {specs[j].name!r} was dropped: no usable value for {', '.join(map(repr, who))}."
+                warnings.warn(text, MetricWarning, stacklevel=2)
+                notes.append(text)
+            cols = np.setdiff1d(np.arange(k), drop)
+            specs = [specs[j] for j in cols]
+            w_full = w_full[cols]
+            raw, D = raw[:, cols], D[:, cols]
+            k = len(specs)
+            if k == 0:
+                raise ValueError("No metric is left after dropping metrics with unusable values.")
+
+    # Constant columns carry no information
+    const = _constant_columns(D)
+    for j in np.where(const)[0]:
+        notes.append(f"Metric {specs[j].name!r} was dropped: every candidate has the same distance from perfect.")
+    cols = np.where(~const)[0]
+    if len(cols) == 0:
+        raise ValueError("No metric is left: every metric gives all candidates the same distance from perfect.")
+    specs = [specs[j] for j in cols]
+    w_full = w_full[cols]
+    raw, D = raw[:, cols], D[:, cols]
+    if w_full.sum() <= 0:
+        raise ValueError("The weights of the metrics that remain are all zero.")
+    w = w_full / w_full.sum()
+    metric_names = [s.name for s in specs]
+
+    scores_arr, higher = _evaluate(D, w, method, normalization, p)
+    ranks = _rank_min(scores_arr, higher)
+    good = scores_arr if higher else -scores_arr
+    order = tuple(names[i] for i in np.argsort(-good, kind="stable"))
+
+    dom = _dominance(D, names)
+    if dom["dominator"] is not None:
+        notes.append(f"{dom['dominator']!r} is at least as good as every other candidate on every metric "
+                     f"and better on one, so it is first under any weights and any method.")
+    notes.extend(_redundancy_notes(specs))
+    if method == "meanrank":
+        notes.append("Mean rank ignores how far apart candidates are; normalization is not used.")
+    elif method in ("topsis", "compromise"):
+        notes.append("TOPSIS and compromise scale each metric by the candidate pool, so adding or removing a "
+                     "candidate (especially a very bad one) can change the order of the others.")
+
+    stab = None
+    if stability:
+        rng = seed if isinstance(seed, np.random.Generator) else np.random.default_rng(seed)
+        stab = _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng,
+                          scores_arr, higher)
+
+    table = lambda M: {c: {mn: float(M[i, j]) for j, mn in enumerate(metric_names)}  # noqa: E731
+                       for i, c in enumerate(names)}
+    return RankResult(
+        order=order,
+        scores=_freeze({c: float(scores_arr[i]) for i, c in enumerate(names)}),
+        ranks=_freeze({c: int(ranks[i]) for i, c in enumerate(names)}),
+        higher_is_better=bool(higher),
+        method=method,
+        normalization=None if method == "meanrank" else normalization,
+        weights=_freeze({mn: float(w[j]) for j, mn in enumerate(metric_names)}),
+        raw=_freeze(table(raw)),
+        distances=_freeze(table(D)),
+        dominance=_freeze(dom),
+        stability=None if stab is None else _freeze(stab),
+        notes=tuple(notes),
+        p=float(p) if method == "compromise" else None,
+    )
+
+
+def rank(observations, candidates, metrics, method="meanrank", normalization="vector", weights=None,
+         metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
+         p=2.0) -> RankResult:
+    """Score every candidate with library metrics and rank them.
+
+    Args:
+        observations: array-like of observed values.
+        candidates: {name: predictions}, each the same size as the observations.
+        metrics: required list of metric names, for example ``["KGEdp", "KendallTau"]``
+            (``CORE_SET`` is a reasonable start). Tuple metrics take a component such
+            as ``"KGE[2]"``; see ``rank_table``.
+        method, normalization, weights, nan_policy, stability, n_draws, seed, p:
+            as in ``rank_table``.
+        metric_params: {abbreviation: {keyword: value}} passed to ``get_metrics``,
+            for example ``{"QuantileDecomposition": {"n_bins": 6}}``.
+
+    Pairs where the observation or any candidate is not finite are removed for
+    every candidate, so all candidates are scored on the same pairs.
+
+    Returns:
+        RankResult.
+    """
+    _check_options(method, normalization, nan_policy, stability, n_draws, p)
+    if not isinstance(candidates, dict):
+        raise ValueError("candidates must be a dict of {name: predictions}.")
+    if len(candidates) < 2:
+        raise ValueError("Ranking needs at least 2 candidates.")
+    metrics = _check_metric_list(metrics)
+    if metric_params is not None and not isinstance(metric_params, dict):
+        raise ValueError("metric_params must be None or a dict of {abbreviation: dict}.")
+    _check_weights(weights, metrics)
+    specs = [_resolve_metric(m, None, metric_params or {}) for m in metrics]
+    bases = list(dict.fromkeys(s.base for s in specs))
+
+    obs = np.asarray(observations, dtype=float).ravel()
+    preds = {}
+    for name, series in candidates.items():
+        arr = np.asarray(series, dtype=float).ravel()
+        if arr.shape != obs.shape:
+            raise ValueError(f"Candidate {name!r} has {arr.size} values but there are {obs.size} observations.")
+        preds[name] = arr
+    mask = np.isfinite(obs)
+    for arr in preds.values():
+        mask &= np.isfinite(arr)
+    if not mask.any():
+        raise ValueError("No pair is finite for the observations and every candidate.")
+    extra = []
+    if not mask.all():
+        extra.append(f"{int((~mask).sum())} of {obs.size} pairs were removed because the observation or a "
+                     f"candidate was not finite, so every candidate is scored on the same pairs.")
+    table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=metric_params)
+             for name, arr in preds.items()}
+    result = rank_table(table, metrics=metrics, method=method, normalization=normalization,
+                        weights=weights, nan_policy=nan_policy, stability=stability,
+                        n_draws=n_draws, seed=seed, p=p)
+    if extra:
+        object.__setattr__(result, "notes", tuple(extra) + result.notes)
+    return result

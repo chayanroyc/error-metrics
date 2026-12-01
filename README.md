@@ -220,6 +220,44 @@ print(metrics.get_metrics(["RNP"]))
 The tuple is `(RNP, r, alpha, beta)`. Abbreviation dispatch preserves a tuple
 as the value associated with `RNP`; it does not create separate component keys.
 
+## Ranking candidates
+
+`rank` scores several candidate predictions on the same observations with the metrics you choose, then orders them. `metrics` is required because choosing metrics is a domain decision (`CORE_SET` is a reasonable start). Each metric value is first turned into its distance from the perfect value (0 for errors, 1 for `R` or `NSE`, and so on), so every metric reads "lower is better" before the methods combine them.
+
+```python
+import numpy as np
+from error_metrics import rank
+
+rng = np.random.default_rng(42)
+n, n_train = 120, 60
+X = rng.normal(size=(n, 12))
+y = 3 + 2 * X[:, 0] + X[:, 1] + 0.3 * X[:, 2] + rng.normal(0, 1.5, n)
+train, test = slice(0, n_train), slice(n_train, n)
+
+def predict(columns):  # least-squares fit on the training rows, predictions on the test rows
+    A = np.c_[np.ones(n), X[:, columns]]
+    coef = np.linalg.lstsq(A[train], y[train], rcond=None)[0]
+    return A[test] @ coef
+
+candidates = {"x1 only": predict([0]), "x1 and x2": predict([0, 1]), "all 12": predict(list(range(12)))}
+result = rank(y[test], candidates, ["KGEdp", "KendallTau", "RMSE"], stability=True, seed=0)
+print(result)
+print(dict(result.stability["weights"]["p_rank1"]))
+```
+
+```text
+RankResult(method='meanrank', score: lower is better)
+  rank  candidate  score
+     1  x1 and x2  1.33333
+     2  all 12     1.66667
+     3  x1 only    3
+  metrics: KGEdp, KendallTau, RMSE
+  1 note(s): see .notes
+{'x1 only': 0.0, 'x1 and x2': 0.764, 'all 12': 0.236}
+```
+
+`method` is `"meanrank"` (default), `"topsis"` or `"compromise"`. `rank_table` does the same for a table of values you already have. A tuple metric needs a component, such as `"KGE[2]"`. Methods can disagree and the order depends on the metrics and weights, so `stability=True` adds weight, method, leave-one-metric-out and leave-one-candidate-out checks. Ranking over repeats (folds, years, sites) is planned. Details and cautions: [docs/ranking.md](docs/ranking.md).
+
 ## Metric families
 
 Use this compact index to narrow the complete registry before consulting each

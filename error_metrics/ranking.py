@@ -88,8 +88,7 @@ _OVERALL_FIRST = frozenset({
 # never rankable).
 
 _INDEXED = re.compile(r"(.+)\[(\d+)\]")
-_TIE_REL = 1e-9
-_TIE_ABS = 1e-12
+_TIE_REL = 1e-15
 _GRID = 2000
 
 
@@ -126,8 +125,10 @@ class RankResult:
         distances: {candidate: {metric: distance from the perfect value}}.
         dominance: {"non_dominated": names, "dominator": name or None,
             "dominated_by": {candidate: names}}. A dominator is at least as
-            good as every other candidate on every metric and better on one
-            against each, so it is first for any weights and any method.
+            good as every other candidate on every metric with positive weight
+            and better on one against each. With positive weights it is first
+            by mean rank, TOPSIS and compromise with finite p; with p=inf it
+            is never ranked below the candidates it dominates but can tie.
         stability: None unless requested, else a nested read-only mapping.
         notes: plain-English remarks about choices made and data dropped.
         p: the exponent used by ``"compromise"``, else None.
@@ -327,7 +328,7 @@ def _rank_min(score: np.ndarray, higher: bool) -> np.ndarray:
     order = np.argsort(-good, kind="stable")
     ranks = np.empty(len(score), dtype=int)
     for pos, i in enumerate(order):
-        if pos and np.isclose(good[i], good[order[pos - 1]], rtol=_TIE_REL, atol=_TIE_ABS):
+        if pos and np.isclose(good[i], good[order[pos - 1]], rtol=_TIE_REL, atol=0):
             ranks[i] = ranks[order[pos - 1]]
         else:
             ranks[i] = pos + 1
@@ -357,7 +358,7 @@ def _scorer(D: np.ndarray, method: str, normalization: str, p: float):
     N = _normalize(D, normalization)
     if method == "compromise":
         if np.isinf(p):
-            return (lambda w: np.where(w > 0, N, 0.0).max(axis=1)), False
+            return (lambda w: (N * w).max(axis=1)), False
         return (lambda w: (N ** p @ w) ** (1.0 / p)), False
 
     def topsis(w):
@@ -542,8 +543,8 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
                 for y in range(x + 1, len(keep)):
                     old = base_good[keep[x]] - base_good[keep[y]]
                     new = g[x] - g[y]
-                    old_tie = np.isclose(base_good[keep[x]], base_good[keep[y]], rtol=_TIE_REL, atol=_TIE_ABS)
-                    new_tie = np.isclose(g[x], g[y], rtol=_TIE_REL, atol=_TIE_ABS)
+                    old_tie = np.isclose(base_good[keep[x]], base_good[keep[y]], rtol=_TIE_REL, atol=0)
+                    new_tie = np.isclose(g[x], g[y], rtol=_TIE_REL, atol=0)
                     if not old_tie and not new_tie and old * new < 0:
                         reversal = True
             loc[cname] = {"order": tuple(names[keep[r]] for r in np.argsort(-g, kind="stable")),
@@ -615,7 +616,10 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
         n_draws: number of random weight sets for the weight check (3 or more
             metrics).
         seed: int or numpy Generator for the random weights.
-        p: exponent of ``"compromise"`` (1 or more, ``np.inf`` allowed).
+        p: exponent of ``"compromise"`` (1 or more, ``np.inf`` allowed). For
+            finite p the score is (sum_j w_j * N_ij^p)^(1/p) with N the
+            normalized distances; for ``np.inf`` it is the weighted Chebyshev
+            form max_j (w_j * N_ij).
 
     Returns:
         RankResult.
@@ -741,10 +745,13 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
     good = scores_arr if higher else -scores_arr
     order = tuple(names[i] for i in np.argsort(-good, kind="stable"))
 
-    dom = _dominance(D, names)
-    if dom["dominator"] is not None:
-        notes.append(f"{dom['dominator']!r} is at least as good as every other candidate on every metric "
-                     f"and better on one, so it is first under any weights and any method.")
+    positive = w > 0
+    dom = _dominance(D[:, positive], names)
+    if dom["dominator"] is not None and positive.sum() >= 2:
+        notes.append(f"{dom['dominator']!r} is at least as good as every other candidate on every metric with "
+                     f"positive weight and better on one. With positive weights it is first by mean rank, "
+                     f"TOPSIS and compromise with finite p; with p=inf it is never below the candidates it "
+                     f"dominates but can tie with them.")
     notes.extend(_redundancy_notes(specs))
     if method == "meanrank":
         notes.append("Mean rank ignores how far apart candidates are; normalization is not used.")
@@ -779,7 +786,7 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
 
 def rank(observations, candidates, metrics, method="meanrank", normalization="vector", weights=None,
          metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
-         p=2.0) -> RankResult:
+         p=2.0, ideals=None) -> RankResult:
     """Score every candidate with library metrics and rank them.
 
     Args:
@@ -790,6 +797,10 @@ def rank(observations, candidates, metrics, method="meanrank", normalization="ve
             as ``"KGE[2]"``; see ``rank_table``.
         method, normalization, weights, nan_policy, stability, n_draws, seed, p:
             as in ``rank_table``.
+        ideals: {metric: perfect value} as in ``rank_table``, to rank metrics
+            without a perfect value or to override one. ``MEAN`` and ``MEDIAN``
+            return tuples, so name them with an index (``"MEAN[0]"``) and key
+            ``ideals`` the same way.
         metric_params: {abbreviation: {keyword: value}} passed to ``get_metrics``,
             for example ``{"QuantileDecomposition": {"n_bins": 6}}``.
 
@@ -808,7 +819,8 @@ def rank(observations, candidates, metrics, method="meanrank", normalization="ve
     if metric_params is not None and not isinstance(metric_params, dict):
         raise ValueError("metric_params must be None or a dict of {abbreviation: dict}.")
     _check_weights(weights, metrics)
-    specs = [_resolve_metric(m, None, metric_params or {}) for m in metrics]
+    ideals = _check_ideals(ideals, metrics)
+    specs = [_resolve_metric(m, ideals, metric_params or {}) for m in metrics]
     bases = list(dict.fromkeys(s.base for s in specs))
 
     obs = np.asarray(observations, dtype=float).ravel()
@@ -830,8 +842,8 @@ def rank(observations, candidates, metrics, method="meanrank", normalization="ve
     table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=metric_params)
              for name, arr in preds.items()}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,
-                        weights=weights, nan_policy=nan_policy, stability=stability,
-                        n_draws=n_draws, seed=seed, p=p)
+                        weights=weights, ideals=ideals, nan_policy=nan_policy,
+                        stability=stability, n_draws=n_draws, seed=seed, p=p)
     if extra:
         object.__setattr__(result, "notes", tuple(extra) + result.notes)
     return result

@@ -10,7 +10,7 @@ Every value becomes a distance from the perfect value, and lower is better from 
 - Other perfect values (`R`, `NSE`, `KGE`, `VAF` at 100 and so on): distance is `|value - perfect|`.
 - True ratios with perfect value 1 (`GMB`, `MBF`, and the SD ratio and mean ratio inside `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `RNP`, `SPAEF`, `Esp`, `WASPAEF`): distance is `|ln value|`, so a ratio of 2 and a ratio of 0.5 are equally bad. A ratio of 0 or less cannot be scored and is treated as NaN. The list is the constant `_RATIO_COMPONENTS` and `_RATIO_SCALARS` in `error_metrics/ranking.py`. `SBF` is not on it: it is a regression slope that can be zero or negative.
 - Tuple metrics: name a component with `"KGE[2]"` (0 is the first element). Without an index, only metrics whose first element is the overall score or total are accepted (KGE, KGE2012, KGEdp, RNP, LME, LCEf, DE, SPAEF, Esp, MSPAEF, WASPAEF, NSEdecomposition, and the decompositions whose first element is the total). `SMAdecomposition` and `PeakTiming` need an index, and the last element of `PeakTiming` is a count and is rejected. For `QuantileDecomposition` the number of components follows `n_bins` of the call (pass it through `metric_params`).
-- `STD`, `MEAN`, `MEDIAN`, `IQR` and `Gini` have no perfect value. Supply one with `ideals={"STD": 3.0}`. `ideals` also lets `rank_table` rank custom metrics. A metric named in `ideals` is always scored by `|value - ideal|`.
+- `STD`, `MEAN`, `MEDIAN`, `IQR` and `Gini` have no perfect value. Supply one with `ideals={"STD": 3.0}`. `ideals` also lets `rank_table` rank custom metrics. A metric named in `ideals` is always scored by `|value - ideal|`. `rank` takes `ideals` too. `MEAN` and `MEDIAN` return tuples, so name them with an index (`"MEAN[0]"`) and key `ideals` the same way.
 
 ## Choosing a method
 
@@ -18,7 +18,7 @@ Every value becomes a distance from the perfect value, and lower is better from 
 | --- | --- | --- | --- |
 | `"meanrank"` (default) | Ranks the candidates on each metric (ties share the average rank), then takes the weighted mean rank. | One very bad candidate cannot squeeze the others together. Needs no normalization. | Ignores how big the gaps are. |
 | `"topsis"` | Discrete TOPSIS (Hwang and Yoon 1981): normalize and weight the distances, find the best and worst value per metric among the candidates, score each candidate by closeness to the best (0 to 1, higher is better). | Keeps the size of the gaps. | Uses the candidate pool as the reference, so adding or removing a candidate can change the order of the others. |
-| `"compromise"` | Weighted L-p distance from the perfect point after normalization, `(sum w * d^p)^(1/p)`, lower is better. `p=2` is the Euclidean case; `p=1` is a weighted mean; `np.inf` is the worst weighted metric. | Simple and transparent. | Same pool dependence as TOPSIS. |
+| `"compromise"` | Weighted L-p distance from the perfect point after normalization, `(sum w * d^p)^(1/p)` for finite `p`, lower is better, with `d` the normalized distances. `p=2` is the Euclidean case; `p=1` is a weighted mean; `np.inf` is the weighted Chebyshev form `max(w * d)`. | Simple and transparent. | Same pool dependence as TOPSIS. |
 
 `normalization` applies to TOPSIS and compromise: `"vector"` (default, textbook TOPSIS: divide by the column norm), `"max"` (divide by the column maximum), `"minmax"` (map to 0 to 1; the smallest difference between candidates is stretched to full size, so noise counts as much as real separation). There is no "none" because a 0 to 100 metric would swamp the rest.
 
@@ -34,7 +34,7 @@ Gomez et al. (2024) rank with an L2 norm of unnormalized components, so `comprom
 - `nan_policy="drop_candidate"` (default) removes a candidate with a NaN or infinite value on any metric and warns (`MetricWarning`) with the candidate and metric. `"drop_metric"` removes the metric instead. `"raise"` raises. Infinity is treated as NaN.
 - A metric on which all remaining candidates have the same distance is dropped with a note. Fewer than 2 candidates, or no metric left, raises `ValueError`.
 - `rank` removes pairs where the observation or any candidate is not finite, for every candidate, so all candidates are scored on the same pairs.
-- The dominance check is always done. If one candidate is at least as good as every other on every metric and better on one, `result.dominance["dominator"]` names it, and it is first under any weights and any method.
+- The dominance check is always done, over metrics with positive weight. If one candidate is at least as good as every other on every such metric and better on one, `result.dominance["dominator"]` names it. With positive weights it is first by mean rank, TOPSIS and compromise with finite `p`. With `p=np.inf` it is never ranked below the candidates it dominates but can tie with them. No note is written when only one metric is left.
 - A note appears when two chosen metrics share a calculation engine (from `MetricRegistry.taxonomy`), because they count twice.
 
 ## Stability report (`stability=True`)

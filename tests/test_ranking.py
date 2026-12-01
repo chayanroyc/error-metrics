@@ -80,8 +80,8 @@ def test_compromise_by_hand():
     p1 = rank_table(TABLE, method="compromise", normalization="max", p=1)
     assert p1.scores["A"] == pytest.approx(0.5 * (1 / 3 + 1))
     inf = rank_table(TABLE, method="compromise", normalization="max", p=np.inf)
-    assert inf.scores["A"] == pytest.approx(1.0)
-    assert inf.scores["B"] == pytest.approx(2 / 3)
+    assert inf.scores["A"] == pytest.approx(0.5)   # max(0.5 * 1/3, 0.5 * 1)
+    assert inf.scores["B"] == pytest.approx(1 / 3)  # max(0.5 * 2/3, 0.5 * 1/2)
 
 
 def test_minmax_normalization():
@@ -479,3 +479,66 @@ def test_no_warning_noise_on_clean_run():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         rank(obs, cands, ["KGEdp", "KendallTau"], stability=True, seed=0)
+
+
+# ---- review fixes -----------------------------------------------------------
+
+@pytest.mark.parametrize("method", ["compromise", "topsis"])
+def test_tiny_distances_are_not_tied(method):
+    res = rank_table({"a": {"M": 1e-14}, "b": {"M": 5e-14}, "c": {"M": 1.0}}, ["M"], ideals={"M": 0.0},
+                     method=method)
+    assert [res.ranks[c] for c in "abc"] == [1, 2, 3]
+
+
+def test_rank_accepts_ideals():
+    obs = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    cands = {"a": obs + 0.1, "b": obs * 1.5}
+    res = rank(obs, cands, ["STD", "MAE"], ideals={"STD": float(obs.std())})
+    assert res.order[0] == "a"
+    with pytest.raises(ValueError, match="not in metrics"):
+        rank(obs, cands, ["MAE"], ideals={"STD": 1.0})
+    mean = rank(obs, cands, ["MEAN[0]", "MAE"], ideals={"MEAN[0]": float(obs.mean())})
+    assert mean.order[0] == "a"
+    with pytest.raises(ValueError, match="several values"):
+        rank(obs, cands, ["MEAN", "MAE"], ideals={"MEAN": 3.5})
+
+
+def test_chebyshev_is_weighted_max():
+    D = np.array([[1.0, 4.0], [2.0, 2.0], [3.0, 3.0]])
+    res = rank_table(TABLE, method="compromise", normalization="max", p=np.inf,
+                     weights={"MAE": 0.8, "RMSE": 0.2})
+    N = D / D.max(axis=0)
+    expected = (N * np.array([0.8, 0.2])).max(axis=1)
+    for c, v in zip("ABC", expected):
+        assert res.scores[c] == pytest.approx(v)
+
+
+def test_zero_weight_metric_excluded_from_dominance():
+    # b is equal to a on M and strictly better on N, and better than c on both.
+    table = {"a": {"M": 1.0, "N": 5.0}, "b": {"M": 1.0, "N": 1.0}, "c": {"M": 2.0, "N": 3.0}}
+    ideals = {"M": 0.0, "N": 0.0}
+    res = rank_table(table, ideals=ideals, weights={"M": 1, "N": 0})
+    assert res.dominance["dominator"] is None
+    assert not any("at least as good" in n for n in res.notes)
+    full = rank_table(table, ideals=ideals)
+    assert full.dominance["dominator"] == "b"
+
+
+def test_dominance_note_not_emitted_for_single_metric():
+    res = rank_table({"a": {"MAE": 1.0}, "b": {"MAE": 2.0}})
+    assert res.dominance["dominator"] == "a"
+    assert not any("at least as good" in n for n in res.notes)
+
+
+def test_chebyshev_dominator_can_tie():
+    # a dominates b (the p=inf score is set by column z for both), yet they tie.
+    table = {"a": {"x": 1.0, "y": 1.0, "z": 4.0}, "b": {"x": 2.0, "y": 2.0, "z": 4.0},
+             "c": {"x": 3.0, "y": 3.0, "z": 1.0}}
+    ideals = {"x": 0.0, "y": 0.0, "z": 0.0}
+    res = rank_table(table, ideals=ideals, method="compromise", normalization="max", p=np.inf)
+    assert res.dominance["dominated_by"]["b"] == ("a",)
+    assert res.scores["a"] == pytest.approx(1 / 3)
+    assert res.scores["b"] == pytest.approx(1 / 3)
+    assert res.ranks["a"] == res.ranks["b"] == 1
+    finite = rank_table(table, ideals=ideals, method="compromise", normalization="max", p=2)
+    assert finite.ranks["a"] < finite.ranks["b"]

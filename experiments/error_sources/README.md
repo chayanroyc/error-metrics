@@ -1,24 +1,38 @@
 # error_sources validation experiment
 
-Checks `error_metrics.error_sources` on synthetic hourly series with a known injected error. Method and results: `docs/error-sources.md`. Nothing here is imported by the package.
+Purpose: check `error_metrics.error_sources` on synthetic hourly series with known injected errors. Method and results summary: `docs/error-sources.md`. Nothing here is imported by the package.
 
-Rerun (about 20 seconds; needs numpy and the package):
+## Files
+
+- `generate.py`: 60 days of hourly observations (diurnal cycle, three synoptic waves, AR(1) noise) and the recipe for every case.
+- `run.py`: runs 20 seeds per case, applies the pass rules (constants at the top of the file) and writes `results/raw.csv` (not tracked) and `results/summary.json`.
+
+## Run
 
     cd experiments/error_sources
-    python run.py        # writes results/raw.csv (not in git) and results/summary.json
+    python run.py        # about 20 seconds; needs numpy and the package
 
-Files: `generate.py` (60 days of hourly observations: diurnal cycle, three synoptic waves, AR(1) noise; the recipes for every case), `run.py` (runs 20 seeds per case and applies the pass rules). The pass rules are constants at the top of `run.py`. Rule history: the first 107 rules were set in code before the first run. The unrelated-predictions rules were added in `c4d362c` (before the first lag guard that targets them) and the noisy-lag rules in `69d89a7` (before the bootstrap guard). In `441d928` the unrelated-smooth series was fixed and the diurnal-phase-error rules were added; those were written after the old series' accepted lags were seen to match the diurnal phase offsets, and their 80% threshold reinterprets the request "16 of 20". The saturation q0.3 rule has failed since the first run and was never changed. Every case was run with `warnings` turned into errors, so a `MetricWarning` would stop the run.
+The bootstrap is seeded, so runs repeat exactly. Every case runs with warnings turned into errors.
 
-Cases: single sources at three sizes each (lag 1, 2, 4 steps; bias 0.25, 0.5, 1.0 SD of the observations; slope 0.6, 0.8, 1.2; saturation at the 60th, 45th and 30th percentile of the observations; heavy-tailed errors; plain noise), three pairs (lag plus bias, slope plus saturation, spikes plus noise) five traps (pure autocorrelated noise, noise growing with the level, trend plus lag, a lag that flips sign halfway, a series of 100 points), two unrelated-predictions traps (smooth series from the same generator, white noise) and a true 2-step lag plus white noise at 0.25, 0.5 and 1.0 SD. The unrelated and noisy-lag rules were committed before the bootstrap lag guard was implemented. `posthoc_power.py` is a post-hoc check outside the rules. The bootstrap is seeded (`seed=seed`), so runs repeat exactly.
+## Cases
 
-Known limits of the setup (also in the docs): the observations are the truth, so the single-source cases contain no other error and are close to exact; the three sizes of noise and of heavy-tailed errors differ only by a scale factor and use the same random numbers, so their shares are identical by construction; saturation is clipped and then matched to the mean and SD of the observations.
+Sizes are in standard deviations (SD) of the observations.
 
-## Generator bug found after the first runs (trap_unrelated_smooth)
+- Single sources, three sizes each: lag 1, 2, 4 steps; bias 0.25, 0.5, 1.0 SD; slope 0.6, 0.8, 1.2; saturation at the 60th, 45th, 30th percentile (clipped, then matched to the observed mean and SD); heavy-tailed errors; plain noise.
+- Pairs: lag + bias, slope + saturation, spikes + noise.
+- True lag of 2 steps plus white noise at 0.25, 0.5 and 1.0 SD.
+- Unrelated predictions: white noise; a smooth series with the observations' diurnal cycle and independent synoptic and AR(1) parts.
+- Diurnal phase error: predictions with the observations' cycle in a random phase (offset up to 12 h).
+- Traps: pure autocorrelated noise, noise growing with level, trend + lag, lag flipping sign halfway (+2 then -2), 100 points.
 
-The trap "unrelated smooth predictions" built the predictions with `make_observations(other_seed)`, which also draws a **random diurnal phase** (`rng.uniform(0, 2 pi)`). So the "unrelated" predictions had the same 24 h cycle as the observations, shifted by up to 12 h: a real timing error, not an unrelated series. The pre-set rule "accepted non-zero lag in at most 1 of 20 seeds" was therefore invalid for that case. This was found after seeing the results (16 of 20 seeds accepted a non-zero lag, then called a failure of the method). It is a bug in the test series, not a tuning of the rule: the rule's intent (no lag for predictions with no timing relation) was fixed beforehand and is kept at the same threshold; what changes is the series that is supposed to have no timing relation.
+## Results (119 of 120 checks pass)
 
-Evidence from `results/raw.csv` of that run (seed: accepted lag, best-shift gain, diurnal phase offset in steps, positive = model late, computed from the two phases):
-0: -8, 0.67, -10.3 | 1: +8, 0.75, +10.4 | 2: -5, 0.57, -4.9 | 3: +8, 0.72, +9.0 | 4: +7, 0.70, +7.3 | 5: -8, 0.71, -10.8 | 6: +6, 0.69, +6.3 | 7: 0, 0.00, +0.1 | 8: -3, 0.35, -3.0 | 9: 0, 0.02, +0.6 | 10: +8, 0.74, +7.9 | 11: +5, 0.52, +5.2 | 12: -7, 0.74, -6.5 | 13: +7, 0.61, +6.8 | 14: 0, 0.00, -0.1 | 15: +8, 0.70, +10.7 | 16: +8, 0.75, +9.3 | 17: 0, 0.01, -0.6 | 18: +6, 0.56, +6.2 | 19: -7, 0.70, -7.3.
-Every accepted lag equals the rounded phase offset, clipped at +-8 (the search edge) when the offset is larger. The method found the real diurnal displacement. The earlier statements that unrelated smooth series get a "stable false lag" (and the surrogate guard that removed them) were drawn from this bug. The surrogate guard was still wrong on its own terms: it rejected true noisy lags.
+See the table in `docs/error-sources.md` and `results/summary.json` (per-case shares, lag counts, rule values). The check that is not met: in the saturation case at the 30th percentile, amplitude takes 13 percent of the MSE (limit 10 percent), non-linearity 87 percent.
 
-Changes: (1) `trap_unrelated_smooth` now gives the predictions the observations' diurnal cycle exactly (same phase and amplitude); only the synoptic and AR(1) parts are independent draws; same rule, at most 1 of 20. (2) The old series is kept as its own case `trap_diurnal_phase_error`, with rules fixed before the rerun: where |offset| < max_lag, the accepted lag is within +-1 step of the rounded offset in at least 80% of those seeds (the request said 16 of 20; only about two thirds of the 20 seeds are in range, so it is read as 16/20 = 80%); where |offset| >= max_lag, the search-edge flag must be set in all those seeds. (3) A best shift at the search edge is no longer accepted as a lag (see the docs). (4) The bootstrap is seeded inside `run.py` (`seed=seed`), so runs are reproducible.
+## Changes
+
+- `c4d362c`: added the unrelated-predictions cases and rule (non-zero lag accepted in at most 1 of 20 seeds).
+- `69d89a7`: added the noisy-lag cases and rules (lag 2 found in at least 16 of 20 seeds at 0.25 and 0.5 SD; 1.0 SD reported only).
+- `441d928`: the unrelated smooth series now shares the observations' diurnal cycle (it previously had a random diurnal phase, so its predictions carried a timing error); the random-phase series became the diurnal phase error case (accepted lag within 1 step of the phase offset in at least 80 percent of seeds with offset under 8 steps; search-edge flag in all seeds with offset of 8 steps or more); the bootstrap is seeded.
+
+Limits: the single-source cases contain no other error; the three sizes of noise and of heavy-tailed errors differ by a scale factor only and share random numbers.

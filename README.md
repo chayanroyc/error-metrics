@@ -304,7 +304,7 @@ ErrorSourcesResult(MSE 25.8 in squared data units, 1428 points)
   3 note(s): see .notes
 ```
 
-A shift is accepted only if it cuts the mean-removed MSE by at least 5% and the 90% range of the best shift over a moving block bootstrap (`n_boot=500`, `block_length`, `seed`) excludes 0; otherwise the printout says it cannot tell. A best shift at the edge of the search is not used: widen `max_lag`. It assumes equal time spacing and observations much more accurate than the model. Formulas, sources and validation: [docs/error-sources.md](docs/error-sources.md).
+A shift is used only if it cuts the mean-removed MSE by at least 5% and the 90% range of the best shift over a moving block bootstrap (`n_boot=500`, `block_length`, `seed`) excludes 0; otherwise the printout says it cannot tell. A best shift at the edge of the search is not used (widen `max_lag`). The method assumes equal time spacing and observations much more accurate than the model. Formulas, sources and validation: [docs/error-sources.md](docs/error-sources.md).
 
 ## Metric families
 

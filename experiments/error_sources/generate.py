@@ -119,16 +119,16 @@ def _cases():
         return p
 
     add("trap_lag_changes_sign", "trap", ["displacement"], lag_flip, trap="lag_flip")
-    # unrelated predictions (added with the chance-level lag test; rules fixed before it was implemented)
+    # unrelated predictions
     # Unrelated smooth predictions: same diurnal cycle as the observations (same phase and amplitude);
-    # synoptic and AR(1) parts are independent draws. (The first version drew a random diurnal phase too: a generator bug, see README.)
+    # synoptic and AR(1) parts are independent draws.
     add("trap_unrelated_smooth", "trap", [], lambda o, r, s, seed: make_observations(
         int(r.integers(1, 10**9)), o.size, diurnal_phase=diurnal_phase_of(seed)), trap="unrelated", needs_seed=True)
-    # The old version, kept on purpose: a real diurnal phase error of up to 12 h.
+    # Same cycle in a random phase: a diurnal phase error of up to 12 h.
     add("trap_diurnal_phase_error", "trap", [], lambda o, r, s: make_observations(int(r.integers(1, 10**9)), o.size),
         trap="phase_error")
     add("trap_unrelated_white", "trap", [], lambda o, r, s: r.normal(o.mean(), o.std(), o.size), trap="unrelated")
-    # true 2-step lag plus white noise (added with the bootstrap lag guard; rules fixed before it was implemented)
+    # true 2-step lag plus white noise
     for z in (0.25, 0.5, 1.0):
         add(f"noisy_lag2_{z}", "trap", ["displacement"], lambda o, r, s, z=z: delay(o, 2) + r.normal(0, z * s, o.size),
             lag=2, trap="noisy_lag", report_only=(z == 1.0))

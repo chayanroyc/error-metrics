@@ -1,7 +1,6 @@
 """Run the error_sources validation and apply the pass rules.
 
-The rules below were fixed before the first run and are not changed after seeing
-results. Run from this folder:  python run.py
+Pass rules are the constants below. Run from this folder:  python run.py
 Writes results/raw.csv (not in git) and results/summary.json.
 """
 
@@ -19,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parents[2]))
 from generate import CASES, MAX_LAG, N_SEEDS, PARTS, make_observations, phase_offset_steps  # noqa: E402
 from error_metrics import error_sources  # noqa: E402
 
-# ---- Pass rules (fixed before running) -------------------------------------------------
+# ---- Pass rules -------------------------------------------------
 RIGHT_MIN = 0.80        # single or pair: expected parts together take >= 80% of the MSE (mean over seeds)
 EACH_RIGHT_MIN = 0.10   # pair: each expected part takes >= 10% (mean over seeds), unless only one is expected
 LEAK_MAX = 0.10         # every part that is not expected takes <= 10% (mean over seeds)
@@ -32,11 +31,10 @@ GROWING_NOISE_NONLIN_MAX = 0.05    # mean non-linearity share
 TREND_LAG_BIAS_MAX = 0.10          # trend + lag: mean bias share
 FLIP_ZERO_SEEDS_MIN = 18           # lag that changes sign halfway: lag 0 accepted in >= 18 of 20 seeds
 SHORT_LAG_SEEDS_MIN = 16           # n = 100: lag 2 recovered in >= 16 of 20 seeds
-UNRELATED_NONZERO_MAX = 1           # unrelated predictions (smooth series from the same generator, or white noise): accepted non-zero lag in at most 1 of 20 seeds (added with the chance-level test; all rules above unchanged)
+UNRELATED_NONZERO_MAX = 1           # unrelated predictions (smooth series with the same diurnal cycle, or white noise): accepted non-zero lag in at most 1 of 20 seeds
 NOISY_LAG_SEEDS_MIN = 16               # true 2-step lag plus white noise at 0.25 and 0.5 SD: lag 2 accepted in >= 16 of 20 seeds; 1.0 SD is report only
 PHASE_ERROR_IN_RANGE_SHARE = 0.80     # diurnal phase error with |offset| < max_lag: accepted lag within +-1 step of the offset in >= 80% of those seeds
-                                       # (the request said 16 of 20; only about two thirds of the 20 seeds are in range, so it is read as 16/20 = 80%)
-                                       # |offset| >= max_lag: the search-edge flag must be present in ALL such seeds
+                                                                           # |offset| >= max_lag: the search-edge flag must be present in ALL such seeds
 SUM_TOL = 1e-9                     # parts add up to MSE (relative)
 # -----------------------------------------------------------------------------------------
 

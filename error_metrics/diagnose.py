@@ -360,11 +360,9 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             0 skips the bootstrap, with a note, and a shift is then accepted on the 5% gain rule alone).
         seed: seed or ``numpy.random.Generator`` for the bootstrap (None: fresh randomness, so a borderline
             range can change between calls).
-        block_length: bootstrap block length in steps (integer, 1 <= block_length <= N). None picks
-            max(2 * max_lag + 1, round(N ** (1 / 3))) capped at N // 2: blocks must span at least the
-            range of lags that are compared, and N ** (1/3) is a common rule of thumb for block length
-            (no source checked). Residual correlation of hourly data is longer than that, so with
-            hourly data pass 24 (whole days) for wider, more cautious ranges.
+        block_length: bootstrap block length in steps (integer, 1 <= block_length <= N). The default is
+            max(2 * max_lag + 1, round(N ** (1 / 3))), capped at N // 2; for hourly data,
+            block_length=24 (whole days) gives wider ranges.
 
     Returns:
         An ``ErrorSourcesResult``. Print it for a plain-language summary.

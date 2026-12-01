@@ -221,14 +221,28 @@ def test_result_does_not_change_when_both_series_are_scaled(abbr, factor):
     assert scaled == pytest.approx(base, rel=1e-9)
 
 
-@pytest.mark.parametrize("abbr", list(NAMES))
-def test_tiny_predictions_are_not_called_constant(abbr):
-    pred, obs = _random(6)
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        result = getattr(ErrorMetrics(pred * 1e-170, obs), NAMES[abbr])()
-    assert not any("constant" in str(w.message) for w in caught)
-    assert len(result) == len(BEST[abbr])
+@pytest.mark.parametrize("abbr", ["SPAEF", "Esp"])
+@pytest.mark.parametrize("which, factor", [
+    ("pred", 1e-160), ("pred", 1e-200), ("pred", 1e200), ("obs", 1e-170)])
+def test_spaef_and_esp_ignore_a_scale_factor_on_either_series(abbr, which, factor):
+    rng = np.random.default_rng(9)
+    obs = rng.normal(5, 1, 50)
+    pred = obs + rng.normal(0, 0.3, 50)
+    base = _clean(abbr, pred, obs)
+    if which == "pred":
+        scaled = _clean(abbr, pred * factor, obs)  # _clean fails on any warning
+    else:
+        scaled = _clean(abbr, pred, obs * factor)
+    assert scaled == pytest.approx(base, rel=1e-9)
+
+
+def test_mspaef_tiny_predictions_give_the_spread_reason():
+    rng = np.random.default_rng(9)
+    obs = rng.normal(5, 1, 50)
+    pred = obs + rng.normal(0, 0.3, 50)
+    with pytest.warns(MetricWarning, match="MSPAEF is NaN because the spread of a series is too small to measure next to its largest value"):
+        result = ErrorMetrics(pred * 1e-170, obs).get_metrics(["MSPAEF"])["MSPAEF"]
+    assert all(math.isnan(v) for v in result)
 
 
 @pytest.mark.parametrize("ratio", [1e80, 1e-80])

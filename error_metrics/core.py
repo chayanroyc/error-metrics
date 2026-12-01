@@ -3294,10 +3294,10 @@ class ErrorMetrics:
         offsets = np.asarray(offsets, dtype=float)
         return (float(np.mean(np.abs(offsets))), float(np.mean(offsets)), len(offsets))
 
-    def _spatial_inputs(self, abbr: str, need_means: bool):
+    def _spatial_inputs(self, abbr: str, need_means: bool, own_scale: bool = False):
         """Return (pred, obs, pred mean, obs mean, pred std, obs std) of the data divided by the common scale.
 
-        The three spatial scores do not change when both series are multiplied by the same positive constant, so the division only protects against overflow and underflow. Raises _Undefined (all-NaN tuple) when a series is constant, a mean needed for a coefficient of variation is 0, or there are fewer than 2 points.
+        MSPAEF does not change when both series are multiplied by the same positive constant, so it divides both by the common scale. SPAEF and Esp (own_scale=True) do not change when each series is multiplied by its own positive constant, so each is divided by its own largest absolute value. The division only protects against overflow and underflow. Raises _Undefined (all-NaN tuple) when a series is constant, a mean needed for a coefficient of variation is 0, or there are fewer than 2 points.
         """
         nothing = (np.nan,) * len(_BEST_VALUES[abbr])
         raw_pred, raw_obs = self.predictions, self.observations
@@ -3307,12 +3307,16 @@ class ErrorMetrics:
             raise _Undefined("the observations are constant, so their standard deviation is 0", value=nothing)
         if np.all(raw_pred == raw_pred[0]):
             raise _Undefined("the predictions are constant, so their standard deviation is 0", value=nothing)
-        scale = self._common_scale
-        pred, obs = raw_pred / scale, raw_obs / scale
+        if own_scale:
+            pred = raw_pred / np.max(np.abs(raw_pred))
+            obs = raw_obs / np.max(np.abs(raw_obs))
+        else:
+            scale = self._common_scale
+            pred, obs = raw_pred / scale, raw_obs / scale
         mean_pred, mean_obs = float(_mean(pred)), float(_mean(obs))
         std_pred, std_obs = float(_std(pred, mean_pred)), float(_std(obs, mean_obs))
         if std_obs == 0 or std_pred == 0:
-            raise _Undefined("the spread of a series is too small to measure next to the largest value", value=nothing)
+            raise _Undefined("the spread of a series is too small to measure next to its largest value", value=nothing)
         if need_means and _sum_is_zero(obs):
             raise _Undefined("the observation mean is 0, so the coefficient of variation is undefined", value=nothing)
         if need_means and _sum_is_zero(pred):
@@ -3370,7 +3374,7 @@ class ErrorMetrics:
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
         Bins: both histograms use the same n_bins equal-width bins spanning the minimum to the maximum of both z-score sets together (the papers say "n common bins"). The authors' Python reference code bins each map over its own range; this method does not copy that. The code of Karpasitis et al. (2026) uses fixed z-score bin edges from -4 to 4 in steps of 0.1, which differs from both this default and the cuneyd code. n_bins None means int(round(sqrt(N))), as in the authors' reference code, and at least 1. The value depends on n_bins, so compare SPAEF values only when they use the same n_bins.
         Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
-        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying both series by the same positive constant changes nothing, and so does multiplying only the predictions. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying either series, or both, by a positive constant changes nothing. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
 
         Args:
             n_bins: Number of histogram bins, an integer >= 1, or None (default) for int(round(sqrt(N))). NumPy integers are accepted. Other values raise ValueError.
@@ -3385,7 +3389,7 @@ class ErrorMetrics:
             if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
                 raise _ArgumentError("n_bins must be None or an integer >= 1")
             n_bins = int(n_bins)
-        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("SPAEF", need_means=True)
+        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("SPAEF", need_means=True, own_scale=True)
         if n_bins is None:
             n_bins = max(1, int(round(np.sqrt(self.N))))
         a = float(np.corrcoef(pred, obs)[0, 1])
@@ -3411,12 +3415,12 @@ class ErrorMetrics:
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
         Ties: the paper does not say how ties are ranked. This method uses scipy.stats.spearmanr, which gives tied values their average rank.
         Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
-        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying both series by the same positive constant changes nothing, and so does multiplying only the predictions. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying either series, or both, by a positive constant changes nothing. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
 
         References:
             Dembélé, Hrachowitz, Savenije, Mariéthoz and Schaefli (2020). Improving the predictive skill of a distributed hydrological model by calibration on spatial patterns with multiple satellite data sets. Water Resources Research 56(1):e2019WR026085, Eq. 4-7. https://doi.org/10.1029/2019WR026085
         """
-        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("Esp", need_means=True)
+        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("Esp", need_means=True, own_scale=True)
         from scipy.stats import spearmanr
         rs = float(spearmanr(self.predictions, self.observations)[0])
         g = float(self._cv_ratio(mean_pred, mean_obs, std_pred, std_obs))

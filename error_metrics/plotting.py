@@ -39,7 +39,8 @@ def plot_ranks(result, ax=None, cmap="viridis", annotate=True):
     # Place columns at 0..n_met-1, then leave one extra unit of gap before the methods.
     xs = np.array([j if j < n_met else j + 0.35 for j in range(n_cols)])
 
-    if ax is None:
+    own_figure = ax is None
+    if own_figure:
         _, ax = plt.subplots(figsize=(1.0 + 0.9 * n_cols, 0.9 + 0.5 * n_rows))
     cm_ = plt.get_cmap(cmap)
     vmax = max(float(ranks.max()), 2.0)
@@ -69,7 +70,12 @@ def plot_ranks(result, ax=None, cmap="viridis", annotate=True):
     ax.tick_params(length=0)
     for spine in ax.spines.values():
         spine.set_visible(False)
-    cbar = ax.figure.colorbar(mesh, ax=ax, ticks=range(1, int(vmax) + 1), pad=0.02)
+    # At most about 10 integer ticks on the colourbar, always including rank 1.
+    step = max(1, int(np.ceil(int(vmax) / 10)))
+    cbar = ax.figure.colorbar(mesh, ax=ax, ticks=range(1, int(vmax) + 1, step), pad=0.02)
     cbar.set_label("rank (1 = best)")
     cbar.ax.invert_yaxis()  # 1 at the top
+    if own_figure:
+        # Keep rotated column labels and long candidate names inside the figure.
+        ax.figure.tight_layout()
     return ax

@@ -36,7 +36,7 @@ Let O be the observations and P the predictions (indices i), N the number of poi
 5. **Non-linearity** (this library's own step). Fit an isotonic (never decreasing) curve of P' on O with pool-adjacent-violators (own numpy code; tied O values are merged first; outside the training range the curve stays at its edge value). Score both the straight line and the curve by the same cross-validation over contiguous time blocks (fit on the other blocks, predict the held-out block; at least 30 points per block, so fewer than `n_blocks` blocks for short series, and the step is skipped with a note below 2 blocks). non-linearity = max(0, CV_line - CV_curve), capped at the linear residual. The cap is the library's own addition (it keeps the random part from going negative).
 6. **Random** = linear residual - non-linearity.
 7. **Shape note.** When non-linearity is at least 5 percent of the MSE, the mean of (curve - line) in the low, middle and high third of the observed values is turned into a phrase, for example "model is too high at low observed values and too low at high observed values (compared with a straight line)". The sign pattern needs a third to reach 20 percent of the largest third before it counts. Both numbers are this library's own choices.
-8. **Outlier indicator** (this library's own). RMSE / MAE of the centred final residual (P' minus the curve when the curve beat the straight line in cross-validation, else the linear residual) against sqrt(pi / 2) = 1.2533, the value for normal errors. Words: below 1.15 "more even than normal noise", up to 1.40 "ordinary noise", up to 1.60 "somewhat heavy tails", above that "a few large errors dominate". The cut points are this library's own. It is an indicator and is not in the sum.
+8. **Outlier indicator** (this library's own). RMSE / MAE of the centred final residual (P' minus the isotonic curve fitted on all points; the linear residual when the curve step is skipped) against sqrt(pi / 2) = 1.2533, the value for normal errors. Words: below 1.15 "more even than normal noise", up to 1.40 "ordinary noise", up to 1.60 "somewhat heavy tails", above that "a few large errors dominate". The cut points are this library's own. It is an indicator and is not in the sum.
 
 `time_step` only labels the lag. Give a number with a unit, `"1 h"`, `"30 min"`, `"0.5 d"` (the lag becomes steps times the number, for example `"2 h"`), or a bare number (labelled "time units").
 
@@ -73,4 +73,15 @@ Bias plus amplitude equals the systematic part of `MSEsystematic` and the linear
 
 About the one failure: a saturating curve whose mean and spread match the observations still has a straight-line slope below 1 (the correlation is below 1), so a regression-based split gives part of that error to amplitude (13 percent in the strongest case). The rule was not changed. Limits of the test: the observations are the truth and the single-source cases hold no other error, so they are close to exact; the three sizes of noise and of heavy-tailed errors differ only by a scale factor and share their random numbers, so their shares are identical by construction; no test with observation error, missing values or non-equal spacing.
 
-In a development check, two unrelated random series of 500 points gave an accepted false lag of -8 steps (about a 12 percent gain). This is not part of the validation or the test suite; it shows the guard reduces but does not remove false lags.
+### Post-hoc check: unrelated predictions (not one of the pre-fixed rules)
+
+The "pure noise" trap above is observations plus autocorrelated noise. That definition was chosen after a unit-test series of two unrelated random series (500 points) showed an accepted false lag (-8 steps, best-shift gain 11.9 percent), so it cannot expose that weakness. `experiments/error_sources/posthoc_unrelated.py` (results in `results/posthoc_unrelated.json`) counts accepted non-zero lags when the predictions are unrelated to the observations (n = 1440, max_lag = 8, 20 seeds):
+
+- predictions are white noise: 2 of 20 seeds accepted a non-zero lag (8 steps both times);
+- predictions are an independent series from the same generator (smooth, same 24 h period): 20 of 20 seeds accepted a non-zero lag.
+
+So the 5 percent and 4-of-5 rule does not protect against false lags when the two series are unrelated and smooth. The method assumes the model is meant to reproduce the observations; for unrelated series a reported lag is meaningless.
+
+### Choices not fixed by the design
+
+Non-linearity is capped at the linear residual; the lag-consistency blocks use `n_blocks` (80 percent of them, rounded up, at least 10 points per block); at least 20 valid points are required and `max_lag=0` means no timing step; the shape and outlier cut points above; the edge flag only on an accepted lag; saturation in the experiment is matched to the observed mean and SD; "lag changing halfway" is a sign flip (+2 then -2); the extra trap thresholds (lag 0 in 18 of 20, lag 2 in 16 of 20, RMSE/MAE ranges); the "plain MSE must drop" rule for an accepted shift is not reached by any test case.

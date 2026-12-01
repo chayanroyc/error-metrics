@@ -295,3 +295,35 @@ def test_repr_is_plain_language():
     for word in ("timing:", "bias:", "amplitude:", "non-linearity:", "random:", "outliers:", "model late by 2 steps (2 h)", "too flat"):
         assert word in text
     assert "—" not in text
+
+
+def test_bias_amplitude_match_mse_systematic_after_a_shift():
+    o, rng = _series(n=900, seed=17)
+    p = 2 + 0.8 * _late(o, 3) + rng.normal(0, 0.7, o.size)
+    r = error_sources(o, p, max_lag=6)
+    assert r.lag == 3
+    idx = np.arange(6, o.size - 6)
+    total, systematic, unsystematic = ErrorMetrics(predictions=p[idx + 3], observations=o[idx]).mse_systematic_unsystematic()
+    assert r.parts["bias"] + r.parts["amplitude"] == pytest.approx(systematic, rel=1e-9)
+    assert r.parts["nonlinearity"] + r.parts["random"] == pytest.approx(unsystematic, rel=1e-9)
+    assert r.parts["displacement"] + total == pytest.approx(r.mse, rel=1e-9)
+
+
+def test_small_gain_shift_is_rejected_with_note():
+    t = np.arange(600)
+    rng = np.random.default_rng(0)
+    o = np.sin(2 * np.pi * t / 50) + 0.3 * np.sin(2 * np.pi * t / 13) + rng.normal(0, 0.05, 600)
+    p = np.roll(o, 1) + 0.005 * t  # a 1-step shift, hidden by a drift
+    r = error_sources(o, p, max_lag=6)
+    assert r.lag == 0 and r.parts["displacement"] == 0
+    assert 0 < r.lag_gain < 0.05
+    assert any("rejected" in n and "at least 5% needed" in n for n in r.notes)
+
+
+def test_negative_cv_gain_is_clamped_to_zero_nonlinearity():
+    rng = np.random.default_rng(9)
+    o = rng.uniform(0, 10, 900)
+    p = 2 + 0.9 * o + rng.normal(0, 1, 900)
+    r = error_sources(o, p)
+    assert r.parts["nonlinearity"] == 0.0
+    assert r.parts["random"] > 0

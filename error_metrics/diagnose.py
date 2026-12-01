@@ -489,7 +489,6 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     # Step 4: non-linearity by the same time-blocked cross-validation for line and curve.
     nb_cv = min(n_blocks, N // _MIN_CV_BLOCK)
     nonlin, estimated = 0.0, False
-    curve_beats_line = False
     if nb_cv < 2:
         notes.append(f"Non-linearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random part includes it.")
     else:
@@ -503,7 +502,6 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             ux, fit = _iso_fit(o[train], pk[train])
             sse_iso += float(np.sum((pk[blk] - _iso_predict(ux, fit, o[blk])) ** 2))
         gain = sse_lin / N - sse_iso / N
-        curve_beats_line = gain > 0
         nonlin = min(max(gain, 0.0), lin)
         if gain > lin:
             notes.append("Cross-validated non-linearity exceeded the in-sample linear residual and was capped at it.")
@@ -523,7 +521,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             thirds = [float(np.mean((curve_in - line)[g])) for g in np.array_split(order, 3)]
             shape = {"thirds": {"low": thirds[0], "middle": thirds[1], "high": thirds[2]},
                      "text": _shape_phrase(*thirds)}
-    resid = (pk - curve_in) if (estimated and curve_beats_line) else lin_resid
+    resid = (pk - curve_in) if estimated else lin_resid
     resid = resid - np.mean(resid)
     mae = float(np.mean(np.abs(resid)))
     ratio = float(np.sqrt(np.mean(resid ** 2)) / mae) if mae > 0 else nan

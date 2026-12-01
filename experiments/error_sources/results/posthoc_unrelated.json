@@ -1,0 +1,56 @@
+{
+ "white_noise": {
+  "accepted_nonzero": 2,
+  "seeds": 20,
+  "lags": [
+   0,
+   0,
+   0,
+   8,
+   8,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "median_best_shift_gain": 0.0387219654969424
+ },
+ "independent_series_same_generator": {
+  "accepted_nonzero": 20,
+  "seeds": 20,
+  "lags": [
+   3,
+   -2,
+   -3,
+   -2,
+   -1,
+   -6,
+   5,
+   -8,
+   4,
+   -4,
+   -3,
+   -4,
+   -1,
+   2,
+   8,
+   8,
+   8,
+   -2,
+   -5,
+   5
+  ],
+  "median_best_shift_gain": 0.41477034369106286
+ }
+}

@@ -24,7 +24,7 @@ def _late(x, k):
 def test_parts_sum_to_mse_exactly():
     o, rng = _series()
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
-    r = error_sources(o, p, max_lag=6, n_surrogates=0)  # noisy lag: the chance test would reject it, see docs
+    r = error_sources(o, p, max_lag=6)
     assert r.lag == 2
     assert sum(r.parts.values()) == pytest.approx(r.mse, rel=1e-9)
     assert sum(r.shares.values()) == pytest.approx(1.0, rel=1e-9)
@@ -66,7 +66,7 @@ def test_pure_lag_recovered_with_right_sign():
         assert r.lag_label == f"{k} h"
         assert r.lag_gain > 0.9
     text = repr(error_sources(o, _late(o, 2), max_lag=6, time_step="30 min"))
-    assert "model late by 2 steps (60 min)" in text
+    assert "about 60 min late (likely 60 min only)" in text
     assert "model early by 3 steps" in repr(error_sources(o, _late(o, -3), max_lag=6))
 
 
@@ -86,11 +86,11 @@ def test_pure_bias_pure_amplitude():
 def test_lag_rejected_when_only_part_of_the_series_is_shifted():
     o, rng = _series(n=1500, seed=5)
     p = o.copy()
-    p[:450] = _late(o, 3)[:450]  # shifted in the first 30% only: 2 of 5 time blocks
+    p[:450] = _late(o, 3)[:450]  # shifted in the first 30% only: the bootstrap range reaches 0
     r = error_sources(o, p, max_lag=6)
     assert r.lag == 0
     assert r.parts["displacement"] == 0
-    assert any("rejected" in n and "time blocks" in n for n in r.notes)
+    assert any("rejected" in n and "bootstrap range" in n for n in r.notes)
     assert len(r.lag_curve["lags"]) == 13 and r.lag_gain > 0.05
 
 
@@ -276,10 +276,10 @@ def test_result_is_read_only():
 def test_shares_invariant_to_scale(scale):
     o, rng = _series(n=600, seed=15)
     p = 0.8 * _late(o, 2) + 1 + rng.normal(0, 0.5, o.size)
-    ref = error_sources(o, p, max_lag=5, n_surrogates=0)
+    ref = error_sources(o, p, max_lag=5)
     with warnings.catch_warnings():
         warnings.simplefilter("error", MetricWarning)
-        big = error_sources(o * scale, p * scale, max_lag=5, n_surrogates=0)
+        big = error_sources(o * scale, p * scale, max_lag=5)
     assert big.lag == ref.lag
     for k in KEYS:
         assert big.shares[k] == pytest.approx(ref.shares[k], rel=1e-9, abs=1e-12)
@@ -291,8 +291,8 @@ def test_shares_invariant_to_scale(scale):
 def test_repr_is_plain_language():
     o, rng = _series(seed=16)
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
-    text = repr(error_sources(o, p, max_lag=6, time_step="1 h", n_surrogates=0))
-    for word in ("timing:", "bias:", "amplitude:", "non-linearity:", "random:", "outliers:", "model late by 2 steps (2 h)", "too flat"):
+    text = repr(error_sources(o, p, max_lag=6, time_step="1 h"))
+    for word in ("timing:", "bias:", "amplitude:", "non-linearity:", "random:", "outliers:", "about 2 h late", "too flat"):
         assert word in text
     assert "—" not in text
 
@@ -344,55 +344,74 @@ def test_near_constant_observations_are_treated_as_constant():
     assert np.isnan(r.slope)
 
 
-def test_unrelated_smooth_series_get_lag_zero_and_chance_note():
-    for seed in range(8):
-        o, _ = _series(n=1440, seed=100 + seed)
-        p, _ = _series(n=1440, seed=200 + seed)
-        r = error_sources(o, p, max_lag=6, seed=0)
-        assert r.lag == 0
-    assert r.lag_p_value is None or r.lag_p_value > 0.05
-
-
-def test_true_lag_has_small_p_value_and_is_reproducible():
-    o, _ = _series(seed=21)
-    p = 0.9 * _late(o, 2) + np.random.default_rng(3).normal(0, 0.5, o.size)
-    a = error_sources(o, p, max_lag=6, seed=7)
-    b = error_sources(o, p, max_lag=6, seed=7)
-    assert a.lag == 2 and a.lag_p_value <= 0.01
-    assert a.lag_p_value == b.lag_p_value
-    assert "against chance" in repr(a)
-    g = error_sources(o, p, max_lag=6, seed=np.random.default_rng(7))
-    assert g.lag_p_value == a.lag_p_value
-
-
-def test_chance_test_can_be_switched_off():
+def test_unrelated_white_noise_gives_cant_tell():
     rng = np.random.default_rng(5)
     o = rng.normal(size=500)
     p = rng.normal(size=500)
-    r = error_sources(o, p, max_lag=10, n_surrogates=0)
-    assert r.lag == -8 and r.lag_p_value is None  # the old rules alone accept this false shift
-    assert any("n_surrogates=0" in n for n in r.notes)
-    assert error_sources(o, p, max_lag=10, seed=0).lag == 0
+    r = error_sources(o, p, max_lag=10, seed=0)
+    assert r.lag == 0
+    assert r.lag_range is not None and r.lag_range[0] <= 0 <= r.lag_range[1] and r.lag_range != (0, 0)
+    assert "can't tell if there is a timing shift" in repr(r)
+    assert any("includes 0" in n or "at least 5% needed" in n for n in r.notes)
 
 
-def test_n_surrogates_validation():
-    x = np.random.default_rng(0).normal(size=100)
+def test_noisy_true_lag_is_accepted_with_a_range_around_it():
+    o, _ = _series(seed=21)
+    p = _late(o, 2) + np.random.default_rng(3).normal(0, 0.5 * o.std(), o.size)
+    r = error_sources(o, p, max_lag=6, time_step="1 h", seed=7)
+    assert r.lag == 2
+    lo, hi = r.lag_range
+    assert 0 < lo <= 2 <= hi
+    assert r.lag_sign_share > 0.9
+    text = repr(r)
+    assert "about 2 h late (likely" in text and "of the error" in text
+
+
+def test_bootstrap_reproducible_with_seed_and_generator():
+    o, _ = _series(seed=22)
+    p = _late(o, 1) + np.random.default_rng(4).normal(0, 1.5, o.size)
+    a = error_sources(o, p, max_lag=6, seed=3)
+    b = error_sources(o, p, max_lag=6, seed=3)
+    c = error_sources(o, p, max_lag=6, seed=np.random.default_rng(3))
+    assert a.lag_range == b.lag_range == c.lag_range
+    assert a.lag_sign_share == b.lag_sign_share == c.lag_sign_share
+
+
+def test_block_length_and_n_boot_validation_and_default():
+    x = np.random.default_rng(0).normal(size=200)
+    for bad in (0, -3, 2.5, True):
+        with pytest.raises(ValueError, match="block_length"):
+            error_sources(x, x + 1, max_lag=2, block_length=bad)
+    with pytest.raises(ValueError, match="block_length"):
+        error_sources(x, x + 1, max_lag=2, block_length=10_000)
     for bad in (-1, 2.5, True):
-        with pytest.raises(ValueError, match="n_surrogates"):
-            error_sources(x, x + 1, max_lag=2, n_surrogates=bad)
+        with pytest.raises(ValueError, match="n_boot"):
+            error_sources(x, x + 1, max_lag=2, n_boot=bad)
+    r = error_sources(x, x + 1, max_lag=2, seed=0)
+    assert r.block_length == max(5, round(len(x) ** (1 / 3)))
+    assert error_sources(x, x + 1, max_lag=2, seed=0, block_length=24).block_length == 24
 
 
-def test_surrogates_with_missing_values():
-    o, rng = _series(n=800, seed=22)
+def test_n_boot_zero_uses_gain_rule_alone_with_note():
+    rng = np.random.default_rng(5)
+    o = rng.normal(size=500)
+    p = rng.normal(size=500)
+    r = error_sources(o, p, max_lag=10, n_boot=0)
+    assert r.lag == -8 and r.lag_range is None and r.block_length is None
+    assert any("n_boot=0" in n for n in r.notes)
+
+
+def test_bootstrap_with_missing_values():
+    o, rng = _series(n=800, seed=23)
     p = _late(o, 2) + rng.normal(0, 0.3, o.size)
     p[400] = np.nan
     r = error_sources(o, p, max_lag=5, seed=0)
     assert r.lag == 2
 
 
-def test_chance_level_wording_when_shift_is_rejected():
-    o, rng = _series(seed=16)
-    p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)  # real but noisy shift: rejected as not clearly above chance
-    r = error_sources(o, p, max_lag=6, seed=0)
-    assert r.lag == 0 and r.lag_p_value > 0.05
-    assert "no clear timing shift (chance level" in repr(r)
+def test_time_step_labels_range_in_units():
+    o, _ = _series(seed=24)
+    r = error_sources(o, _late(o, 3), max_lag=6, time_step="30 min", seed=0)
+    assert "about 90 min late" in repr(r)
+    r0 = error_sources(o, _late(o, 3), max_lag=6, seed=0)
+    assert "model late by 3 steps" in repr(r0)

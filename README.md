@@ -252,12 +252,12 @@ RankResult(method='meanrank', score: lower is better)
      2  all 12     1.66667
      3  x1 only    3
   metrics: KGEdp, KendallTau, RMSE
-  dominance: 'x1 only' is matched or beaten on every metric by 'x1 and x2' and 'all 12', and beaten on at least one by each
-  stability:
-    first under shaken weights: 'x1 and x2' 76%, 'all 12' 24% and 'x1 only' 0%  (1000 draws)
-    first by method: meanrank 'x1 and x2'; topsis 'x1 and x2'; compromise 'x1 and x2'
-    drop one metric: winner changes when KendallTau or RMSE is dropped (each on its own) (to a tie of 'x1 and x2' and 'all 12')
-    drop one candidate: no order reversals
+  is anything clearly worse:    'x1 only' is dominated by 'x1 and x2' and 'all 12' (no better on any metric, worse on at least one)
+  if metric importance varies:  'x1 and x2' wins 76% of the time, 'all 12' 24%, 'x1 only' never  (1000 random weightings)
+  other ranking methods:        averaging ranks, TOPSIS and distance-to-perfect all pick 'x1 and x2'
+  if one metric is left out:    leaving out KendallTau or RMSE (each on its own) makes 'x1 and x2' and 'all 12' tie
+  if one candidate is left out: the order of the others does not change
+  verdict:                      no clear winner between 'x1 and x2' and 'all 12'
   1 note(s): see .notes
 {'x1 only': 0.0, 'x1 and x2': 0.764, 'all 12': 0.236}
 ```

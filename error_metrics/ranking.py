@@ -187,49 +187,79 @@ class RankResult:
         return "\n".join(lines)
 
     def _summary_lines(self):
-        """Short plain-English lines on dominance and stability for the repr."""
-        lines = []
+        """Plain-language lines on dominance, stability and a verdict for the repr."""
+        rows = []
         dom = self.dominance
         wt = "weighted metric" if any(v == 0 for v in self.weights.values()) else "metric"
         if dom["dominator"] is not None:
-            lines.append(f"  dominance: {_q(dom['dominator'])} is at least as good as every other "
-                         f"candidate on every {wt}")
+            text = (f"{_q(dom['dominator'])} dominates every other candidate (at least as good on every "
+                    f"{wt}, better on at least one against each)")
         else:
-            beaten = [f"{_q(c)} is matched or beaten on every {wt} by {_list([_q(x) for x in by])}, "
-                      f"and beaten on at least one by each"
-                      for c, by in dom["dominated_by"].items() if by]
-            if len(beaten) > 5:
-                text = "; ".join(beaten[:5]) + f"; and {len(beaten) - 5} more"
+            parts = [f"{_q(c)} is dominated by {_list([_q(x) for x in by])} (no better on any {wt}, "
+                     f"worse on at least one)" for c, by in dom["dominated_by"].items() if by]
+            if len(parts) > 5:
+                text = "; ".join(parts[:5]) + f"; and {len(parts) - 5} more"
             else:
-                text = "; ".join(beaten)
-            lines.append("  dominance: " + (text if beaten else "no candidate is beaten on every "
-                                            f"{wt}"))
+                text = "; ".join(parts) if parts else "no candidate is dominated by another"
+        rows.append(("is anything clearly worse:", text))
+
         st = self.stability
-        if st is None:
-            lines.append("  stability: not computed (pass stability=True)")
-            return lines
-        lines.append("  stability:")
+        base = [c for c in self.order if self.ranks[c] == 1]
+        if st is not None:
+            rows.extend(self._stability_rows(st, base))
+        rows.append(("verdict:", self._verdict(st, base)))
+        width = max(len(label) for label, _ in rows)
+        return [f"  {label:<{width}} {text}" for label, text in rows]
+
+    def _stability_rows(self, st, base):
+        rows = []
         w = st["weights"]
+        label = "if metric importance varies:"
         if w["mode"] == "dirichlet":
-            ranked = sorted(self.order, key=lambda c: -w["p_rank1"][c])
-            shown = [f"{_q(c)} {_pct(w['p_rank1'][c])}" for c in ranked[:5]]
-            text = ", ".join(shown[:-1]) + " and " + shown[-1] if len(shown) > 1 else shown[0]
+            shares = w["p_rank1"]
+            ranked = sorted(self.order, key=lambda c: -shares[c])
+            items = []
+            for i, c in enumerate(ranked[:5]):
+                share = "never" if shares[c] <= 0 else _pct(shares[c])
+                if i == 0:
+                    items.append(f"{_q(c)} wins {share} of the time" if shares[c] > 0 else f"{_q(c)} never wins")
+                else:
+                    items.append(f"{_q(c)} {share}")
+            text = ", ".join(items)
             hidden = ranked[5:]
             if hidden:
-                top = max(w["p_rank1"][c] for c in hidden)
+                top = max(shares[c] for c in hidden)
                 text += f" and {len(hidden)} more" + (f" (up to {_pct(top)})" if top > 0 else "")
-            extra = "; ties count for each tied candidate" if sum(w["p_rank1"].values()) > 1 + 1e-9 else ""
-            lines.append(f"    first under shaken weights: {text}  ({w['n_draws']} draws{extra})")
+            extra = "; ties count for each tied candidate" if sum(shares.values()) > 1 + 1e-9 else ""
+            text += f"  ({w['n_draws']} random weightings{extra})"
         elif w["mode"] == "sweep":
-            parts = [f"{_q(c)} for {lo:.2f}-{hi:.2f}" for c in self.order
-                     for lo, hi in w["rank1_intervals"][c]]
-            lines.append(f"    first by weight on {w['sweep_metric']}: " + "; ".join(parts))
+            parts = []
+            for c in self.order:
+                spans = [f"{int(math.floor(100 * lo + 0.5))}-{int(math.floor(100 * hi + 0.5))}%"
+                         for lo, hi in w["rank1_intervals"][c]]
+                if spans:
+                    when = (f"wins when {w['sweep_metric']} gets" if not parts else "when it gets")
+                    parts.append(f"{_q(c)} {when} {' or '.join(spans)}"
+                                 + (" of the weight" if not parts else ""))
+            text = "; ".join(parts)
         else:
-            lines.append("    weights: only one metric, nothing to shake")
+            text = "only one metric, nothing to vary"
+        rows.append((label, text))
+
         agree = st["method_agreement"]["first_by_method"]
-        lines.append("    first by method: " + "; ".join(
-            f"{m} {_list([_q(c) for c in agree[m]]) if agree[m] else 'none'}" for m in agree))
-        base = {c for c in self.order if self.ranks[c] == 1}
+        names = {"meanrank": "averaging ranks", "topsis": "TOPSIS", "compromise": "distance-to-perfect"}
+        groups = {}
+        for m, first in agree.items():
+            groups.setdefault(tuple(first), []).append(names[m])
+        parts = []
+        for first, ms in groups.items():
+            who = _list([_q(c) for c in first]) if first else "no one"
+            if len(ms) == len(agree) and len(ms) > 1:
+                parts.append(f"{_list(ms)} all pick {who}")
+            else:
+                parts.append(f"{_list(ms)} {'picks' if len(ms) == 1 else 'pick'} {who}")
+        rows.append(("other ranking methods:", "; ".join(parts)))
+
         loo = st["leave_one_metric_out_first"]
         if loo is not None:
             skipped = [m for m, v in loo.items() if v is None]
@@ -238,27 +268,59 @@ class RankResult:
             else:
                 moved = {}
                 for metric, first in loo.items():
-                    if first is not None and set(first) != base:
+                    if first is not None and set(first) != set(base):
                         moved.setdefault(tuple(first), []).append(metric)
                 if moved:
                     text = "; ".join(
-                        f"winner changes when {_list(ms, word='or')} is dropped "
-                        f"{'' if len(ms) == 1 else '(each on its own) '}"
-                        f"(to {'a tie of ' if len(fs) > 1 else ''}{_list([_q(c) for c in fs])})"
+                        f"leaving out {_list(ms, word='or')}{'' if len(ms) == 1 else ' (each on its own)'} makes "
+                        + (f"{_list([_q(c) for c in fs])} tie" if len(fs) > 1 else f"{_q(fs[0])} win")
                         for fs, ms in moved.items())
                 else:
-                    text = "winner does not change"
+                    text = "the winner does not change"
                 if skipped:
                     text += f"; not checked for {_list(skipped)} (too few non-constant metrics)"
-            lines.append("    drop one metric: " + text)
+            rows.append(("if one metric is left out:", text))
         loc = st["leave_one_candidate_out"]
         if loc is not None:
             rev = [_q(c) for c, v in loc.items() if v is not None and v["reversal"]]
-            lines.append("    drop one candidate: " + (
-                f"at least one pair of the others swaps when {_list(rev, word='or')} is dropped" if rev
-                else "no order reversals"))
-        return lines
+            rows.append(("if one candidate is left out:", (
+                f"leaving out {_list(rev, word='or')}{'' if len(rev) == 1 else ' (each on its own)'} "
+                f"swaps the order of at least two others" if rev
+                else "the order of the others does not change")))
+        return rows
 
+    def _verdict(self, st, base):
+        dom = self.dominance["dominator"]
+        if dom is not None:
+            return f"{_q(dom)} is the clear winner (it dominates every other candidate)"
+        if st is None:
+            return "not checked (pass stability=True to see how firm this ranking is)"
+        seen = set(base)
+        consistent = len(base) == 1
+        for first in st["method_agreement"]["first_by_method"].values():
+            seen |= set(first)
+            consistent = consistent and set(first) == set(base)
+        loo = st["leave_one_metric_out_first"]
+        if loo is not None:
+            for first in loo.values():
+                if first is not None:
+                    seen |= set(first)
+                    consistent = consistent and set(first) == set(base)
+        w = st["weights"]
+        if w["mode"] == "dirichlet":
+            seen |= {c for c, p in w["p_rank1"].items() if p > 0}
+            consistent = consistent and all(w["p_rank1"][c] >= 0.9 for c in base)
+        elif w["mode"] == "sweep":
+            for c, spans in w["rank1_intervals"].items():
+                if spans:
+                    seen.add(c)
+            if base:
+                spans = w["rank1_intervals"][base[0]]
+                consistent = consistent and len(spans) == 1 and spans[0][0] <= 1e-6 and spans[0][1] >= 1 - 1e-6
+        if consistent and len(base) == 1:
+            return f"{_q(base[0])} wins consistently across these checks"
+        names = [c for c in self.order if c in seen]
+        return f"no clear winner between {_list([_q(c) for c in names])}"
 
 
 # ---------------------------------------------------------------------------

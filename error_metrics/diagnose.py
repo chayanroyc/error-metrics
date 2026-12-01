@@ -42,6 +42,7 @@ MIN_POINTS = 20          # fewest valid points on the common window
 _MIN_LAG_BLOCK = 10      # points needed per time block when checking the lag
 _MIN_CV_BLOCK = 30       # points needed per time block for the curve step
 _ACCEPT_GAIN = 0.05      # a shift must cut the mean-removed MSE by this fraction
+_CHANCE_P = 0.05        # a shift must beat this share of phase-randomised surrogates
 _ACCEPT_BLOCK_SHARE = 0.8  # share of time blocks (rounded up) that must agree on the sign
 _SHAPE_MIN_SHARE = 0.05  # non-linearity share of the MSE needed before a shape phrase is given
 _NORMAL_RATIO = math.sqrt(math.pi / 2.0)  # RMSE / MAE for normal errors, 1.2533
@@ -91,6 +92,37 @@ def _line_fit(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
         return my, 0.0
     slope = float(np.mean((x - mx) * (y - my))) / var
     return my - slope * mx, slope
+
+
+def _surrogate_gain_p(p_seg, offset, idx, o, lags, gain, n_surr, rng):
+    """Chance-level p-value of the best-shift gain, against phase-randomised surrogates of the predictions.
+
+    Surrogates keep each Fourier amplitude of the predictions (so their smoothness and
+    autocorrelation) and draw random phases, which breaks any relation to the observations
+    (Theiler et al. 1992). The statistic is the relative gain of the best shift over shift 0
+    on the mean-removed MSE, with the same shift search. p = (1 + #{G_s >= G}) / (1 + n_surr).
+    ``p_seg`` is the contiguous prediction segment starting at index ``offset``.
+    """
+    seg = p_seg.copy()
+    bad = ~np.isfinite(seg)
+    if bad.any():  # only to build surrogates: fill gaps by linear interpolation
+        pos = np.arange(seg.size)
+        seg[bad] = np.interp(pos[bad], pos[~bad], seg[~bad])
+    mean = seg.mean()
+    spec = np.fft.rfft(seg - mean)
+    phases = rng.uniform(0.0, 2.0 * np.pi, size=(n_surr, spec.size))
+    phases[:, 0] = 0.0
+    if seg.size % 2 == 0:
+        phases[:, -1] = 0.0
+    surr = np.fft.irfft(np.abs(spec) * np.exp(1j * phases), n=seg.size, axis=1)
+    centred = np.empty((n_surr, lags.size))
+    for j, k in enumerate(lags):
+        d = surr[:, idx + k - offset] - o
+        centred[:, j] = np.var(d, axis=1)
+    c0 = centred[:, lags.size // 2]
+    with np.errstate(all="ignore"):
+        g = np.where(c0 > 0, 1.0 - centred.min(axis=1) / c0, 0.0)
+    return float((1 + np.sum(g >= gain - 1e-12)) / (1 + n_surr))
 
 
 def _argmin_near_zero(values: np.ndarray, lags: np.ndarray) -> int:
@@ -198,6 +230,9 @@ class ErrorSourcesResult:
         outlier_ratio: RMSE / MAE of the centred final residual (normal errors give 1.2533).
         outlier_text: that ratio in words. An indicator only, not part of the sum.
         notes: plain-English remarks about choices made and data dropped.
+        lag_p_value: chance-level p-value of the best shift against phase-randomised surrogates
+            of the predictions (Theiler et al. 1992); None when no shift was tested, the best shift
+            was 0, or ``n_surrogates=0``. A shift is accepted only if it is at most 0.05.
     """
 
     mse: float
@@ -218,6 +253,7 @@ class ErrorSourcesResult:
     outlier_ratio: float
     outlier_text: str
     notes: Tuple[str, ...]
+    lag_p_value: Optional[float] = None
 
     def __repr__(self) -> str:
         sh, pt = self.shares, self.parts
@@ -225,12 +261,16 @@ class ErrorSourcesResult:
         if self.max_lag is None:
             rows.append(("timing:", "not tested (max_lag not given)"))
         elif self.lag == 0:
-            rows.append(("timing:", f"no shift found (tested up to {self.max_lag} steps); 0%"))
+            if self.lag_p_value is not None and self.lag_p_value > _CHANCE_P:
+                rows.append(("timing:", f"no clear timing shift (chance level, p = {self.lag_p_value:.2g}; tested up to {self.max_lag} steps); 0%"))
+            else:
+                rows.append(("timing:", f"no shift found (tested up to {self.max_lag} steps); 0%"))
         else:
             side = "late" if self.lag > 0 else "early"
             n = abs(self.lag)
             label = f" ({self.lag_label.lstrip('-')})" if self.lag_label else ""
-            rows.append(("timing:", f"model {side} by {n} step{'s' if n != 1 else ''}{label}; removes {_pct(sh['displacement'])} of the MSE"))
+            rows.append(("timing:", f"model {side} by {n} step{'s' if n != 1 else ''}{label}; removes {_pct(sh['displacement'])} of the MSE"
+                                      + (f" (p = {self.lag_p_value:.2g} against chance)" if self.lag_p_value is not None else "")))
         if math.isnan(sh["bias"]):
             rows.append(("bias:", "undefined"))
         else:
@@ -277,7 +317,8 @@ def _empty_shares(value):
     return {k: value for k in _PARTS}
 
 
-def error_sources(observations, predictions, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5) -> ErrorSourcesResult:
+def error_sources(observations, predictions, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5,
+                  n_surrogates: int = 199, seed=None) -> ErrorSourcesResult:
     """Split the MSE of a prediction series into timing, bias, amplitude, non-linearity and random parts.
 
     Args:
@@ -292,6 +333,12 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             such as "1 h" or "30 min". The lag is shown as steps times that number, for example "2 h".
         n_blocks: number of contiguous time blocks (an integer >= 2) for the lag-consistency check and
             the cross-validation of the curve step. Fewer are used if blocks would be too short.
+        n_surrogates: number of phase-randomised surrogates of the predictions for the chance-level
+            test of the lag (an integer >= 0; 0 switches the test off, with a note). A shift is
+            accepted only if its p-value, (1 + #{surrogate gain >= gain}) / (1 + n_surrogates), is at
+            most 0.05.
+        seed: seed or ``numpy.random.Generator`` for the surrogates (None: fresh randomness, so a
+            borderline p-value can change between calls).
 
     Returns:
         An ``ErrorSourcesResult``. Print it for a plain-language summary.
@@ -306,7 +353,8 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     The five parts add up to the MSE of the unshifted series on the window. Shift: the lag
     is chosen on the mean-removed MSE over k in [-max_lag, max_lag] (positive k: the model is late, so
     prediction[i + k] is compared with observation[i]), and accepted only if it cuts that MSE by
-    at least 5% and the best lag has the same sign in at least 80% of the time blocks (rounded up);
+    at least 5%, the best lag has the same sign in at least 80% of the time blocks (rounded up) and
+    the gain beats 95% of phase-randomised surrogates of the predictions (Theiler et al. 1992);
     otherwise the lag is 0 and a note says so. Bias, amplitude and the linear residual are
     the systematic and unsystematic parts of ``MSEsystematic`` (Willmott 1981) on the shifted
     series. Non-linearity is the gain in time-blocked cross-validated squared error of an isotonic
@@ -316,6 +364,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     References:
         Ebert and McBride (2000). Verification of precipitation in weather systems: determination of systematic errors. Journal of Hydrology 239:179-202, Sect. 2.3, Eq. 1-6. https://doi.org/10.1016/S0022-1694(00)00343-7
         Hoffman, Liu, Louis and Grassotti (1995). Distortion representation of forecast errors. Monthly Weather Review 123:2758-2770. https://doi.org/10.1175/1520-0493(1995)123<2758:DROFE>2.0.CO;2
+        Theiler, Eubank, Longtin, Galdrikian and Farmer (1992). Testing for nonlinearity in time series: the method of surrogate data. Physica D 58:77-94. https://doi.org/10.1016/0167-2789(92)90102-S (used here for phase-randomised surrogates in the lag test, not for a nonlinearity test)
         Willmott (1981). On the validation of models. Physical Geography 2(2):184-194. https://doi.org/10.1080/02723646.1981.10642213
     """
     try:
@@ -329,6 +378,8 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         raise ValueError(f"observations and predictions must have the same length, got {obs.size} and {pred.size}.")
     n = int(obs.size)
     n_blocks = _check_int("n_blocks", n_blocks, 2)
+    n_surrogates = _check_int("n_surrogates", n_surrogates, 0)
+    rng = seed if isinstance(seed, np.random.Generator) else np.random.default_rng(seed)
     step = _parse_time_step(time_step)
     notes = []
     if max_lag is None:
@@ -376,7 +427,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     o = o_all[idx]
     nan = float("nan")
 
-    def build(parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_):
+    def build(parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_, lag_p=None):
         """Turn scaled quantities into the result; shares come from the scaled parts."""
         shares = {k: (v / mse_s if mse_s > 0 else (0.0 if v == v else nan)) for k, v in parts_s.items()}
         sq = scale * scale
@@ -415,7 +466,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             slope=float(slope), intercept=float(intercept * scale), lag=int(lag), lag_label=label,
             max_lag=(L if test_lags else None), lag_curve=curve, lag_gain=float(lag_gain), n_used=N, n_input=n,
             nonlinearity_estimated=bool(nl_est), shape=shape, outlier_ratio=float(ratio),
-            outlier_text=_outlier_text(ratio), notes=tuple(notes_))
+            outlier_text=_outlier_text(ratio), notes=tuple(notes_), lag_p_value=lag_p)
 
     p0 = p_all[idx]
     mse0 = float(np.mean((p0 - o) ** 2))
@@ -435,7 +486,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         return build(parts, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes)
 
     # Step 1: timing.
-    lag, lag_curve, lag_gain = 0, None, 0.0
+    lag, lag_curve, lag_gain, lag_p = 0, None, 0.0, None
     if test_lags:
         lags = np.arange(-L, L + 1)
         nb_lag = min(n_blocks, N // _MIN_LAG_BLOCK)
@@ -460,11 +511,16 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             for b in range(nb_lag):
                 kb = int(lags[_argmin_near_zero(per_block[:, b], lags)])
                 agree += int(kb != 0 and (kb > 0) == (kstar > 0))
+            if n_surrogates > 0:
+                lo = int(idx.min()) - L
+                lag_p = _surrogate_gain_p(pred[lo:int(idx.max()) + L + 1] / scale, lo, idx, o, lags, lag_gain, n_surrogates, rng)
             why = None
             if lag_gain < _ACCEPT_GAIN:
                 why = f"it cut the mean-removed MSE by {100 * lag_gain:.1f}% (at least {100 * _ACCEPT_GAIN:.0f}% needed)"
             elif agree < need:
                 why = f"the best shift had the same sign in only {agree} of {nb_lag} time blocks ({need} needed)"
+            elif lag_p is not None and lag_p > _CHANCE_P:
+                why = f"its gain is not clearly above chance (p = {lag_p:.2g} against phase-randomised surrogates, at most {_CHANCE_P} needed)"
             else:
                 disp_try = mse0 - float(raw[jbest])
                 if disp_try <= 0:
@@ -476,6 +532,8 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             else:
                 notes.append(f"A shift of {kstar:+d} steps was rejected because {why}; lag set to 0.")
 
+    if test_lags and n_surrogates == 0:
+        notes.append("Chance-level test of the lag is off (n_surrogates=0).")
     mse_k = float(raw[lag + L]) if test_lags else mse0
     displacement = mse0 - mse_k if lag != 0 else 0.0
     pk = p_all[idx + lag]
@@ -530,4 +588,4 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     ratio = float(np.sqrt(np.mean(resid ** 2)) / mae) if mae > 0 else nan
 
     parts = {"displacement": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
-    return build(parts, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes)
+    return build(parts, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes, lag_p)

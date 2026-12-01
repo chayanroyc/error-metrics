@@ -24,7 +24,7 @@ def _late(x, k):
 def test_parts_sum_to_mse_exactly():
     o, rng = _series()
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
-    r = error_sources(o, p, max_lag=6)
+    r = error_sources(o, p, max_lag=6, n_surrogates=0)  # noisy lag: the chance test would reject it, see docs
     assert r.lag == 2
     assert sum(r.parts.values()) == pytest.approx(r.mse, rel=1e-9)
     assert sum(r.shares.values()) == pytest.approx(1.0, rel=1e-9)
@@ -276,10 +276,10 @@ def test_result_is_read_only():
 def test_shares_invariant_to_scale(scale):
     o, rng = _series(n=600, seed=15)
     p = 0.8 * _late(o, 2) + 1 + rng.normal(0, 0.5, o.size)
-    ref = error_sources(o, p, max_lag=5)
+    ref = error_sources(o, p, max_lag=5, n_surrogates=0)
     with warnings.catch_warnings():
         warnings.simplefilter("error", MetricWarning)
-        big = error_sources(o * scale, p * scale, max_lag=5)
+        big = error_sources(o * scale, p * scale, max_lag=5, n_surrogates=0)
     assert big.lag == ref.lag
     for k in KEYS:
         assert big.shares[k] == pytest.approx(ref.shares[k], rel=1e-9, abs=1e-12)
@@ -291,7 +291,7 @@ def test_shares_invariant_to_scale(scale):
 def test_repr_is_plain_language():
     o, rng = _series(seed=16)
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
-    text = repr(error_sources(o, p, max_lag=6, time_step="1 h"))
+    text = repr(error_sources(o, p, max_lag=6, time_step="1 h", n_surrogates=0))
     for word in ("timing:", "bias:", "amplitude:", "non-linearity:", "random:", "outliers:", "model late by 2 steps (2 h)", "too flat"):
         assert word in text
     assert "—" not in text
@@ -342,3 +342,57 @@ def test_near_constant_observations_are_treated_as_constant():
     with pytest.warns(MetricWarning, match="constant"):
         r = error_sources(o, np.random.default_rng(0).normal(size=100))
     assert np.isnan(r.slope)
+
+
+def test_unrelated_smooth_series_get_lag_zero_and_chance_note():
+    for seed in range(8):
+        o, _ = _series(n=1440, seed=100 + seed)
+        p, _ = _series(n=1440, seed=200 + seed)
+        r = error_sources(o, p, max_lag=6, seed=0)
+        assert r.lag == 0
+    assert r.lag_p_value is None or r.lag_p_value > 0.05
+
+
+def test_true_lag_has_small_p_value_and_is_reproducible():
+    o, _ = _series(seed=21)
+    p = 0.9 * _late(o, 2) + np.random.default_rng(3).normal(0, 0.5, o.size)
+    a = error_sources(o, p, max_lag=6, seed=7)
+    b = error_sources(o, p, max_lag=6, seed=7)
+    assert a.lag == 2 and a.lag_p_value <= 0.01
+    assert a.lag_p_value == b.lag_p_value
+    assert "against chance" in repr(a)
+    g = error_sources(o, p, max_lag=6, seed=np.random.default_rng(7))
+    assert g.lag_p_value == a.lag_p_value
+
+
+def test_chance_test_can_be_switched_off():
+    rng = np.random.default_rng(5)
+    o = rng.normal(size=500)
+    p = rng.normal(size=500)
+    r = error_sources(o, p, max_lag=10, n_surrogates=0)
+    assert r.lag == -8 and r.lag_p_value is None  # the old rules alone accept this false shift
+    assert any("n_surrogates=0" in n for n in r.notes)
+    assert error_sources(o, p, max_lag=10, seed=0).lag == 0
+
+
+def test_n_surrogates_validation():
+    x = np.random.default_rng(0).normal(size=100)
+    for bad in (-1, 2.5, True):
+        with pytest.raises(ValueError, match="n_surrogates"):
+            error_sources(x, x + 1, max_lag=2, n_surrogates=bad)
+
+
+def test_surrogates_with_missing_values():
+    o, rng = _series(n=800, seed=22)
+    p = _late(o, 2) + rng.normal(0, 0.3, o.size)
+    p[400] = np.nan
+    r = error_sources(o, p, max_lag=5, seed=0)
+    assert r.lag == 2
+
+
+def test_chance_level_wording_when_shift_is_rejected():
+    o, rng = _series(seed=16)
+    p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)  # real but noisy shift: rejected as not clearly above chance
+    r = error_sources(o, p, max_lag=6, seed=0)
+    assert r.lag == 0 and r.lag_p_value > 0.05
+    assert "no clear timing shift (chance level" in repr(r)

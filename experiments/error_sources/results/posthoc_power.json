@@ -1,0 +1,22 @@
+{
+ "noise_0.0_sd": {
+  "lag2_found_with_n_surrogates_199": 20,
+  "median_gain": 1.0,
+  "lag2_found_with_n_surrogates_0": 20
+ },
+ "noise_0.25_sd": {
+  "lag2_found_with_n_surrogates_199": 13,
+  "median_gain": 0.7914874011778994,
+  "lag2_found_with_n_surrogates_0": 20
+ },
+ "noise_0.5_sd": {
+  "lag2_found_with_n_surrogates_199": 0,
+  "median_gain": 0.49008858198068156,
+  "lag2_found_with_n_surrogates_0": 20
+ },
+ "noise_1.0_sd": {
+  "lag2_found_with_n_surrogates_199": 0,
+  "median_gain": 0.1910798859553065,
+  "lag2_found_with_n_surrogates_0": 20
+ }
+}

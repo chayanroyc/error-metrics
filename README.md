@@ -294,17 +294,17 @@ print(error_sources(obs, pred, max_lag=6, time_step="1 h"))
 ```
 
 ```text
-ErrorSourcesResult(MSE 36.9 in squared data units, 1428 points)
-  timing:        model late by 2 steps (2 h); removes 49% of the MSE
-  bias:          -1.42 (model low); 5%
-  amplitude:     slope 0.67 (model too flat, varies too little); 25%
-  non-linearity: 9%; the curve lies below the straight line at both ends and above it in the middle observed values
-  random:        12%
-  outliers:      RMSE/MAE 1.24 (normal noise gives 1.25): errors look like ordinary noise (indicator, not part of the sum)
+ErrorSourcesResult(MSE 25.8 in squared data units, 1428 points)
+  timing:        model late by 2 steps (2 h); removes 96% of the MSE (p = 0.005 against chance)
+  bias:          -0.00848 (model low); <1%
+  amplitude:     slope 0.90 (model too flat, varies too little); 3%
+  non-linearity: 0%
+  random:        1%
+  outliers:      RMSE/MAE 1.26 (normal noise gives 1.25): errors look like ordinary noise (indicator, not part of the sum)
   2 note(s): see .notes
 ```
 
-It assumes equal time spacing and observations much more accurate than the model. Formulas, sources and validation: [docs/error-sources.md](docs/error-sources.md).
+A shift is accepted only if it also beats phase-randomised copies of the predictions (`n_surrogates=199`, `seed=` for reproducible p-values), which stops false lags on unrelated series but also rejects real shifts when the predictions are noisy (see the docs). It assumes equal time spacing and observations much more accurate than the model. Formulas, sources and validation: [docs/error-sources.md](docs/error-sources.md).
 
 ## Metric families
 

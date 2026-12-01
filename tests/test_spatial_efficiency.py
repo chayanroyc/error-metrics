@@ -210,3 +210,43 @@ def test_mspaef_stays_defined_with_zero_means():
 def test_single_point_is_undefined(abbr):
     with pytest.warns(MetricWarning, match=f"{abbr} is"):
         ErrorMetrics([2.0], [3.0]).get_metrics([abbr])
+
+
+@pytest.mark.parametrize("abbr", list(NAMES))
+@pytest.mark.parametrize("factor", [1e-170, 1e160])
+def test_result_does_not_change_when_both_series_are_scaled(abbr, factor):
+    pred, obs = _random(5)
+    base = _clean(abbr, pred, obs)
+    scaled = _clean(abbr, pred * factor, obs * factor)
+    assert scaled == pytest.approx(base, rel=1e-9)
+
+
+@pytest.mark.parametrize("abbr", list(NAMES))
+def test_tiny_predictions_are_not_called_constant(abbr):
+    pred, obs = _random(6)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = getattr(ErrorMetrics(pred * 1e-170, obs), NAMES[abbr])()
+    assert not any("constant" in str(w.message) for w in caught)
+    assert len(result) == len(BEST[abbr])
+
+
+@pytest.mark.parametrize("ratio", [1e80, 1e-80])
+def test_mspaef_extreme_sd_ratio_is_defined_or_undefined_cleanly(ratio):
+    _, obs = _random(7)
+    pred = obs.mean() + (obs - obs.mean()) * ratio
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = ErrorMetrics(pred, obs).get_metrics(["MSPAEF"])["MSPAEF"]
+    assert not any("negative" in str(w.message) for w in caught)
+    assert not any(math.isinf(v) for v in result)
+    if ratio > 1:
+        assert math.isfinite(result[0]) and result[4] == pytest.approx(ratio ** 2, rel=1e-9)
+
+
+def test_mspaef_unstorable_sd_ratio_warns_with_plain_reason():
+    _, obs = _random(8)
+    pred = obs.mean() + (obs - obs.mean()) * 1e160
+    with pytest.warns(MetricWarning, match="MSPAEF is NaN because the ratio of the standard deviations"):
+        result = ErrorMetrics(pred, obs).get_metrics(["MSPAEF"])["MSPAEF"]
+    assert math.isnan(result[0])

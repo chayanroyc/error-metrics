@@ -126,6 +126,8 @@ def _reject_complex(value, name: str) -> None:
         raise _ArgumentError(f"{name} must be a real number, not a complex number")
 
 
+_SPATIAL_TOO_EXTREME = ("the ratio of the standard deviations (or of the coefficients of variation) is too extreme "
+                     "to store the score as a float")
 _SKILL_TOO_NEGATIVE = "the skill score is below about -1e308, too large to store as a float"
 
 
@@ -3292,33 +3294,35 @@ class ErrorMetrics:
         offsets = np.asarray(offsets, dtype=float)
         return (float(np.mean(np.abs(offsets))), float(np.mean(offsets)), len(offsets))
 
-    def _spatial_checks(self, abbr: str, need_means: bool):
-        """Raise _Undefined (all-NaN tuple) when a spatial efficiency has no usable spread or mean."""
+    def _spatial_inputs(self, abbr: str, need_means: bool):
+        """Return (pred, obs, pred mean, obs mean, pred std, obs std) of the data divided by the common scale.
+
+        The three spatial scores do not change when both series are multiplied by the same positive constant, so the division only protects against overflow and underflow. Raises _Undefined (all-NaN tuple) when a series is constant, a mean needed for a coefficient of variation is 0, or there are fewer than 2 points.
+        """
         nothing = (np.nan,) * len(_BEST_VALUES[abbr])
+        raw_pred, raw_obs = self.predictions, self.observations
         if self.N < 2:
             raise _Undefined("there are fewer than 2 points", value=nothing)
-        if self._obs_std == 0:
+        if np.all(raw_obs == raw_obs[0]):
             raise _Undefined("the observations are constant, so their standard deviation is 0", value=nothing)
-        if self._pred_std == 0:
+        if np.all(raw_pred == raw_pred[0]):
             raise _Undefined("the predictions are constant, so their standard deviation is 0", value=nothing)
-        if need_means and self._obs_mean_is_zero:
+        scale = self._common_scale
+        pred, obs = raw_pred / scale, raw_obs / scale
+        mean_pred, mean_obs = float(_mean(pred)), float(_mean(obs))
+        std_pred, std_obs = float(_std(pred, mean_pred)), float(_std(obs, mean_obs))
+        if std_obs == 0 or std_pred == 0:
+            raise _Undefined("the spread of a series is too small to measure next to the largest value", value=nothing)
+        if need_means and _sum_is_zero(obs):
             raise _Undefined("the observation mean is 0, so the coefficient of variation is undefined", value=nothing)
-        if need_means and self._pred_mean_is_zero:
+        if need_means and _sum_is_zero(pred):
             raise _Undefined("the prediction mean is 0, so the coefficient of variation is undefined", value=nothing)
-        return nothing
+        return pred, obs, mean_pred, mean_obs, std_pred, std_obs
 
-    @cached_property
-    def _cv_ratio(self) -> float:
+    @staticmethod
+    def _cv_ratio(mean_pred, mean_obs, std_pred, std_obs) -> float:
         """Coefficient of variation of the predictions over that of the observations."""
-        return (self._pred_std / self.pred_mean) / (self._obs_std / self.obs_mean)
-
-    @cached_property
-    def _z_obs(self) -> np.ndarray:
-        return (self.observations - self.obs_mean) / self._obs_std
-
-    @cached_property
-    def _z_pred(self) -> np.ndarray:
-        return (self.predictions - self.pred_mean) / self._pred_std
+        return (std_pred / mean_pred) / (std_obs / mean_obs)
 
     @MetricRegistry.register("Modified Spatial Efficiency", "MSPAEF", "Modified Spatial Efficiency (Karpasitis et al. 2026)")
     def modified_spatial_efficiency(self) -> Tuple[float, float, float, float, float]:
@@ -3337,18 +3341,23 @@ class ErrorMetrics:
             Karpasitis, Hadjinicolaou and Zittis (2026). Geoscientific Model Development 19:345-367, Eq. 7-9. https://doi.org/10.5194/gmd-19-345-2026
             Authors' code (CC BY 4.0): Metric_counterexample.py in https://doi.org/10.5281/zenodo.15094921
         """
-        nothing = self._spatial_checks("MSPAEF", need_means=False)
-        q75, q25 = np.percentile(self.observations, [75, 25])
+        nothing = (np.nan,) * 5
+        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("MSPAEF", need_means=False)
+        q75, q25 = np.percentile(obs, [75, 25])
         iqr = float(q75 - q25)
         if iqr == 0:
             raise _Undefined("the interquartile range of the observations is 0", value=nothing)
-        r = self._pearson_r
-        nrmse = float(np.sqrt(np.mean(self.diff ** 2))) / iqr
-        g = abs(self.pred_mean - self.obs_mean) / iqr
-        s2 = (self._pred_std / self._obs_std) ** 2
-        d = float(np.sqrt((s2 - 1) ** 2 + (1 / s2 - 1) ** 2))
-        score = 1 - np.sqrt((r - 1) ** 2 + nrmse ** 2 + g ** 2 + d ** 2) / np.sqrt(4)
-        return float(score), float(r), nrmse, float(g), d
+        r = float(np.corrcoef(pred, obs)[0, 1])
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            nrmse = float(np.sqrt(np.mean((pred - obs) ** 2))) / iqr
+            g = abs(mean_pred - mean_obs) / iqr
+            s2 = (np.float64(std_pred) / std_obs) ** 2
+            d = float(np.hypot(s2 - 1, 1 / s2 - 1))
+            total = np.hypot(np.hypot(r - 1, nrmse), np.hypot(g, d))
+            score = 1 - total / np.sqrt(4)
+        if not np.all(np.isfinite([score, nrmse, g, d])):
+            raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, r, nrmse, g, d))
+        return float(score), r, nrmse, float(g), d
 
     @MetricRegistry.register("Spatial Efficiency", "SPAEF", "Spatial Efficiency (Demirel et al. 2018)")
     def spatial_efficiency(self, n_bins: Optional[int] = None) -> Tuple[float, float, float, float]:
@@ -3359,9 +3368,9 @@ class ErrorMetrics:
         Formula: 1 - sqrt((a - 1)^2 + (b - 1)^2 + (g - 1)^2), with a the Pearson correlation, b = (std(pred) / mean(pred)) / (std(obs) / mean(obs)), g = sum(min(K, L)) / sum(K), where K and L are the histogram counts of the z-scores of the observations and of the predictions. z = (x - mean(x)) / std(x), population standard deviation (ddof 0).
         Returns: the tuple (SPAEF, a, b, g).
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
-        Bins: both histograms use the same n_bins equal-width bins spanning the minimum to the maximum of both z-score sets together (the papers say "n common bins"). The authors' Python reference code bins each map over its own range; this method does not copy that. n_bins None means int(round(sqrt(N))), as in the authors' reference code, and at least 1. The value depends on n_bins, so compare SPAEF values only when they use the same n_bins.
+        Bins: both histograms use the same n_bins equal-width bins spanning the minimum to the maximum of both z-score sets together (the papers say "n common bins"). The authors' Python reference code bins each map over its own range; this method does not copy that. The code of Karpasitis et al. (2026) uses fixed z-score bin edges from -4 to 4 in steps of 0.1, which differs from both this default and the cuneyd code. n_bins None means int(round(sqrt(N))), as in the authors' reference code, and at least 1. The value depends on n_bins, so compare SPAEF values only when they use the same n_bins.
         Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
-        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying the predictions by a positive constant changes nothing.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying both series by the same positive constant changes nothing, and so does multiplying only the predictions. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
 
         Args:
             n_bins: Number of histogram bins, an integer >= 1, or None (default) for int(round(sqrt(N))). NumPy integers are accepted. Other values raise ValueError.
@@ -3376,18 +3385,20 @@ class ErrorMetrics:
             if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
                 raise _ArgumentError("n_bins must be None or an integer >= 1")
             n_bins = int(n_bins)
-        self._spatial_checks("SPAEF", need_means=True)
+        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("SPAEF", need_means=True)
         if n_bins is None:
             n_bins = max(1, int(round(np.sqrt(self.N))))
-        a = self._pearson_r
-        b = self._cv_ratio
-        z_obs, z_pred = self._z_obs, self._z_pred
+        a = float(np.corrcoef(pred, obs)[0, 1])
+        b = float(self._cv_ratio(mean_pred, mean_obs, std_pred, std_obs))
+        z_obs, z_pred = (obs - mean_obs) / std_obs, (pred - mean_pred) / std_pred
         edges = _bin_edges(np.concatenate((z_obs, z_pred)), n_bins)
         k, _ = np.histogram(z_obs, bins=edges)
         l, _ = np.histogram(z_pred, bins=edges)
         g = float(np.sum(np.minimum(k, l)) / np.sum(k))
-        score = 1 - np.sqrt((a - 1) ** 2 + (b - 1) ** 2 + (g - 1) ** 2)
-        return float(score), float(a), float(b), g
+        score = 1 - np.hypot(np.hypot(a - 1, b - 1), g - 1)
+        if not np.all(np.isfinite([score, b])):
+            raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, a, b, g))
+        return float(score), a, b, g
 
     @MetricRegistry.register("Spatial Pattern Efficiency", "Esp", "Spatial Pattern Efficiency (Dembélé et al. 2020)")
     def spatial_pattern_efficiency(self) -> Tuple[float, float, float, float]:
@@ -3400,18 +3411,21 @@ class ErrorMetrics:
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
         Ties: the paper does not say how ties are ranked. This method uses scipy.stats.spearmanr, which gives tied values their average rank.
         Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
-        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying the predictions by a positive constant changes nothing.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying both series by the same positive constant changes nothing, and so does multiplying only the predictions. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
 
         References:
             Dembélé, Hrachowitz, Savenije, Mariéthoz and Schaefli (2020). Improving the predictive skill of a distributed hydrological model by calibration on spatial patterns with multiple satellite data sets. Water Resources Research 56(1):e2019WR026085, Eq. 4-7. https://doi.org/10.1029/2019WR026085
         """
-        self._spatial_checks("Esp", need_means=True)
+        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("Esp", need_means=True)
         from scipy.stats import spearmanr
         rs = float(spearmanr(self.predictions, self.observations)[0])
-        g = self._cv_ratio
-        a = 1 - np.sqrt(np.mean((self._z_pred - self._z_obs) ** 2))
-        score = 1 - np.sqrt((rs - 1) ** 2 + (g - 1) ** 2 + (a - 1) ** 2)
-        return float(score), rs, float(g), float(a)
+        g = float(self._cv_ratio(mean_pred, mean_obs, std_pred, std_obs))
+        z_obs, z_pred = (obs - mean_obs) / std_obs, (pred - mean_pred) / std_pred
+        a = float(1 - np.sqrt(np.mean((z_pred - z_obs) ** 2)))
+        score = 1 - np.hypot(np.hypot(rs - 1, g - 1), a - 1)
+        if not np.all(np.isfinite([score, g])):
+            raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, rs, g, a))
+        return float(score), rs, g, a
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

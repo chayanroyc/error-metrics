@@ -270,7 +270,7 @@ RankResult(method='mean_rank', score: lower is better)
 
 The table gives the order and the score of each candidate. With `"mean_rank"`, the score is the average rank. `'x1 and x2'` is second on `KGEdp` and first on `KendallTau` and `RMSE`, so its score is (2 + 1 + 1) / 3 = 1.33. The lines below the table come from checks of how firm the order is. Without `stability=True`, the printout has only the `clearly better or worse` line, a `verdict` of "not checked", and the notes count. `stability=True` adds the other checks.
 
-- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. A dominated candidate cannot be first, whatever the weights. Here `'x1 only'` is dominated.
+- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. With any positive weights, a dominated candidate cannot be first on its own. Here `'x1 only'` is dominated.
 - `if metric importance varies` draws 1000 random sets of weights and counts how often each candidate is first. Every combination of weights has the same chance to be drawn. Here `'x1 and x2'` is first in 76 percent of the draws. The last line of the example reads the same share from `result.stability`, as 0.764.
 - `other ranking methods` names the first candidate under each of the three methods. All three use the same distances, so their agreement is weak evidence.
 - `if one metric is left out` repeats the ranking without each metric in turn. Here, without `KendallTau` or without `RMSE`, the two best candidates tie.

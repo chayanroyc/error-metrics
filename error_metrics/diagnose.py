@@ -152,7 +152,7 @@ def _signed(x: float) -> str:
 
 def _outlier_text(ratio: float) -> str:
     if not math.isfinite(ratio):
-        return "not defined (the final residual is zero)"
+        return "not defined (the final residual is zero, so there is no error left to judge)"
     lead = f"RMSE/MAE {ratio:.2f} (normal noise gives {_NORMAL_RATIO:.2f}): "
     if ratio < 1.15:
         return lead + "errors are more even in size than normal noise"
@@ -362,8 +362,8 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             range can change between calls).
         block_length: bootstrap block length in steps (integer, 1 <= block_length <= N). None picks
             max(2 * max_lag + 1, round(N ** (1 / 3))) capped at N // 2: blocks must span at least the
-            range of lags that are compared, and N ** (1/3) is the usual order for blocks in a block
-            bootstrap (Kuensch 1989). Residual correlation of hourly data is longer than that, so with
+            range of lags that are compared, and N ** (1/3) is a common rule of thumb for block length
+            (no source checked). Residual correlation of hourly data is longer than that, so with
             hourly data pass 24 (whole days) for wider, more cautious ranges.
 
     Returns:
@@ -455,20 +455,20 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     o = o_all[idx]
     nan = float("nan")
 
-    def build(parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_, lag_p=None, lag_extra=None):
+    def build(parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_, lag_p=None, lag_extra=None, lag_ran=True, outlier_override=None):
         """Turn scaled quantities into the result; shares come from the scaled parts."""
         shares = {k: (v / mse_s if mse_s > 0 else (0.0 if v == v else nan)) for k, v in parts_s.items()}
         sq = scale * scale
         restored, problems = {}, []
         for k, v in parts_s.items():
             with np.errstate(all="ignore"):
-                r = float(v * sq)
+                r = 0.0 if v == 0 else float(v * sq)
             if v == v and (not math.isfinite(r) or (r == 0 and v > 0)):
                 problems.append(k)
                 r = nan
             restored[k] = r
         with np.errstate(all="ignore"):
-            mse_r = float(mse_s * sq)
+            mse_r = 0.0 if mse_s == 0 else float(mse_s * sq)
         if not math.isfinite(mse_r) or (mse_r == 0 and mse_s > 0):
             problems.append("mse")
             mse_r = nan
@@ -492,16 +492,20 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         return ErrorSourcesResult(
             mse=mse_r, parts=_freeze(restored), shares=_freeze(shares), bias=float(bias_s * scale),
             slope=float(slope), intercept=float(intercept * scale), lag=int(lag), lag_label=label,
-            max_lag=(L if test_lags else None), lag_curve=curve, lag_gain=float(lag_gain), n_used=N, n_input=n,
+            max_lag=(L if (test_lags and lag_ran) else None), lag_curve=curve, lag_gain=float(lag_gain), n_used=N, n_input=n,
             nonlinearity_estimated=bool(nl_est), shape=shape, outlier_ratio=float(ratio),
-            outlier_text=_outlier_text(ratio), notes=tuple(notes_), step=step, **(lag_extra or {}))
+            outlier_text=outlier_override or _outlier_text(ratio), notes=tuple(notes_), step=step, **(lag_extra or {}))
 
     p0 = p_all[idx]
     mse0 = float(np.mean((p0 - o) ** 2))
     if mse0 == 0:
         notes.append("The predictions equal the observations on the window; every part is 0.")
         zero = _empty_shares(0.0)
-        return build(zero, 0.0, 0.0, 1.0, 0.0, 0, None, 0.0, True, None, nan, notes)
+        notes[:] = [n for n in notes if "shift partners" not in n]
+        if test_lags:
+            notes.append(f"Timing was not tested (nothing to explain); the first and last {L} points are left out of the window.")
+        return build(zero, 0.0, 0.0, 1.0, 0.0, 0, None, 0.0, True, None, nan, notes, lag_ran=False,
+                     outlier_override="not computed (the predictions equal the observations)")
 
     constant = bool(np.ptp(o) <= 1e-12 * float(np.max(np.abs(o))))
     if constant:
@@ -511,7 +515,11 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         warnings.warn(text, MetricWarning, stacklevel=2)
         notes.append(text)
         parts = {"displacement": 0.0, "bias": bias_s ** 2, "amplitude": nan, "nonlinearity": nan, "random": nan}
-        return build(parts, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes)
+        notes[:] = [n for n in notes if "shift partners" not in n]
+        if test_lags:
+            notes.append(f"The first and last {L} points are left out of the window (it is the one the timing step would use).")
+        return build(parts, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes, lag_ran=False,
+                     outlier_override="not computed (the observations are constant)")
 
     # Step 1: timing.
     lag, lag_curve, lag_gain, lag_extra = 0, None, 0.0, None

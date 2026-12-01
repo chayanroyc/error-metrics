@@ -421,3 +421,32 @@ def test_time_step_labels_range_in_units():
     assert "about 90 min late" in repr(r)
     r0 = error_sources(o, _late(o, 3), max_lag=6, seed=0)
     assert "model late by 3 steps" in repr(r0)
+
+
+def test_skipped_timing_paths_report_max_lag_none_and_reasons():
+    p = np.arange(40.0)
+    with pytest.warns(MetricWarning):
+        r = error_sources(np.full(40, 4.0), p, max_lag=5)
+    assert r.max_lag is None
+    text = repr(r)
+    assert "not tested" in text and "tested up to" not in text
+    assert "not computed (the observations are constant)" in r.outlier_text
+    assert not any("shift partners" in n for n in r.notes)
+    o, _ = _series(n=200)
+    z = error_sources(o, o.copy(), max_lag=3)
+    assert z.max_lag is None and "not tested" in repr(z)
+    assert "not computed (the predictions equal the observations)" in z.outlier_text
+    assert not any("shift partners" in n for n in z.notes)
+    # a constant residual elsewhere still reads as "final residual is zero"
+    assert "final residual is zero" in diagnose._outlier_text(float("nan"))
+
+
+def test_exact_zero_parts_stay_zero_at_extreme_scale():
+    o, _ = _series(n=300, seed=30)
+    with pytest.warns(MetricWarning):
+        r = error_sources(o * 1e200, (o + 2.5) * 1e200, max_lag=3, seed=0)
+    assert r.parts["displacement"] == 0.0  # exact zero, not NaN from 0 * inf
+    assert np.isnan(r.parts["bias"])       # truly too large to store
+    assert r.shares["bias"] == pytest.approx(1.0, abs=1e-6)
+    z = error_sources(o * 1e200, (o * 1e200).copy())
+    assert z.mse == 0.0 and all(v == 0.0 for v in z.parts.values())

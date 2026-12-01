@@ -16,7 +16,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parents[2]))
-from generate import CASES, MAX_LAG, N_SEEDS, PARTS, make_observations  # noqa: E402
+from generate import CASES, MAX_LAG, N_SEEDS, PARTS, make_observations, phase_offset_steps  # noqa: E402
 from error_metrics import error_sources  # noqa: E402
 
 # ---- Pass rules (fixed before running) -------------------------------------------------
@@ -34,6 +34,9 @@ FLIP_ZERO_SEEDS_MIN = 18           # lag that changes sign halfway: lag 0 accept
 SHORT_LAG_SEEDS_MIN = 16           # n = 100: lag 2 recovered in >= 16 of 20 seeds
 UNRELATED_NONZERO_MAX = 1           # unrelated predictions (smooth series from the same generator, or white noise): accepted non-zero lag in at most 1 of 20 seeds (added with the chance-level test; all rules above unchanged)
 NOISY_LAG_SEEDS_MIN = 16               # true 2-step lag plus white noise at 0.25 and 0.5 SD: lag 2 accepted in >= 16 of 20 seeds; 1.0 SD is report only
+PHASE_ERROR_IN_RANGE_SHARE = 0.80     # diurnal phase error with |offset| < max_lag: accepted lag within +-1 step of the offset in >= 80% of those seeds
+                                       # (the request said 16 of 20; only about two thirds of the 20 seeds are in range, so it is read as 16/20 = 80%)
+                                       # |offset| >= max_lag: the search-edge flag must be present in ALL such seeds
 SUM_TOL = 1e-9                     # parts add up to MSE (relative)
 # -----------------------------------------------------------------------------------------
 
@@ -45,12 +48,12 @@ def run_case(name, spec):
         if spec.get("trend"):
             o = o + spec["trend"] * np.arange(o.size)
         rng = np.random.default_rng(10_000 + seed)
-        p = spec["build"](o, rng, float(o.std()))
+        p = spec["build"](o, rng, float(o.std()), seed=seed) if spec.get("needs_seed") else spec["build"](o, rng, float(o.std()))
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            r = error_sources(o, p, max_lag=MAX_LAG if spec["n"] > 100 else 4)
+            r = error_sources(o, p, max_lag=MAX_LAG if spec["n"] > 100 else 4, seed=seed)
         total = sum(r.parts.values())
-        rows.append(dict(case=name, seed=seed, lag=r.lag, lag_gain=r.lag_gain, mse=r.mse,
+        rows.append(dict(case=name, seed=seed, lag=r.lag, best_lag=r.best_lag, at_edge=int(r.lag_at_edge), offset=phase_offset_steps(seed) if spec.get("trap") == "phase_error" else float("nan"), lag_gain=r.lag_gain, mse=r.mse,
                          sum_error=abs(total - r.mse) / r.mse if r.mse > 0 else 0.0,
                          ratio=r.outlier_ratio, slope=r.slope, bias=r.bias,
                          **{f"share_{k}": r.shares[k] for k in PARTS}))
@@ -101,6 +104,14 @@ def check(name, spec, rows):
             out.append((f"lag 2 found in {n_ok} of {N_SEEDS} seeds (report only, no rule)", True, f"{n_ok} of {N_SEEDS}"))
         else:
             out.append((f"lag 2 in >= {NOISY_LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= NOISY_LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
+    elif trap == "phase_error":
+        inr = [r for r in rows if abs(r["offset"]) < MAX_LAG]
+        outr = [r for r in rows if abs(r["offset"]) >= MAX_LAG]
+        good = sum(abs(r["lag"] - round(r["offset"])) <= 1 for r in inr)
+        out.append((f"accepted lag within +-1 step of the phase offset in >= {int(PHASE_ERROR_IN_RANGE_SHARE * 100)}% of in-range seeds",
+                    len(inr) > 0 and good >= PHASE_ERROR_IN_RANGE_SHARE * len(inr), f"{good} of {len(inr)} in-range seeds"))
+        flagged = sum(bool(r["at_edge"]) for r in outr)
+        out.append(("search-edge flag in all out-of-range seeds", flagged == len(outr), f"{flagged} of {len(outr)} out-of-range seeds"))
     elif trap == "growing_noise":
         out.append(("non-linearity share <= 5%", mean["nonlinearity"] <= GROWING_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
     elif trap == "trend_lag":

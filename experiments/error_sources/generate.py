@@ -14,10 +14,20 @@ N_SEEDS = 20
 PARTS = ("displacement", "bias", "amplitude", "nonlinearity", "random")
 
 
-def make_observations(seed: int, n: int = N_HOURLY) -> np.ndarray:
+def diurnal_phase_of(seed: int) -> float:
+    """The diurnal phase (radians) that make_observations(seed) draws first."""
+    return float(np.random.default_rng(seed).uniform(0, 2 * np.pi))
+
+
+def make_observations(seed: int, n: int = N_HOURLY, diurnal_phase=None) -> np.ndarray:
+    """Hourly series. ``diurnal_phase`` overrides the random diurnal phase (the draw is still made,
+    so the synoptic and AR(1) parts depend on ``seed`` only)."""
     rng = np.random.default_rng(seed)
     t = np.arange(n)
-    diurnal = 8.0 * np.sin(2 * np.pi * t / 24 + rng.uniform(0, 2 * np.pi))
+    phase = rng.uniform(0, 2 * np.pi)
+    if diurnal_phase is not None:
+        phase = diurnal_phase
+    diurnal = 8.0 * np.sin(2 * np.pi * t / 24 + phase)
     synoptic = np.zeros(n)
     for period_days in rng.uniform(3, 7, size=3):
         synoptic += 3.0 * np.sin(2 * np.pi * t / (24 * period_days) + rng.uniform(0, 2 * np.pi))
@@ -38,6 +48,14 @@ def delay(x: np.ndarray, k: int) -> np.ndarray:
     out[k:] = x[:-k]
     out[:k] = x[0]
     return out
+
+
+def phase_offset_steps(seed: int) -> float:
+    """Signed lag in steps (positive = model late) of the diurnal phase error in the case
+    "trap_diurnal_phase_error": observations of ``seed`` against predictions built from a random other series."""
+    pred_seed = int(np.random.default_rng(10_000 + seed).integers(1, 10 ** 9))
+    d = (diurnal_phase_of(seed) - diurnal_phase_of(pred_seed)) * 24 / (2 * np.pi)
+    return float((d + 12) % 24 - 12)
 
 
 def saturate(o: np.ndarray, quantile: float) -> np.ndarray:
@@ -102,7 +120,13 @@ def _cases():
 
     add("trap_lag_changes_sign", "trap", ["displacement"], lag_flip, trap="lag_flip")
     # unrelated predictions (added with the chance-level lag test; rules fixed before it was implemented)
-    add("trap_unrelated_smooth", "trap", [], lambda o, r, s: make_observations(int(r.integers(1, 10**9))), trap="unrelated")
+    # Unrelated smooth predictions: same diurnal cycle as the observations (same phase and amplitude);
+    # synoptic and AR(1) parts are independent draws. (The first version drew a random diurnal phase too: a generator bug, see README.)
+    add("trap_unrelated_smooth", "trap", [], lambda o, r, s, seed: make_observations(
+        int(r.integers(1, 10**9)), o.size, diurnal_phase=diurnal_phase_of(seed)), trap="unrelated", needs_seed=True)
+    # The old version, kept on purpose: a real diurnal phase error of up to 12 h.
+    add("trap_diurnal_phase_error", "trap", [], lambda o, r, s: make_observations(int(r.integers(1, 10**9)), o.size),
+        trap="phase_error")
     add("trap_unrelated_white", "trap", [], lambda o, r, s: r.normal(o.mean(), o.std(), o.size), trap="unrelated")
     # true 2-step lag plus white noise (added with the bootstrap lag guard; rules fixed before it was implemented)
     for z in (0.25, 0.5, 1.0):

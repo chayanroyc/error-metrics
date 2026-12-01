@@ -2743,7 +2743,7 @@
         "ideal_value": "(0, 1, 1, 0)"
       },
       "implemented_behavior": {
-        "formula": "sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(u)-sort(v))^2)), u = obs/std(obs), v = pred/std(pred) (divided by SD, not centred); population std. Computed on each series divided by its own max |x| (r and phi do not change); c uses the ratio of the two maxima to restore the common scale.",
+        "formula": "sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(u)-sort(v))^2)), u = obs/std(obs), v = pred/std(pred) (divided by SD, not centred); population std. Computed on each series divided by its own max |x| (r and phi do not change, up to rounding; precision falls when a series' spread is about 1e-12 of its largest value or less); c uses the ratio of the two maxima to restore the common scale.",
         "preprocessing": [
           "Convert, flatten, and drop nonfinite pairs.",
           "Raise ValueError if no finite pair remains.",
@@ -2778,13 +2778,13 @@
             "authors_or_organization": "Karpasitis, Hadjinicolaou and Zittis",
             "year": 2026,
             "url_or_doi": "https://doi.org/10.5194/gmd-19-345-2026",
-            "supports": "Geoscientific Model Development 19:345-367 calls the score WSPAEF and computes it with a scipy order-1 Wasserstein distance on 100-bin histograms of the raw values."
+            "supports": "Geoscientific Model Development 19:345-367 calls the score WSPAEF; its text computes phi on unscaled values and its code uses 1 - 1/std_ratio and a scipy order-1 Wasserstein distance on 100-bin histograms of the raw values."
           }
         ],
         "known_variants": [
           "The paper prints the distance as an unsorted sum without 1/n; this library sorts each series and averages (the empirical-distribution form).",
           "The paper's scaling to unit variance is read here as division by the standard deviation without centring.",
-          "Karpasitis et al. (2026) use an order-1 distance on 100-bin histograms of raw values.",
+          "Karpasitis et al. (2026) text computes phi on the original (unscaled) values; their code uses 1 - 1/std_ratio (the ratio inverted) and a scipy order-1 Wasserstein distance on 100-bin histograms of raw values.",
           "Lower is better, unlike MSPAEF, SPAEF and Esp."
         ]
       },

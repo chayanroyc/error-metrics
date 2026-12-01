@@ -316,3 +316,60 @@ def test_waspaef_constant_series_are_undefined(pred, obs):
     with pytest.warns(MetricWarning, match="WASPAEF is NaN because"):
         result = ErrorMetrics(pred, obs).get_metrics(["WASPAEF"])["WASPAEF"]
     assert all(math.isnan(v) for v in result)
+
+
+def test_waspaef_sd_ratio_is_model_over_reference():
+    obs = np.array([1.0, 2.0, 4.0, 7.0, 11.0])
+    score, r, c, phi = _was(2 * obs, obs)
+    assert r == pytest.approx(1.0) and c == pytest.approx(2.0) and phi == pytest.approx(0.0, abs=1e-12)
+    assert score == pytest.approx(1.0)
+
+
+def _was_reference(pred, obs):
+    u, v = np.sort(obs / np.std(obs)), np.sort(pred / np.std(pred))
+    phi = math.sqrt(sum((a - b) ** 2 for a, b in zip(u, v)) / len(u))
+    r = np.corrcoef(pred, obs)[0, 1]
+    c = np.std(pred) / np.std(obs)
+    return (math.sqrt((r - 1) ** 2 + (c - 1) ** 2 + phi ** 2), r, c, phi)
+
+
+@pytest.mark.parametrize("sign", ["positive", "negative", "mixed"])
+@pytest.mark.parametrize("seed", range(3))
+def test_waspaef_matches_an_independent_reference(sign, seed):
+    rng = np.random.default_rng(seed)
+    obs = rng.gamma(3.0, 2.0, 80)
+    pred = 0.7 * obs + rng.normal(1.0, 1.5, 80)
+    shift = {"positive": 0.0, "negative": -40.0, "mixed": -8.0}[sign]
+    obs, pred = obs + shift, pred + shift
+    assert _was(pred, obs) == pytest.approx(_was_reference(pred, obs), rel=1e-9)
+
+
+def test_waspaef_different_factors_change_only_c():
+    rng = np.random.default_rng(14)
+    obs = rng.normal(0, 1, 60)
+    pred = obs + rng.normal(0, 0.4, 60)
+    base = _was(pred, obs)
+    scaled = _was(pred * 1e-150, obs)
+    assert scaled[1] == pytest.approx(base[1], rel=1e-9)
+    assert scaled[3] == pytest.approx(base[3], rel=1e-9)
+    assert scaled[2] == pytest.approx(base[2] * 1e-150, rel=1e-9)
+
+
+def test_waspaef_c_is_finite_when_only_an_intermediate_product_would_overflow():
+    rng = np.random.default_rng(15)
+    pred = np.full(100, 1e308)
+    pred[0] *= 1 - 1e-12
+    obs = rng.normal(size=100) * 1e-10
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = ErrorMetrics(pred, obs).wasserstein_spatial_efficiency()
+    assert math.isfinite(result[2]) and math.isfinite(result[0])
+
+
+def test_waspaef_unstorable_sd_ratio_warns_with_plain_reason():
+    rng = np.random.default_rng(16)
+    pred = rng.normal(size=50) * 1e300
+    obs = rng.normal(size=50) * 1e-300
+    with pytest.warns(MetricWarning, match="WASPAEF is NaN because the ratio of the standard deviations"):
+        result = ErrorMetrics(pred, obs).get_metrics(["WASPAEF"])["WASPAEF"]
+    assert math.isnan(result[0]) and not any(math.isinf(v) for v in result)

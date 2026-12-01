@@ -3375,7 +3375,7 @@ class ErrorMetrics:
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
         Bins: both histograms use the same n_bins equal-width bins spanning the minimum to the maximum of both z-score sets together (the papers say "n common bins"). The authors' Python reference code bins each map over its own range; this method does not copy that. The code of Karpasitis et al. (2026) uses fixed z-score bin edges from -4 to 4 in steps of 0.1, which differs from both this default and the cuneyd code. n_bins None means int(round(sqrt(N))), as in the authors' reference code, and at least 1. The value depends on n_bins, so compare SPAEF values only when they use the same n_bins.
         Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
-        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying either series, or both, by a positive constant changes nothing. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying either series, or both, by a positive constant does not change the result, up to rounding. Precision falls when a series' spread is tiny next to its largest value (about 1e-12 of it or less), because digits are lost when the series is divided by its largest value. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
 
         Args:
             n_bins: Number of histogram bins, an integer >= 1, or None (default) for int(round(sqrt(N))). NumPy integers are accepted. Other values raise ValueError.
@@ -3416,7 +3416,7 @@ class ErrorMetrics:
         Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
         Ties: the paper does not say how ties are ranked. This method uses scipy.stats.spearmanr, which gives tied values their average rank.
         Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
-        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying either series, or both, by a positive constant changes nothing. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying either series, or both, by a positive constant does not change the result, up to rounding. Precision falls when a series' spread is tiny next to its largest value (about 1e-12 of it or less), because digits are lost when the series is divided by its largest value. The coefficient of variation term uses the signed means, as in the papers. For anomaly fields, fields whose mean is near 0, or fields where the predictions and observations have means of opposite sign, that term becomes unstable or negative (for example an observation mean of 5 and a prediction mean of -5 give a negative ratio). MSPAEF has no such term.
 
         References:
             Dembélé, Hrachowitz, Savenije, Mariéthoz and Schaefli (2020). Improving the predictive skill of a distributed hydrological model by calibration on spatial patterns with multiple satellite data sets. Water Resources Research 56(1):e2019WR026085, Eq. 4-7. https://doi.org/10.1029/2019WR026085
@@ -3442,9 +3442,9 @@ class ErrorMetrics:
         Returns: the tuple (WASPAEF, r, c, phi).
         Range: score [0, inf). Best value: 0 for the score, (0, 1, 1, 0) for the tuple. Lower is better, unlike MSPAEF, SPAEF and Esp. Units: none.
         Library readings of the paper: Gomez et al. (2024), Sect. 2.1.3-2.1.4, print phi as the Wasserstein distance of order 2, (sum |x_i - y_i|^2)^(1/2), "applied over the scaled vectors with variance equal to 1", and define the distance generally as the infimum of (E|X - Y|^p)^(1/p). This library reads that as follows. (1) Each series is sorted before pairing, because the distance between two empirical distributions pairs order statistics; the paper says the distance does not consider the position of the values. (2) The sum is averaged (the 1/n of the expectation form), so the score does not grow with the number of grid cells; the printed sum omits 1/n. (3) Each series is divided by its own standard deviation but not centred, so a difference in means stays in phi.
-        The code of Karpasitis et al. (2026) computes it differently: a scipy order-1 Wasserstein distance between 100-bin histograms of the raw values.
+        Karpasitis et al. (2026) differ in three ways: their text computes phi on the original (unscaled) values, and their code uses 1 - 1/std_ratio (the ratio inverted) and a scipy order-1 Wasserstein distance between 100-bin histograms of the raw values.
         Undefined (NaN with a warning) when: there are fewer than 2 points, or either series is constant.
-        r and phi do not change when either series is multiplied by a positive constant. c changes only with a factor on one series, not with the same factor on both.
+        r and phi do not change when either series is multiplied by a positive constant, up to rounding. c is multiplied by the factor on the predictions and divided by the factor on the observations, so it does not change when both series get the same factor. Precision falls when a series' spread is tiny next to its largest value (about 1e-12 of it or less), because digits are lost when the series is divided by its largest value.
 
         References:
             Gomez, Barboza, Hidalgo and Alfaro (2024). Comparison of indicators to evaluate the performance of climate models. International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4. https://doi.org/10.1002/joc.8619
@@ -3455,7 +3455,11 @@ class ErrorMetrics:
         max_obs = np.float64(np.max(np.abs(self.observations)))
         r = float(np.corrcoef(pred, obs)[0, 1])
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-            c = float((np.float64(std_pred) / std_obs) * (max_pred / max_obs))
+            # c = (std_pred * max_pred) / (std_obs * max_obs), kept in mantissa and exponent so
+            # that no intermediate product overflows when c itself can be stored.
+            (m1, e1), (m2, e2) = np.frexp(std_pred), np.frexp(std_obs)
+            (m3, e3), (m4, e4) = np.frexp(max_pred), np.frexp(max_obs)
+            c = float(np.ldexp((m1 / m2) * (m3 / m4), int(e1) - int(e2) + int(e3) - int(e4)))
             u, v = np.sort(obs / std_obs), np.sort(pred / std_pred)
             phi = float(np.sqrt(np.mean((u - v) ** 2)))
             score = float(np.hypot(np.hypot(r - 1, c - 1), phi))

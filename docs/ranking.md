@@ -52,7 +52,7 @@ It is opt-in because it costs more and, with random weights, depends on `seed`.
 
 **Dominated** means: another candidate is no worse on any metric and better on at least one. A dominated candidate can never be first under any weights, so it is "clearly worse". If any metric has weight 0, only metrics with positive weight count and the text says "weighted metric".
 
-- **is anything clearly worse:** lists each dominated candidate and who dominates it. If one candidate dominates every other, it says so; if none is dominated, it says "no candidate is dominated by another".
+- **clearly better or worse:** lists each dominated candidate and who dominates it. If one candidate dominates every other, it says so; if none is dominated, it says "no candidate is dominated by another".
 - **if metric importance varies:** how often each candidate is first when the weights are drawn at random (whole percentages, "<1%" and ">99%" at the extremes, rounding half up, "never" for zero). Ties count for each tied candidate, so the shares can add to more than 100%, and the line says so. With 2 metrics it gives the share of the weight on the first metric for which each candidate wins. With 1 metric there is nothing to vary.
 - **other ranking methods:** who comes first under averaging ranks (mean rank), TOPSIS and distance-to-perfect (compromise). The three use the same inputs, so agreement is weaker evidence than agreement of unrelated methods.
 - **if one metric is left out:** whether the first place changes when each metric is removed on its own (3 or more metrics). Metrics that cannot be checked are named.

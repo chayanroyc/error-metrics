@@ -252,7 +252,7 @@ RankResult(method='meanrank', score: lower is better)
      2  all 12     1.66667
      3  x1 only    3
   metrics: KGEdp, KendallTau, RMSE
-  is anything clearly worse:    'x1 only' is dominated by 'x1 and x2' and 'all 12' (no better on any metric, worse on at least one)
+  clearly better or worse:      'x1 only' is dominated by 'x1 and x2' and 'all 12' (no better on any metric, worse on at least one)
   if metric importance varies:  'x1 and x2' wins 76% of the time, 'all 12' 24%, 'x1 only' never  (1000 random weightings)
   other ranking methods:        averaging ranks, TOPSIS and distance-to-perfect all pick 'x1 and x2'
   if one metric is left out:    leaving out KendallTau or RMSE (each on its own) makes 'x1 and x2' and 'all 12' tie

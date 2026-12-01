@@ -571,7 +571,7 @@ def _with_stability(res, **changes):
 
 def test_repr_labels_are_aligned_in_one_column():
     text = repr(rank_table(MIRROR, ideals=IDL2, stability=True, seed=0))
-    labels = ("is anything clearly worse:", "if metric importance varies:", "other ranking methods:",
+    labels = ("clearly better or worse:", "if metric importance varies:", "other ranking methods:",
               "verdict:")
     starts = set()
     for ln in text.splitlines():
@@ -586,7 +586,7 @@ def test_repr_without_stability_dominator_and_verdict():
     text = repr(_three())
     assert text == str(_three())
     assert ("'C' dominates every other candidate (at least as good on every metric, "
-            "better on at least one against each)") in _line(text, "is anything")
+            "better on at least one against each)") in _line(text, "clearly better")
     assert "verdict:" in text and "'C' is the clear winner (it dominates every other candidate)" in text
     assert "if metric importance varies" not in text
     assert "note(s): see .notes" in text
@@ -602,7 +602,7 @@ def test_repr_dominated_wording_and_ties_in_a_metric():
     table = {"A": {"a": 1.0, "b": 1.0}, "B": {"a": 1.0, "b": 2.0}, "C": {"a": 0.5, "b": 3.0}}
     text = repr(rank_table(table, ideals=IDL2))
     assert ("'B' is dominated by 'A' (no better on any metric, worse on at least one)"
-            in _line(text, "is anything"))
+            in _line(text, "clearly better"))
     assert "beaten" not in text
     none = repr(rank_table(MIRROR, ideals=IDL2))
     assert "no candidate is dominated by another" in none
@@ -743,3 +743,14 @@ def test_repr_drop_candidate_wording():
     two = _with_stability(res, leave_one_candidate_out={
         "A": {"order": (), "reversal": True}, "B": {"order": (), "reversal": True}})
     assert "leaving out 'A' or 'B' (each on its own) swaps" in repr(two)
+
+
+def test_verdict_does_not_call_a_tied_dominator_the_clear_winner():
+    # With p=inf compromise a dominator can tie with a candidate it dominates.
+    scores = {"A": {"x": 1, "y": 5}, "B": {"x": 2, "y": 5}, "C": {"x": 10, "y": 9}}
+    for stability in (False, True):
+        r = rank_table(scores, ["x", "y"], method="compromise", p=np.inf,
+                       ideals={"x": 0, "y": 0}, stability=stability, seed=0)
+        verdict = _line(str(r), "verdict:")
+        assert "clear winner" not in verdict
+        assert "'A' dominates every other candidate, but this method ties it with 'B'" in verdict

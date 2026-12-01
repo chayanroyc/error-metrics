@@ -201,7 +201,7 @@ class RankResult:
                 text = "; ".join(parts[:5]) + f"; and {len(parts) - 5} more"
             else:
                 text = "; ".join(parts) if parts else "no candidate is dominated by another"
-        rows.append(("is anything clearly worse:", text))
+        rows.append(("clearly better or worse:", text))
 
         st = self.stability
         base = [c for c in self.order if self.ranks[c] == 1]
@@ -292,7 +292,11 @@ class RankResult:
     def _verdict(self, st, base):
         dom = self.dominance["dominator"]
         if dom is not None:
-            return f"{_q(dom)} is the clear winner (it dominates every other candidate)"
+            if list(base) == [dom]:
+                return f"{_q(dom)} is the clear winner (it dominates every other candidate)"
+            tied = [_q(c) for c in base if c != dom]
+            return (f"{_q(dom)} dominates every other candidate, but this method ties it with "
+                    f"{_list(tied)}; a finite p or another method separates them")
         if st is None:
             return "not checked (pass stability=True to see how firm this ranking is)"
         seen = set(base)

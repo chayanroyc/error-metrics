@@ -108,14 +108,14 @@ def _q(name) -> str:
     return repr(str(name))
 
 
-def _list(names, limit=5):
-    """'A, B and C'; at most ``limit`` names, then 'and N more'."""
+def _list(names, limit=5, word="and"):
+    """'A, B and C' (or 'A, B or C'); at most ``limit`` names, then 'and N more'."""
     names = [str(n) for n in names]
     if len(names) > limit:
-        return ", ".join(names[:limit]) + f" and {len(names) - limit} more"
+        return ", ".join(names[:limit]) + f" {word} {len(names) - limit} more"
     if len(names) < 2:
         return "".join(names)
-    return ", ".join(names[:-1]) + " and " + names[-1]
+    return ", ".join(names[:-1]) + f" {word} " + names[-1]
 
 
 def _pct(p: float) -> str:
@@ -242,7 +242,8 @@ class RankResult:
                         moved.setdefault(tuple(first), []).append(metric)
                 if moved:
                     text = "; ".join(
-                        f"winner changes when {_list(ms)} {'is' if len(ms) == 1 else 'are'} dropped "
+                        f"winner changes when {_list(ms, word='or')} is dropped "
+                        f"{'' if len(ms) == 1 else '(each on its own) '}"
                         f"(to {'a tie of ' if len(fs) > 1 else ''}{_list([_q(c) for c in fs])})"
                         for fs, ms in moved.items())
                 else:
@@ -254,43 +255,10 @@ class RankResult:
         if loc is not None:
             rev = [_q(c) for c, v in loc.items() if v is not None and v["reversal"]]
             lines.append("    drop one candidate: " + (
-                f"at least one pair of the others swaps when {_list(rev)} is dropped" if rev
+                f"at least one pair of the others swaps when {_list(rev, word='or')} is dropped" if rev
                 else "no order reversals"))
         return lines
-        lines.append("  stability:")
-        w = st["weights"]
-        if w["mode"] == "dirichlet":
-            ranked = sorted(self.order, key=lambda c: -w["p_rank1"][c])
-            lines.append("    first under shaken weights: "
-                         + _join([f"{c} {round(100 * w['p_rank1'][c])}%" for c in ranked], ", ")
-                         + f"  ({w['n_draws']} draws)")
-        elif w["mode"] == "sweep":
-            parts = [f"{c} first for {w['sweep_metric']} weight {lo:.2f}-{hi:.2f}" for c in self.order
-                     for lo, hi in w["rank1_intervals"][c]]
-            lines.append("    " + "; ".join(parts))
-        agree = st["method_agreement"]["first_by_method"]
-        lines.append("    first by method: " + "; ".join(
-            f"{m} {_join(agree[m], ' and ') if agree[m] else 'none'}" for m in agree))
-        first = {c for c in self.order if self.ranks[c] == 1}
-        loo = st["leave_one_metric_out"]
-        if loo is not None:
-            moved = {}
-            for metric, order in loo.items():
-                if order is not None and order[0] not in first:
-                    moved.setdefault(order[0], []).append(metric)
-            if moved:
-                text = "; ".join(f"winner changes when {_join(ms, ' or ')} is dropped (to {c})"
-                                 for c, ms in moved.items())
-            else:
-                text = "winner does not change"
-            lines.append("    drop one metric: " + text)
-        loc = st["leave_one_candidate_out"]
-        if loc is not None:
-            rev = [c for c, v in loc.items() if v is not None and v["reversal"]]
-            lines.append("    drop one candidate: " + (
-                f"order of the others reverses when {_join(rev, ' or ')} is dropped" if rev
-                else "no order reversals"))
-        return lines
+
 
 
 # ---------------------------------------------------------------------------

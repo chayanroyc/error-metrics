@@ -668,7 +668,7 @@ def test_repr_leave_one_metric_out_tied_first():
     assert set(first["c"]) == {"X", "Y"}
     assert set(res.order[:1]) == {"X"}
     text = repr(res)
-    assert "winner changes when a and c are dropped (to a tie of 'X' and 'Y')" in text
+    assert "winner changes when a or c is dropped (each on its own) (to a tie of 'X' and 'Y')" in text
 
 
 def test_repr_leave_one_metric_out_all_none():

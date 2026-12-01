@@ -256,7 +256,7 @@ RankResult(method='meanrank', score: lower is better)
   stability:
     first under shaken weights: 'x1 and x2' 76%, 'all 12' 24% and 'x1 only' 0%  (1000 draws)
     first by method: meanrank 'x1 and x2'; topsis 'x1 and x2'; compromise 'x1 and x2'
-    drop one metric: winner changes when KendallTau and RMSE are dropped (to a tie of 'x1 and x2' and 'all 12')
+    drop one metric: winner changes when KendallTau or RMSE is dropped (each on its own) (to a tie of 'x1 and x2' and 'all 12')
     drop one candidate: no order reversals
   1 note(s): see .notes
 {'x1 only': 0.0, 'x1 and x2': 0.764, 'all 12': 0.236}

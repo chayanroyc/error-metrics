@@ -5,12 +5,12 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![96 metrics](https://img.shields.io/badge/metrics-96-blue)
+![97 metrics](https://img.shields.io/badge/metrics-97-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 96 registered
+Error Metrics compares paired predictions and observations through 97 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -107,7 +107,7 @@ question, then check that its assumptions fit your data.
 | Hydrology or environmental performance | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | Efficiency and agreement scores depend on variance or component denominators and can be undefined for constant series. |
 | Association or agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `dCor` | Association does not measure error size; correlation can be strong despite systematic bias, and constant inputs can be undefined. |
 | Distribution similarity | `KLD`, `PHI`, `SUSE`, `AD` | `KLD` compares aligned entries after absolute-value normalization, so it is order-sensitive and needs nonzero totals; `PHI`, `SUSE`, and `AD` do not preserve ordinary pairwise error information, and histogram metrics depend on bins. |
-| Spatial pattern (maps) | `SPAEF`, `MSPAEF`, `Esp` | Designed for grid-cell maps passed flattened; there is no area weighting. `SPAEF` and `Esp` need nonzero means (coefficient of variation) and `SPAEF` depends on the number of histogram bins. `MSPAEF` needs a nonzero observation interquartile range. The coefficient of variation term uses signed means as in the papers, so for anomaly fields, means near zero or means of opposite sign it becomes unstable or negative; `MSPAEF` has no such term. All three are undefined for constant series. |
+| Spatial pattern (maps) | `SPAEF`, `MSPAEF`, `Esp`, `WASPAEF` | Designed for grid-cell maps passed flattened; there is no area weighting. `SPAEF` and `Esp` need nonzero means (coefficient of variation) and `SPAEF` depends on the number of histogram bins. `MSPAEF` needs a nonzero observation interquartile range. The coefficient of variation term uses signed means as in the papers, so for anomaly fields, means near zero or means of opposite sign it becomes unstable or negative; `MSPAEF` and `WASPAEF` have no such term. `WASPAEF` is a distance, so 0 is best, unlike the other three. All four are undefined for constant series. |
 | Trends, direction or peak timing | `PCD`, `PeakTiming` | `PCD` ignores error magnitude and only scores change direction. `PeakTiming` scores only the time offset at observed peaks, and its defaults (window 3, distance 100) come from daily streamflow. Both need sequential observations. |
 
 ### Data cautions
@@ -196,7 +196,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-96
+97
 mean_absolute_error
 ```
 
@@ -235,7 +235,7 @@ method's requirements:
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend / direction | `PCD`, `PeakTiming`, `SBF` |
-| Spatial pattern | `MSPAEF`, `SPAEF`, `Esp` |
+| Spatial pattern | `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF` |
 | Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
@@ -343,6 +343,7 @@ supported; otherwise they are marked context-dependent.
 | `MSPAEF` | Modified Spatial Efficiency | `modified_spatial_efficiency` | One minus a distance built from correlation, IQR-scaled RMSE, IQR-scaled mean bias and a symmetric standard deviation ratio term, for maps passed flattened (Karpasitis et al. 2026, Eq. 7-9); returns (MSPAEF, r, NRMSE, G, D) | MSPAEF (-∞, 1]; r [-1, 1]; NRMSE, G, D [0, ∞) | `(1, 1, 0, 0, 0)` |
 | `SPAEF` | Spatial Efficiency | `spatial_efficiency` | One minus a distance built from correlation, ratio of coefficients of variation and histogram overlap of z-scores on common bins (Demirel et al. 2018); `n_bins` None (int(round(sqrt(N)))) or integer >= 1; returns (SPAEF, correlation, CV ratio, histogram intersection) | SPAEF (-∞, 1]; correlation [-1, 1]; histogram intersection [0, 1] | `(1, 1, 1, 1)` |
 | `Esp` | Spatial Pattern Efficiency | `spatial_pattern_efficiency` | One minus a distance built from Spearman correlation, ratio of coefficients of variation and the RMS difference of z-scores (Dembélé et al. 2020); returns (Esp, rs, CV ratio, z-score term) | Esp (-∞, 1]; rs [-1, 1] | `(1, 1, 1, 1)` |
+| `WASPAEF` | Wasserstein Spatial Efficiency | `wasserstein_spatial_efficiency` | Distance built from correlation, SD ratio and a Wasserstein distance of the values divided by their SDs, for maps passed flattened (Gómez et al. 2024); lower is better; returns (WASPAEF, r, SD ratio, Wasserstein term) | WASPAEF [0, ∞); r [-1, 1] | `(0, 1, 1, 0)` |
 <!-- metric-reference:end -->
 
 ### Bias metrics

@@ -115,7 +115,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`PeakTiming`](metric-audit.md#metric-peaktiming) | `sequential` | `signed` | `none` | `not_applicable` | `not_applicable` | no | no |
 
-### Composite (17)
+### Composite (18)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -136,6 +136,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`MSPAEF`](metric-audit.md#metric-mspaef) | `mixed` | `moments` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | no |
 | [`SPAEF`](metric-audit.md#metric-spaef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 | [`Esp`](metric-audit.md#metric-esp) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| [`WASPAEF`](metric-audit.md#metric-waspaef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 
 ### Decomposed (9)
 
@@ -190,7 +191,7 @@ Non-univariate metrics with the same answer on coupling, error_form, scaling, sc
 - [`RMSD`](metric-audit.md#metric-rmsd), [`U95`](metric-audit.md#metric-u95) (coupling `paired_point`, error form `squared`, scaling `observations`)
 - [`MAD`](metric-audit.md#metric-mad), [`NMAEp`](metric-audit.md#metric-nmaep) (coupling `paired_point`, error form `absolute`, scaling `observations`)
 - [`RAE`](metric-audit.md#metric-rae), [`WIAr`](metric-audit.md#metric-wiar), [`LCE`](metric-audit.md#metric-lce) (coupling `paired_point`, error form `absolute`, scaling `obs_spread_or_mean_baseline`)
-- [`KGE`](metric-audit.md#metric-kge), [`KGE2012`](metric-audit.md#metric-kge2012), [`KGEdp`](metric-audit.md#metric-kgedp), [`LME`](metric-audit.md#metric-lme), [`LCEf`](metric-audit.md#metric-lcef), [`RED`](metric-audit.md#metric-red), [`SPAEF`](metric-audit.md#metric-spaef), [`Esp`](metric-audit.md#metric-esp) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
+- [`KGE`](metric-audit.md#metric-kge), [`KGE2012`](metric-audit.md#metric-kge2012), [`KGEdp`](metric-audit.md#metric-kgedp), [`LME`](metric-audit.md#metric-lme), [`LCEf`](metric-audit.md#metric-lcef), [`RED`](metric-audit.md#metric-red), [`SPAEF`](metric-audit.md#metric-spaef), [`Esp`](metric-audit.md#metric-esp), [`WASPAEF`](metric-audit.md#metric-waspaef) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
 - [`KSI`](metric-audit.md#metric-ksi), [`PHI`](metric-audit.md#metric-phi), [`SUSE`](metric-audit.md#metric-suse), [`AD`](metric-audit.md#metric-ad) (coupling `unpaired`, error form `distribution_distance`, scaling `dimensionless_by_construction`)
 - [`MBF`](metric-audit.md#metric-mbf), [`NMBF`](metric-audit.md#metric-nmbf) (coupling `unpaired`, error form `moments`, scaling `observations`)
 - [`MSDdecomposition`](metric-audit.md#metric-msddecomposition), [`SMAdecomposition`](metric-audit.md#metric-smadecomposition) (coupling `mixed`, error form `squared`, scaling `none`)

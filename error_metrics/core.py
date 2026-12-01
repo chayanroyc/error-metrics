@@ -272,6 +272,7 @@ _BEST_VALUES = {
     "KSdecomposition": (0.0,) * 7, "NSEdecomposition": (1.0, 1.0, 0.0, 0.0),
     "PeakTiming": (0.0, 0.0),
     "MSPAEF": (1.0, 1.0, 0.0, 0.0, 0.0), "SPAEF": (1.0,) * 4, "Esp": (1.0,) * 4,
+    "WASPAEF": (0.0, 1.0, 1.0, 0.0),
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -3430,6 +3431,37 @@ class ErrorMetrics:
         if not np.all(np.isfinite([score, g])):
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, rs, g, a))
         return float(score), rs, g, a
+
+    @MetricRegistry.register("Wasserstein Spatial Efficiency", "WASPAEF", "Wasserstein Spatial Efficiency (Gomez et al. 2024)")
+    def wasserstein_spatial_efficiency(self) -> Tuple[float, float, float, float]:
+        """Wasserstein Spatial Efficiency (WASPAEF).
+
+        A single distance for how well a predicted map matches an observed map. It combines the Pearson correlation, the ratio of standard deviations and a Wasserstein distance between the two sets of values after each is divided by its own standard deviation. Designed for spatial maps (grid cells), but it works on any paired 1-D data. Pass a map flattened to 1-D. There is no area weighting. Karpasitis, Hadjinicolaou and Zittis (2026) call this score WSPAEF.
+
+        Formula: sqrt((r - 1)^2 + (c - 1)^2 + phi^2), with r the Pearson correlation, c = std(pred) / std(obs) (model over reference), and phi = sqrt(mean((sort(u) - sort(v))^2)), u = obs / std(obs), v = pred / std(pred). Population standard deviation (ddof 0).
+        Returns: the tuple (WASPAEF, r, c, phi).
+        Range: score [0, inf). Best value: 0 for the score, (0, 1, 1, 0) for the tuple. Lower is better, unlike MSPAEF, SPAEF and Esp. Units: none.
+        Library readings of the paper: Gomez et al. (2024), Sect. 2.1.3-2.1.4, print phi as the Wasserstein distance of order 2, (sum |x_i - y_i|^2)^(1/2), "applied over the scaled vectors with variance equal to 1", and define the distance generally as the infimum of (E|X - Y|^p)^(1/p). This library reads that as follows. (1) Each series is sorted before pairing, because the distance between two empirical distributions pairs order statistics; the paper says the distance does not consider the position of the values. (2) The sum is averaged (the 1/n of the expectation form), so the score does not grow with the number of grid cells; the printed sum omits 1/n. (3) Each series is divided by its own standard deviation but not centred, so a difference in means stays in phi.
+        The code of Karpasitis et al. (2026) computes it differently: a scipy order-1 Wasserstein distance between 100-bin histograms of the raw values.
+        Undefined (NaN with a warning) when: there are fewer than 2 points, or either series is constant.
+        r and phi do not change when either series is multiplied by a positive constant. c changes only with a factor on one series, not with the same factor on both.
+
+        References:
+            Gomez, Barboza, Hidalgo and Alfaro (2024). Comparison of indicators to evaluate the performance of climate models. International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4. https://doi.org/10.1002/joc.8619
+            Karpasitis, Hadjinicolaou and Zittis (2026). Geoscientific Model Development 19:345-367. https://doi.org/10.5194/gmd-19-345-2026
+        """
+        pred, obs, _, _, std_pred, std_obs = self._spatial_inputs("WASPAEF", need_means=False, own_scale=True)
+        max_pred = np.float64(np.max(np.abs(self.predictions)))
+        max_obs = np.float64(np.max(np.abs(self.observations)))
+        r = float(np.corrcoef(pred, obs)[0, 1])
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            c = float((np.float64(std_pred) / std_obs) * (max_pred / max_obs))
+            u, v = np.sort(obs / std_obs), np.sort(pred / std_pred)
+            phi = float(np.sqrt(np.mean((u - v) ** 2)))
+            score = float(np.hypot(np.hypot(r - 1, c - 1), phi))
+        if not np.all(np.isfinite([score, c, phi])):
+            raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, r, c, phi))
+        return score, r, c, phi
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

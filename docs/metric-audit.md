@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 96
-- Completed: 96
+- Total registered metrics: 97
+- Completed: 97
 - Pending: 0
 
 ### Metrics by category
@@ -17,7 +17,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | correlation and agreement | 11 | 11 |
 | diagnostic and decomposition | 9 | 9 |
 | distribution and statistical comparison | 11 | 10 |
-| efficiency and environmental evaluation | 21 | 19 |
+| efficiency and environmental evaluation | 22 | 20 |
 | normalized and relative error | 20 | 20 |
 | percentage error | 5 | 5 |
 | trend and direction | 2 | 2 |
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 72 | Low |
+| `consistent` | 73 | Low |
 
 ## bias
 
@@ -104,6 +104,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`MSPAEF`](#metric-mspaef) | Modified Spatial Efficiency | `modified_spatial_efficiency` | complete |
 | [`SPAEF`](#metric-spaef) | Spatial Efficiency | `spatial_efficiency` | complete |
 | [`Esp`](#metric-esp) | Spatial Pattern Efficiency | `spatial_pattern_efficiency` | complete |
+| [`WASPAEF`](#metric-waspaef) | Wasserstein Spatial Efficiency | `wasserstein_spatial_efficiency` | complete |
 
 ## normalized and relative error
 
@@ -5962,5 +5963,69 @@ No public parameters.
 
 - `consistent`
   - Evidence: The docstring states the tie rule, the component order and the undefined cases.
+  - Impact: Callers can read the formula, the component order, the undefined cases and the difference from the published code in the docstring.
+  - Recommended future action: None.
+
+<a id="metric-waspaef"></a>
+### `WASPAEF` — Wasserstein Spatial Efficiency
+
+- Registered method: `wasserstein_spatial_efficiency`
+- Category: efficiency and environmental evaluation
+- Return shape: 4-tuple (WASPAEF, correlation, SD ratio, Wasserstein term)
+- Implemented range: score [0, infinity); r [-1, 1]; c [0, infinity); phi [0, infinity)
+- Ideal value: (0, 1, 1, 0)
+
+#### Implemented behavior
+
+- Formula: sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(u)-sort(v))^2)), u = obs/std(obs), v = pred/std(pred) (divided by SD, not centred); population std. Computed on each series divided by its own max |x| (r and phi do not change); c uses the ratio of the two maxima to restore the common scale.
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Raise ValueError if no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 1, 1, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN components with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy corrcoef, sort
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed.
+- Zero inputs or denominators: Fewer than 2 points or a zero standard deviation gives NaN components with a MetricWarning.
+- Negative inputs: Accepted; means are not used.
+- Constant series: A constant series gives NaN components with a MetricWarning; exact constant agreement returns (0, 1, 1, 0) by rule.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: WASPAEF combines the Pearson correlation, the ratio of standard deviations (model over reference) and a Wasserstein distance of order 2 between the series scaled to unit variance.
+- References:
+  - [Comparison of indicators to evaluate the performance of climate models](https://doi.org/10.1002/joc.8619) — Gomez, Barboza, Hidalgo and Alfaro (2024), primary. Supports: International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4 define the score and the Wasserstein distance of order p.
+  - [Modified Spatial Efficiency (MSPAEF)](https://doi.org/10.5194/gmd-19-345-2026) — Karpasitis, Hadjinicolaou and Zittis (2026), authoritative. Supports: Geoscientific Model Development 19:345-367 calls the score WSPAEF and computes it with a scipy order-1 Wasserstein distance on 100-bin histograms of the raw values.
+- Known variants:
+  - The paper prints the distance as an unsorted sum without 1/n; this library sorts each series and averages (the empirical-distribution form).
+  - The paper's scaling to unit variance is read here as division by the standard deviation without centring.
+  - Karpasitis et al. (2026) use an order-1 distance on 100-bin histograms of raw values.
+  - Lower is better, unlike MSPAEF, SPAEF and Esp.
+
+#### Characterization and tests
+
+- Ordinary case: Predictions equal to observations plus one observation standard deviation give r = 1, c = 1, phi = 1 and score 1.
+- Edge case: A constant series returns NaN components with a MetricWarning; exact agreement returns (0, 1, 1, 0).
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_spatial_efficiency.py::test_waspaef_perfect_forecast_gives_best_values
+  - tests/test_spatial_efficiency.py::test_waspaef_hand_computed_shift_example
+  - tests/test_spatial_efficiency.py::test_waspaef_phi_does_not_depend_on_n
+  - tests/test_spatial_efficiency.py::test_waspaef_shuffling_changes_r_but_not_phi_or_c
+  - tests/test_spatial_efficiency.py::test_waspaef_ignores_scaling_of_both_series
+  - tests/test_spatial_efficiency.py::test_waspaef_constant_series_are_undefined
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The docstring states the three library readings of the paper, the lower-is-better direction, the component order and the difference from the Karpasitis et al. code.
   - Impact: Callers can read the formula, the component order, the undefined cases and the difference from the published code in the docstring.
   - Recommended future action: None.

@@ -14,6 +14,7 @@ from scipy.stats import spearmanr
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 NAMES = {"MSPAEF": "modified_spatial_efficiency", "SPAEF": "spatial_efficiency", "Esp": "spatial_pattern_efficiency"}
+WAS = "wasserstein_spatial_efficiency"
 BEST = {"MSPAEF": (1.0, 1.0, 0.0, 0.0, 0.0), "SPAEF": (1.0,) * 4, "Esp": (1.0,) * 4}
 
 # Hand-computable data for SPAEF and Esp (see the comments in the tests).
@@ -264,3 +265,54 @@ def test_mspaef_unstorable_sd_ratio_warns_with_plain_reason():
     with pytest.warns(MetricWarning, match="MSPAEF is NaN because the ratio of the standard deviations"):
         result = ErrorMetrics(pred, obs).get_metrics(["MSPAEF"])["MSPAEF"]
     assert math.isnan(result[0])
+
+
+def _was(pred, obs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return getattr(ErrorMetrics(pred, obs), WAS)()
+
+
+def test_waspaef_perfect_forecast_gives_best_values():
+    _, obs = _random()
+    assert _was(obs.copy(), obs) == (0.0, 1.0, 1.0, 0.0)
+    assert ErrorMetrics(obs, obs).get_metrics(["WASPAEF"])["WASPAEF"] == (0.0, 1.0, 1.0, 0.0)
+    assert MetricRegistry.get_metric("WASPAEF").function.__name__ == WAS
+    assert MetricRegistry.taxonomy("WASPAEF")["coupling"] == "mixed"
+
+
+def test_waspaef_hand_computed_shift_example():
+    # pred = obs + std(obs): r = 1, c = 1. u = obs / s and v = (obs + s) / s sort the same way,
+    # so every sorted difference is 1, phi = 1 and the score is sqrt(0 + 0 + 1) = 1.
+    _, obs = _random(11, n=50)
+    score, r, c, phi = _was(obs + np.std(obs), obs)
+    assert (score, r, c, phi) == pytest.approx((1.0, 1.0, 1.0, 1.0))
+
+
+def test_waspaef_phi_does_not_depend_on_n():
+    for n in (10, 100, 10000):
+        obs = np.linspace(1.0, 9.0, n)
+        phi = _was(obs + np.std(obs), obs)[3]
+        assert phi == pytest.approx(1.0)
+
+
+def test_waspaef_shuffling_changes_r_but_not_phi_or_c():
+    pred, obs = _random(12)
+    base = _was(pred, obs)
+    shuffled = _was(np.random.default_rng(0).permutation(pred), obs)
+    assert shuffled[1] != pytest.approx(base[1], abs=1e-3)
+    assert shuffled[2] == pytest.approx(base[2], rel=1e-12)
+    assert shuffled[3] == pytest.approx(base[3], rel=1e-12)
+
+
+@pytest.mark.parametrize("factor", [1e-170, 1e160])
+def test_waspaef_ignores_scaling_of_both_series(factor):
+    pred, obs = _random(13)
+    assert _was(pred * factor, obs * factor) == pytest.approx(_was(pred, obs), rel=1e-9)
+
+
+@pytest.mark.parametrize("pred, obs", [([1.0, 2.0, 3.0], [4.0, 4.0, 4.0]), ([4.0, 4.0, 4.0], [1.0, 2.0, 3.0])])
+def test_waspaef_constant_series_are_undefined(pred, obs):
+    with pytest.warns(MetricWarning, match="WASPAEF is NaN because"):
+        result = ErrorMetrics(pred, obs).get_metrics(["WASPAEF"])["WASPAEF"]
+    assert all(math.isnan(v) for v in result)

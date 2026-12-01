@@ -2731,6 +2731,107 @@
         "shares_engine_with": [],
         "note": "mixed: rank correlation, CV ratio and standardized difference."
       }
+    },
+    "WASPAEF": {
+      "status": "complete",
+      "name": "Wasserstein Spatial Efficiency",
+      "method": "wasserstein_spatial_efficiency",
+      "category": "efficiency and environmental evaluation",
+      "output": {
+        "return_shape": "4-tuple (WASPAEF, correlation, SD ratio, Wasserstein term)",
+        "implemented_range": "score [0, infinity); r [-1, 1]; c [0, infinity); phi [0, infinity)",
+        "ideal_value": "(0, 1, 1, 0)"
+      },
+      "implemented_behavior": {
+        "formula": "sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(u)-sort(v))^2)), u = obs/std(obs), v = pred/std(pred) (divided by SD, not centred); population std. Computed on each series divided by its own max |x| (r and phi do not change); c uses the ratio of the two maxima to restore the common scale.",
+        "preprocessing": [
+          "Convert, flatten, and drop nonfinite pairs.",
+          "Raise ValueError if no finite pair remains.",
+          "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 1, 1, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN components with a MetricWarning; infinity is never returned and no arithmetic exception escapes."
+        ],
+        "dependencies": [
+          "NumPy corrcoef, sort"
+        ]
+      },
+      "parameters": [],
+      "edge_cases": {
+        "nan_and_infinity": "Nonfinite pairs are removed.",
+        "zero_inputs_or_denominators": "Fewer than 2 points or a zero standard deviation gives NaN components with a MetricWarning.",
+        "negative_inputs": "Accepted; means are not used.",
+        "constant_series": "A constant series gives NaN components with a MetricWarning; exact constant agreement returns (0, 1, 1, 0) by rule.",
+        "no_data_after_preprocessing": "Construction raises ValueError."
+      },
+      "scientific_basis": {
+        "canonical_definition": "WASPAEF combines the Pearson correlation, the ratio of standard deviations (model over reference) and a Wasserstein distance of order 2 between the series scaled to unit variance.",
+        "references": [
+          {
+            "type": "primary",
+            "title": "Comparison of indicators to evaluate the performance of climate models",
+            "authors_or_organization": "Gomez, Barboza, Hidalgo and Alfaro",
+            "year": 2024,
+            "url_or_doi": "https://doi.org/10.1002/joc.8619",
+            "supports": "International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4 define the score and the Wasserstein distance of order p."
+          },
+          {
+            "type": "authoritative",
+            "title": "Modified Spatial Efficiency (MSPAEF)",
+            "authors_or_organization": "Karpasitis, Hadjinicolaou and Zittis",
+            "year": 2026,
+            "url_or_doi": "https://doi.org/10.5194/gmd-19-345-2026",
+            "supports": "Geoscientific Model Development 19:345-367 calls the score WSPAEF and computes it with a scipy order-1 Wasserstein distance on 100-bin histograms of the raw values."
+          }
+        ],
+        "known_variants": [
+          "The paper prints the distance as an unsorted sum without 1/n; this library sorts each series and averages (the empirical-distribution form).",
+          "The paper's scaling to unit variance is read here as division by the standard deviation without centring.",
+          "Karpasitis et al. (2026) use an order-1 distance on 100-bin histograms of raw values.",
+          "Lower is better, unlike MSPAEF, SPAEF and Esp."
+        ]
+      },
+      "verification": {
+        "existing_tests": [],
+        "characterization_tests": [
+          "tests/test_spatial_efficiency.py::test_waspaef_perfect_forecast_gives_best_values",
+          "tests/test_spatial_efficiency.py::test_waspaef_hand_computed_shift_example",
+          "tests/test_spatial_efficiency.py::test_waspaef_phi_does_not_depend_on_n",
+          "tests/test_spatial_efficiency.py::test_waspaef_shuffling_changes_r_but_not_phi_or_c",
+          "tests/test_spatial_efficiency.py::test_waspaef_ignores_scaling_of_both_series",
+          "tests/test_spatial_efficiency.py::test_waspaef_constant_series_are_undefined"
+        ],
+        "ordinary_case": "Predictions equal to observations plus one observation standard deviation give r = 1, c = 1, phi = 1 and score 1.",
+        "edge_case": "A constant series returns NaN components with a MetricWarning; exact agreement returns (0, 1, 1, 0)."
+      },
+      "findings": [
+        {
+          "type": "consistent",
+          "evidence": "The docstring states the three library readings of the paper, the lower-is-better direction, the component order and the difference from the Karpasitis et al. code.",
+          "impact": "Callers can read the formula, the component order, the undefined cases and the difference from the published code in the docstring.",
+          "recommended_future_action": "None."
+        }
+      ],
+      "taxonomy": {
+        "coupling": "mixed",
+        "aspect": "composite",
+        "error_form": "moments",
+        "scaling": "dimensionless_by_construction",
+        "scaling_order": "not_applicable",
+        "aggregation": "not_applicable",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {
+          "requires_nonnegative": false,
+          "requires_positive": false,
+          "requires_nonzero_obs": false,
+          "requires_nonzero_mean": false,
+          "requires_time_order": false,
+          "min_n": 2,
+          "outlier_sensitivity": "high",
+          "units": "none",
+          "output_shape": "tuple"
+        },
+        "shares_engine_with": [],
+        "note": "Lower is better. phi uses sorted values, so it ignores pairing; r uses it. mixed: correlation, SD ratio and distribution distance."
+      }
     }
   }
 }

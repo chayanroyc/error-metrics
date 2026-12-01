@@ -2418,6 +2418,319 @@
         "shares_engine_with": [],
         "note": "Defined only at observed peaks. units: time steps, not a data unit; min_n is 2 * window + 1 for the default window 3."
       }
+    },
+    "MSPAEF": {
+      "status": "complete",
+      "name": "Modified Spatial Efficiency",
+      "method": "modified_spatial_efficiency",
+      "category": "efficiency and environmental evaluation",
+      "output": {
+        "return_shape": "5-tuple (MSPAEF, r, NRMSE, G, D)",
+        "implemented_range": "score (-infinity, 1]; r [-1, 1]; NRMSE, G, D [0, infinity)",
+        "ideal_value": "(1, 1, 0, 0, 0)"
+      },
+      "implemented_behavior": {
+        "formula": "1 - sqrt((r-1)^2 + NRMSE^2 + G^2 + D^2)/sqrt(4); r = Pearson correlation; NRMSE = sqrt(mean((pred-obs)^2))/IQR_obs; G = |mean(pred)-mean(obs)|/IQR_obs; D = sqrt((s^2-1)^2 + (1/s^2-1)^2), s = std(pred)/std(obs) with ddof 0; IQR_obs = P75 - P25 of the observations (numpy.percentile, linear).",
+        "preprocessing": [
+          "Convert, flatten, and drop nonfinite pairs.",
+          "Raise ValueError if no finite pair remains.",
+          "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 0, 0, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN components with a MetricWarning; infinity is never returned and no arithmetic exception escapes."
+        ],
+        "dependencies": [
+          "NumPy percentile, corrcoef, histogram"
+        ]
+      },
+      "parameters": [],
+      "edge_cases": {
+        "nan_and_infinity": "Nonfinite pairs are removed.",
+        "zero_inputs_or_denominators": "IQR_obs of 0 or a zero standard deviation of either series gives NaN components with a MetricWarning. Fewer than 2 points also gives NaN.",
+        "negative_inputs": "Accepted; the observation and prediction means may be zero.",
+        "constant_series": "A constant series gives NaN components with a MetricWarning; exact constant agreement returns (1, 1, 0, 0, 0) by rule.",
+        "no_data_after_preprocessing": "Construction raises ValueError."
+      },
+      "scientific_basis": {
+        "canonical_definition": "The paper combines correlation, IQR-normalized RMSE, IQR-normalized mean bias and a symmetric standard deviation ratio term into one Euclidean distance, divided by sqrt(4) so that the distance scale matches the number of terms.",
+        "references": [
+          {
+            "type": "primary",
+            "title": "Modified Spatial Efficiency (MSPAEF)",
+            "authors_or_organization": "Karpasitis, Hadjinicolaou and Zittis",
+            "year": 2026,
+            "url_or_doi": "https://doi.org/10.5194/gmd-19-345-2026",
+            "supports": "Geoscientific Model Development 19:345-367, Eq. 7-9 define the score and its components; Appendix A3 gives it as a distance with best value 0."
+          },
+          {
+            "type": "authoritative",
+            "title": "Authors' code, Metric_counterexample.py",
+            "authors_or_organization": "Karpasitis, Hadjinicolaou and Zittis",
+            "year": 2025,
+            "url_or_doi": "https://doi.org/10.5281/zenodo.15094921",
+            "supports": "Zenodo archive (CC BY 4.0), line 190: the same combination with the standard deviation ratio taken as obs over model, which gives the same D."
+          }
+        ],
+        "known_variants": [
+          "The paper's Appendix A3 and the authors' code report a distance with best value 0; this library reports one minus that distance (Eq. 7) so that 1 is best.",
+          "The authors take the standard deviation ratio as obs over model; D is the same for s and 1/s.",
+          "No area weighting; spatial maps are passed flattened."
+        ]
+      },
+      "verification": {
+        "existing_tests": [],
+        "characterization_tests": [
+          "tests/test_spatial_efficiency.py::test_mspaef_hand_computed_example",
+          "tests/test_spatial_efficiency.py::test_mspaef_half_iqr_shift_example",
+          "tests/test_spatial_efficiency.py::test_mspaef_matches_the_authors_formula",
+          "tests/test_spatial_efficiency.py::test_mspaef_d_is_the_same_for_s_and_one_over_s",
+          "tests/test_spatial_efficiency.py::test_perfect_forecast_gives_best_values",
+          "tests/test_spatial_efficiency.py::test_zero_iqr_is_undefined_for_mspaef_only",
+          "tests/test_spatial_efficiency.py::test_constant_series_are_undefined"
+        ],
+        "ordinary_case": "Observations 1 to 5 and predictions 2 times that give r = 1, NRMSE^2 = 11/4, G = 1.5, D^2 = 9.5625 and score 1 - 0.5*sqrt(14.5625).",
+        "edge_case": "An observation IQR of 0 or a constant series returns NaN components with a MetricWarning; predictions equal to observations plus half the IQR give 1 - 0.5*sqrt(0.5)."
+      },
+      "findings": [
+        {
+          "type": "consistent",
+          "evidence": "The docstring states the 1-minus form, the component order, the IQR percentile rule, the undefined cases and the match to the authors' code.",
+          "impact": "Callers can read the formula, the component order, the undefined cases and the difference from the published code in the docstring.",
+          "recommended_future_action": "None."
+        }
+      ],
+      "taxonomy": {
+        "coupling": "mixed",
+        "aspect": "composite",
+        "error_form": "moments",
+        "scaling": "obs_spread_or_mean_baseline",
+        "scaling_order": "after_aggregation",
+        "aggregation": "not_applicable",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {
+          "requires_nonnegative": false,
+          "requires_positive": false,
+          "requires_nonzero_obs": false,
+          "requires_nonzero_mean": false,
+          "requires_time_order": false,
+          "min_n": 2,
+          "outlier_sensitivity": "high",
+          "units": "none",
+          "output_shape": "tuple"
+        },
+        "shares_engine_with": [],
+        "note": "Errors scaled by the obs IQR; the std term uses a symmetric ratio. mixed: correlation, error and spread parts."
+      }
+    },
+    "SPAEF": {
+      "status": "complete",
+      "name": "Spatial Efficiency",
+      "method": "spatial_efficiency",
+      "category": "efficiency and environmental evaluation",
+      "output": {
+        "return_shape": "4-tuple (SPAEF, correlation, CV ratio, histogram intersection)",
+        "implemented_range": "score (-infinity, 1]; a [-1, 1]; b real (can be negative with a negative mean); g [0, 1]",
+        "ideal_value": "(1, 1, 1, 1)"
+      },
+      "implemented_behavior": {
+        "formula": "1 - sqrt((a-1)^2 + (b-1)^2 + (g-1)^2); a = Pearson correlation; b = (std(pred)/mean(pred))/(std(obs)/mean(obs)); g = sum(min(K, L))/sum(K) with K, L the histogram counts of the z-scores of obs and pred on n_bins common equal-width bins spanning both z-score sets; n_bins default int(round(sqrt(N))), at least 1; population std.",
+        "preprocessing": [
+          "Convert, flatten, and drop nonfinite pairs.",
+          "Raise ValueError if no finite pair remains.",
+          "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN components with a MetricWarning; infinity is never returned and no arithmetic exception escapes."
+        ],
+        "dependencies": [
+          "NumPy percentile, corrcoef, histogram"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "n_bins",
+          "default": null,
+          "accepted_types": [
+            "None",
+            "int excluding bool",
+            "numpy integer"
+          ],
+          "validation": "None (int(round(sqrt(N))), at least 1) or an integer >= 1.",
+          "invalid_behavior": "Raises ValueError."
+        }
+      ],
+      "edge_cases": {
+        "nan_and_infinity": "Nonfinite pairs are removed.",
+        "zero_inputs_or_denominators": "A zero observation or prediction mean (up to rounding) or a zero standard deviation gives NaN components with a MetricWarning.",
+        "negative_inputs": "Accepted unless a mean is zero; the coefficient of variation changes sign with a negative mean.",
+        "constant_series": "A constant series gives NaN components with a MetricWarning; exact constant agreement returns (1, 1, 1, 1) by rule.",
+        "no_data_after_preprocessing": "Construction raises ValueError."
+      },
+      "scientific_basis": {
+        "canonical_definition": "SPAEF combines the Pearson correlation, the ratio of the coefficients of variation (model over observation), and the intersection of the histograms of the z-scores of both maps.",
+        "references": [
+          {
+            "type": "primary",
+            "title": "Combining satellite data and appropriate objective functions for improved spatial pattern performance of a distributed hydrologic model",
+            "authors_or_organization": "Demirel, Mai, Mendiguren, Koch, Samaniego and Stisen",
+            "year": 2018,
+            "url_or_doi": "https://doi.org/10.5194/hess-22-1299-2018",
+            "supports": "Hydrology and Earth System Sciences 22:1299-1315, Sect. 4.1, Eq. 7 define SPAEF."
+          },
+          {
+            "type": "primary",
+            "title": "The SPAtial EFficiency metric (SPAEF): multiple-component evaluation of spatial patterns for optimization of hydrological models",
+            "authors_or_organization": "Koch, Demirel and Stisen",
+            "year": 2018,
+            "url_or_doi": "https://doi.org/10.5194/gmd-11-1873-2018",
+            "supports": "Geoscientific Model Development 11:1873-1886 tests SPAEF and gives the CV ratio as model over observation."
+          },
+          {
+            "type": "authoritative",
+            "title": "spaef",
+            "authors_or_organization": "Demirel",
+            "year": 2018,
+            "url_or_doi": "https://github.com/cuneyd/spaef",
+            "supports": "Authors' reference code (MIT): n bins default round(sqrt(N)); it bins each map over its own range, which this library does not copy."
+          }
+        ],
+        "known_variants": [
+          "The authors' Python code bins each z-score map over its own range; this library uses common bins over both (the papers say n common bins).",
+          "Later work uses the CV ratio as observation over model; this library follows the GMD paper (model over observation).",
+          "The result depends on n_bins."
+        ]
+      },
+      "verification": {
+        "existing_tests": [],
+        "characterization_tests": [
+          "tests/test_spatial_efficiency.py::test_spaef_hand_computed_example",
+          "tests/test_spatial_efficiency.py::test_spaef_and_esp_ignore_a_constant_scale_factor_on_predictions",
+          "tests/test_spatial_efficiency.py::test_spaef_bins_default_and_validation",
+          "tests/test_spatial_efficiency.py::test_spaef_histogram_part_uses_common_bins",
+          "tests/test_spatial_efficiency.py::test_perfect_forecast_gives_best_values",
+          "tests/test_spatial_efficiency.py::test_zero_mean_is_undefined_for_cv_based_scores",
+          "tests/test_spatial_efficiency.py::test_constant_series_are_undefined"
+        ],
+        "ordinary_case": "Observations [1, 2, 3, 4] and predictions [1, 2, 3, 10] give a = 14/sqrt(250), b = 0.625*sqrt(10), g = 0.75 with 2 bins.",
+        "edge_case": "A zero mean or a constant series returns NaN components with a MetricWarning; multiplying the predictions by a positive constant leaves the score unchanged."
+      },
+      "findings": [
+        {
+          "type": "consistent",
+          "evidence": "The docstring states the common-bin rule, the default bins, the CV ratio direction and the undefined cases.",
+          "impact": "Callers can read the formula, the component order, the undefined cases and the difference from the published code in the docstring.",
+          "recommended_future_action": "None."
+        }
+      ],
+      "taxonomy": {
+        "coupling": "mixed",
+        "aspect": "composite",
+        "error_form": "moments",
+        "scaling": "dimensionless_by_construction",
+        "scaling_order": "not_applicable",
+        "aggregation": "not_applicable",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {
+          "requires_nonnegative": false,
+          "requires_positive": false,
+          "requires_nonzero_obs": false,
+          "requires_nonzero_mean": true,
+          "requires_time_order": false,
+          "min_n": 2,
+          "outlier_sensitivity": "high",
+          "units": "none",
+          "output_shape": "tuple"
+        },
+        "shares_engine_with": [],
+        "note": "Histogram intersection depends on n_bins. mixed: correlation, CV ratio and distribution overlap."
+      }
+    },
+    "Esp": {
+      "status": "complete",
+      "name": "Spatial Pattern Efficiency",
+      "method": "spatial_pattern_efficiency",
+      "category": "efficiency and environmental evaluation",
+      "output": {
+        "return_shape": "4-tuple (Esp, Spearman correlation, CV ratio, z-score term)",
+        "implemented_range": "score (-infinity, 1]; rs [-1, 1]; g real; a (-infinity, 1]",
+        "ideal_value": "(1, 1, 1, 1)"
+      },
+      "implemented_behavior": {
+        "formula": "1 - sqrt((rs-1)^2 + (g-1)^2 + (a-1)^2); rs = Spearman rank correlation (average ranks for ties); g = (std(pred)/mean(pred))/(std(obs)/mean(obs)); a = 1 - sqrt(mean((zP-zO)^2)), z = (x-mean)/std with ddof 0.",
+        "preprocessing": [
+          "Convert, flatten, and drop nonfinite pairs.",
+          "Raise ValueError if no finite pair remains.",
+          "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (1, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN components with a MetricWarning; infinity is never returned and no arithmetic exception escapes."
+        ],
+        "dependencies": [
+          "scipy.stats.spearmanr, NumPy"
+        ]
+      },
+      "parameters": [],
+      "edge_cases": {
+        "nan_and_infinity": "Nonfinite pairs are removed.",
+        "zero_inputs_or_denominators": "A zero observation or prediction mean (up to rounding) or a zero standard deviation gives NaN components with a MetricWarning.",
+        "negative_inputs": "Accepted unless a mean is zero; the coefficient of variation changes sign with a negative mean.",
+        "constant_series": "A constant series gives NaN components with a MetricWarning; exact constant agreement returns (1, 1, 1, 1) by rule.",
+        "no_data_after_preprocessing": "Construction raises ValueError."
+      },
+      "scientific_basis": {
+        "canonical_definition": "Esp combines the Spearman rank correlation, the ratio of coefficients of variation and the root mean square difference of the standardized values.",
+        "references": [
+          {
+            "type": "primary",
+            "title": "Improving the predictive skill of a distributed hydrological model by calibration on spatial patterns with multiple satellite data sets",
+            "authors_or_organization": "Dembélé, Hrachowitz, Savenije, Mariéthoz and Schaefli",
+            "year": 2020,
+            "url_or_doi": "https://doi.org/10.1029/2019WR026085",
+            "supports": "Water Resources Research 56(1):e2019WR026085, Eq. 4-7 define Esp. The paper does not state how ties are ranked."
+          }
+        ],
+        "known_variants": [
+          "Tie handling is not stated in the paper; this library uses average ranks (scipy.stats.spearmanr).",
+          "Like SPAEF, the CV ratio is model over observation."
+        ]
+      },
+      "verification": {
+        "existing_tests": [],
+        "characterization_tests": [
+          "tests/test_spatial_efficiency.py::test_esp_hand_computed_example",
+          "tests/test_spatial_efficiency.py::test_esp_uses_average_ranks_for_ties",
+          "tests/test_spatial_efficiency.py::test_spaef_and_esp_ignore_a_constant_scale_factor_on_predictions",
+          "tests/test_spatial_efficiency.py::test_perfect_forecast_gives_best_values",
+          "tests/test_spatial_efficiency.py::test_zero_mean_is_undefined_for_cv_based_scores",
+          "tests/test_spatial_efficiency.py::test_constant_series_are_undefined"
+        ],
+        "ordinary_case": "Observations [1, 2, 3, 4] and predictions [1, 2, 3, 10] give rs = 1, g = 0.625*sqrt(10) and a = 1 - sqrt(2 - 2r) with r = 14/sqrt(250).",
+        "edge_case": "A zero mean or a constant series returns NaN components with a MetricWarning; ties use average ranks."
+      },
+      "findings": [
+        {
+          "type": "consistent",
+          "evidence": "The docstring states the tie rule, the component order and the undefined cases.",
+          "impact": "Callers can read the formula, the component order, the undefined cases and the difference from the published code in the docstring.",
+          "recommended_future_action": "None."
+        }
+      ],
+      "taxonomy": {
+        "coupling": "mixed",
+        "aspect": "composite",
+        "error_form": "moments",
+        "scaling": "dimensionless_by_construction",
+        "scaling_order": "not_applicable",
+        "aggregation": "not_applicable",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {
+          "requires_nonnegative": false,
+          "requires_positive": false,
+          "requires_nonzero_obs": false,
+          "requires_nonzero_mean": true,
+          "requires_time_order": false,
+          "min_n": 2,
+          "outlier_sensitivity": "high",
+          "units": "none",
+          "output_shape": "tuple"
+        },
+        "shares_engine_with": [],
+        "note": "mixed: rank correlation, CV ratio and standardized difference."
+      }
     }
   }
 }

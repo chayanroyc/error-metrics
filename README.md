@@ -5,12 +5,12 @@
 Choose and compute error metrics through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![93 metrics](https://img.shields.io/badge/metrics-93-blue)
+![96 metrics](https://img.shields.io/badge/metrics-96-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares paired predictions and observations through 93 registered
+Error Metrics compares paired predictions and observations through 96 registered
 metrics. It covers common errors as well as specialized distribution, agreement,
 and environmental metrics through one consistent API.
 
@@ -107,6 +107,7 @@ question, then check that its assumptions fit your data.
 | Hydrology or environmental performance | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | Efficiency and agreement scores depend on variance or component denominators and can be undefined for constant series. |
 | Association or agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `dCor` | Association does not measure error size; correlation can be strong despite systematic bias, and constant inputs can be undefined. |
 | Distribution similarity | `KLD`, `PHI`, `SUSE`, `AD` | `KLD` compares aligned entries after absolute-value normalization, so it is order-sensitive and needs nonzero totals; `PHI`, `SUSE`, and `AD` do not preserve ordinary pairwise error information, and histogram metrics depend on bins. |
+| Spatial pattern (maps) | `SPAEF`, `MSPAEF`, `Esp` | Designed for grid-cell maps passed flattened; there is no area weighting. `SPAEF` and `Esp` need nonzero means (coefficient of variation) and `SPAEF` depends on the number of histogram bins. `MSPAEF` needs a nonzero observation interquartile range. All three are undefined for constant series. |
 | Trends, direction or peak timing | `PCD`, `PeakTiming` | `PCD` ignores error magnitude and only scores change direction. `PeakTiming` scores only the time offset at observed peaks, and its defaults (window 3, distance 100) come from daily streamflow. Both need sequential observations. |
 
 ### Data cautions
@@ -195,7 +196,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-93
+96
 mean_absolute_error
 ```
 
@@ -234,6 +235,7 @@ method's requirements:
 | Distribution / statistical | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend / direction | `PCD`, `PeakTiming`, `SBF` |
+| Spatial pattern | `MSPAEF`, `SPAEF`, `Esp` |
 | Diagnostic / decomposition | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
@@ -338,6 +340,9 @@ supported; otherwise they are marked context-dependent.
 | `KSdecomposition` | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD (Kobayashi and Salam 2000); returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD) | Parts [0, ∞); shares [0, 1] | `(0, 0, 0, 0, 0, 0, 0)` |
 | `NSEdecomposition` | Murphy NSE Decomposition | `nse_decomposition` | Skill score against the observation mean (NSE) as correlation strength minus conditional bias minus unconditional bias (Murphy 1988); returns (SS, A, B, C) | SS (-∞, 1]; A [0, 1]; B, C [0, ∞) | `(1, 1, 0, 0)` |
 | `PeakTiming` | Peak Timing Error | `peak_timing` | Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021); integer `window >= 1` (default 3), integer `distance >= 1` (default 100), `prominence` None or >= 0; returns (mean abs offset, mean offset, peaks used) | mean abs offset [0, window]; mean offset [-window, window] | `(0, 0)` and the peak count |
+| `MSPAEF` | Modified Spatial Efficiency | `modified_spatial_efficiency` | One minus a distance built from correlation, IQR-scaled RMSE, IQR-scaled mean bias and a symmetric standard deviation ratio term, for maps passed flattened (Karpasitis et al. 2026, Eq. 7-9); returns (MSPAEF, r, NRMSE, G, D) | MSPAEF (-∞, 1]; r [-1, 1]; NRMSE, G, D [0, ∞) | `(1, 1, 0, 0, 0)` |
+| `SPAEF` | Spatial Efficiency | `spatial_efficiency` | One minus a distance built from correlation, ratio of coefficients of variation and histogram overlap of z-scores on common bins (Demirel et al. 2018); `n_bins` None (int(round(sqrt(N)))) or integer >= 1; returns (SPAEF, correlation, CV ratio, histogram intersection) | SPAEF (-∞, 1]; correlation [-1, 1]; histogram intersection [0, 1] | `(1, 1, 1, 1)` |
+| `Esp` | Spatial Pattern Efficiency | `spatial_pattern_efficiency` | One minus a distance built from Spearman correlation, ratio of coefficients of variation and the RMS difference of z-scores (Dembélé et al. 2020); returns (Esp, rs, CV ratio, z-score term) | Esp (-∞, 1]; rs [-1, 1] | `(1, 1, 1, 1)` |
 <!-- metric-reference:end -->
 
 ### Bias metrics

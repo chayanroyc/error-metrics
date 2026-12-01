@@ -269,6 +269,7 @@ _BEST_VALUES = {
     "MAEdecomposition": (0.0, 0.0, 0.0, 0.0), "MSEsystematic": (0.0, 0.0, 0.0),
     "KSdecomposition": (0.0,) * 7, "NSEdecomposition": (1.0, 1.0, 0.0, 0.0),
     "PeakTiming": (0.0, 0.0),
+    "MSPAEF": (1.0, 1.0, 0.0, 0.0, 0.0), "SPAEF": (1.0,) * 4, "Esp": (1.0,) * 4,
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -3290,6 +3291,127 @@ class ErrorMetrics:
             raise _Undefined("no observed peak passes the filters", value=nothing)
         offsets = np.asarray(offsets, dtype=float)
         return (float(np.mean(np.abs(offsets))), float(np.mean(offsets)), len(offsets))
+
+    def _spatial_checks(self, abbr: str, need_means: bool):
+        """Raise _Undefined (all-NaN tuple) when a spatial efficiency has no usable spread or mean."""
+        nothing = (np.nan,) * len(_BEST_VALUES[abbr])
+        if self.N < 2:
+            raise _Undefined("there are fewer than 2 points", value=nothing)
+        if self._obs_std == 0:
+            raise _Undefined("the observations are constant, so their standard deviation is 0", value=nothing)
+        if self._pred_std == 0:
+            raise _Undefined("the predictions are constant, so their standard deviation is 0", value=nothing)
+        if need_means and self._obs_mean_is_zero:
+            raise _Undefined("the observation mean is 0, so the coefficient of variation is undefined", value=nothing)
+        if need_means and self._pred_mean_is_zero:
+            raise _Undefined("the prediction mean is 0, so the coefficient of variation is undefined", value=nothing)
+        return nothing
+
+    @cached_property
+    def _cv_ratio(self) -> float:
+        """Coefficient of variation of the predictions over that of the observations."""
+        return (self._pred_std / self.pred_mean) / (self._obs_std / self.obs_mean)
+
+    @cached_property
+    def _z_obs(self) -> np.ndarray:
+        return (self.observations - self.obs_mean) / self._obs_std
+
+    @cached_property
+    def _z_pred(self) -> np.ndarray:
+        return (self.predictions - self.pred_mean) / self._pred_std
+
+    @MetricRegistry.register("Modified Spatial Efficiency", "MSPAEF", "Modified Spatial Efficiency (Karpasitis et al. 2026)")
+    def modified_spatial_efficiency(self) -> Tuple[float, float, float, float, float]:
+        """Modified Spatial Efficiency (MSPAEF).
+
+        A single score for how well a predicted map matches an observed map. It combines correlation, root mean square error, mean bias and a standard deviation ratio, with the errors scaled by the interquartile range (IQR) of the observations. Designed for spatial maps (grid cells), but it works on any paired 1-D data. Pass a map flattened to 1-D. There is no area weighting.
+
+        Formula: 1 - sqrt((r - 1)^2 + NRMSE^2 + G^2 + D^2) / sqrt(4), with r the Pearson correlation, NRMSE = sqrt(mean((pred - obs)^2)) / IQR_obs, G = |mean(pred) - mean(obs)| / IQR_obs, D = sqrt((s^2 - 1)^2 + (1 / s^2 - 1)^2), s = std(pred) / std(obs) (population standard deviation, ddof 0). IQR_obs is the 75th minus the 25th percentile of the observations (numpy.percentile, linear interpolation).
+        Returns: the tuple (MSPAEF, r, NRMSE, G, D).
+        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 0, 0, 0) for the tuple. Units: none.
+        D is the same for s and 1 / s, so it does not say which series has the larger spread.
+        Undefined (NaN with a warning) when: there are fewer than 2 points, the observation IQR is 0, or either series is constant.
+        The paper (Appendix A3) writes the same quantity as a distance from 0 (best value 0). This library uses the 1-minus form of Eq. 7, so 1 is best. The authors' code (Zenodo 10.5281/zenodo.15094921, CC BY 4.0, Metric_counterexample.py) divides the observations by predictions for the standard deviation ratio, which gives the same D.
+
+        References:
+            Karpasitis, Hadjinicolaou and Zittis (2026). Geoscientific Model Development 19:345-367, Eq. 7-9. https://doi.org/10.5194/gmd-19-345-2026
+            Authors' code (CC BY 4.0): Metric_counterexample.py in https://doi.org/10.5281/zenodo.15094921
+        """
+        nothing = self._spatial_checks("MSPAEF", need_means=False)
+        q75, q25 = np.percentile(self.observations, [75, 25])
+        iqr = float(q75 - q25)
+        if iqr == 0:
+            raise _Undefined("the interquartile range of the observations is 0", value=nothing)
+        r = self._pearson_r
+        nrmse = float(np.sqrt(np.mean(self.diff ** 2))) / iqr
+        g = abs(self.pred_mean - self.obs_mean) / iqr
+        s2 = (self._pred_std / self._obs_std) ** 2
+        d = float(np.sqrt((s2 - 1) ** 2 + (1 / s2 - 1) ** 2))
+        score = 1 - np.sqrt((r - 1) ** 2 + nrmse ** 2 + g ** 2 + d ** 2) / np.sqrt(4)
+        return float(score), float(r), nrmse, float(g), d
+
+    @MetricRegistry.register("Spatial Efficiency", "SPAEF", "Spatial Efficiency (Demirel et al. 2018)")
+    def spatial_efficiency(self, n_bins: Optional[int] = None) -> Tuple[float, float, float, float]:
+        """Spatial Efficiency (SPAEF).
+
+        A single score for how well a predicted map matches an observed map. It combines correlation, the ratio of coefficients of variation, and the overlap of the histograms of the standardized values. Designed for spatial maps (grid cells), but it works on any paired 1-D data. Pass a map flattened to 1-D. There is no area weighting.
+
+        Formula: 1 - sqrt((a - 1)^2 + (b - 1)^2 + (g - 1)^2), with a the Pearson correlation, b = (std(pred) / mean(pred)) / (std(obs) / mean(obs)), g = sum(min(K, L)) / sum(K), where K and L are the histogram counts of the z-scores of the observations and of the predictions. z = (x - mean(x)) / std(x), population standard deviation (ddof 0).
+        Returns: the tuple (SPAEF, a, b, g).
+        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
+        Bins: both histograms use the same n_bins equal-width bins spanning the minimum to the maximum of both z-score sets together (the papers say "n common bins"). The authors' Python reference code bins each map over its own range; this method does not copy that. n_bins None means int(round(sqrt(N))), as in the authors' reference code, and at least 1. The value depends on n_bins, so compare SPAEF values only when they use the same n_bins.
+        Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying the predictions by a positive constant changes nothing.
+
+        Args:
+            n_bins: Number of histogram bins, an integer >= 1, or None (default) for int(round(sqrt(N))). NumPy integers are accepted. Other values raise ValueError.
+
+        References:
+            Demirel, Mai, Mendiguren, Koch, Samaniego and Stisen (2018). Combining satellite data and appropriate objective functions for improved spatial pattern performance of a distributed hydrologic model. Hydrology and Earth System Sciences 22:1299-1315, Sect. 4.1, Eq. 7. https://doi.org/10.5194/hess-22-1299-2018
+            Koch, Demirel and Stisen (2018). The SPAtial EFficiency metric (SPAEF): multiple-component evaluation of spatial patterns for optimization of hydrological models. Geoscientific Model Development 11:1873-1886. https://doi.org/10.5194/gmd-11-1873-2018
+            Authors' code (MIT): https://github.com/cuneyd/spaef
+        """
+        if n_bins is not None:
+            _reject_complex(n_bins, "n_bins")
+            if isinstance(n_bins, (bool, np.bool_)) or not isinstance(n_bins, (int, np.integer)) or n_bins < 1:
+                raise _ArgumentError("n_bins must be None or an integer >= 1")
+            n_bins = int(n_bins)
+        self._spatial_checks("SPAEF", need_means=True)
+        if n_bins is None:
+            n_bins = max(1, int(round(np.sqrt(self.N))))
+        a = self._pearson_r
+        b = self._cv_ratio
+        z_obs, z_pred = self._z_obs, self._z_pred
+        edges = _bin_edges(np.concatenate((z_obs, z_pred)), n_bins)
+        k, _ = np.histogram(z_obs, bins=edges)
+        l, _ = np.histogram(z_pred, bins=edges)
+        g = float(np.sum(np.minimum(k, l)) / np.sum(k))
+        score = 1 - np.sqrt((a - 1) ** 2 + (b - 1) ** 2 + (g - 1) ** 2)
+        return float(score), float(a), float(b), g
+
+    @MetricRegistry.register("Spatial Pattern Efficiency", "Esp", "Spatial Pattern Efficiency (Dembélé et al. 2020)")
+    def spatial_pattern_efficiency(self) -> Tuple[float, float, float, float]:
+        """Spatial Pattern Efficiency (Esp).
+
+        A single score for how well a predicted map matches an observed map. It combines rank correlation, the ratio of coefficients of variation, and the root mean square difference of the standardized values. Designed for spatial maps (grid cells), but it works on any paired 1-D data. Pass a map flattened to 1-D. There is no area weighting.
+
+        Formula: 1 - sqrt((rs - 1)^2 + (g - 1)^2 + (a - 1)^2), with rs the Spearman rank correlation, g = (std(pred) / mean(pred)) / (std(obs) / mean(obs)), a = 1 - sqrt(mean((zP - zO)^2)), z = (x - mean(x)) / std(x), population standard deviation (ddof 0).
+        Returns: the tuple (Esp, rs, g, a).
+        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
+        Ties: the paper does not say how ties are ranked. This method uses scipy.stats.spearmanr, which gives tied values their average rank.
+        Undefined (NaN with a warning) when: there are fewer than 2 points, either mean is 0, or either series is constant.
+        The score is not unchanged by adding a constant to the predictions, because the coefficient of variation uses the mean. Multiplying the predictions by a positive constant changes nothing.
+
+        References:
+            Dembélé, Hrachowitz, Savenije, Mariéthoz and Schaefli (2020). Improving the predictive skill of a distributed hydrological model by calibration on spatial patterns with multiple satellite data sets. Water Resources Research 56(1):e2019WR026085, Eq. 4-7. https://doi.org/10.1029/2019WR026085
+        """
+        self._spatial_checks("Esp", need_means=True)
+        from scipy.stats import spearmanr
+        rs = float(spearmanr(self.predictions, self.observations)[0])
+        g = self._cv_ratio
+        a = 1 - np.sqrt(np.mean((self._z_pred - self._z_obs) ** 2))
+        score = 1 - np.sqrt((rs - 1) ** 2 + (g - 1) ** 2 + (a - 1) ** 2)
+        return float(score), rs, float(g), float(a)
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

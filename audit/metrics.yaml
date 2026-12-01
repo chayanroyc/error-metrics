@@ -2832,6 +2832,115 @@
         "shares_engine_with": [],
         "note": "Lower is better. phi uses sorted values, so it ignores pairing; r uses it. mixed: correlation, SD ratio and distribution distance."
       }
+    },
+    "INE": {
+      "status": "complete",
+      "name": "Information and Noise Error",
+      "method": "information_noise",
+      "category": "diagnostic and decomposition",
+      "output": {
+        "return_shape": "6-tuple (total error, information error, noise error, forecast information, anomaly correlation, activity ratio)",
+        "implemented_range": "total, IE, NE [0, infinity); FI any real number; ACC [-1, 1]; ratio [0, infinity)",
+        "ideal_value": "(0, 0, 0, 1, 1, 1)"
+      },
+      "implemented_behavior": {
+        "formula": "d_f = pred - clim and d_t = obs - clim (clim = 0 when None), minus their means when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f d_t), ACC = p/(SDAF SDAV), FI = p/SDAV^2, IE = |1-FI| SDAV, NE = sqrt(mean((d_f - FI d_t)^2)), total = sqrt(mean((e - mean e)^2)) (STDE) or sqrt(mean(e^2)) (RMSE) for e = pred - obs. total^2 = IE^2 + NE^2.",
+        "preprocessing": [
+          "Convert both inputs to float arrays and require equal shapes.",
+          "Flatten inputs and drop every pair containing NaN or infinity; keep the keep-mask so an array climatology is indexed to the kept points.",
+          "Raise ValueError when no finite pair remains.",
+          "Rescale pred, obs and climatology by the largest absolute value of pred and obs, and scale total, IE and NE back.",
+          "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 0, 0, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes."
+        ],
+        "dependencies": [
+          "NumPy",
+          "_mean shim"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "climatology",
+          "default": null,
+          "accepted_types": [
+            "None",
+            "real number",
+            "array of numbers with the input shape",
+            "1-D array with the flattened input size"
+          ],
+          "validation": "Must be finite at every kept point. Complex values are rejected.",
+          "invalid_behavior": "Raises ValueError for a wrong length or shape, or a non-finite value at a kept point."
+        },
+        {
+          "name": "subtract_mean",
+          "default": true,
+          "accepted_types": [
+            "bool"
+          ],
+          "validation": "True or False. False needs a climatology.",
+          "invalid_behavior": "Raises ValueError for a non-bool, or for False with climatology=None."
+        }
+      ],
+      "edge_cases": {
+        "nan_and_infinity": "Nonfinite pairs are removed; a climatology value at a removed pair is ignored.",
+        "zero_inputs_or_denominators": "SDAV = 0 gives NaN for every element with a MetricWarning. SDAF = 0 gives NaN for ACC only.",
+        "negative_inputs": "Accepted. FI is negative when ACC is negative.",
+        "constant_series": "A constant observation series has SDAV = 0 when means are subtracted, so the result is NaN; exact equality of prediction and observation returns the ideal tuple by rule.",
+        "no_data_after_preprocessing": "Construction raises ValueError."
+      },
+      "scientific_basis": {
+        "canonical_definition": "Bonavita and Geer (2026) split the error vector along the observed anomaly (information error) and at right angles to it (noise error), so that total^2 = IE^2 + NE^2. FI = p/a_t^2 is the signed square root of the FI of Feng et al. (2024).",
+        "references": [
+          {
+            "type": "primary",
+            "title": "Forecast verification using information and noise",
+            "authors_or_organization": "Bonavita and Geer",
+            "year": 2026,
+            "url_or_doi": "https://doi.org/10.1002/qj.70109",
+            "supports": "Eq. 1-15 (RMSE form) and Appendix A (mean-subtracted form, ECMWF practice), Appendix B (edge cases of FI and IE)."
+          }
+        ],
+        "known_variants": [
+          "Feng et al. (2024) define FI as the square of the FI used here and the forecast noise FN = r.r / a_t^2, which differs from NE.",
+          "Bonavita and Geer apply area weights; this library uses equal weights."
+        ]
+      },
+      "verification": {
+        "existing_tests": ["tests/test_information_noise.py::test_hand_worked_example_centred"],
+        "characterization_tests": ["tests/test_information_noise.py::test_matches_error_sources_at_lag_zero", "tests/test_information_noise.py::test_pythagoras_identity"],
+        "ordinary_case": "For prediction [2,2,5,1] and observation [1,2,4,3] with means subtracted and no climatology, FI = 0.8, IE = 0.2*sqrt(1.25), NE = sqrt(1.45), total = sqrt(1.5), ACC = 1/(1.5*sqrt(1.25)).",
+        "edge_case": "A constant observation series returns NaN with a MetricWarning; identical series return (0, 0, 0, 1, 1, 1) by rule."
+      },
+      "findings": [
+        {
+          "type": "consistent",
+          "evidence": "tests/test_information_noise.py checks hand-worked values, the identity total^2 = IE^2 + NE^2, agreement with error_sources at lag 0, shift and scale behaviour, and the argument checks.",
+          "impact": "The tuple can be read against the paper and against error_sources.",
+          "recommended_future_action": "None."
+        }
+      ],
+      "taxonomy": {
+        "coupling": "paired_pattern",
+        "aspect": "decomposed",
+        "error_form": "squared",
+        "scaling": "none",
+        "scaling_order": "not_applicable",
+        "aggregation": "not_applicable",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {
+          "requires_nonnegative": false,
+          "requires_positive": false,
+          "requires_nonzero_obs": false,
+          "requires_nonzero_mean": false,
+          "requires_time_order": false,
+          "min_n": 2,
+          "outlier_sensitivity": "high",
+          "units": "mixed",
+          "output_shape": "tuple"
+        },
+        "shares_engine_with": [],
+        "note": "Total, IE and NE are in data units; FI, ACC and the activity ratio have none. Anomalies are taken against a climatology, or against the own mean when none is given."
+      }
     }
   }
 }

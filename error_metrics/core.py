@@ -273,6 +273,7 @@ _BEST_VALUES = {
     "PeakTiming": (0.0, 0.0),
     "MSPAEF": (1.0, 1.0, 0.0, 0.0, 0.0), "SPAEF": (1.0,) * 4, "Esp": (1.0,) * 4,
     "WASPAEF": (0.0, 1.0, 1.0, 0.0),
+    "INE": (0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -615,6 +616,7 @@ class ErrorMetrics:
                 "predictions and observations must have the same shape; got "
                 f"{predictions.shape} and {observations.shape}."
             )
+        self._input_shape = predictions.shape
         self.predictions = predictions.ravel()
         self.observations = observations.ravel()
         self._preprocess_data()
@@ -723,6 +725,7 @@ class ErrorMetrics:
     def _preprocess_data(self):
         """Remove NaNs and infinities from predictions and observations."""
         mask = np.isfinite(self.predictions) & np.isfinite(self.observations)
+        self._keep_mask = mask
         self._n_dropped = int((~mask).sum())
         kept = np.flatnonzero(mask)
         self._inner_gap = bool(kept.size and (~mask[kept[0]:kept[-1] + 1]).any())
@@ -3466,6 +3469,88 @@ class ErrorMetrics:
         if not np.all(np.isfinite([score, c, phi])):
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, r, c, phi))
         return score, r, c, phi
+
+    def _climatology_at_kept(self, climatology) -> np.ndarray:
+        """Climatology as a float array aligned with the kept points (after non-finite pairs were dropped)."""
+        _reject_complex(climatology, "climatology")
+        try:
+            clim = np.asarray(climatology, dtype=float)
+        except (TypeError, ValueError):
+            raise _ArgumentError("climatology must be None, a number or an array of numbers.") from None
+        if clim.ndim == 0:
+            clim = np.full(self._keep_mask.size, float(clim))
+        elif clim.shape == self._input_shape or (clim.ndim == 1 and clim.size == self._keep_mask.size):
+            clim = clim.ravel()
+        else:
+            raise _ArgumentError(
+                f"climatology has shape {clim.shape}, but the inputs have shape {self._input_shape} "
+                f"({self._keep_mask.size} values). Pass a number, an array of that shape, or a 1-D array "
+                f"with {self._keep_mask.size} values."
+            )
+        clim = clim[self._keep_mask]
+        if not np.all(np.isfinite(clim)):
+            raise _ArgumentError("climatology is not finite at some points that have a finite prediction and observation.")
+        return clim
+
+    @MetricRegistry.register("Information and Noise Error", "INE", "Information error and noise error (Bonavita and Geer 2026)")
+    def information_noise(self, climatology=None, subtract_mean: bool = True) -> Tuple[float, float, float, float, float, float]:
+        """Information and noise decomposition of the forecast error (INE).
+
+        Splits the error of a forecast into the part along the observed anomaly (information error, IE) and the part at right angles to it (noise error, NE). An anomaly is the departure from a climatology. IE grows when the forecast anomaly is too small or too large. NE grows with forecast variability that is unrelated to the observed anomaly. This is the Bonavita and Geer (2026) convention. Their forecast information (FI) is the signed square root of the FI of Feng et al. (2024). Their NE differs from the forecast noise FN of Feng et al., which is FN = r.r / a_t^2. This version uses no area weights.
+
+        Formula: let x_f = pred, x_t = obs and x_c = climatology (0 when None). Then d_f = x_f - x_c and d_t = x_t - x_c, each minus its own mean when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f * d_t), ACC = p / (SDAF * SDAV) and FI = p / SDAV^2 = ACC * SDAF / SDAV. IE = |1 - FI| * SDAV and NE = sqrt(mean((d_f - FI * d_t)^2)). The total is STDE = sqrt(mean((e - mean(e))^2)) with e = pred - obs, or the RMSE = sqrt(mean(e^2)) when subtract_mean=False. All means have equal weights 1/n and no Bessel correction.
+        Identity: total^2 = IE^2 + NE^2. NE comes from the rejection vector d_f - FI * d_t, not from this identity.
+        Returns: the tuple (total, IE, NE, FI, ACC, SDAF / SDAV). With subtract_mean=False, ACC is the uncentred cosine (RACC in the paper) and the total is the RMSE.
+        Range: total, IE and NE [0, inf). ACC [-1, 1]. FI is any real number: it is negative when ACC is negative and above 1 when the forecast anomaly is too large and well aligned. SDAF / SDAV [0, inf). Best value: (0, 0, 0, 1, 1, 1). Units: total, IE and NE have the units of the data. FI, ACC and the ratio have none.
+        Arguments: climatology is None, a number, or an array. The array has the shape of the inputs or the same number of values flattened. It is given for the original inputs, before non-finite pairs are dropped, and must be finite at every kept point. subtract_mean=True (default) removes the mean of each anomaly, as in Appendix A of the paper (ECMWF practice). subtract_mean=False needs a climatology and raises ValueError without one, because uncentred values depend on the zero point of the unit.
+        With climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' part of error_sources. NE^2 equals its 'nonlinearity' plus 'random' parts at lag 0 (error_metrics/diagnose.py).
+        Adding the same constant to pred, obs and climatology leaves the six values unchanged. Multiplying all three by a positive factor multiplies total, IE and NE by it and leaves FI, ACC and the ratio unchanged.
+        Undefined (NaN with a warning) when: the observed anomaly is 0 or negligible (SDAV is below 1e-10 of the largest value after rescaling). ACC alone is NaN when the forecast anomaly is 0 or negligible (SDAF is below that bound).
+
+        References:
+            Bonavita and Geer (2026). Forecast verification using information and noise. Quarterly Journal of the Royal Meteorological Society 152:e70109, Eq. 1-15 and Appendix A. https://doi.org/10.1002/qj.70109
+            Feng, Toth, Zhang and Pena (2024). Ensemble forecasting: a foray of dynamics into the realm of statistics. Quarterly Journal of the Royal Meteorological Society 150(762):2537-2560. Bonavita and Geer revise its forecast information and forecast noise scores. https://doi.org/10.1002/qj.4745
+        """
+        if not isinstance(subtract_mean, (bool, np.bool_)):
+            raise _ArgumentError("subtract_mean must be True or False.")
+        if climatology is None:
+            if not subtract_mean:
+                raise _ArgumentError(
+                    "INE with subtract_mean=False needs a climatology: uncentred values depend on the zero point of the unit."
+                )
+            clim = 0.0
+        else:
+            clim = self._climatology_at_kept(climatology)
+        scale = self._common_scale or 1.0
+        pred = self.predictions / scale
+        obs = self.observations / scale
+        clim = clim / scale
+        d_f, d_t, err = pred - clim, obs - clim, pred - obs
+        if subtract_mean:
+            d_f = d_f - _mean(d_f)
+            d_t = d_t - _mean(d_t)
+            err = err - _mean(err)
+        var_f = _mean(d_f ** 2)
+        var_t = _mean(d_t ** 2)
+        # After rescaling, pred and obs are at most 1 in size. An anomaly spread below 1e-10 of the
+        # largest value (including the climatology) is rounding noise: dividing by it gives a
+        # meaningless FI. Real small anomalies do not reach this bound because the rescaling
+        # removes the data's unit, so data scaled by 1e-6 is unaffected.
+        floor = 1e-10 * max(1.0, float(np.max(np.abs(clim))))
+        sd_f, sd_t = np.sqrt(var_f), np.sqrt(var_t)
+        if sd_t <= floor:
+            raise _Undefined("the observed anomaly is 0 or negligible next to the data (SDAV is 0)")
+        p = _mean(d_f * d_t)
+        fi = p / var_t + 0.0
+        total = np.sqrt(_mean(err ** 2))
+        ie = abs(1 - fi) * sd_t
+        ne = np.sqrt(_mean((d_f - fi * d_t) ** 2))
+        ratio = sd_f / sd_t
+        if sd_f <= floor:
+            raise _Undefined("the forecast anomaly is 0 or negligible next to the data (SDAF is 0)",
+                             value=(total * scale, ie * scale, ne * scale, fi, np.nan, ratio))
+        acc = min(1.0, max(-1.0, p / (sd_f * sd_t)))
+        return total * scale, ie * scale, ne * scale, fi, acc, ratio
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

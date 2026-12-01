@@ -5,12 +5,12 @@
 Compute error metrics for predictions against observations through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![97 metrics](https://img.shields.io/badge/metrics-97-blue)
+![98 metrics](https://img.shields.io/badge/metrics-98-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares a series of predictions with a series of observations of the same length. It has 97 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
+Error Metrics compares a series of predictions with a series of observations of the same length. It has 98 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -174,7 +174,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-97
+98
 mean_absolute_error
 ```
 
@@ -355,7 +355,7 @@ Each part line ends with its share of the MSE. The shares are rounded to whole p
 
 ## Metric families
 
-The table groups the 97 metrics by what they measure. A decomposition splits one total error, such as the MSE, into parts that add up to it.
+The table groups the 98 metrics by what they measure. A decomposition splits one total error, such as the MSE, into parts that add up to it.
 
 | Family | Relevant abbreviations |
 | --- | --- |
@@ -368,7 +368,7 @@ The table groups the 97 metrics by what they measure. A decomposition splits one
 | Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
 | Trend and direction | `PCD`, `PeakTiming`, `SBF` |
 | Spatial pattern | `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF` |
-| Diagnostics and decompositions | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `MEAN`, `MEDIAN` |
+| Diagnostics and decompositions | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `INE`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
 
@@ -474,6 +474,7 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `SPAEF` | Spatial Efficiency | `spatial_efficiency` | One minus a distance built from correlation, ratio of coefficients of variation and histogram overlap of z-scores on common bins (Demirel et al. 2018); `n_bins` None (int(round(sqrt(N)))) or integer >= 1; returns (SPAEF, correlation, CV ratio, histogram intersection) | SPAEF (-∞, 1]; correlation [-1, 1]; histogram intersection [0, 1] | `(1, 1, 1, 1)` |
 | `Esp` | Spatial Pattern Efficiency | `spatial_pattern_efficiency` | One minus a distance built from Spearman correlation, ratio of coefficients of variation and the RMS difference of z-scores (Dembélé et al. 2020); returns (Esp, rs, CV ratio, z-score term) | Esp (-∞, 1]; rs [-1, 1] | `(1, 1, 1, 1)` |
 | `WASPAEF` | Wasserstein Spatial Efficiency | `wasserstein_spatial_efficiency` | Distance built from correlation, SD ratio and a Wasserstein distance of the values divided by their SDs, for maps passed flattened (Gómez et al. 2024); lower is better; returns (WASPAEF, r, SD ratio, Wasserstein term) | WASPAEF [0, ∞); r [-1, 1] | `(0, 1, 1, 0)` |
+| `INE` | Information and Noise Error | `information_noise` | Splits the forecast error into an information error along the observed anomaly and a noise error at right angles to it (Bonavita and Geer 2026). `climatology` is None, a number or an array, and is needed when `subtract_mean=False`. `subtract_mean` is True or False. Returns (total, IE, NE, FI, ACC, SDAF/SDAV), where FI is the forecast information, ACC the anomaly correlation and SDAF/SDAV the activity ratio | total, IE, NE [0, ∞); FI any real; ACC [-1, 1]; ratio [0, ∞) | `(0, 0, 0, 1, 1, 1)` |
 <!-- metric-reference:end -->
 
 ### Bias metrics

@@ -37,6 +37,23 @@ from .core import (
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
+def _align_climatology(metric_params, mask, bases):
+    """Slice an array climatology of INE to the pairs kept by rank, so it stays aligned with them."""
+    if "INE" not in bases:
+        return metric_params
+    entry = (metric_params or {}).get("INE")
+    clim = None if not isinstance(entry, dict) else entry.get("climatology")
+    if clim is None or np.ndim(clim) == 0:
+        return metric_params
+    clim = np.asarray(clim, dtype=float)
+    if clim.size != mask.size:
+        raise ValueError(
+            f"INE climatology has {clim.size} values but there are {mask.size} observations; "
+            "pass one climatology value per observation."
+        )
+    return {**metric_params, "INE": {**entry, "climatology": clim.ravel()[mask]}}
+
+
 _METHODS = ("mean_rank", "topsis", "distance_to_perfect")
 _NORMALIZATIONS = ("vector", "max", "minmax")
 _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
@@ -63,6 +80,7 @@ _RATIO_COMPONENTS = {
     "SPAEF": frozenset({2}),       # b = CV ratio (negative when the means differ in sign)
     "Esp": frozenset({2}),         # g = CV ratio
     "WASPAEF": frozenset({2}),     # c = SD ratio
+    "INE": frozenset({5}),         # SDAF / SDAV activity ratio; [3] FI is signed (negative when ACC is)
 }
 
 # Tuple metrics that may be named without an index. For each, element 0 is the
@@ -82,6 +100,7 @@ _OVERALL_FIRST = frozenset({
     "MAEdecomposition",          # element 0 is the total MAE
     "MSEsystematic",             # element 0 is the total MSE
     "KSdecomposition",           # element 0 is the total MSD
+    "INE",                       # element 0 is the total error (STDE or RMSE)
 })
 # Not in the list: SMAdecomposition (element 0 is a slope, not a score) and
 # PeakTiming (mean offset is not a total; its last element is a count and is
@@ -1095,6 +1114,7 @@ def rank(observations, candidates, metrics, method="mean_rank", normalization="v
     if not mask.all():
         extra.append(f"{int((~mask).sum())} of {obs.size} pairs were removed because the observation or a "
                      f"candidate was not finite, so every candidate is scored on the same pairs.")
+    metric_params = _align_climatology(metric_params, mask, bases)
     table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=metric_params)
              for name, arr in preds.items()}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,

@@ -138,7 +138,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`Esp`](metric-audit.md#metric-esp) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 | [`WASPAEF`](metric-audit.md#metric-waspaef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 
-### Decomposed (9)
+### Decomposed (10)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -151,6 +151,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`MSEsystematic`](metric-audit.md#metric-msesystematic) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | yes |
 | [`KSdecomposition`](metric-audit.md#metric-ksdecomposition) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | no |
 | [`NSEdecomposition`](metric-audit.md#metric-nsedecomposition) | `mixed` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | no |
+| [`INE`](metric-audit.md#metric-ine) | `paired_pattern` | `squared` | `none` | `not_applicable` | `not_applicable` | no | no |
 
 ### Summary (4)
 

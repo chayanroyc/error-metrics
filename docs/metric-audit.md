@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 97
-- Completed: 97
+- Total registered metrics: 98
+- Completed: 98
 - Pending: 0
 
 ### Metrics by category
@@ -15,7 +15,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | bias | 8 | 9 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 11 |
-| diagnostic and decomposition | 9 | 9 |
+| diagnostic and decomposition | 10 | 10 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 22 | 20 |
 | normalized and relative error | 20 | 20 |
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 73 | Low |
+| `consistent` | 74 | Low |
 
 ## bias
 
@@ -170,6 +170,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`MSEsystematic`](#metric-msesystematic) | Systematic and Unsystematic MSE | `mse_systematic_unsystematic` | complete |
 | [`KSdecomposition`](#metric-ksdecomposition) | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | complete |
 | [`NSEdecomposition`](#metric-nsedecomposition) | Murphy NSE Decomposition | `nse_decomposition` | complete |
+| [`INE`](#metric-ine) | Information and Noise Error | `information_noise` | complete |
 
 ## trend and direction
 
@@ -6028,4 +6029,67 @@ No public parameters.
 - `consistent`
   - Evidence: The docstring states the three library readings of the paper, the lower-is-better direction, the component order and the difference from the Karpasitis et al. code.
   - Impact: Callers can read the formula, the component order, the undefined cases and the difference from the published code in the docstring.
+  - Recommended future action: None.
+
+<a id="metric-ine"></a>
+### `INE` — Information and Noise Error
+
+- Registered method: `information_noise`
+- Category: diagnostic and decomposition
+- Return shape: 6-tuple (total error, information error, noise error, forecast information, anomaly correlation, activity ratio)
+- Implemented range: total, IE, NE [0, infinity); FI any real number; ACC [-1, 1]; ratio [0, infinity)
+- Ideal value: (0, 0, 0, 1, 1, 1)
+
+#### Implemented behavior
+
+- Formula: d_f = pred - clim and d_t = obs - clim (clim = 0 when None), minus their means when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f d_t), ACC = p/(SDAF SDAV), FI = p/SDAV^2, IE = |1-FI| SDAV, NE = sqrt(mean((d_f - FI d_t)^2)), total = sqrt(mean((e - mean e)^2)) (STDE) or sqrt(mean(e^2)) (RMSE) for e = pred - obs. total^2 = IE^2 + NE^2.
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity; keep the keep-mask so an array climatology is indexed to the kept points.
+  - Raise ValueError when no finite pair remains.
+  - Rescale pred, obs and climatology by the largest absolute value of pred and obs, and scale total, IE and NE back.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 0, 0, 1, 1, 1), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - _mean shim
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `climatology` | `None` | None, real number, array of numbers with the input shape, 1-D array with the flattened input size | Must be finite at every kept point. Complex values are rejected. | Raises ValueError for a wrong length or shape, or a non-finite value at a kept point. |
+| `subtract_mean` | `True` | bool | True or False. False needs a climatology. | Raises ValueError for a non-bool, or for False with climatology=None. |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed; a climatology value at a removed pair is ignored.
+- Zero inputs or denominators: SDAV = 0 gives NaN for every element with a MetricWarning. SDAF = 0 gives NaN for ACC only.
+- Negative inputs: Accepted. FI is negative when ACC is negative.
+- Constant series: A constant observation series has SDAV = 0 when means are subtracted, so the result is NaN; exact equality of prediction and observation returns the ideal tuple by rule.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: Bonavita and Geer (2026) split the error vector along the observed anomaly (information error) and at right angles to it (noise error), so that total^2 = IE^2 + NE^2. FI = p/a_t^2 is the signed square root of the FI of Feng et al. (2024).
+- References:
+  - [Forecast verification using information and noise](https://doi.org/10.1002/qj.70109) — Bonavita and Geer (2026), primary. Supports: Eq. 1-15 (RMSE form) and Appendix A (mean-subtracted form, ECMWF practice), Appendix B (edge cases of FI and IE).
+- Known variants:
+  - Feng et al. (2024) define FI as the square of the FI used here and the forecast noise FN = r.r / a_t^2, which differs from NE.
+  - Bonavita and Geer apply area weights; this library uses equal weights.
+
+#### Characterization and tests
+
+- Ordinary case: For prediction [2,2,5,1] and observation [1,2,4,3] with means subtracted and no climatology, FI = 0.8, IE = 0.2*sqrt(1.25), NE = sqrt(1.45), total = sqrt(1.5), ACC = 1/(1.5*sqrt(1.25)).
+- Edge case: A constant observation series returns NaN with a MetricWarning; identical series return (0, 0, 0, 1, 1, 1) by rule.
+- Existing tests:
+  - tests/test_information_noise.py::test_hand_worked_example_centred
+- Characterization tests:
+  - tests/test_information_noise.py::test_matches_error_sources_at_lag_zero
+  - tests/test_information_noise.py::test_pythagoras_identity
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: tests/test_information_noise.py checks hand-worked values, the identity total^2 = IE^2 + NE^2, agreement with error_sources at lag 0, shift and scale behaviour, and the argument checks.
+  - Impact: The tuple can be read against the paper and against error_sources.
   - Recommended future action: None.

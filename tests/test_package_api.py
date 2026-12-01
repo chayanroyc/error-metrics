@@ -16,7 +16,9 @@ def test_package_exports_supported_api():
         "MetricInfo",
         "MetricRegistry",
         "MetricWarning",
+        "RankGrid",
         "RankResult",
+        "plot_ranks",
         "rank",
         "rank_table",
     }

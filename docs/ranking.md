@@ -61,6 +61,21 @@ It is opt-in because it costs more and, with random weights, depends on `seed`.
 
 Lines for checks that were not computed are left out. Lists of more than 5 names are cut to "and N more". The full numbers are in `result.stability` and `result.dominance`.
 
+## Rank grid and figure
+
+`result.rank_grid()` returns a read-only `RankGrid`: rows are candidates (best first, the order of the result), columns are the metrics followed by "averaging ranks", "TOPSIS" and "distance-to-perfect", and `grid.ranks` is a 2-D integer array. The idea comes from Figure 8 of Gómez et al. (2024, Int. J. Climatol. 44:4907, doi 10.1002/joc.8619), which shows per-metric ranks next to the overall rank from each combining method. This library's version differs in detail and does not copy their styling.
+
+- 1 is best in every column. Tied candidates share the lower rank (1, 1, 3), with the same relative tolerance as the main ranking.
+- A metric column ranks candidates by distance from the perfect value on that metric alone. The metric weights do not enter it, so a metric with weight 0 still has a column. A metric dropped for being constant (same distance for every candidate) has no column, and `result.notes` says so.
+- A method column is that method's full overall rank, computed with the weights, normalization and `p` of the result. The column of the method you chose equals `result.ranks`. The three sets of ranks are stored in `result.method_ranks` on every result, with or without `stability=True`.
+- Save it with `grid.to_csv("ranks.csv")`, or `np.savetxt("ranks.csv", grid.ranks, fmt="%d", delimiter=",")` for the numbers alone. `grid.as_rows()` gives a header row and one list per candidate.
+
+`plot_ranks(result, ax=None, cmap="viridis", annotate=True)` draws the grid as a heatmap (rank 1 darkest, rank number in each cell, a gap between the metric and method columns, a colourbar labelled "rank (1 = best)") and returns the matplotlib Axes. It never calls `plt.show()`. matplotlib is optional: `pip install "error-metrics[plot]"`; without it the call raises `ImportError`, and `import error_metrics` never loads matplotlib.
+
+![Rank grid for the README example](figures/rank_grid_example.png)
+
+The figure comes from the README example (seed 42, metrics KGEdp, KendallTau and RMSE).
+
 ## Planned
 
 Ranking over repeats (cross-validation folds, years, sites) is planned and is not in this version. When added, repeats that are folds of one dataset will not be treated as independent.
@@ -71,3 +86,4 @@ Ranking over repeats (cross-validation folds, years, sites) is planned and is no
 - Gleckler, P. J., Taylor, K. E. and Doutriaux, C. (2008). Performance metrics for climate models. J. Geophys. Res. 113. doi 10.1029/2007JD008972
 - Anil, S., Manikanta, V. and Pallakury, A. R. (2021). Unravelling the influence of subjectivity on ranking of CMIP6 based climate models: A case study. Int. J. Climatol. 41:5998-6016. doi 10.1002/joc.7164
 - Wang, X. and Triantaphyllou, E. (2008). Ranking irregularities when evaluating alternatives by using some ELECTRE methods. Omega 36:45-63. doi 10.1016/j.omega.2005.12.003
+- Gómez, Barboza, Hidalgo and Alfaro (2024). Int. J. Climatol. 44:4907. doi 10.1002/joc.8619 (Figure 8 is the idea behind the rank grid)

@@ -35,7 +35,7 @@ from .core import (
     _best_value_for,
 )
 
-__all__ = ["rank", "rank_table", "RankResult"]
+__all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
 _METHODS = ("meanrank", "topsis", "compromise")
 _NORMALIZATIONS = ("vector", "max", "minmax")
@@ -128,6 +128,56 @@ def _pct(p: float) -> str:
     return f"{int(math.floor(100 * p + 0.5))}%"
 
 
+_METHOD_LABELS = {"meanrank": "averaging ranks", "topsis": "TOPSIS", "compromise": "distance-to-perfect"}
+
+
+class RankGrid:
+    """A read-only table of ranks: rows are candidates, columns are metrics then methods.
+
+    Attributes:
+        candidates: row labels, best first by the result's own method.
+        columns: metric names, then "averaging ranks", "TOPSIS", "distance-to-perfect".
+        ranks: 2-D integer array (candidates x columns), 1 is best, ties share the
+            lower rank. Read-only.
+        n_metrics: how many leading columns are metrics.
+
+    ``as_rows()`` gives a list of lists with a header row; ``to_csv(path)`` writes it.
+    """
+
+    __slots__ = ("candidates", "columns", "ranks", "n_metrics")
+
+    def __init__(self, candidates, columns, ranks, n_metrics):
+        arr = np.array(ranks, dtype=int)
+        arr.setflags(write=False)
+        object.__setattr__(self, "candidates", tuple(candidates))
+        object.__setattr__(self, "columns", tuple(columns))
+        object.__setattr__(self, "ranks", arr)
+        object.__setattr__(self, "n_metrics", int(n_metrics))
+
+    def __setattr__(self, name, value):
+        raise AttributeError("RankGrid is read-only.")
+
+    def as_rows(self):
+        """Header row ``["candidate", *columns]``, then one row per candidate."""
+        rows = [["candidate", *self.columns]]
+        rows.extend([c, *map(int, r)] for c, r in zip(self.candidates, self.ranks))
+        return rows
+
+    def to_csv(self, path) -> None:
+        """Write ``as_rows()`` to a CSV file."""
+        import csv
+        with open(path, "w", newline="", encoding="utf-8") as fh:
+            csv.writer(fh).writerows(self.as_rows())
+
+    def __repr__(self) -> str:
+        width = max([len(str(c)) for c in self.candidates] + [9])
+        heads = [str(c) for c in self.columns]
+        lines = ["  ".join([f"{'candidate':<{width}}"] + heads)]
+        for c, r in zip(self.candidates, self.ranks):
+            lines.append("  ".join([f"{str(c):<{width}}"] + [f"{int(v):>{len(h)}}" for v, h in zip(r, heads)]))
+        return "\n".join(lines)
+
+
 @dataclass(frozen=True, repr=False)
 class RankResult:
     """Outcome of a ranking. All containers are read-only.
@@ -156,6 +206,10 @@ class RankResult:
         stability: None unless requested, else a nested read-only mapping.
         notes: plain-English remarks about choices made and data dropped.
         p: the exponent used by ``"compromise"``, else None.
+        method_ranks: {method: {candidate: rank}} for all three methods
+            (``"meanrank"``, ``"topsis"``, ``"compromise"``), computed with this
+            result's weights, normalization and p. ``method_ranks[method]``
+            equals ``ranks``. None only if the result was built by hand.
     """
 
     order: Tuple[Any, ...]
@@ -171,6 +225,32 @@ class RankResult:
     stability: Optional[Mapping[str, Any]]
     notes: Tuple[str, ...]
     p: Optional[float] = None
+    method_ranks: Optional[Mapping[str, Mapping[Any, int]]] = None
+
+    def rank_grid(self) -> "RankGrid":
+        """Ranks of every candidate on every metric and under every method.
+
+        Rows follow ``order`` (best first). Columns are the metrics (those in
+        ``weights``, including any with weight 0), then ``"averaging ranks"``,
+        ``"TOPSIS"`` and ``"distance-to-perfect"``. In every column 1 is best
+        and tied candidates share the lower rank (1, 1, 3). A metric column
+        ranks candidates by distance from the perfect value on that metric
+        alone. See ``plot_ranks`` to draw it.
+        """
+        if self.method_ranks is None:
+            raise ValueError("This RankResult has no method_ranks, so the grid cannot be built.")
+        cands = tuple(self.order)
+        metrics = tuple(self.weights)
+        cols = []
+        for mn in metrics:
+            d = np.array([self.distances[c][mn] for c in cands])
+            cols.append(_rank_min(d, False))
+        for meth in _METHODS:
+            cols.append(np.array([self.method_ranks[meth][c] for c in cands], dtype=int))
+        grid = np.column_stack(cols).astype(int)
+        return RankGrid(candidates=cands,
+                        columns=metrics + tuple(_METHOD_LABELS[m] for m in _METHODS),
+                        ranks=grid, n_metrics=len(metrics))
 
     def __repr__(self) -> str:
         direction = "higher is better" if self.higher_is_better else "lower is better"
@@ -926,6 +1006,14 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
         notes.append("TOPSIS and compromise scale each metric by the candidate pool, so adding or removing a "
                      "candidate (especially a very bad one) can change the order of the others.")
 
+    method_ranks = {}
+    for meth in _METHODS:
+        if meth == method:
+            method_ranks[meth] = {c: int(ranks[i]) for i, c in enumerate(names)}
+        else:
+            s_m, h_m = _evaluate(D, w, meth, normalization, p)
+            method_ranks[meth] = {c: int(r) for c, r in zip(names, _rank_min(s_m, h_m))}
+
     stab = None
     if stability:
         rng = seed if isinstance(seed, np.random.Generator) else np.random.default_rng(seed)
@@ -948,6 +1036,7 @@ def rank_table(scores, metrics=None, method="meanrank", normalization="vector", 
         stability=None if stab is None else _freeze(stab),
         notes=tuple(notes),
         p=float(p) if method == "compromise" else None,
+        method_ranks=_freeze(method_ranks),
     )
 
 

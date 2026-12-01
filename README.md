@@ -262,6 +262,26 @@ RankResult(method='meanrank', score: lower is better)
 {'x1 only': 0.0, 'x1 and x2': 0.764, 'all 12': 0.236}
 ```
 
+**Rank grid.** `result.rank_grid()` shows, for every candidate, its rank on each metric and its overall rank under each combining method (averaging ranks, TOPSIS, distance-to-perfect), all with the weights, normalization and `p` of the result. 1 is best in every column and tied candidates share the lower rank. A metric column ranks candidates by distance from the perfect value on that metric alone, so a metric with weight 0 still gets a column. The idea follows Figure 8 of Gómez et al. (2024).
+
+```python
+grid = result.rank_grid()
+print(grid)                        # grid.candidates, grid.columns, grid.ranks (2-D integer array)
+grid.to_csv("ranks.csv")           # or np.savetxt("ranks.csv", grid.ranks, fmt="%d", delimiter=",")
+
+from error_metrics import plot_ranks   # needs matplotlib: pip install "error-metrics[plot]"
+ax = plot_ranks(result)                # returns the matplotlib Axes; save with ax.figure.savefig("ranks.png")
+```
+
+```text
+candidate  KGEdp  KendallTau  RMSE  averaging ranks  TOPSIS  distance-to-perfect
+x1 and x2      2           1     1                1       1                    1
+all 12         1           2     2                2       2                    2
+x1 only        3           3     3                3       3                    3
+```
+
+![Rank grid for the example above](docs/figures/rank_grid_example.png)
+
 `method` is `"meanrank"` (default), `"topsis"` or `"compromise"`. `rank_table` does the same for a table of values you already have. A tuple metric needs a component, such as `"KGE[2]"`. Methods can disagree and the order depends on the metrics and weights, so `stability=True` adds weight, method, leave-one-metric-out and leave-one-candidate-out checks. Ranking over repeats (folds, years, sites) is planned. Details and cautions: [docs/ranking.md](docs/ranking.md).
 
 ## Metric families

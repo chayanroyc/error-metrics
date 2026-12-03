@@ -19,7 +19,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 
 ## All metrics by aspect
 
-### Accuracy (37)
+### Accuracy (38)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -60,6 +60,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`PCD`](metric-audit.md#metric-pcd) | `sequential` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
 | [`AIndex`](metric-audit.md#metric-aindex) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | [`A20`](metric-audit.md#metric-a20) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
+| [`EventScores`](metric-audit.md#metric-eventscores) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
 
 ### Bias (11)
 
@@ -213,5 +214,5 @@ Each relation below was checked against the code on random positive data. They a
 The library has no metric for these. Each absence was checked in `error_metrics/core.py`.
 
 - Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.
-- Event-based scores: no hits, misses or false alarms (Bennett et al. 2013, Table 3, items 3.3 to 3.9). `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak-error metric: it scores the time offset at observed peaks, not peak magnitude.
+- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak-error metric: it scores the time offset at observed peaks, not peak magnitude.
 - Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.

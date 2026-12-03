@@ -21,7 +21,7 @@ from error_metrics.core import _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
 ROOT = Path(__file__).resolve().parents[1]
 EXEMPT = {"IQR", "STD", "MEAN", "MEDIAN", "Gini"}
 # Metrics whose formula is itself undefined for a perfect varying forecast.
-UNDEFINED_ON_PERFECT_VARYING = {"TS"}
+UNDEFINED_ON_PERFECT_VARYING = {"TS", "EventScores"}  # EventScores: SEDI is NaN when b = c = 0
 
 _RNG = np.random.default_rng(0)
 VARYING = _RNG.uniform(1, 10, 20)
@@ -83,8 +83,12 @@ def _expected(abbr, result):
     return tuple(float(b) for b in best) if isinstance(best, tuple) else (float(best),)
 
 
+# Metrics that cannot run without an argument.
+REQUIRED_KWARGS = {"EventScores": {"threshold": 3.0}}
+
+
 def _call(abbr, em):
-    return MetricRegistry.get_metric(abbr).function(em)
+    return MetricRegistry.get_metric(abbr).function(em, **REQUIRED_KWARGS.get(abbr, {}))
 
 
 def _values(result):

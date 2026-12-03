@@ -45,6 +45,7 @@ import copy
 import decimal
 import difflib
 import inspect
+import math
 import numbers
 from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from dataclasses import dataclass
@@ -274,6 +275,7 @@ _BEST_VALUES = {
     "MSPAEF": (1.0, 1.0, 0.0, 0.0, 0.0), "SPAEF": (1.0,) * 4, "Esp": (1.0,) * 4,
     "WASPAEF": (0.0, 1.0, 1.0, 0.0),
     "INE": (0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+    "EventScores": (1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0),
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -3560,6 +3562,105 @@ class ErrorMetrics:
         acc = min(1.0, max(-1.0, p / (sd_f * sd_t)))
         return total * scale, ie * scale, ne * scale, fi, acc, ratio
 
+    @staticmethod
+    def _event_arguments(threshold, inclusive) -> Tuple[float, bool]:
+        """Validate the threshold and inclusive arguments of the event scores."""
+        message = "threshold must be a finite real number in the units of the data"
+        if threshold is None:
+            raise _ArgumentError(message + "; None is not accepted.")
+        _reject_complex(threshold, "threshold")
+        if isinstance(threshold, (bool, np.bool_)) \
+                or not isinstance(threshold, (numbers.Real, decimal.Decimal)):
+            raise _ArgumentError(message)
+        try:
+            value = float(threshold)
+        except (TypeError, ValueError, OverflowError):
+            raise _ArgumentError(message) from None
+        if not np.isfinite(value):
+            raise _ArgumentError(message)
+        if not isinstance(inclusive, (bool, np.bool_)):
+            raise _ArgumentError("inclusive must be True or False.")
+        return value, bool(inclusive)
+
+    def contingency_table(self, threshold, inclusive: bool = True) -> Tuple[int, int, int, int]:
+        """2x2 contingency table of events. Not a registered metric.
+
+        An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions, after pairs with a NaN or an infinity were dropped.
+        Returns: the tuple (a, b, c, d) of ints. a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither). Their sum is the number of kept pairs.
+        Arguments: threshold is a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive must be True or False.
+        """
+        value, inclusive = self._event_arguments(threshold, inclusive)
+        if inclusive:
+            obs_event, pred_event = self.observations >= value, self.predictions >= value
+        else:
+            obs_event, pred_event = self.observations > value, self.predictions > value
+        a = int(np.count_nonzero(obs_event & pred_event))
+        b = int(np.count_nonzero(~obs_event & pred_event))
+        c = int(np.count_nonzero(obs_event & ~pred_event))
+        d = int(np.count_nonzero(~obs_event & ~pred_event))
+        return a, b, c, d
+
+    @MetricRegistry.register("Event Scores", "EventScores", "Binary event scores from a 2x2 contingency table (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)")
+    def event_scores(self, threshold=None, inclusive: bool = True) -> Tuple[float, float, float, float, float, float, float, float, float]:
+        """Binary event scores (EventScores).
+
+        Turns each pair into an event or a non-event and scores the 2x2 table of hits, false alarms, misses and correct negatives. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions, after pairs with a NaN or an infinity were dropped.
+
+        Counts: a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither), T = a + b + c + d. H = a / (a + c) is the hit rate and F = b / (b + d) is the false alarm rate.
+        Formula: FBI = (a + b) / (a + c). POD = H. FAR = b / (a + b). POFD = F. CSI = a / (a + b + c). ETS = (a - a_r) / (a + b + c - a_r) with a_r = (a + b)(a + c) / T. HSS = 2(ad - bc) / [(a + c)(c + d) + (a + b)(b + d)]. PSS = H - F. SEDI = [ln F - ln H - ln(1 - F) + ln(1 - H)] / [ln F + ln H + ln(1 - F) + ln(1 - H)].
+        Returns: the tuple (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI). Best value: (1, 1, 0, 0, 1, 1, 1, 1, 1). Units: none.
+        Range: FBI [0, inf), where 1 means as many predicted events as observed ones. POD, FAR, POFD and CSI [0, 1]. ETS [-1/3, 1]. HSS, PSS and SEDI [-1, 1], where 0 means no skill.
+        Names: CSI is also called the threat score. ETS is also called the Gilbert skill score. PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score. HSS equals Cohen's kappa for a 2x2 table. When both series hold only 0 and 1 and the threshold is in (0, 1], CSI equals FoM / 100.
+        Undefined (NaN with a warning, only the affected parts): a + c = 0 (no observed event) gives NaN for FBI, POD, PSS and SEDI. b + d = 0 (every observation is an event) gives NaN for POFD, PSS and SEDI. a + b = 0 (no predicted event) gives NaN for FAR. a + b + c = 0 (no event in either series) gives NaN for CSI, ETS and HSS. A zero denominator of ETS or HSS gives NaN for that score; this happens when every pair is a hit or every pair is a correct negative. SEDI is also NaN when H or F is 0 or 1, because a logarithm of 0 appears. The other parts are returned.
+        A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning always accompanies it, because b = c = 0 makes F = 0 and H = 1 or leaves a ratio empty, so the formulas alone give NaN for SEDI.
+        Arguments: threshold is required and is a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive must be True or False. all_metrics() skips EventScores unless params has an "EventScores" entry that supplies the threshold, for example params={"EventScores": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d).
+
+        References:
+            Peirce (1884). The numerical measure of the success of predictions. Science ns-4(93):453-454 (PSS). https://doi.org/10.1126/science.ns-4.93.453.b
+            Gilbert (1884). Finley's tornado predictions. American Meteorological Journal 1(5):166-172 (ETS and CSI). No DOI was found.
+            Heidke (1926). Berechnung des Erfolges und der Guete der Windstaerkevorhersagen im Sturmwarnungsdienst. Geografiska Annaler 8(4):301-349 (HSS). https://doi.org/10.1080/20014422.1926.11881138
+            Ferro and Stephenson (2011). Extremal dependence indices: improved verification measures for deterministic forecasts of rare binary events. Weather and Forecasting 26:699-713 (SEDI). https://doi.org/10.1175/WAF-D-10-05030.1
+            Hogan and Mason (2012). Deterministic forecasts of binary events. In Jolliffe and Stephenson (eds), Forecast Verification: A Practitioner's Guide in Atmospheric Science, 2nd ed., Wiley (definitions). https://doi.org/10.1002/9781119960003.ch3
+        """
+        a, b, c, d = self.contingency_table(threshold, inclusive)
+        total = a + b + c + d
+        nan = float("nan")
+        hit_rate = a / (a + c) if a + c else nan
+        false_rate = b / (b + d) if b + d else nan
+        fbi = (a + b) / (a + c) if a + c else nan
+        far = b / (a + b) if a + b else nan
+        csi = a / (a + b + c) if a + b + c else nan
+        # a_r = (a + b)(a + c) / T. Multiplying by T keeps the zero test of the denominator exact.
+        ets_den = (a + b + c) * total - (a + b) * (a + c)
+        ets = (a * total - (a + b) * (a + c)) / ets_den if ets_den else nan
+        hss_den = (a + c) * (c + d) + (a + b) * (b + d)
+        hss = 2 * (a * d - b * c) / hss_den if hss_den else nan
+        pss = hit_rate - false_rate
+        if a and b and c and d:
+            ln_f, ln_h = math.log(b / (b + d)), math.log(a / (a + c))
+            ln_nf, ln_nh = math.log(d / (b + d)), math.log(c / (a + c))
+            sedi = (ln_f - ln_h - ln_nf + ln_nh) / (ln_f + ln_h + ln_nf + ln_nh)
+        else:
+            sedi = nan
+        value = (fbi, hit_rate, far, false_rate, csi, ets, hss, pss, sedi)
+        if all(v == v for v in value):
+            return value
+        causes = []
+        if a + c == 0:
+            causes.append("the observations have no event (a + c = 0), so FBI, POD, PSS and SEDI have no hit rate")
+        if b + d == 0:
+            causes.append("every observation is an event (b + d = 0), so POFD, PSS and SEDI have no false alarm rate")
+        if a + b == 0:
+            causes.append("the predictions have no event (a + b = 0), so FAR has a zero denominator")
+        if a + b + c == 0:
+            causes.append("neither series has an event (a + b + c = 0), so CSI, ETS and HSS have a zero denominator")
+        elif ets_den == 0:
+            causes.append("every pair is a hit (b = c = d = 0), so ETS and HSS have a zero denominator")
+        if a + c and b + d and not (a and b and c and d):
+            causes.append("the hit rate or the false alarm rate is 0 or 1 (a, b, c or d is 0), so SEDI needs the logarithm of 0")
+        raise _Undefined("some parts have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
+            c[0].upper() + c[1:] for c in causes), value=value)
+
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
         """
@@ -3649,6 +3750,10 @@ class ErrorMetrics:
         """
         Calculate all available metrics.
 
+        EventScores needs a threshold, so it is skipped unless params has an
+        "EventScores" entry, for example params={"EventScores": {"threshold": 5}}.
+        An entry without a valid threshold raises ValueError.
+
         Args:
             round_factor: None for full precision, or an int >= 0
             params: Optional {abbreviation: {keyword: value}}
@@ -3656,7 +3761,10 @@ class ErrorMetrics:
         Returns:
             Dictionary of all metric abbreviations and their values
         """
-        return self.get_metrics(list(MetricRegistry.get_all_metrics().keys()), round_factor, params)
+        names = list(MetricRegistry.get_all_metrics().keys())
+        if "EventScores" not in (params or {}):
+            names.remove("EventScores")
+        return self.get_metrics(names, round_factor, params)
 
     def print_abbreviations(self, verbose: bool = False) -> None:
         """

@@ -262,7 +262,7 @@ def test_composites_do_not_emit_any_domain_text():
             continue
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            MetricRegistry.get_metric(abbr).function(em)
+            MetricRegistry.get_metric(abbr).function(em, **({"threshold": 1.0} if abbr == "EventScores" else {}))
         for w in caught:
             text = str(w.message)
             if text.startswith(abbr + " "):

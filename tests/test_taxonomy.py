@@ -23,6 +23,8 @@ REGISTRY = MetricRegistry.get_all_metrics()
 # Coupling labels that are not decided by the shuffle and offset probes.
 NOT_PROBED_COUPLING = {"univariate", "mixed", "sequential"}
 SEEDS = range(5)
+# Metrics that need an argument before they can run.
+PROBE_KWARGS = {"EventScores": {"threshold": 10.0}}
 
 
 def _flatten(value):
@@ -50,7 +52,7 @@ def _value(abbreviation, pred, obs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            return _flatten(getattr(ErrorMetrics(pred, obs), method)())
+            return _flatten(getattr(ErrorMetrics(pred, obs), method)(**PROBE_KWARGS.get(abbreviation, {})))
         except Exception as error:  # an error is itself a comparable outcome
             return ("error", type(error).__name__)
 

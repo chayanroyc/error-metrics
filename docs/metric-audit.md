@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 98
-- Completed: 98
+- Total registered metrics: 99
+- Completed: 99
 - Pending: 0
 
 ### Metrics by category
@@ -15,7 +15,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | bias | 8 | 9 |
 | core error | 9 | 10 |
 | correlation and agreement | 11 | 11 |
-| diagnostic and decomposition | 10 | 10 |
+| diagnostic and decomposition | 11 | 11 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 22 | 20 |
 | normalized and relative error | 20 | 20 |
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 74 | Low |
+| `consistent` | 75 | Low |
 
 ## bias
 
@@ -171,6 +171,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`KSdecomposition`](#metric-ksdecomposition) | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | complete |
 | [`NSEdecomposition`](#metric-nsedecomposition) | Murphy NSE Decomposition | `nse_decomposition` | complete |
 | [`INE`](#metric-ine) | Information and Noise Error | `information_noise` | complete |
+| [`EventScores`](#metric-eventscores) | Event Scores | `event_scores` | complete |
 
 ## trend and direction
 
@@ -6096,4 +6097,71 @@ No public parameters.
 - `consistent`
   - Evidence: tests/test_information_noise.py checks hand-worked values, the identity total^2 = IE^2 + NE^2, agreement with error_sources at lag 0, shift and scale behaviour, and the argument checks.
   - Impact: The tuple can be read against the paper and against error_sources.
+  - Recommended future action: None.
+
+<a id="metric-eventscores"></a>
+### `EventScores` — Event Scores
+
+- Registered method: `event_scores`
+- Category: diagnostic and decomposition
+- Return shape: 9-tuple (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)
+- Implemented range: FBI [0, infinity); POD, FAR, POFD, CSI [0, 1]; ETS [-1/3, 1]; HSS, PSS, SEDI [-1, 1]
+- Ideal value: (1, 1, 0, 0, 1, 1, 1, 1, 1)
+
+#### Implemented behavior
+
+- Formula: Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives, T = a+b+c+d, H = a/(a+c), F = b/(b+d). FBI = (a+b)/(a+c), POD = H, FAR = b/(a+b), POFD = F, CSI = a/(a+b+c), ETS = (a - a_r)/(a+b+c - a_r) with a_r = (a+b)(a+c)/T, HSS = 2(ad - bc)/[(a+c)(c+d) + (a+b)(b+d)], PSS = H - F, SEDI = [ln F - ln H - ln(1-F) + ln(1-H)] / [ln F + ln H + ln(1-F) + ln(1-H)].
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.
+  - Classify each kept observation and prediction as event or non-event against the threshold. No rescaling is applied, because the threshold is in data units.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple, with a MetricWarning when the formulas give NaN, which they always do for SEDI; otherwise an undefined part is NaN with one MetricWarning and the defined parts are returned.
+- Dependencies:
+  - NumPy
+  - math
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `threshold` | `None` | finite real number in data units | Required. bool, complex, non-finite values, other types and None are rejected. | Raises ValueError. |
+| `inclusive` | `True` | bool | True: event is value >= threshold. False: event is value > threshold. | Raises ValueError for a non-bool. |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before the events are counted.
+- Zero inputs or denominators: a+c = 0 gives NaN for FBI, POD, PSS and SEDI. b+d = 0 gives NaN for POFD, PSS and SEDI. a+b = 0 gives NaN for FAR. a+b+c = 0 gives NaN for CSI and ETS. A zero ETS or HSS denominator (every pair a hit, or every pair a correct negative) gives NaN for that score. SEDI is NaN when H or F is 0 or 1. The other parts are returned.
+- Negative inputs: Accepted. The threshold may be negative.
+- Constant series: A constant series is all events or all non-events, so several parts are NaN.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: Scores of the 2x2 contingency table of a deterministic binary forecast, as defined in Hogan and Mason (2012). PSS is Peirce (1884), ETS is Gilbert (1884), HSS is Heidke (1926), SEDI is Ferro and Stephenson (2011).
+- References:
+  - [Deterministic forecasts of binary events](https://doi.org/10.1002/9781119960003.ch3) — Hogan and Mason (2012), primary. Supports: Definitions of FBI, POD, FAR, POFD, CSI, ETS, HSS and PSS.
+  - [Extremal dependence indices: improved verification measures for deterministic forecasts of rare binary events](https://doi.org/10.1175/WAF-D-10-05030.1) — Ferro and Stephenson (2011), primary. Supports: SEDI.
+  - [The numerical measure of the success of predictions](https://doi.org/10.1126/science.ns-4.93.453.b) — Peirce (1884), primary. Supports: PSS.
+  - [Finley's tornado predictions](American Meteorological Journal 1(5):166-172) — Gilbert (1884), primary. Supports: ETS and CSI.
+  - [Berechnung des Erfolges und der Guete der Windstaerkevorhersagen im Sturmwarnungsdienst](https://doi.org/10.1080/20014422.1926.11881138) — Heidke (1926), primary. Supports: HSS.
+- Known variants:
+  - PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score.
+  - HSS equals Cohen's kappa for a 2x2 table.
+  - CSI equals FoM / 100 when both series hold only 0 and 1 and the threshold is in (0, 1].
+
+#### Characterization and tests
+
+- Ordinary case: For a = 50, b = 20, c = 10, d = 120: FBI = 7/6, POD = 5/6, FAR = 2/7, POFD = 1/7, CSI = 5/8, ETS = 29/59, HSS = 29/44, PSS = 29/42, SEDI = 0.8348. The values agree with the scores package (version 2.7.0) to 3e-16 on 600 random tables.
+- Edge case: With no observed event, FBI, POD, PSS and SEDI are NaN with a MetricWarning and the other parts are returned. Identical series return the ideal tuple by rule.
+- Existing tests:
+  - tests/test_event_scores.py::test_hand_computed_table
+- Characterization tests:
+  - tests/test_event_scores.py::test_zero_denominators
+  - tests/test_event_scores.py::test_perfect_forecast
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: tests/test_event_scores.py checks a hand-computed table, the inclusive and exclusive threshold, dropped NaN pairs, each zero-denominator case, the argument checks, the perfect forecast, the ranking path and all_metrics.
+  - Impact: The nine scores can be read against the definitions in Hogan and Mason (2012).
   - Recommended future action: None.

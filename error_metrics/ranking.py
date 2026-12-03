@@ -67,6 +67,8 @@ _RATIO_SCALARS = frozenset({
 # Not ratios, although their best value is 1 (scored by |value - 1|):
 #   SBF: a regression slope. It can be zero or negative, and the sign matters,
 #        so ln is undefined and the plain distance is the honest choice.
+#   EventScores[0] (FBI): 0 when no event is predicted, a defined worst case,
+#        so ln is undefined there and the plain distance is used.
 #   R, NSE, KGE (overall), WIA, FAC2, A10, ...: bounded or skill scores.
 
 # Ratio components of tuple metrics, by index (ideal 1, positive when defined).

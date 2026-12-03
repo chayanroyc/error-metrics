@@ -32,7 +32,7 @@ BAND_MARGIN = 0.05        # G1, G2, G2-diag: reading must lie in [5th pct - 0.05
 BAND_PCT = (5, 95)
 PLATEAU_FRAC = 0.02       # near-plateau: (max - min over lam in {0.7, 1.0, 1.3}) < 0.02 * value at lam = 1
 LESS_SENSITIVE_FRAC = 0.5  # "less bias-sensitive": mean over rho of [v(delta=3) - v(delta=0)] at lam = 1 < 0.5 * MSPAEF's
-# Gomez arm:  G1 = SPAEF (library) vs Fig 2, 60 cells.  G2 = WASPAEF (library) vs Fig 4 (expected to fail).
+# Gomez arm:  G1 = SPAEF (library) vs Fig 2, 60 cells.  G2 = WASPAEF (library) vs Fig 4.
 #             G2-diag = figure-matching reading vs Fig 4 (diagnostic, not a pass rule).
 # Karpasitis arm (K-* rules): defined in the functions rules_karpasitis() below.
 #   min at 1: argmin over the lam grid == 1.0; above 1: argmin > 1.0; below 1: argmin < 1.0.
@@ -73,8 +73,8 @@ def library_scores(arm, x, y):
 
 
 def waspaef_figure_reading(x, y):
-    """Reading reproduced from Gomez et al. Fig. 4, NOT the library: same formula, but phi compares the
-    standardized values re-centred on each series' own mean, so a mean gap shows up in phi."""
+    """Diagnostic, NOT the library: phi compares the standardized values re-centred on each series' own mean,
+    so the mean gap enters in raw units. Equal to the library phi when the reference SD is 1 (the Gomez design)."""
     r = np.corrcoef(x, y)[0, 1]
     c = y.std() / x.std()
     a = (x - x.mean()) / x.std() + x.mean()
@@ -257,7 +257,7 @@ def main():
         note="Scores are distances (lower is better, 0 perfect): 1 - score for MSPAEF, SPAEF, Esp; WASPAEF as returned. WASPAEF_figure_reading is a reading reproduced from Gomez et al. Fig. 4, not the library.",
         gomez_rules=dict(
             G1=dict(label="SPAEF (library) vs Fig 2, normal series; reproduction", **brief(g1)),
-            G2=dict(label="WASPAEF (library) vs Fig 4, normal series; reproduction, expected to fail", **brief(g2)),
+            G2=dict(label="WASPAEF (library) vs Fig 4, normal series; reproduction", **brief(g2)),
             G2_diag=dict(label="WASPAEF figure-matching reading vs Fig 4; diagnostic, not a pass rule", **brief(g2d)),
         ),
         gomez_band_cells=dict(G1=g1["cells"], G2=g2["cells"], G2_diag=g2d["cells"]),

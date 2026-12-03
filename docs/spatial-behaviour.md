@@ -60,7 +60,7 @@ Gomez arm, band rules. A reading passes when it lies inside [5th percentile - 0.
 
 - G1: library SPAEF (normal series) against Gomez Fig. 2, 60 readings.
 - G2: library WASPAEF (normal series) against Gomez Fig. 4, 60 readings.
-- G2-diag: a re-computation of WASPAEF described under "Key finding" against Fig. 4. This is a diagnostic and not a pass rule.
+- G2-diag: a re-computation of WASPAEF described under "Key finding" against Fig. 4. This is a diagnostic and not a pass rule. In the Gomez design it gives the same values as the library.
 
 Karpasitis arm, behaviour rules. Each uses the median over the 200 realizations. "Argmin" is the lambda with the lowest score.
 
@@ -89,40 +89,31 @@ Source: `experiments/spatial_behaviour/results/summary.json`. Python 3.10.8, num
 | Rule | Result | Detail |
 |---|---|---|
 | G1 | pass | 60 of 60 cells, largest miss 0 |
-| G2 | fail | 12 of 60 cells, largest miss 134.9 |
+| G2 | pass | 60 of 60 cells, largest miss 0 |
 | G2-diag | pass | 60 of 60 cells, largest miss 0 |
 | K-M1, K-M2, K-M3 | pass | |
 | K-S1 to K-S5 | pass | |
 | K-E1 to K-E5 | pass | |
-| K-W1 | fail | at delta 3 the WASPAEF argmin is lambda 1.3 for every rho |
-| K-W2 | fail | at skewed delta 3 the argmin is lambda 1.3, not below 1, for every rho |
-| K-W3, K-W4 | pass | |
+| K-W1 | fail | at delta 3 the WASPAEF argmin is lambda 1.5 (rho -0.3) and 0.7 (rho 0.3 and 0.9) |
+| K-W2, K-W3, K-W4 | pass | K-W2 argmins at skewed delta 3: 0.7, 0.7, 0.3, 0.5 |
 
-Karpasitis rules: 15 of 17 pass. The two failures are WASPAEF rules.
+Karpasitis rules: 16 of 17 pass. The failure is a WASPAEF rule.
 
-The 12 cells that pass in G2 are all at lambda 1.0, one for each combination of rho and delta.
+## Key finding: WASPAEF phi needs centring to reproduce Gomez Fig. 4
 
-## Key finding: library WASPAEF does not reproduce Gomez Fig. 4
+An earlier library version divided each series by its own SD without subtracting its mean. At rho 0.9, delta 0 and lambda 0.1 it gave a median of 90.0 across seeds, where the Fig. 4 reading is about 0.9: a series with mean 10 and SD 0.1 becomes a series with mean 100 after scaling, and phi grows with the mean offset. That version matched 12 of 60 Fig. 4 readings, all at lambda 1.0.
 
-At rho 0.9, delta 0 and lambda 0.1, the library WASPAEF has median 90.0 across seeds, and the Fig. 4 reading is about 0.9.
+The paper's formula for phi does not state how the series are centred. One reading reproduces all 60 Fig. 4 readings: centre each series, scale it to SD 1 and keep the mean gap. The library now computes phi this way, with the mean gap in units of the observation SD, so the score has no units. The reference SD is 1 in the design, so the figures cannot tell raw units from observation SD units, and the observation SD is a choice made here. Adding the same constant to both maps, or multiplying both by the same positive constant, leaves WASPAEF unchanged. The readings have a precision of about +-0.05 and come from the figure, so the experiment does not show that this is the paper's method.
 
-Cause. The library computes phi from each series divided by its own SD without subtracting its mean. A series with mean 10 and SD lambda becomes a series with mean 10 / lambda after scaling. With the reference at SD 1 and the model at SD 0.1, the two scaled means are 10 and 100, and phi is about 90. Fig. 4 shows no such growth.
+G2-diag (`waspaef_figure_reading` in `run.py`, not library code) adds each series' own mean back in raw units. In the Gomez design it equals the library value, so G2 and G2-diag both pass.
 
-The library WASPAEF therefore depends on the mean offset. Adding the same constant to both maps changes its value, because phi divides by the SD without centring. Gomez Fig. 4 behaves as if the offset does not matter. The design uses the offset c = 10 (Sect. 2.2, quoted above).
-
-Tested reading. The formula for phi in the paper does not state how the series are centred. One reading reproduces all 60 Fig. 4 readings (G2-diag): z-score each series (subtract the mean, divide by the SD), add back that series' own mean, then sort and average the squared differences. The code is `waspaef_figure_reading` in `run.py`, and it is not part of the library. This reading is an inference from the figure, not a formula stated in the paper, and the readings have a precision of about +-0.05. The experiment does not show that it is the paper's method.
-
-Open point. The figures cannot show whether the mean gap belongs in raw units or in units of the observation SD. The reference SD is 1 in the design, so both give the same numbers. A design with a reference SD other than 1 would separate them.
-
-K-W1 and K-W2 compare the library WASPAEF with statements that Karpasitis et al. (2026), Sect. 3.1, make about their own WSPAEF, which is computed differently. K-W1 (normal series): at delta 3 the measured minimum is at lambda 1.3. The arithmetic (10 + 3) / lambda close to 10 near lambda 1.3 fits this, approximately, because the sample SD of the reference is not exactly 1. K-W2 (skewed series, reference exp(x - mean x)): that arithmetic does not apply, and the cause of the minimum at lambda 1.3 is not identified.
-
-Status: `wasserstein_spatial_efficiency` is unchanged. Changing it is a separate decision. The library docstring states the current reading (each series divided by its own SD, not centred).
+K-W1 compares the library WASPAEF with a statement that Karpasitis et al. (2026), Sect. 3.1, make about their own WSPAEF, which is computed differently. At delta 3 the measured minimum is not at lambda 1 for three of four rho values. At delta 3 the mean gap g is about 3, so phi is about 3 for every lambda and the curve is nearly flat. In the three failing cells the median at the minimum lies 0.009 to 0.023 below the median at lambda 1, and the bootstrap standard error of that difference (2000 resamples of the 200 realizations) is 0.035 to 0.058. Each lambda uses its own random fields, so the position of the minimum at delta 3 is not resolved by this design. K-W2 (skewed series, reference exp(x - mean x)) passes with minima below 1.
 
 ## Figures
 
 The figures show the median over seeds as a line and the 5th to 95th percentile as a band, for the two series of each arm (normal and disturbed, or normal and skewed). Rows are delta values, columns are rho values, and the horizontal axis is lambda.
 
-WASPAEF against Gomez Fig. 4 (normal series, log scale). Lines are the library WASPAEF and the Fig. 4 re-computation (median and 5th to 95th percentile band), triangles are the Fig. 4 readings.
+WASPAEF against Gomez Fig. 4 (normal series, log scale). Lines are the library WASPAEF and the G2-diag re-computation, which coincide (median and 5th to 95th percentile band), triangles are the Fig. 4 readings.
 
 ![WASPAEF against Gomez Fig. 4](figures/spatial_behaviour_waspaef_vs_fig4.png)
 
@@ -149,7 +140,7 @@ Karpasitis arm.
 - The Matérn smoothness changes only the sampling noise of the sample correlation, SD ratio and histogram shape. The experiment therefore tests the three dials (rho, lambda, delta) and the distribution shape, not spatial structure.
 - Figure readings are made by eye, with a precision of about 0.05. The readings are in `paper_readings.json`.
 - The disturbed transform exp(1 + 0.5 x') is a reading of the Gomez text, and the figures do not confirm it. In Gomez Fig. 2 the disturbed and undisturbed markers overlap. Here the disturbed SPAEF median sits 0.002 to 0.025 above the normal one.
-- G1 and G2 are not blind tests. A scratch run on a few Gomez cells showed SPAEF matching Fig. 2 and WASPAEF missing Fig. 4 before the two rules and their 0.05 margin were set. The Karpasitis rules were set before any Karpasitis run.
+- G1 and G2 are not blind tests. A scratch run on a few Gomez cells showed SPAEF matching Fig. 2 and the earlier WASPAEF missing Fig. 4 before the two rules and their 0.05 margin were set. The WASPAEF definition was then changed to match the figure, so G2 confirms the change and does not test it. The Karpasitis rules were set before any Karpasitis run.
 - The Karpasitis skewed branch follows the authors' code, which differs from their Eq. 15.
 - The SPAEF, Esp and WASPAEF rules on the Karpasitis arm are qualitative because the library definitions differ from the authors' code.
 - Gomez rho, lambda and delta hold exactly per repeat. Karpasitis rho and lambda hold in expectation.

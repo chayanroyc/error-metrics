@@ -282,8 +282,9 @@ def test_waspaef_perfect_forecast_gives_best_values():
 
 
 def test_waspaef_hand_computed_shift_example():
-    # pred = obs + std(obs): r = 1, c = 1. u = obs / s and v = (obs + s) / s sort the same way,
-    # so every sorted difference is 1, phi = 1 and the score is sqrt(0 + 0 + 1) = 1.
+    # pred = obs + std(obs): r = 1, c = 1. The centred z-scores are equal, so the sorted z differences are 0,
+    # and the mean gap is g = (mean(obs) + s - mean(obs)) / s = 1. phi = sqrt(g^2 + 0) = 1 and the
+    # score is sqrt(0 + 0 + 1) = 1.
     _, obs = _random(11, n=50)
     score, r, c, phi = _was(obs + np.std(obs), obs)
     assert (score, r, c, phi) == pytest.approx((1.0, 1.0, 1.0, 1.0))
@@ -321,13 +322,17 @@ def test_waspaef_constant_series_are_undefined(pred, obs):
 def test_waspaef_sd_ratio_is_model_over_reference():
     obs = np.array([1.0, 2.0, 4.0, 7.0, 11.0])
     score, r, c, phi = _was(2 * obs, obs)
-    assert r == pytest.approx(1.0) and c == pytest.approx(2.0) and phi == pytest.approx(0.0, abs=1e-12)
-    assert score == pytest.approx(1.0)
+    # Same z-scores, so phi is the mean gap g = (2 mean - mean) / std = mean / std in observation SDs.
+    g = np.mean(obs) / np.std(obs)
+    assert r == pytest.approx(1.0) and c == pytest.approx(2.0) and phi == pytest.approx(g)
+    assert score == pytest.approx(math.hypot(1.0, g))
 
 
 def _was_reference(pred, obs):
-    u, v = np.sort(obs / np.std(obs)), np.sort(pred / np.std(pred))
-    phi = math.sqrt(sum((a - b) ** 2 for a, b in zip(u, v)) / len(u))
+    # First form of the definition: sqrt(mean((sort(zp) + g - sort(zo))^2)).
+    zo, zp = np.sort((obs - np.mean(obs)) / np.std(obs)), np.sort((pred - np.mean(pred)) / np.std(pred))
+    g = (np.mean(pred) - np.mean(obs)) / np.std(obs)
+    phi = math.sqrt(sum((p + g - o) ** 2 for p, o in zip(zp, zo)) / len(zo))
     r = np.corrcoef(pred, obs)[0, 1]
     c = np.std(pred) / np.std(obs)
     return (math.sqrt((r - 1) ** 2 + (c - 1) ** 2 + phi ** 2), r, c, phi)
@@ -344,22 +349,63 @@ def test_waspaef_matches_an_independent_reference(sign, seed):
     assert _was(pred, obs) == pytest.approx(_was_reference(pred, obs), rel=1e-9)
 
 
-def test_waspaef_different_factors_change_only_c():
+def test_waspaef_different_factors_change_c_and_the_mean_gap():
     rng = np.random.default_rng(14)
-    obs = rng.normal(0, 1, 60)
+    obs = rng.normal(2, 1, 60)
     pred = obs + rng.normal(0, 0.4, 60)
     base = _was(pred, obs)
     scaled = _was(pred * 1e-150, obs)
     assert scaled[1] == pytest.approx(base[1], rel=1e-9)
-    assert scaled[3] == pytest.approx(base[3], rel=1e-9)
     assert scaled[2] == pytest.approx(base[2] * 1e-150, rel=1e-9)
+    assert scaled == pytest.approx(_was_reference(pred * 1e-150, obs), rel=1e-9)
+
+
+@pytest.mark.parametrize("shift", [-1e6, 3.0, 1e6])
+def test_waspaef_same_constant_added_to_both_leaves_the_tuple_unchanged(shift):
+    pred, obs = _random(21)
+    assert _was(pred + shift, obs + shift) == pytest.approx(_was(pred, obs), rel=1e-6, abs=1e-9)
+
+
+@pytest.mark.parametrize("factor", [1e-3, 2.5, 1e4])
+def test_waspaef_same_factor_on_both_leaves_the_tuple_unchanged(factor):
+    pred, obs = _random(22)
+    assert _was(pred * factor, obs * factor) == pytest.approx(_was(pred, obs), rel=1e-9)
+
+
+@pytest.mark.parametrize("k", [-2.0, 0.5, 3.0])
+def test_waspaef_pure_mean_shift_of_k_observation_sds_gives_phi_k(k):
+    _, obs = _random(23)
+    score, r, c, phi = _was(obs + k * np.std(obs), obs)
+    assert (r, c) == pytest.approx((1.0, 1.0)) and phi == pytest.approx(abs(k)) and score == pytest.approx(abs(k))
+
+
+def test_waspaef_mean_gap_is_in_observation_sd_units():
+    # obs sd 1, pred sd 2, mean gap 4: g = 4 / 1 = 4, not 4 / 2.
+    rng = np.random.default_rng(24)
+    z = np.sort(rng.normal(size=200))
+    z = (z - z.mean()) / z.std()
+    score, r, c, phi = _was(2 * z + 4.0, z)
+    assert c == pytest.approx(2.0)
+    # both series have the same z-scores, so only the gap remains: phi = 4 (not 2, which 4 / sd_pred would give).
+    assert phi == pytest.approx(4.0)
+
+
+def test_waspaef_both_forms_of_phi_agree():
+    pred, obs = _random(25)
+    zo, zp = np.sort((obs - obs.mean()) / obs.std()), np.sort((pred - pred.mean()) / pred.std())
+    g = (pred.mean() - obs.mean()) / obs.std()
+    first = math.sqrt(np.mean((zp + g - zo) ** 2))
+    second = math.sqrt(g ** 2 + np.mean((zp - zo) ** 2))
+    assert first == pytest.approx(second, rel=1e-12)
+    assert _was(pred, obs)[3] == pytest.approx(first, rel=1e-12)
 
 
 def test_waspaef_c_is_finite_when_only_an_intermediate_product_would_overflow():
     rng = np.random.default_rng(15)
     pred = np.full(100, 1e308)
     pred[0] *= 1 - 1e-12
-    obs = rng.normal(size=100) * 1e-10
+    obs = np.full(100, 1e307)
+    obs[:50] *= 1 - 1e-10 * rng.uniform(size=50)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         result = ErrorMetrics(pred, obs).wasserstein_spatial_efficiency()

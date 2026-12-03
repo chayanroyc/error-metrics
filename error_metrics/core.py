@@ -3439,21 +3439,21 @@ class ErrorMetrics:
     def wasserstein_spatial_efficiency(self) -> Tuple[float, float, float, float]:
         """Wasserstein Spatial Efficiency (WASPAEF).
 
-        A single distance for how well a predicted map matches an observed map. It combines the Pearson correlation, the ratio of standard deviations and a Wasserstein distance between the two sets of values after each is divided by its own standard deviation. Designed for spatial maps (grid cells), but it works on any paired 1-D data. Pass a map flattened to 1-D. There is no area weighting. Karpasitis, Hadjinicolaou and Zittis (2026) call this score WSPAEF.
+        A single distance for how well a predicted map matches an observed map. It combines the Pearson correlation, the ratio of standard deviations and a Wasserstein distance between the two sets of values after each is centred and scaled to standard deviation 1, plus the gap between the means. Designed for spatial maps (grid cells), but it works on any paired 1-D data. Pass a map flattened to 1-D. There is no area weighting. Karpasitis, Hadjinicolaou and Zittis (2026) call this score WSPAEF.
 
-        Formula: sqrt((r - 1)^2 + (c - 1)^2 + phi^2), with r the Pearson correlation, c = std(pred) / std(obs) (model over reference), and phi = sqrt(mean((sort(u) - sort(v))^2)), u = obs / std(obs), v = pred / std(pred). Population standard deviation (ddof 0).
+        Formula: sqrt((r - 1)^2 + (c - 1)^2 + phi^2), with r the Pearson correlation, c = std(pred) / std(obs) (model over reference), and phi = sqrt(mean((sort(zp) + g - sort(zo))^2)) = sqrt(g^2 + mean((sort(zp) - sort(zo))^2)), zo = (obs - mean(obs)) / std(obs), zp = (pred - mean(pred)) / std(pred), g = (mean(pred) - mean(obs)) / std(obs). Population standard deviation (ddof 0).
         Returns: the tuple (WASPAEF, r, c, phi).
         Range: score [0, inf). Best value: 0 for the score, (0, 1, 1, 0) for the tuple. Lower is better, unlike MSPAEF, SPAEF and Esp. Units: none.
-        Library readings of the paper: Gomez et al. (2024), Sect. 2.1.3-2.1.4, print phi as the Wasserstein distance of order 2, (sum |x_i - y_i|^2)^(1/2), "applied over the scaled vectors with variance equal to 1", and define the distance generally as the infimum of (E|X - Y|^p)^(1/p). This library reads that as follows. (1) Each series is sorted before pairing, because the distance between two empirical distributions pairs order statistics; the paper says the distance does not consider the position of the values. (2) The sum is averaged (the 1/n of the expectation form), so the score does not grow with the number of grid cells; the printed sum omits 1/n. (3) Each series is divided by its own standard deviation but not centred, so a difference in means stays in phi.
+        Library readings of the paper: Gomez et al. (2024), Sect. 2.1.3-2.1.4, print phi as the Wasserstein distance of order 2, (sum |x_i - y_i|^2)^(1/2), "applied over the scaled vectors with variance equal to 1", and define the distance generally as the infimum of (E|X - Y|^p)^(1/p). This library reads that as follows. (1) Each series is sorted before pairing, because the distance between two empirical distributions pairs order statistics; the paper says the distance does not consider the position of the values. (2) The sum is averaged (the 1/n of the expectation form), so the score does not grow with the number of grid cells; the printed sum omits 1/n. (3) Each series is centred and scaled to standard deviation 1, and the mean gap enters phi in units of the observation standard deviation, so the score stays unit-free. This reproduces Gomez et al. Fig. 4 (see docs/spatial-behaviour.md); the paper's text does not state the centring.
         Karpasitis et al. (2026) differ in three ways: their text computes phi on the original (unscaled) values, and their code uses 1 - 1/std_ratio (the ratio inverted) and a scipy order-1 Wasserstein distance between 100-bin histograms of the raw values.
         Undefined (NaN with a warning) when: there are fewer than 2 points, or either series is constant.
-        r and phi do not change when either series is multiplied by a positive constant, up to rounding. c is multiplied by the factor on the predictions and divided by the factor on the observations, so it does not change when both series get the same factor. Precision falls when a series' spread is tiny next to its largest value (about 1e-12 of it or less), because digits are lost when the series is divided by its largest value.
+        r does not change when either series is multiplied by a positive constant or shifted by a constant. phi does not change when the same constant is added to both series or when both are multiplied by the same positive constant; it does change when only one series is shifted or rescaled, because the mean gap then changes. c does not change when both series are multiplied by the same factor or when a constant is added to either series, up to rounding. Precision falls when a series' spread is tiny next to its largest value (about 1e-12 of it or less), because digits are lost when the series is divided by its largest value.
 
         References:
             Gomez, Barboza, Hidalgo and Alfaro (2024). Comparison of indicators to evaluate the performance of climate models. International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4. https://doi.org/10.1002/joc.8619
             Karpasitis, Hadjinicolaou and Zittis (2026). Geoscientific Model Development 19:345-367. https://doi.org/10.5194/gmd-19-345-2026
         """
-        pred, obs, _, _, std_pred, std_obs = self._spatial_inputs("WASPAEF", need_means=False, own_scale=True)
+        pred, obs, mean_pred, mean_obs, std_pred, std_obs = self._spatial_inputs("WASPAEF", need_means=False, own_scale=True)
         max_pred = np.float64(np.max(np.abs(self.predictions)))
         max_obs = np.float64(np.max(np.abs(self.observations)))
         r = float(np.corrcoef(pred, obs)[0, 1])
@@ -3463,8 +3463,14 @@ class ErrorMetrics:
             (m1, e1), (m2, e2) = np.frexp(std_pred), np.frexp(std_obs)
             (m3, e3), (m4, e4) = np.frexp(max_pred), np.frexp(max_obs)
             c = float(np.ldexp((m1 / m2) * (m3 / m4), int(e1) - int(e2) + int(e3) - int(e4)))
-            u, v = np.sort(obs / std_obs), np.sort(pred / std_pred)
-            phi = float(np.sqrt(np.mean((u - v) ** 2)))
+            # pred and obs were divided by their own largest absolute values, so the mean gap is
+            # rebuilt on the raw scale: (mean_pred * max_pred - mean_obs * max_obs) / (std_obs * max_obs).
+            # The z-scores do not depend on the division.
+            z_obs, z_pred = np.sort((obs - mean_obs) / std_obs), np.sort((pred - mean_pred) / std_pred)
+            ratio = np.ldexp(m3 / m4, int(e3) - int(e4))  # max_pred / max_obs
+            g = float((mean_pred * ratio - mean_obs) / std_obs) if mean_pred != 0 else float(-mean_obs / std_obs)
+            # sqrt(mean((z_pred + g - z_obs)^2)) = hypot(g, rms(z_pred - z_obs)), because each sorted z has mean 0.
+            phi = float(np.hypot(g, np.sqrt(np.mean((z_pred - z_obs) ** 2))))
             score = float(np.hypot(np.hypot(r - 1, c - 1), phi))
         if not np.all(np.isfinite([score, c, phi])):
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, r, c, phi))

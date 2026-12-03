@@ -2743,26 +2743,26 @@
         "ideal_value": "(0, 1, 1, 0)"
       },
       "implemented_behavior": {
-        "formula": "sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(u)-sort(v))^2)), u = obs/std(obs), v = pred/std(pred) (divided by SD, not centred); population std. Computed on each series divided by its own max |x| (r and phi do not change, up to rounding; precision falls when a series' spread is about 1e-12 of its largest value or less); c uses the ratio of the two maxima to restore the common scale.",
+        "formula": "sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(zp)+g-sort(zo))^2)) = sqrt(g^2 + mean((sort(zp)-sort(zo))^2)); zo = (obs-mean(obs))/std(obs), zp = (pred-mean(pred))/std(pred), g = (mean(pred)-mean(obs))/std(obs) (each series centred and scaled to SD 1, mean gap in observation SD units); population std. Computed on each series divided by its own max |x| (r and the z-scores do not change, up to rounding; precision falls when a series' spread is about 1e-12 of its largest value or less); c and g use the ratio of the two maxima to restore the common scale.",
         "preprocessing": [
           "Convert, flatten, and drop nonfinite pairs.",
           "Raise ValueError if no finite pair remains.",
           "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 1, 1, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN components with a MetricWarning; infinity is never returned and no arithmetic exception escapes."
         ],
         "dependencies": [
-          "NumPy corrcoef, sort"
+          "NumPy corrcoef, sort, hypot"
         ]
       },
       "parameters": [],
       "edge_cases": {
         "nan_and_infinity": "Nonfinite pairs are removed.",
         "zero_inputs_or_denominators": "Fewer than 2 points or a zero standard deviation gives NaN components with a MetricWarning.",
-        "negative_inputs": "Accepted; means are not used.",
+        "negative_inputs": "Accepted; only the squared mean gap enters phi.",
         "constant_series": "A constant series gives NaN components with a MetricWarning; exact constant agreement returns (0, 1, 1, 0) by rule.",
         "no_data_after_preprocessing": "Construction raises ValueError."
       },
       "scientific_basis": {
-        "canonical_definition": "WASPAEF combines the Pearson correlation, the ratio of standard deviations (model over reference) and a Wasserstein distance of order 2 between the series scaled to unit variance.",
+        "canonical_definition": "WASPAEF combines the Pearson correlation, the ratio of standard deviations (model over reference) and a Wasserstein distance of order 2 between the series centred and scaled to unit variance, plus the mean gap in observation SD units.",
         "references": [
           {
             "type": "primary",
@@ -2783,7 +2783,7 @@
         ],
         "known_variants": [
           "The paper prints the distance as an unsorted sum without 1/n; this library sorts each series and averages (the empirical-distribution form).",
-          "The paper's scaling to unit variance is read here as division by the standard deviation without centring.",
+          "The paper's scaling to unit variance is read here as centring and scaling each series to SD 1 with the mean gap added in observation SD units; this reproduces Gomez et al. Fig. 4 (docs/spatial-behaviour.md), and the paper's text does not state the centring.",
           "Karpasitis et al. (2026) text computes phi on the original (unscaled) values; their code uses 1 - 1/std_ratio (the ratio inverted) and a scipy order-1 Wasserstein distance on 100-bin histograms of raw values.",
           "Lower is better, unlike MSPAEF, SPAEF and Esp."
         ]
@@ -2796,7 +2796,11 @@
           "tests/test_spatial_efficiency.py::test_waspaef_phi_does_not_depend_on_n",
           "tests/test_spatial_efficiency.py::test_waspaef_shuffling_changes_r_but_not_phi_or_c",
           "tests/test_spatial_efficiency.py::test_waspaef_ignores_scaling_of_both_series",
-          "tests/test_spatial_efficiency.py::test_waspaef_constant_series_are_undefined"
+          "tests/test_spatial_efficiency.py::test_waspaef_constant_series_are_undefined",
+          "tests/test_spatial_efficiency.py::test_waspaef_same_constant_added_to_both_leaves_the_tuple_unchanged",
+          "tests/test_spatial_efficiency.py::test_waspaef_same_factor_on_both_leaves_the_tuple_unchanged",
+          "tests/test_spatial_efficiency.py::test_waspaef_pure_mean_shift_of_k_observation_sds_gives_phi_k",
+          "tests/test_spatial_efficiency.py::test_waspaef_both_forms_of_phi_agree"
         ],
         "ordinary_case": "Predictions equal to observations plus one observation standard deviation give r = 1, c = 1, phi = 1 and score 1.",
         "edge_case": "A constant series returns NaN components with a MetricWarning; exact agreement returns (0, 1, 1, 0)."

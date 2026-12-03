@@ -5978,13 +5978,13 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(u)-sort(v))^2)), u = obs/std(obs), v = pred/std(pred) (divided by SD, not centred); population std. Computed on each series divided by its own max |x| (r and phi do not change, up to rounding; precision falls when a series' spread is about 1e-12 of its largest value or less); c uses the ratio of the two maxima to restore the common scale.
+- Formula: sqrt((r-1)^2 + (c-1)^2 + phi^2); r = Pearson correlation; c = std(pred)/std(obs); phi = sqrt(mean((sort(zp)+g-sort(zo))^2)) = sqrt(g^2 + mean((sort(zp)-sort(zo))^2)); zo = (obs-mean(obs))/std(obs), zp = (pred-mean(pred))/std(pred), g = (mean(pred)-mean(obs))/std(obs) (each series centred and scaled to SD 1, mean gap in observation SD units); population std. Computed on each series divided by its own max |x| (r and the z-scores do not change, up to rounding; precision falls when a series' spread is about 1e-12 of its largest value or less); c and g use the ratio of the two maxima to restore the common scale.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Raise ValueError if no finite pair remains.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple (0, 1, 1, 0), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN components with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - NumPy corrcoef, sort
+  - NumPy corrcoef, sort, hypot
 
 #### Parameters
 
@@ -5994,19 +5994,19 @@ No public parameters.
 
 - NaN and infinity: Nonfinite pairs are removed.
 - Zero inputs or denominators: Fewer than 2 points or a zero standard deviation gives NaN components with a MetricWarning.
-- Negative inputs: Accepted; means are not used.
+- Negative inputs: Accepted; only the squared mean gap enters phi.
 - Constant series: A constant series gives NaN components with a MetricWarning; exact constant agreement returns (0, 1, 1, 0) by rule.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
 
-- Canonical or reference definition: WASPAEF combines the Pearson correlation, the ratio of standard deviations (model over reference) and a Wasserstein distance of order 2 between the series scaled to unit variance.
+- Canonical or reference definition: WASPAEF combines the Pearson correlation, the ratio of standard deviations (model over reference) and a Wasserstein distance of order 2 between the series centred and scaled to unit variance, plus the mean gap in observation SD units.
 - References:
   - [Comparison of indicators to evaluate the performance of climate models](https://doi.org/10.1002/joc.8619) — Gomez, Barboza, Hidalgo and Alfaro (2024), primary. Supports: International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4 define the score and the Wasserstein distance of order p.
   - [Modified Spatial Efficiency (MSPAEF)](https://doi.org/10.5194/gmd-19-345-2026) — Karpasitis, Hadjinicolaou and Zittis (2026), authoritative. Supports: Geoscientific Model Development 19:345-367 calls the score WSPAEF; its text computes phi on unscaled values and its code uses 1 - 1/std_ratio and a scipy order-1 Wasserstein distance on 100-bin histograms of the raw values.
 - Known variants:
   - The paper prints the distance as an unsorted sum without 1/n; this library sorts each series and averages (the empirical-distribution form).
-  - The paper's scaling to unit variance is read here as division by the standard deviation without centring.
+  - The paper's scaling to unit variance is read here as centring and scaling each series to SD 1 with the mean gap added in observation SD units; this reproduces Gomez et al. Fig. 4 (docs/spatial-behaviour.md), and the paper's text does not state the centring.
   - Karpasitis et al. (2026) text computes phi on the original (unscaled) values; their code uses 1 - 1/std_ratio (the ratio inverted) and a scipy order-1 Wasserstein distance on 100-bin histograms of raw values.
   - Lower is better, unlike MSPAEF, SPAEF and Esp.
 
@@ -6023,6 +6023,10 @@ No public parameters.
   - tests/test_spatial_efficiency.py::test_waspaef_shuffling_changes_r_but_not_phi_or_c
   - tests/test_spatial_efficiency.py::test_waspaef_ignores_scaling_of_both_series
   - tests/test_spatial_efficiency.py::test_waspaef_constant_series_are_undefined
+  - tests/test_spatial_efficiency.py::test_waspaef_same_constant_added_to_both_leaves_the_tuple_unchanged
+  - tests/test_spatial_efficiency.py::test_waspaef_same_factor_on_both_leaves_the_tuple_unchanged
+  - tests/test_spatial_efficiency.py::test_waspaef_pure_mean_shift_of_k_observation_sds_gives_phi_k
+  - tests/test_spatial_efficiency.py::test_waspaef_both_forms_of_phi_agree
 
 #### Findings and recommended future action
 

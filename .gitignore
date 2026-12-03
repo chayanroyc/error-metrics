@@ -105,3 +105,6 @@ experiments/metric_selection/results/*.csv.gz
 experiments/metric_selection/results/response_components.csv
 experiments/metric_selection/__pycache__/
 experiments/error_sources/results/raw.csv
+experiments/spatial_behaviour/results/raw.csv
+experiments/spatial_behaviour/__pycache__/
+experiments/error_sources/__pycache__/

@@ -276,7 +276,6 @@ _BEST_VALUES = {
     "WASPAEF": (0.0, 1.0, 1.0, 0.0),
     "INE": (0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
     "EventScores": (1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0),
-    "RelAE": (0.0, 0.0, 0.0),
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -3479,40 +3478,27 @@ class ErrorMetrics:
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, r, c, phi))
         return score, r, c, phi
 
-    def _aligned_at_kept(self, values, name: str, accepted: str, allow_number: bool) -> np.ndarray:
-        """An argument given for the original inputs, as a float array aligned with the kept points.
-
-        The array has the shape of the inputs or the same number of values flattened. It is cut to the pairs
-        that stayed after non-finite pairs were dropped and must be finite there. A single number is
-        broadcast when allow_number is True and rejected otherwise.
-        """
-        _reject_complex(values, name)
-        size = self._keep_mask.size
-        try:
-            array = np.asarray(values, dtype=float)
-        except (TypeError, ValueError):
-            raise _ArgumentError(f"{name} must be {accepted}.") from None
-        if array.ndim == 0:
-            if not allow_number:
-                raise _ArgumentError(f"{name} must be {accepted}. A single number is not accepted.")
-            array = np.full(size, float(array))
-        elif array.shape == self._input_shape or (array.ndim == 1 and array.size == size):
-            array = array.ravel()
-        else:
-            what = "Pass a number, an array" if allow_number else "Pass an array"
-            raise _ArgumentError(
-                f"{name} has shape {array.shape}, but the inputs have shape {self._input_shape} "
-                f"({size} values). {what} of that shape, or a 1-D array "
-                f"with {size} values."
-            )
-        array = array[self._keep_mask]
-        if not np.all(np.isfinite(array)):
-            raise _ArgumentError(f"{name} is not finite at some points that have a finite prediction and observation.")
-        return array
-
     def _climatology_at_kept(self, climatology) -> np.ndarray:
         """Climatology as a float array aligned with the kept points (after non-finite pairs were dropped)."""
-        return self._aligned_at_kept(climatology, "climatology", "None, a number or an array of numbers", True)
+        _reject_complex(climatology, "climatology")
+        try:
+            clim = np.asarray(climatology, dtype=float)
+        except (TypeError, ValueError):
+            raise _ArgumentError("climatology must be None, a number or an array of numbers.") from None
+        if clim.ndim == 0:
+            clim = np.full(self._keep_mask.size, float(clim))
+        elif clim.shape == self._input_shape or (clim.ndim == 1 and clim.size == self._keep_mask.size):
+            clim = clim.ravel()
+        else:
+            raise _ArgumentError(
+                f"climatology has shape {clim.shape}, but the inputs have shape {self._input_shape} "
+                f"({self._keep_mask.size} values). Pass a number, an array of that shape, or a 1-D array "
+                f"with {self._keep_mask.size} values."
+            )
+        clim = clim[self._keep_mask]
+        if not np.all(np.isfinite(clim)):
+            raise _ArgumentError("climatology is not finite at some points that have a finite prediction and observation.")
+        return clim
 
     @MetricRegistry.register("Information and Noise Error", "INE", "Information error and noise error (Bonavita and Geer 2026)")
     def information_noise(self, climatology=None, subtract_mean: bool = True) -> Tuple[float, float, float, float, float, float]:
@@ -3674,61 +3660,6 @@ class ErrorMetrics:
             causes.append("the hit rate or the false alarm rate is 0 or 1 (a, b, c or d is 0), so SEDI needs the logarithm of 0")
         raise _Undefined("some parts have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
             c[0].upper() + c[1:] for c in causes), value=value)
-
-    @MetricRegistry.register("Relative Absolute Errors", "RelAE", "Point-by-point absolute errors relative to a benchmark forecast: MRAE, MdRAE and GMRAE (Hyndman and Koehler 2006)")
-    def relative_absolute_errors(self, benchmark=None) -> Tuple[float, float, float]:
-        """Relative absolute errors against a benchmark forecast (RelAE).
-
-        Divides the error of each point by the error that a benchmark forecast makes at the same point, then summarizes the absolute ratios. This is the relative-error family of Hyndman and Koehler (2006), section 2.3, with r_t = e_t / e*_t.
-
-        Formula: e_t = pred_t - obs_t and e*_t = F*_t - obs_t, where F* is the benchmark forecast. r_t = e_t / e*_t. MRAE = mean(|r_t|), MdRAE = median(|r_t|) and GMRAE = exp(mean(ln |r_t|)). The paper writes e_t = obs_t - pred_t. The sign cancels in the ratio, so |r_t| is the same.
-        Returns: the tuple (MRAE, MdRAE, GMRAE). Best value: (0, 0, 0). Range: [0, +inf) for each. Units: none. A value below 1 means the forecast beats the benchmark at the typical point. A value above 1 means it does worse.
-        Benchmark: with benchmark=None the benchmark is the random walk (no-change forecast) F*_t = obs_{t-1}, so e*_t = obs_{t-1} - obs_t for t = 2..N and the first pair is dropped. This needs the pairs in time order and at equal spacing. With an array, F*_t = benchmark_t.
-        Zero benchmark error: r_t = e_t / e*_t is undefined (or infinite) where e*_t = 0. Hyndman and Koehler (2006), section 2.3, note that e*_t can be small and print "Undefined" or "∞" for such cases in their tables. If e*_t = 0 at any kept point, all three values are NaN with a warning that gives the number of such points. The library neither drops those points nor replaces e*_t by a small number. With the random-walk benchmark this happens whenever two consecutive observations are equal.
-        Zero forecast error: where e_t = 0, |r_t| = 0. MRAE and MdRAE include that 0. GMRAE is exactly 0 when any |r_t| is 0, because the geometric mean has a factor of 0. A perfect forecast therefore gives (0, 0, 0) by the formulas. When predictions equal observations and some benchmark error is also 0 (for example repeated observations with the default benchmark), the formulas give 0/0; the library-wide perfect-forecast rule then returns (0, 0, 0) with a MetricWarning.
-        Relation to MASE: MASE divides the mean absolute error by the mean absolute no-change error of the series (one scale for all points, after averaging). RelAE divides at each point by the benchmark error at that point (before averaging), so a point with a small benchmark error gets a large ratio.
-        Arguments: benchmark is None or an array of benchmark forecasts. The array has the shape of the inputs or the same number of values flattened. It is given for the original inputs, before non-finite pairs are dropped, and must be finite at every kept point. A single number is not accepted. Other types raise ValueError.
-        Undefined (NaN with a warning) when: benchmark=None and N < 2, or e*_t = 0 at any kept point. Pairs with NaN or infinity are dropped with a warning. Inner gaps make the time steps of the random walk uneven.
-
-        References:
-            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. Int. J. Forecast. 22(4):679-688, section 2.3. https://doi.org/10.1016/j.ijforecast.2006.03.001
-            Armstrong and Collopy (1992). Error measures for generalizing about forecasting methods: empirical comparisons. Int. J. Forecast. 8(1):69-80. https://doi.org/10.1016/0169-2070(92)90008-W (recommend GMRAE and MdRAE).
-        """
-        if benchmark is None:
-            bench = None
-        else:
-            bench = self._aligned_at_kept(benchmark, "benchmark", "None or an array of numbers", False)
-        if self._n_dropped:
-            warnings.warn(
-                f"RelAE skipped {_points(self._n_dropped)} with NaN or infinite values."
-                + (self._gap_sentence() if bench is None else ""),
-                MetricWarning,
-                stacklevel=2,
-            )
-        if bench is None:
-            if self.N < 2:
-                raise _Undefined("there are fewer than 2 points, so there is no no-change forecast error")
-            error = self.diff[1:]
-            bench_error = self.observations[:-1] - self.observations[1:]
-        else:
-            error = self.diff
-            bench_error = bench - self.observations
-        n_zero = int(bench_error.size - np.count_nonzero(bench_error))
-        if n_zero:
-            raise _Undefined(
-                f"{_points(n_zero)} {'has' if n_zero == 1 else 'have'} a benchmark error of 0, "
-                "so the relative error divides by 0 there"
-            )
-        absolute = np.abs(error) / np.abs(bench_error)
-        mrae, mdrae = _mean(absolute), float(np.median(absolute))
-        if np.all(error != 0):
-            gmrae = float(np.exp(_mean(np.log(np.abs(error)) - np.log(np.abs(bench_error)))))
-        else:
-            gmrae = 0.0  # a factor of 0 makes the geometric mean 0
-        value = (mrae, mdrae, gmrae)
-        if not np.all(np.isfinite(value)):
-            raise _Undefined("a relative error is too large to store as a float", value=value)
-        return value
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:

@@ -44,7 +44,7 @@ def test_taxonomy_returns_a_copy():
 
 def test_filter_examples():
     assert "MB" in MetricRegistry.filter(aspect="bias")
-    assert MetricRegistry.filter(coupling="sequential") == ["MASE", "PCD", "PeakTiming", "RelAE", "U2"]
+    assert MetricRegistry.filter(coupling="sequential") == ["MASE", "PCD", "PeakTiming", "U2"]
     result = MetricRegistry.filter(aspect="bias", swap_invariant=True)
     assert result == sorted(result) and set(result) <= set(MetricRegistry.filter(aspect="bias"))
     assert set(MetricRegistry.filter(requires_time_order=True)) == {

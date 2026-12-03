@@ -5,12 +5,12 @@
 Compute error metrics for predictions against observations through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![100 metrics](https://img.shields.io/badge/metrics-100-blue)
+![99 metrics](https://img.shields.io/badge/metrics-99-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares a series of predictions with a series of observations of the same length. It has 100 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
+Error Metrics compares a series of predictions with a series of observations of the same length. It has 99 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -100,7 +100,6 @@ Each metric answers a different question. Find the row that matches your questio
 | --- | --- | --- |
 | How large is the error, in the units of the data? | `MAE`, `RMSE`, `MedAE` | `RMSE` gives large errors more weight. `MedAE` is the median absolute error, so a few large errors do not change it, and it does not show their size. |
 | How large is the error compared with a reference, so that different variables or sites can be compared? | `MASE`, `NMAEp`, `iqRMSE`, `FAE` | Each divides the error by a reference value. `MASE` divides by the error of a forecast that repeats the previous observation. `NMAEp` divides by the mean observation. `iqRMSE` divides by the interquartile range of the observations. `FAE` divides by the sum of each prediction and observation. Each reference must be nonzero. |
-| At each point, is the forecast closer to the observation than a benchmark forecast is? | `RelAE` | `RelAE` returns (MRAE, MdRAE, GMRAE), the mean, median and geometric mean of the absolute error divided by the benchmark's absolute error at the same point. The default benchmark repeats the previous observation and needs the pairs in time order at equal spacing. You can pass your own benchmark forecasts as `benchmark`. If the benchmark error is 0 at any point, all three values are NaN with a warning. A value below 1 means the forecast does better than the benchmark. |
 | How large is the error in percent? | `MAPE`, `sMAPE`, `MAAPE`, `MPE` | Percent errors become very large near zero. `MAPE` and `MPE` divide by each observation. `sMAPE` divides by the sum of prediction and observation, which can also be zero. |
 | Is the model too high or too low on average? | `MB`, `MBF`, `MFB`, `MFE` | Positive and negative errors cancel in a signed mean. `MBF` needs positive means. `MFB` and `MFE` need values of zero or more. |
 | How well does the model reproduce a hydrological or environmental series? | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | These scores divide by the variance or the mean of the observations, so a constant series makes them undefined. |
@@ -175,7 +174,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-100
+99
 mean_absolute_error
 ```
 
@@ -356,12 +355,12 @@ Each part line ends with its share of the MSE. The shares are rounded to whole p
 
 ## Metric families
 
-The table groups the 100 metrics by what they measure. A decomposition splits one total error, such as the MSE, into parts that add up to it.
+The table groups the 99 metrics by what they measure. A decomposition splits one total error, such as the MSE, into parts that add up to it.
 
 | Family | Relevant abbreviations |
 | --- | --- |
 | Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS` |
-| Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2`, `RelAE` |
+| Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2` |
 | Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF` |
 | Correlation and agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `BM`, `dCor`, `lambda` |
 | Efficiency and environmental scores | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS` |
@@ -478,7 +477,6 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `WASPAEF` | Wasserstein Spatial Efficiency | `wasserstein_spatial_efficiency` | Distance built from correlation, SD ratio and a Wasserstein distance of the values centred and scaled to SD 1 plus the mean gap in observation SD units, for maps passed flattened (Gómez et al. 2024); lower is better; returns (WASPAEF, r, SD ratio, Wasserstein term) | WASPAEF [0, ∞); r [-1, 1] | `(0, 1, 1, 0)` |
 | `INE` | Information and Noise Error | `information_noise` | Splits the forecast error into an information error along the observed anomaly and a noise error at right angles to it (Bonavita and Geer 2026). `climatology` is None, a number or an array, and is needed when `subtract_mean=False`. `subtract_mean` is True or False. Returns (total, IE, NE, FI, ACC, SDAF/SDAV), where FI is the forecast information, ACC is the anomaly correlation and SDAF/SDAV is the activity ratio | total, IE, NE [0, ∞); FI any real; ACC [-1, 1]; ratio [0, ∞) | `(0, 0, 0, 1, 1, 1)` |
 | `EventScores` | Event Scores | `event_scores` | Scores of the 2x2 table of hits, false alarms, misses and correct negatives, where an event is a value at or above `threshold` (above it when `inclusive=False`) in both series (Hogan and Mason 2012; Peirce 1884; Gilbert 1884; Heidke 1926; Ferro and Stephenson 2011). `threshold` is required and `inclusive` is True or False. `contingency_table(threshold, inclusive)` returns the counts (a, b, c, d). `all_metrics()` skips it unless `params` has an `EventScores` entry with a threshold. Returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI) | FBI [0, ∞); POD, FAR, POFD, CSI [0, 1]; ETS [-1/3, 1]; HSS, PSS, SEDI [-1, 1] | `(1, 1, 0, 0, 1, 1, 1, 1, 1)` |
-| `RelAE` | Relative Absolute Errors | `relative_absolute_errors` | Absolute error divided by the absolute error of a benchmark forecast at the same point, summarized by the mean, median and geometric mean of the ratios (Hyndman and Koehler 2006, section 2.3). `benchmark` is None (the previous observation, which needs time order) or an array of benchmark forecasts. If the benchmark error is 0 at any point, all three values are NaN with a warning. A prediction equal to its observation gives a relative error of 0, so GMRAE is 0. Returns (MRAE, MdRAE, GMRAE) | Each [0, ∞) | `(0, 0, 0)` |
 <!-- metric-reference:end -->
 
 ### Bias metrics

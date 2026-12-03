@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 100
-- Completed: 100
+- Total registered metrics: 99
+- Completed: 99
 - Pending: 0
 
 ### Metrics by category
@@ -18,7 +18,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | diagnostic and decomposition | 11 | 11 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 22 | 20 |
-| normalized and relative error | 21 | 21 |
+| normalized and relative error | 20 | 20 |
 | percentage error | 5 | 5 |
 | trend and direction | 2 | 2 |
 
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 76 | Low |
+| `consistent` | 75 | Low |
 
 ## bias
 
@@ -130,7 +130,6 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`NMAEp`](#metric-nmaep) | Normalized Mean Absolute p-Error | `nmaep` | complete |
 | [`AIndex`](#metric-aindex) | A-Index | `a_index` | complete |
 | [`A20`](#metric-a20) | A20 Index | `a20_index` | complete |
-| [`RelAE`](#metric-relae) | Relative Absolute Errors | `relative_absolute_errors` | complete |
 
 ## percentage error
 
@@ -6165,71 +6164,4 @@ No public parameters.
 - `consistent`
   - Evidence: tests/test_event_scores.py checks a hand-computed table, the inclusive and exclusive threshold, dropped NaN pairs, each zero-denominator case, the argument checks, the perfect forecast, the ranking path and all_metrics.
   - Impact: The nine scores can be read against the definitions in Hogan and Mason (2012).
-  - Recommended future action: None.
-
-<a id="metric-relae"></a>
-### `RelAE` — Relative Absolute Errors
-
-- Registered method: `relative_absolute_errors`
-- Category: normalized and relative error
-- Return shape: 3-tuple (MRAE, MdRAE, GMRAE)
-- Implemented range: [0, infinity) for each, or NaN
-- Ideal value: (0, 0, 0)
-
-#### Implemented behavior
-
-- Formula: e_t = pred_t - obs_t, e*_t = F*_t - obs_t, r_t = e_t / e*_t. MRAE = mean(|r_t|), MdRAE = median(|r_t|), GMRAE = exp(mean(ln |r_t|)), which is 0 when any |r_t| is 0. With benchmark=None, F*_t = obs_{t-1} (random walk), so e*_t = obs_{t-1} - obs_t for t = 2..N and the first pair is dropped. With an array, F*_t = benchmark_t. If e*_t = 0 at any kept point, all three values are NaN.
-- Preprocessing:
-  - Convert both inputs to float arrays and require equal shapes.
-  - Drop every pair containing NaN or infinity, with a MetricWarning; raise ValueError when no finite pair remains.
-  - Align an array benchmark with the kept pairs by the shared helper that INE uses for its climatology. A single number, a wrong shape and a non-finite value at a kept pair raise ValueError.
-  - If the benchmark error is 0 at any kept point, return NaN for all three values with a MetricWarning that gives the count.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns (0, 0, 0), with a MetricWarning when the formula does not give it; an undefined result is NaN with one MetricWarning.
-- Dependencies:
-  - NumPy
-  - Bottleneck nanmean
-
-#### Parameters
-
-| Name | Default | Accepted types | Validation | Invalid behavior |
-| --- | --- | --- | --- | --- |
-| `benchmark` | `None` | None, array of numbers with the shape of the inputs or the same number of values flattened | None selects the random-walk benchmark. An array must be finite at every kept pair. It is given for the original inputs, before non-finite pairs are dropped. A single number is not accepted. | Raises ValueError for a single number, a wrong shape, a non-numeric or complex value, or a non-finite value at a kept pair. |
-
-#### Edge cases
-
-- NaN and infinity: Nonfinite pairs are removed with a MetricWarning. With benchmark=None, the warning adds that inner gaps make the time steps uneven.
-- Zero inputs or denominators: A zero benchmark error at any kept point gives NaN for all three values with a MetricWarning that gives the count of such points, because r_t is undefined there. The library neither drops those points nor replaces the error by a small number. A zero forecast error gives |r_t| = 0, so MRAE and MdRAE include the 0 and GMRAE is 0.
-- Negative inputs: Accepted.
-- Constant series: With benchmark=None, a constant observation series has a zero benchmark error at every point and returns NaN for all three values with a MetricWarning, except exact agreement, which returns (0, 0, 0) by rule.
-- No data after preprocessing: Construction raises ValueError. With benchmark=None, N < 2 returns NaN with a MetricWarning.
-
-#### Scientific basis
-
-- Canonical or reference definition: Relative errors r_t = e_t / e*_t, where e*_t is the error of a benchmark method, usually the random walk. MRAE, MdRAE and GMRAE summarize |r_t| by the mean, median and geometric mean (Hyndman and Koehler 2006, section 2.3).
-- References:
-  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Defines r_t, MRAE, MdRAE and GMRAE, and notes that e*_t can be small. Its tables print Undefined or infinity where e*_t = 0.
-  - [Error measures for generalizing about forecasting methods: empirical comparisons](https://doi.org/10.1016/0169-2070(92)90008-W) — Armstrong and Collopy (1992), primary. Supports: Recommend relative absolute errors, especially GMRAE and MdRAE.
-- Known variants:
-  - Hyndman and Koehler define e_t = obs_t - pred_t. The library uses pred_t - obs_t. |r_t| is the same.
-  - sktime (BSD-3) replaces a zero benchmark error by the machine epsilon. This library returns NaN.
-  - Armstrong and Collopy winsorize extreme ratios. This library does not.
-
-#### Characterization and tests
-
-- Ordinary case: Observations 10, 12, 11, 15, 14 and predictions 11, 13, 13, 14, 15 with the random-walk benchmark give |r_t| = 0.5, 2, 0.25, 1, so MRAE = 0.9375, MdRAE = 0.75 and GMRAE = sqrt(0.5). The values agree with sktime 1.2.0 to 2e-16 on random cases without a zero benchmark error.
-- Edge case: A constant observation series with benchmark=None has a zero benchmark error at every point, so the three values are NaN with a MetricWarning. A single number as benchmark raises ValueError.
-- Existing tests:
-  - tests/test_relative_absolute_errors.py::test_hand_computed_random_walk
-- Characterization tests:
-  - tests/test_relative_absolute_errors.py::test_array_benchmark
-  - tests/test_relative_absolute_errors.py::test_any_zero_benchmark_error_makes_all_three_nan
-  - tests/test_relative_absolute_errors.py::test_zero_forecast_error_gives_zero_gmrae
-  - tests/test_relative_absolute_errors.py::test_nan_pairs_with_array_benchmark_are_aligned
-  - tests/test_relative_absolute_errors.py::test_rank_with_a_fixed_benchmark_array_and_a_nan_observation
-
-#### Findings and recommended future action
-
-- `consistent`
-  - Evidence: tests/test_relative_absolute_errors.py checks a hand-computed example, an array benchmark, a zero benchmark error, a zero forecast error, NaN-pair alignment, the argument errors, the perfect forecast and the ranking path.
-  - Impact: The three values can be read against the definitions in Hyndman and Koehler (2006), section 2.3.
   - Recommended future action: None.

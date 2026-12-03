@@ -37,27 +37,21 @@ from .core import (
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
-# Metric arguments that hold one value per observation, by abbreviation.
-_PER_OBSERVATION_PARAMS = {"INE": "climatology", "RelAE": "benchmark"}
-
-
 def _align_climatology(metric_params, mask, bases):
-    """Slice the per-observation array arguments (INE climatology, RelAE benchmark) to the pairs kept by rank."""
-    for abbreviation, key in _PER_OBSERVATION_PARAMS.items():
-        if abbreviation not in bases:
-            continue
-        entry = (metric_params or {}).get(abbreviation)
-        values = None if not isinstance(entry, dict) else entry.get(key)
-        if values is None or np.ndim(values) == 0:
-            continue
-        values = np.asarray(values, dtype=float)
-        if values.size != mask.size:
-            raise ValueError(
-                f"{abbreviation} {key} has {values.size} values but there are {mask.size} observations; "
-                f"pass one {key} value per observation."
-            )
-        metric_params = {**metric_params, abbreviation: {**entry, key: values.ravel()[mask]}}
-    return metric_params
+    """Slice an array climatology of INE to the pairs kept by rank, so it stays aligned with them."""
+    if "INE" not in bases:
+        return metric_params
+    entry = (metric_params or {}).get("INE")
+    clim = None if not isinstance(entry, dict) else entry.get("climatology")
+    if clim is None or np.ndim(clim) == 0:
+        return metric_params
+    clim = np.asarray(clim, dtype=float)
+    if clim.size != mask.size:
+        raise ValueError(
+            f"INE climatology has {clim.size} values but there are {mask.size} observations; "
+            "pass one climatology value per observation."
+        )
+    return {**metric_params, "INE": {**entry, "climatology": clim.ravel()[mask]}}
 
 
 _METHODS = ("mean_rank", "topsis", "distance_to_perfect")

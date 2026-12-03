@@ -32,7 +32,6 @@ From `results/summary.json` (no library warnings):
 - G1: 60 of 60 cells pass, largest miss 0.
 - G2: 60 of 60 cells pass, largest miss 0. The library WASPAEF centres and scales each series to SD 1 and adds the mean gap in observation SD units.
 - G2-diag: 60 of 60 cells pass, largest miss 0.
-- K-M1 to K-M3, K-S1 to K-S5, K-E1 to K-E5, K-W2, K-W3 and K-W4 pass (16 of 17).
-- K-W1 fails. At delta = 3 the WASPAEF minimum is at lambda = 1.5 (rho -0.3) and 0.7 (rho 0.3 and 0.9), not 1.0. At delta 3 the curve is nearly flat: the minimum lies 0.009 to 0.023 below the value at lambda 1, against a bootstrap standard error of 0.035 to 0.058, so this design does not resolve where the minimum is. The rule compares the library WASPAEF with a statement Karpasitis et al. make about their own, differently computed WSPAEF.
+- K-M1 to K-M3, K-S1 to K-S5, K-E1 to K-E5 pass (13 of 13 Karpasitis rules).
 
 Rule definitions are in `docs/spatial-behaviour.md` and at the top of `run.py`.

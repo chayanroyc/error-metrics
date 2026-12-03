@@ -75,12 +75,10 @@ Karpasitis arm, behaviour rules. Each uses the median over the 200 realizations.
 | K-S4 | SPAEF decreases with rho (normal, delta 0, lambda 1) | qualitative |
 | K-S5 | SPAEF less bias-sensitive than MSPAEF: mean swing between delta 0 and 3 below 0.5 of MSPAEF's | qualitative |
 | K-E1 to K-E5 | the same five statements for Esp (K-E3 also requires skewed delta 3 argmin above 1 for every rho) | qualitative |
-| K-W1 | WASPAEF normal: argmin at lambda 1 for every rho and delta | qualitative |
-| K-W2 | WASPAEF skewed, delta 3: argmin below 1 for every rho | qualitative |
-| K-W3 | WASPAEF bias-sensitive (normal) | qualitative |
-| K-W4 | WASPAEF decreases with rho (normal, delta 0, lambda 1) | qualitative |
 
-MSPAEF has the same formula as the authors' code, so its rules are reproductions. The SPAEF, Esp and WASPAEF rules are qualitative because the library definitions differ from the authors' code. SPAEF here uses common histogram bins for both maps. WASPAEF here is the Gomez form, which Karpasitis et al. call WSPAEF and compute differently (see the `WASPAEF` docstring in `error_metrics/core.py`).
+MSPAEF has the same formula as the authors' code, so its rules are reproductions. The SPAEF and Esp rules are qualitative because the library definitions differ from the authors' code. SPAEF here uses common histogram bins for both maps.
+
+The Karpasitis arm has no WASPAEF rules: they compared the library WASPAEF, which follows Gomez et al. (2024), with statements Karpasitis et al. (2026) make about their own WSPAEF, which they compute differently, so they test nothing about the library. The experiment still computes WASPAEF on the Karpasitis maps and plots it.
 
 ## Results
 
@@ -94,10 +92,8 @@ Source: `experiments/spatial_behaviour/results/summary.json`. Python 3.10.8, num
 | K-M1, K-M2, K-M3 | pass | |
 | K-S1 to K-S5 | pass | |
 | K-E1 to K-E5 | pass | |
-| K-W1 | fail | at delta 3 the WASPAEF argmin is lambda 1.5 (rho -0.3) and 0.7 (rho 0.3 and 0.9) |
-| K-W2, K-W3, K-W4 | pass | K-W2 argmins at skewed delta 3: 0.7, 0.7, 0.3, 0.5 |
 
-Karpasitis rules: 16 of 17 pass. The failure is a WASPAEF rule.
+Karpasitis rules: 13 of 13 pass.
 
 ## Key finding: WASPAEF phi needs centring to reproduce Gomez Fig. 4
 
@@ -106,8 +102,6 @@ An earlier library version divided each series by its own SD without subtracting
 The paper's formula for phi does not state how the series are centred. One reading reproduces all 60 Fig. 4 readings: centre each series, scale it to SD 1 and keep the mean gap. The library now computes phi this way, with the mean gap in units of the observation SD, so the score has no units. The reference SD is 1 in the design, so the figures cannot tell raw units from observation SD units, and the observation SD is a choice made here. Adding the same constant to both maps, or multiplying both by the same positive constant, leaves WASPAEF unchanged. The readings have a precision of about +-0.05 and come from the figure, so the experiment does not show that this is the paper's method.
 
 G2-diag (`waspaef_figure_reading` in `run.py`, not library code) adds each series' own mean back in raw units. In the Gomez design it equals the library value, so G2 and G2-diag both pass.
-
-K-W1 compares the library WASPAEF with a statement that Karpasitis et al. (2026), Sect. 3.1, make about their own WSPAEF, which is computed differently. At delta 3 the measured minimum is not at lambda 1 for three of four rho values. At delta 3 the mean gap g is about 3, so phi is about 3 for every lambda and the curve is nearly flat. In the three failing cells the median at the minimum lies 0.009 to 0.023 below the median at lambda 1, and the bootstrap standard error of that difference (2000 resamples of the 200 realizations) is 0.035 to 0.058. Each lambda uses its own random fields, so the position of the minimum at delta 3 is not resolved by this design. K-W2 (skewed series, reference exp(x - mean x)) passes with minima below 1.
 
 ## Figures
 

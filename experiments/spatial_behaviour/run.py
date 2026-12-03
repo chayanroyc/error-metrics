@@ -145,10 +145,6 @@ def rules_karpasitis(st):
         a = argmin(kind, m, rho, d)
         return (f"{kind} {m} rho={rho} delta={d}: argmin={a}", a > 1.0)
 
-    def below(kind, m, rho, d):
-        a = argmin(kind, m, rho, d)
-        return (f"{kind} {m} rho={rho} delta={d}: argmin={a}", a < 1.0)
-
     def decreasing(kind, m, d):
         v = [med(kind, m, rho, d, 1.0) for rho in RHOS]
         return (f"{kind} {m} delta={d}: lam=1 over rho {RHOS} = {[round(x, 4) for x in v]}", all(a > b for a, b in zip(v, v[1:])))
@@ -173,7 +169,6 @@ def rules_karpasitis(st):
 
     rep = "reproduction (same formula as the authors' code)"
     lib = "library definition, qualitative only (bins differ from the authors' code)"
-    wlib = "library definition differs from the authors' WSPAEF, qualitative only"
     add("K-M1", f"MSPAEF min at 1 or near-plateau, normal and skewed, every rho and delta [{rep}]", [min_at_1(k, "MSPAEF", r, d, True) for k in K_KINDS for d in K_DELTAS for r in RHOS])
     add("K-M2", f"MSPAEF bias-sensitive, normal and skewed [{rep}]", bias_sens("normal", "MSPAEF") + bias_sens("skewed", "MSPAEF"))
     add("K-M3", f"MSPAEF decreases with rho, normal, every delta [{rep}]", [decreasing("normal", "MSPAEF", d) for d in K_DELTAS])
@@ -187,10 +182,6 @@ def rules_karpasitis(st):
     add("K-E3", f"Esp skewed delta=1 rho=0.9 above 1; skewed delta=3 above 1 every rho [{lib}]", [above("skewed", "Esp", 0.9, 1)] + [above("skewed", "Esp", r, 3) for r in RHOS])
     add("K-E4", f"Esp decreases with rho, normal delta=0 [{lib}]", [decreasing("normal", "Esp", 0)])
     add("K-E5", f"Esp less bias-sensitive than MSPAEF, normal [{lib}]", [less_sens("normal", "Esp")])
-    add("K-W1", f"WASPAEF normal min at 1 every rho and delta [{wlib}]", [min_at_1("normal", "WASPAEF", r, d) for d in K_DELTAS for r in RHOS])
-    add("K-W2", f"WASPAEF skewed delta=3 below 1 every rho [{wlib}]", [below("skewed", "WASPAEF", r, 3) for r in RHOS])
-    add("K-W3", f"WASPAEF bias-sensitive, normal [{wlib}]", bias_sens("normal", "WASPAEF"))
-    add("K-W4", f"WASPAEF decreases with rho, normal delta=0 [{wlib}]", [decreasing("normal", "WASPAEF", 0)])
     return R
 
 

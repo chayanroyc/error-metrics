@@ -871,7 +871,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
             "",
             "- Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.",
             "- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak-error metric: it scores the time offset at observed peaks, not peak magnitude.",
-            "- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.",
+            "- Per-point benchmark-relative errors: `RelAE` returns MRAE, MdRAE and GMRAE against a no-change or a user-given benchmark (Hyndman and Koehler 2006, section 2.3). It returns NaN where a benchmark error is 0, does not winsorize extreme ratios and has no squared form. `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.",
             "",
         ]
     )

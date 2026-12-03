@@ -1545,6 +1545,30 @@ TAXONOMY = {'A10': {'coupling': 'paired_point',
          'shares_engine_with': [],
          'note': 'Divides by N-p-1; default p=1 so N>=3. aggregation: sum of squares over N-p-1, '
                  'not a mean.'},
+ 'RelAE': {'coupling': 'sequential',
+           'aspect': 'accuracy',
+           'error_form': 'absolute',
+           'scaling': 'persistence_baseline',
+           'scaling_order': 'per_point',
+           'aggregation': 'not_applicable',
+           'swap_invariant': False,
+           'penalty_symmetric': True,
+           'properties': {'requires_nonnegative': False,
+                          'requires_positive': False,
+                          'requires_nonzero_obs': False,
+                          'requires_nonzero_mean': False,
+                          'requires_time_order': True,
+                          'min_n': 2,
+                          'outlier_sensitivity': 'high',
+                          'units': 'none',
+                          'output_shape': 'tuple'},
+           'shares_engine_with': [],
+           'note': 'Each error is divided by the no-change error at the same point before '
+                   'averaging (scaling_order per_point), unlike MASE and U2. coupling is '
+                   'sequential because the default benchmark uses time order; with a benchmark '
+                   'array the metric needs no time order. aggregation is not_applicable because '
+                   'the metric returns the mean, median and geometric mean together. A small '
+                   'benchmark error makes outlier_sensitivity high.'},
  'SBF': {'coupling': 'paired_pattern',
          'aspect': 'association',
          'error_form': 'moments',

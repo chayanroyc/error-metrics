@@ -24,7 +24,8 @@ REGISTRY = MetricRegistry.get_all_metrics()
 NOT_PROBED_COUPLING = {"univariate", "mixed", "sequential"}
 SEEDS = range(5)
 # Metrics that need an argument before they can run.
-PROBE_KWARGS = {"EventScores": {"threshold": 10.0}}
+# alpha is not 0.5, because the probes measure swap_invariant and penalty_symmetric.
+PROBE_KWARGS = {"EventScores": {"threshold": 10.0}, "PinballLoss": {"alpha": 0.9}}
 
 
 def _flatten(value):

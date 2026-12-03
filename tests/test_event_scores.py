@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning, rank
+from error_metrics.core import REQUIRED_PARAMS
 
 NAMES = ("FBI", "POD", "FAR", "POFD", "CSI", "ETS", "HSS", "PSS", "SEDI")
 
@@ -216,10 +217,10 @@ def test_all_metrics_skips_event_scores_without_a_threshold():
         warnings.simplefilter("ignore")
         without = m.all_metrics()
         with_other_params = m.all_metrics(params={"MAE": {}})
-        with_threshold = m.all_metrics(params={"EventScores": {"threshold": 5}})
+        with_threshold = m.all_metrics(params={"EventScores": {"threshold": 5}, "PinballLoss": {"alpha": 0.9}})
     assert "EventScores" not in without
     assert "EventScores" not in with_other_params
-    assert len(without) == len(MetricRegistry.get_all_metrics()) - 1
+    assert len(without) == len(MetricRegistry.get_all_metrics()) - len(REQUIRED_PARAMS)
     assert list(with_threshold) == list(MetricRegistry.get_all_metrics())
     assert with_threshold["EventScores"] == pytest.approx(m.event_scores(5.0))
 

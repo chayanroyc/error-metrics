@@ -24,6 +24,9 @@ EXCLUDED = {"MEAN", "MEDIAN", "STD", "IQR", "Gini"}  # no fixed ideal (see _BEST
 EXCLUDED.add("PeakTiming")
 # MSPAEF, SPAEF and Esp were also added after this experiment ran.
 EXCLUDED.update({"MSPAEF", "SPAEF", "Esp", "WASPAEF"})
+# EventScores and PinballLoss were also added after this experiment ran; each needs an argument
+# (threshold, alpha), so neither has a default call.
+EXCLUDED.update({"EventScores", "PinballLoss"})
 
 
 def metric_columns():

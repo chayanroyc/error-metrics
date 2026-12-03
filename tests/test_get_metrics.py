@@ -110,8 +110,8 @@ def test_all_metrics_accepts_params_and_round_factor(em):
         with pytest.warns(MetricWarning, match=re.escape(SUSE_NOTE)):
             result = em.all_metrics(round_factor=2, params={"NMAEp": {"p": 2.0}})
     assert result["NMAEp"] == round(em.nmaep(p=2.0), 2)
-    # EventScores needs a threshold, so all_metrics() skips it without an "EventScores" entry.
-    assert set(result) == set(MetricRegistry.get_all_metrics()) - {"EventScores"}
+    # Metrics in REQUIRED_PARAMS need an argument, so all_metrics() skips them without an entry.
+    assert set(result) == set(MetricRegistry.get_all_metrics()) - {"EventScores", "PinballLoss"}
 
 
 def test_bad_params_raise(em):

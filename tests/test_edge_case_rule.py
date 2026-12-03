@@ -84,7 +84,7 @@ def _expected(abbr, result):
 
 
 # Metrics that cannot run without an argument.
-REQUIRED_KWARGS = {"EventScores": {"threshold": 3.0}}
+REQUIRED_KWARGS = {"EventScores": {"threshold": 3.0}, "PinballLoss": {"alpha": 0.9}}
 
 
 def _call(abbr, em):

@@ -3083,6 +3083,32 @@
         "shares_engine_with": [],
         "note": "Each pair is classified as event or non-event against a threshold, and the counts form the scores. Swapping predictions and observations swaps b and c, so FBI becomes 1/FBI and POD exchanges with 1 - FAR. aspect accuracy follows FAC2, A10 and PCD, the other hit-rate metrics."
       }
+    },
+    "PinballLoss": {
+      "status": "complete",
+      "name": "Pinball Loss",
+      "method": "pinball_loss",
+      "category": "core error",
+      "output": {"return_shape": "scalar", "implemented_range": "[0, infinity)", "ideal_value": "0"},
+      "implemented_behavior": {"formula": "mean(alpha * max(obs - pred, 0) + (1 - alpha) * max(pred - obs, 0))", "preprocessing": ["Convert both inputs to float arrays and require equal shapes.", "Flatten inputs and drop every pair containing NaN or infinity.", "Raise ValueError when no finite pair remains.", "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes."], "dependencies": ["NumPy"]},
+      "parameters": [{"name": "alpha", "default": null, "accepted_types": ["finite real number strictly between 0 and 1"], "validation": "Required. None, bool, complex, non-finite values, values at or outside 0 and 1, and other types are rejected.", "invalid_behavior": "Raises ValueError."}],
+      "edge_cases": {"nan_and_infinity": "Nonfinite pairs are removed before evaluation.", "zero_inputs_or_denominators": "No denominator; exact agreement returns 0.", "negative_inputs": "Accepted because only the sign of the residual and its size are used.", "constant_series": "Defined as alpha or 1 - alpha times the absolute difference between constants.", "no_data_after_preprocessing": "ErrorMetrics construction raises ValueError before evaluation."},
+      "scientific_basis": {"canonical_definition": "The mean check (pinball) loss at quantile level alpha. It is a nonnegative loss minimized at zero, and its expected value is minimized by the alpha-quantile of the observation distribution.", "references": [{"type": "primary", "title": "Regression quantiles", "authors_or_organization": "Koenker and Bassett", "year": 1978, "url_or_doi": "https://doi.org/10.2307/1913643", "supports": "Origin of the check loss. Econometrica 46(1):33-50."}, {"type": "primary", "title": "Strictly proper scoring rules, prediction, and estimation", "authors_or_organization": "Gneiting and Raftery", "year": 2007, "url_or_doi": "https://doi.org/10.1198/016214506000001437", "supports": "Sect. 6.1, Eq. (41) and Theorem 6 give the pinball loss for alpha in (0, 1)."}, {"type": "primary", "title": "Making and evaluating point forecasts", "authors_or_organization": "Gneiting", "year": 2011, "url_or_doi": "https://doi.org/10.1198/jasa.2011.r10138", "supports": "Theorem 9: the pinball loss is consistent for the alpha-quantile."}, {"type": "authoritative", "title": "mean_pinball_loss", "authors_or_organization": "scikit-learn maintainers", "year": "unknown", "url_or_doi": "https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_pinball_loss.html", "supports": "Cross-check implementation of the mean pinball loss (BSD-3-Clause)."}], "known_variants": ["Also called quantile loss, check loss and tick loss.", "alpha = 0.5 gives MAE / 2.", "PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE."]},
+      "verification": {"existing_tests": ["tests/test_pinball_loss.py::test_direction"], "characterization_tests": ["tests/test_pinball_loss.py::test_matches_scikit_learn", "tests/test_pinball_loss.py::test_best_constant_is_the_quantile"], "ordinary_case": "For prediction 0, observation 1 and alpha = 0.9 the loss is 0.9. With the two swapped it is 0.1.", "edge_case": "Exact agreement returns 0; an alpha outside (0, 1) raises ValueError."},
+      "findings": [{"type": "consistent", "evidence": "tests/test_pinball_loss.py checks the direction of the weights, the MAE identities, the best constant, scikit-learn on 200 random cases, the argument checks, dropped NaN pairs, all_metrics and the ranking path.", "impact": "The loss can be read against Koenker and Bassett (1978) and Gneiting and Raftery (2007).", "recommended_future_action": "None."}],
+      "taxonomy": {
+        "coupling": "paired_point",
+        "aspect": "accuracy",
+        "error_form": "absolute",
+        "scaling": "none",
+        "scaling_order": "not_applicable",
+        "aggregation": "mean",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {"requires_nonnegative": false, "requires_positive": false, "requires_nonzero_obs": false, "requires_nonzero_mean": false, "requires_time_order": false, "min_n": 1, "outlier_sensitivity": "moderate", "units": "data", "output_shape": "scalar"},
+        "shares_engine_with": [],
+        "note": "Weights under-prediction by alpha and over-prediction by 1 - alpha; alpha 0.5 gives MAE/2."
+      }
     }
   }
 }

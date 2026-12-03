@@ -19,7 +19,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 
 ## All metrics by aspect
 
-### Accuracy (38)
+### Accuracy (39)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -61,6 +61,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 | [`AIndex`](metric-audit.md#metric-aindex) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | [`A20`](metric-audit.md#metric-a20) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | [`EventScores`](metric-audit.md#metric-eventscores) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
+| [`PinballLoss`](metric-audit.md#metric-pinballloss) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | no | no |
 
 ### Bias (11)
 

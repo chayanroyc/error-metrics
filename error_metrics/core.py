@@ -127,6 +127,11 @@ def _reject_complex(value, name: str) -> None:
         raise _ArgumentError(f"{name} must be a real number, not a complex number")
 
 
+# Metrics that cannot run without an argument: abbreviation -> required keyword names.
+# all_metrics() skips them unless params has an entry for them.
+REQUIRED_PARAMS = {"EventScores": ("threshold",), "PinballLoss": ("alpha",)}
+
+
 _SPATIAL_TOO_EXTREME = ("the ratio of the standard deviations (or of the coefficients of variation) is too extreme "
                      "to store the score as a float")
 _SKILL_TOO_NEGATIVE = "the skill score is below about -1e308, too large to store as a float"
@@ -276,6 +281,7 @@ _BEST_VALUES = {
     "WASPAEF": (0.0, 1.0, 1.0, 0.0),
     "INE": (0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
     "EventScores": (1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+    "PinballLoss": 0.0,
 }
 # Metrics whose best value is all zeros with one more entry than their n_bins
 # argument (the total plus one share per bin). _BEST_VALUES holds the default
@@ -3563,6 +3569,24 @@ class ErrorMetrics:
         return total * scale, ie * scale, ne * scale, fi, acc, ratio
 
     @staticmethod
+    def _pinball_alpha(alpha) -> float:
+        """Validate the quantile level of the pinball loss."""
+        message = "alpha must be a finite real number strictly between 0 and 1"
+        if alpha is None:
+            raise _ArgumentError(message + "; None is not accepted.")
+        _reject_complex(alpha, "alpha")
+        if isinstance(alpha, (bool, np.bool_)) \
+                or not isinstance(alpha, (numbers.Real, decimal.Decimal)):
+            raise _ArgumentError(message)
+        try:
+            value = float(alpha)
+        except (TypeError, ValueError, OverflowError):
+            raise _ArgumentError(message) from None
+        if not np.isfinite(value) or not 0.0 < value < 1.0:
+            raise _ArgumentError(message)
+        return value
+
+    @staticmethod
     def _event_arguments(threshold, inclusive) -> Tuple[float, bool]:
         """Validate the threshold and inclusive arguments of the event scores."""
         message = "threshold must be a finite real number in the units of the data"
@@ -3661,6 +3685,29 @@ class ErrorMetrics:
         raise _Undefined("some parts have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
             c[0].upper() + c[1:] for c in causes), value=value)
 
+    @MetricRegistry.register("Pinball Loss", "PinballLoss", "Mean pinball (quantile) loss at quantile level alpha")
+    def pinball_loss(self, alpha=None) -> float:
+        """Mean pinball loss (PinballLoss).
+
+        Weights an under-prediction by alpha and an over-prediction by 1 - alpha, then averages. It is the score of a forecast of the alpha-quantile.
+
+        Formula: mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)), with o the observation and p the prediction. Under-prediction (p < o) costs alpha per unit and over-prediction (p > o) costs 1 - alpha per unit.
+        Returns: one float. Best value: 0. Units: same as the data.
+        Range: [0, inf).
+        Arguments: alpha is required and is a finite real number strictly between 0 and 1. None, bool, complex, non-finite values, values at or outside 0 and 1, and other types raise ValueError. all_metrics() skips PinballLoss unless params has a "PinballLoss" entry that supplies alpha, for example params={"PinballLoss": {"alpha": 0.9}}.
+        Names: also called quantile loss, check loss and tick loss.
+        Notes: alpha = 0.5 gives MAE / 2. PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE. Swapping predictions and observations gives PinballLoss(1 - alpha). The constant prediction that minimises it is an alpha-quantile of the observations.
+
+        References:
+            Koenker, R. and Bassett, G. (1978). Regression quantiles. Econometrica 46(1):33-50 (origin of the check loss). https://doi.org/10.2307/1913643
+            Gneiting, T. and Raftery, A. E. (2007). Strictly proper scoring rules, prediction, and estimation. JASA 102(477):359-378, Sect. 6.1, Eq. (41), Theorem 6 (alpha in (0, 1)). https://doi.org/10.1198/016214506000001437
+            Gneiting, T. (2011). Making and evaluating point forecasts. JASA 106(494):746-762, Theorem 9. https://doi.org/10.1198/jasa.2011.r10138
+            Cross-check implementation: scikit-learn sklearn.metrics.mean_pinball_loss (BSD-3-Clause). https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_pinball_loss.html
+        """
+        level = self._pinball_alpha(alpha)
+        diff = self.diff  # prediction - observation
+        return _mean(np.where(diff < 0, -level * diff, (1.0 - level) * diff))
+
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
         """
@@ -3750,9 +3797,11 @@ class ErrorMetrics:
         """
         Calculate all available metrics.
 
-        EventScores needs a threshold, so it is skipped unless params has an
-        "EventScores" entry, for example params={"EventScores": {"threshold": 5}}.
-        An entry without a valid threshold raises ValueError.
+        Metrics in REQUIRED_PARAMS need an argument (EventScores needs a
+        threshold, PinballLoss needs alpha), so each is skipped unless params has
+        an entry for it, for example params={"EventScores": {"threshold": 5},
+        "PinballLoss": {"alpha": 0.9}}. An entry without a valid argument raises
+        ValueError.
 
         Args:
             round_factor: None for full precision, or an int >= 0
@@ -3762,8 +3811,7 @@ class ErrorMetrics:
             Dictionary of all metric abbreviations and their values
         """
         names = list(MetricRegistry.get_all_metrics().keys())
-        if "EventScores" not in (params or {}):
-            names.remove("EventScores")
+        names = [n for n in names if n not in REQUIRED_PARAMS or n in (params or {})]
         return self.get_metrics(names, round_factor, params)
 
     def print_abbreviations(self, verbose: bool = False) -> None:

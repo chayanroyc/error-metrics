@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 99
-- Completed: 99
+- Total registered metrics: 100
+- Completed: 100
 - Pending: 0
 
 ### Metrics by category
@@ -13,7 +13,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | Category | Metrics | Findings |
 | --- | ---: | ---: |
 | bias | 8 | 9 |
-| core error | 9 | 10 |
+| core error | 10 | 11 |
 | correlation and agreement | 11 | 11 |
 | diagnostic and decomposition | 11 | 11 |
 | distribution and statistical comparison | 11 | 10 |
@@ -34,7 +34,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | `duplicate-or-overlap` | 2 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 0 | Low |
-| `consistent` | 75 | Low |
+| `consistent` | 76 | Low |
 
 ## bias
 
@@ -62,6 +62,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 | [`CRPS`](#metric-crps) | Continuous Ranked Probability Score | `continuous_ranked_probability_score` | complete |
 | [`CRMSE`](#metric-crmse) | Centered Root Mean Square | `centered_root_mean_square` | complete |
 | [`MSLE`](#metric-msle) | Mean Squared Logarithmic Error | `mean_squared_logarithmic_error` | complete |
+| [`PinballLoss`](#metric-pinballloss) | Pinball Loss | `pinball_loss` | complete |
 
 ## correlation and agreement
 
@@ -6164,4 +6165,68 @@ No public parameters.
 - `consistent`
   - Evidence: tests/test_event_scores.py checks a hand-computed table, the inclusive and exclusive threshold, dropped NaN pairs, each zero-denominator case, the argument checks, the perfect forecast, the ranking path and all_metrics.
   - Impact: The nine scores can be read against the definitions in Hogan and Mason (2012).
+  - Recommended future action: None.
+
+<a id="metric-pinballloss"></a>
+### `PinballLoss` — Pinball Loss
+
+- Registered method: `pinball_loss`
+- Category: core error
+- Return shape: scalar
+- Implemented range: [0, infinity)
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: mean(alpha * max(obs - pred, 0) + (1 - alpha) * max(pred - obs, 0))
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `alpha` | `None` | finite real number strictly between 0 and 1 | Required. None, bool, complex, non-finite values, values at or outside 0 and 1, and other types are rejected. | Raises ValueError. |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- Zero inputs or denominators: No denominator; exact agreement returns 0.
+- Negative inputs: Accepted because only the sign of the residual and its size are used.
+- Constant series: Defined as alpha or 1 - alpha times the absolute difference between constants.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The mean check (pinball) loss at quantile level alpha. It is a nonnegative loss minimized at zero, and its expected value is minimized by the alpha-quantile of the observation distribution.
+- References:
+  - [Regression quantiles](https://doi.org/10.2307/1913643) — Koenker and Bassett (1978), primary. Supports: Origin of the check loss. Econometrica 46(1):33-50.
+  - [Strictly proper scoring rules, prediction, and estimation](https://doi.org/10.1198/016214506000001437) — Gneiting and Raftery (2007), primary. Supports: Sect. 6.1, Eq. (41) and Theorem 6 give the pinball loss for alpha in (0, 1).
+  - [Making and evaluating point forecasts](https://doi.org/10.1198/jasa.2011.r10138) — Gneiting (2011), primary. Supports: Theorem 9: the pinball loss is consistent for the alpha-quantile.
+  - [mean_pinball_loss](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_pinball_loss.html) — scikit-learn maintainers (unknown), authoritative. Supports: Cross-check implementation of the mean pinball loss (BSD-3-Clause).
+- Known variants:
+  - Also called quantile loss, check loss and tick loss.
+  - alpha = 0.5 gives MAE / 2.
+  - PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE.
+
+#### Characterization and tests
+
+- Ordinary case: For prediction 0, observation 1 and alpha = 0.9 the loss is 0.9. With the two swapped it is 0.1.
+- Edge case: Exact agreement returns 0; an alpha outside (0, 1) raises ValueError.
+- Existing tests:
+  - tests/test_pinball_loss.py::test_direction
+- Characterization tests:
+  - tests/test_pinball_loss.py::test_matches_scikit_learn
+  - tests/test_pinball_loss.py::test_best_constant_is_the_quantile
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: tests/test_pinball_loss.py checks the direction of the weights, the MAE identities, the best constant, scikit-learn on 200 random cases, the argument checks, dropped NaN pairs, all_metrics and the ranking path.
+  - Impact: The loss can be read against Koenker and Bassett (1978) and Gneiting and Raftery (2007).
   - Recommended future action: None.

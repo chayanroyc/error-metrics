@@ -1,6 +1,6 @@
 """Run the spatial_behaviour experiment and apply the pass rules.
 
-Pass rules are the constants and rule functions below, fixed before the first run. Run from this folder:  python run.py
+Pass rules are the constants and rule functions below. G1 and G2 were set after a scratch run on a few Gomez cells; the Karpasitis rules were set before any Karpasitis run. Run from this folder:  python run.py
 Writes results/raw.csv (not in git), results/summary.json and figures in docs/figures/.
 """
 

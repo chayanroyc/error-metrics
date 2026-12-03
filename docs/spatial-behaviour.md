@@ -148,7 +148,8 @@ Karpasitis arm.
 - All four scores receive flattened maps. Grid position does not enter them. Applying the same permutation to the cells of both maps leaves all four scores unchanged (`tests/test_spatial_behaviour_recipes.py`).
 - The Matérn smoothness changes only the sampling noise of the sample correlation, SD ratio and histogram shape. The experiment therefore tests the three dials (rho, lambda, delta) and the distribution shape, not spatial structure.
 - Figure readings are made by eye, with a precision of about 0.05. The readings are in `paper_readings.json`.
-- The disturbed transform exp(1 + 0.5 x') is a reading of the Gomez text.
+- The disturbed transform exp(1 + 0.5 x') is a reading of the Gomez text, and the figures do not confirm it. In Gomez Fig. 2 the disturbed and undisturbed markers overlap. Here the disturbed SPAEF median sits 0.002 to 0.025 above the normal one.
+- G1 and G2 are not blind tests. A scratch run on a few Gomez cells showed SPAEF matching Fig. 2 and WASPAEF missing Fig. 4 before the two rules and their 0.05 margin were set. The Karpasitis rules were set before any Karpasitis run.
 - The Karpasitis skewed branch follows the authors' code, which differs from their Eq. 15.
 - The SPAEF, Esp and WASPAEF rules on the Karpasitis arm are qualitative because the library definitions differ from the authors' code.
 - Gomez rho, lambda and delta hold exactly per repeat. Karpasitis rho and lambda hold in expectation.

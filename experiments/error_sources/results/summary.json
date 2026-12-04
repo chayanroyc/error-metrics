@@ -6,18 +6,18 @@
  "failed": [
   [
    "saturation_q0.3",
-   "each wrong part <= 10%"
+   "each wrong component <= 10%"
   ]
  ],
  "cases": {
   "lag_1": {
    "kind": "single",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 1,
    "mean_shares": {
-    "displacement": 1.0,
+    "timing": 1.0,
     "bias": 0.0,
     "amplitude": 0.0,
     "nonlinearity": 0.0,
@@ -25,17 +25,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 0.00e+00"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.000"
     },
@@ -53,11 +53,11 @@
   "lag_2": {
    "kind": "single",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 2,
    "mean_shares": {
-    "displacement": 1.0,
+    "timing": 1.0,
     "bias": 0.0,
     "amplitude": 0.0,
     "nonlinearity": 0.0,
@@ -65,17 +65,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 0.00e+00"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.000"
     },
@@ -93,11 +93,11 @@
   "lag_4": {
    "kind": "single",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 4,
    "mean_shares": {
-    "displacement": 1.0,
+    "timing": 1.0,
     "bias": 0.0,
     "amplitude": 0.0,
     "nonlinearity": 0.0,
@@ -105,17 +105,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 0.00e+00"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.000"
     },
@@ -137,7 +137,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.9999999999999991,
     "amplitude": 1.9669523601319333e-31,
     "nonlinearity": 0.0,
@@ -145,17 +145,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 8.14e-15"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst random 0.000"
     },
@@ -177,7 +177,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.9999999999999993,
     "amplitude": 4.961411821203893e-32,
     "nonlinearity": 0.0,
@@ -185,17 +185,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.16e-15"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst random 0.000"
     },
@@ -217,7 +217,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.9999999999999998,
     "amplitude": 1.1143945854987322e-32,
     "nonlinearity": 0.0,
@@ -225,17 +225,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.17e-15"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst random 0.000"
     },
@@ -257,7 +257,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 3.685832129030557e-05,
     "amplitude": 0.9999631416787098,
     "nonlinearity": 0.0,
@@ -265,17 +265,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 1.32e-15"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.000"
     },
@@ -297,7 +297,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 3.685832129030743e-05,
     "amplitude": 0.9999631416787096,
     "nonlinearity": 0.0,
@@ -305,17 +305,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 1.76e-15"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.000"
     },
@@ -337,7 +337,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 3.685832129029678e-05,
     "amplitude": 0.99996314167871,
     "nonlinearity": 0.0,
@@ -345,17 +345,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.36e-15"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.000"
     },
@@ -377,7 +377,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 3.6901525059242935e-05,
     "amplitude": 0.039528992417529926,
     "nonlinearity": 0.9598671582450707,
@@ -385,17 +385,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 4.26e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.960"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst amplitude 0.040"
     },
@@ -417,7 +417,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 3.564800434365828e-05,
     "amplitude": 0.07592342893066004,
     "nonlinearity": 0.923561355659514,
@@ -425,17 +425,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 4.50e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.924"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst amplitude 0.076"
     },
@@ -457,7 +457,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 4.3996816684402305e-05,
     "amplitude": 0.1304609043879184,
     "nonlinearity": 0.8691908090106562,
@@ -465,17 +465,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.89e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.869"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": false,
      "value": "worst amplitude 0.130"
     },
@@ -497,7 +497,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0009144716380096035,
     "amplitude": 0.0006945508953435102,
     "nonlinearity": 0.0,
@@ -505,17 +505,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 4.30e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.998"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.001"
     },
@@ -542,7 +542,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0009144716380096133,
     "amplitude": 0.000694550895343515,
     "nonlinearity": 0.0,
@@ -550,17 +550,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.14e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.998"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.001"
     },
@@ -587,7 +587,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.000914471638009605,
     "amplitude": 0.000694550895343513,
     "nonlinearity": 0.0,
@@ -595,17 +595,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.79e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.998"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.001"
     },
@@ -632,7 +632,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0005231619766658686,
     "amplitude": 0.0004597484292125243,
     "nonlinearity": 0.0,
@@ -640,17 +640,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.15e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.999"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.001"
     },
@@ -677,7 +677,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.000523161976665866,
     "amplitude": 0.00045974842921252636,
     "nonlinearity": 5.814318486128251e-07,
@@ -685,17 +685,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.77e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.999"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.001"
     },
@@ -722,7 +722,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0005231619766658705,
     "amplitude": 0.0004597484292125256,
     "nonlinearity": 0.00010257950103266162,
@@ -730,17 +730,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.15e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.999"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst bias 0.001"
     },
@@ -763,12 +763,12 @@
   "pair_lag2_bias": {
    "kind": "pair",
    "expected": [
-    "displacement",
+    "timing",
     "bias"
    ],
    "injected_lag": 2,
    "mean_shares": {
-    "displacement": 0.48850405749938125,
+    "timing": 0.48850405749938125,
     "bias": 0.5114959425006185,
     "amplitude": 2.5835695888371303e-32,
     "nonlinearity": 0.0,
@@ -776,22 +776,22 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 1.61e-15"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each expected part >= 10%",
+     "rule": "each expected component >= 10%",
      "passed": true,
      "value": "smallest 0.489"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst random 0.000"
     },
@@ -814,7 +814,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 3.756063311384125e-05,
     "amplitude": 0.3653403134062722,
     "nonlinearity": 0.6342906476408837,
@@ -822,22 +822,22 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 7.39e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "1.000"
     },
     {
-     "rule": "each expected part >= 10%",
+     "rule": "each expected component >= 10%",
      "passed": true,
      "value": "smallest 0.365"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst random 0.000"
     },
@@ -859,7 +859,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0006127537209227672,
     "amplitude": 0.0008061210183453909,
     "nonlinearity": 0.0,
@@ -867,17 +867,17 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.72e-16"
     },
     {
-     "rule": "expected parts >= 80%",
+     "rule": "expected components >= 80%",
      "passed": true,
      "value": "0.999"
     },
     {
-     "rule": "each wrong part <= 10%",
+     "rule": "each wrong component <= 10%",
      "passed": true,
      "value": "worst amplitude 0.001"
     },
@@ -904,7 +904,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0028932461258558305,
     "amplitude": 0.0017806226493844017,
     "nonlinearity": 0.0,
@@ -912,12 +912,12 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.71e-16"
     },
     {
-     "rule": "non-linearity share <= 2%",
+     "rule": "nonlinearity share <= 2%",
      "passed": true,
      "value": "0.0000"
     },
@@ -944,7 +944,7 @@
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0005740826349996877,
     "amplitude": 0.0006783019682061233,
     "nonlinearity": 0.0,
@@ -952,12 +952,12 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.91e-16"
     },
     {
-     "rule": "non-linearity share <= 5%",
+     "rule": "nonlinearity share <= 5%",
      "passed": true,
      "value": "0.0000"
     }
@@ -970,11 +970,11 @@
   "trap_trend_lag": {
    "kind": "trap",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 2,
    "mean_shares": {
-    "displacement": 1.0,
+    "timing": 1.0,
     "bias": 0.0,
     "amplitude": 0.0,
     "nonlinearity": 0.0,
@@ -982,7 +982,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 0.00e+00"
     },
@@ -992,7 +992,7 @@
      "value": "20 of 20"
     },
     {
-     "rule": "displacement share >= 80%",
+     "rule": "timing share >= 80%",
      "passed": true,
      "value": "1.000"
     },
@@ -1010,11 +1010,11 @@
   "trap_lag_changes_sign": {
    "kind": "trap",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 4.830332065820604e-05,
     "amplitude": 0.06036240713380668,
     "nonlinearity": 0.0,
@@ -1022,7 +1022,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.94e-16"
     },
@@ -1042,7 +1042,7 @@
    "expected": [],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.002458033846411336,
     "amplitude": 0.1804285071579638,
     "nonlinearity": 0.02074976769478653,
@@ -1050,7 +1050,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.46e-16"
     },
@@ -1070,7 +1070,7 @@
    "expected": [],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.27167062077379195,
+    "timing": 0.27167062077379195,
     "bias": 0.0009294567716766312,
     "amplitude": 0.34037094350961805,
     "nonlinearity": 0.005654930526951938,
@@ -1078,7 +1078,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 3.28e-16"
     },
@@ -1109,7 +1109,7 @@
    "expected": [],
    "injected_lag": null,
    "mean_shares": {
-    "displacement": 0.0,
+    "timing": 0.0,
     "bias": 0.0003069401699518335,
     "amplitude": 0.4998355323978035,
     "nonlinearity": 9.097602763597268e-05,
@@ -1117,7 +1117,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 4.13e-16"
     },
@@ -1135,11 +1135,11 @@
   "noisy_lag2_0.25": {
    "kind": "trap",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 2,
    "mean_shares": {
-    "displacement": 0.7954149294443287,
+    "timing": 0.7954149294443287,
     "bias": 0.00010091690760817866,
     "amplitude": 8.265983672401136e-05,
     "nonlinearity": 0.0,
@@ -1147,7 +1147,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 1.30e-16"
     },
@@ -1165,11 +1165,11 @@
   "noisy_lag2_0.5": {
    "kind": "trap",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 2,
    "mean_shares": {
-    "displacement": 0.4956637441069156,
+    "timing": 0.4956637441069156,
     "bias": 0.00025349673549937747,
     "amplitude": 0.00020665320531047625,
     "nonlinearity": 0.0,
@@ -1177,7 +1177,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.68e-16"
     },
@@ -1195,11 +1195,11 @@
   "noisy_lag2_1.0": {
    "kind": "trap",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 2,
    "mean_shares": {
-    "displacement": 0.20015419684423255,
+    "timing": 0.20015419684423255,
     "bias": 0.00040995502613829887,
     "amplitude": 0.00033398813733193685,
     "nonlinearity": 0.0,
@@ -1207,7 +1207,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.57e-16"
     },
@@ -1225,11 +1225,11 @@
   "trap_short_n100": {
    "kind": "trap",
    "expected": [
-    "displacement"
+    "timing"
    ],
    "injected_lag": 2,
    "mean_shares": {
-    "displacement": 0.864036731486407,
+    "timing": 0.864036731486407,
     "bias": 0.001222562598240168,
     "amplitude": 0.001826471839590443,
     "nonlinearity": 0.0,
@@ -1237,7 +1237,7 @@
    },
    "rules": [
     {
-     "rule": "parts sum to MSE",
+     "rule": "components sum to MSE",
      "passed": true,
      "value": "max relative error 2.95e-16"
     },

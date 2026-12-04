@@ -11,7 +11,7 @@ import numpy as np
 N_HOURLY = 24 * 60  # 60 days
 MAX_LAG = 8
 N_SEEDS = 20
-COMPONENTS = ("displacement", "bias", "amplitude", "nonlinearity", "random")
+COMPONENTS = ("timing", "bias", "amplitude", "nonlinearity", "random")
 
 
 def diurnal_phase_of(seed: int) -> float:
@@ -76,7 +76,7 @@ def _cases():
         cases[name] = dict(kind=kind, expect=tuple(expect), build=build, lag=lag, n=n, **extra)
 
     for k in (1, 2, 4):
-        add(f"lag_{k}", "single", ["displacement"], lambda o, r, s, k=k: delay(o, k), lag=k)
+        add(f"lag_{k}", "single", ["timing"], lambda o, r, s, k=k: delay(o, k), lag=k)
     for size in (0.25, 0.5, 1.0):
         add(f"bias_{size}", "single", ["bias"], lambda o, r, s, z=size: o + z * s)
     for slope in (0.6, 0.8, 1.2):
@@ -88,7 +88,7 @@ def _cases():
     for size in (0.25, 0.5, 1.0):
         add(f"noise_{size}", "single", ["random"], lambda o, r, s, z=size: o + r.normal(0, z * s, o.size), outlier="normal")
     # pairs
-    add("pair_lag2_bias", "pair", ["displacement", "bias"], lambda o, r, s: delay(o, 2) + 0.5 * s, lag=2)
+    add("pair_lag2_bias", "pair", ["timing", "bias"], lambda o, r, s: delay(o, 2) + 0.5 * s, lag=2)
     add("pair_slope_saturation", "pair", ["amplitude", "nonlinearity"],
         lambda o, r, s: o.mean() + 0.8 * (saturate(o, 0.45) - o.mean()))
     add("pair_spikes_noise", "pair", ["random"], lambda o, r, s: o + r.normal(0, 0.3 * s, o.size) + t_noise(r, o.size, 0.3 * s),
@@ -109,7 +109,7 @@ def _cases():
     def trend_lag(o, r, s):
         return delay(o, 2)
 
-    add("trap_trend_lag", "trap", ["displacement"], trend_lag, lag=2, trap="trend_lag", trend=0.02)
+    add("trap_trend_lag", "trap", ["timing"], trend_lag, lag=2, trap="trend_lag", trend=0.02)
 
     def lag_flip(o, r, s):
         p = np.empty_like(o)
@@ -118,7 +118,7 @@ def _cases():
         p[h:] = np.concatenate((o[2:], [o[-1], o[-1]]))[h:]  # model early by 2 in the second half
         return p
 
-    add("trap_lag_changes_sign", "trap", ["displacement"], lag_flip, trap="lag_flip")
+    add("trap_lag_changes_sign", "trap", ["timing"], lag_flip, trap="lag_flip")
     # unrelated predictions
     # Unrelated smooth predictions: same diurnal cycle as the observations (same phase and amplitude);
     # synoptic and AR(1) components are independent draws.
@@ -130,9 +130,9 @@ def _cases():
     add("trap_unrelated_white", "trap", [], lambda o, r, s: r.normal(o.mean(), o.std(), o.size), trap="unrelated")
     # true 2-step lag plus white noise
     for z in (0.25, 0.5, 1.0):
-        add(f"noisy_lag2_{z}", "trap", ["displacement"], lambda o, r, s, z=z: delay(o, 2) + r.normal(0, z * s, o.size),
+        add(f"noisy_lag2_{z}", "trap", ["timing"], lambda o, r, s, z=z: delay(o, 2) + r.normal(0, z * s, o.size),
             lag=2, trap="noisy_lag", report_only=(z == 1.0))
-    add("trap_short_n100", "trap", ["displacement"], lambda o, r, s: delay(o, 2) + r.normal(0, 0.2 * s, o.size),
+    add("trap_short_n100", "trap", ["timing"], lambda o, r, s: delay(o, 2) + r.normal(0, 0.2 * s, o.size),
         lag=2, n=100, trap="short")
     return cases
 

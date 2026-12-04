@@ -419,7 +419,7 @@ The `method` argument takes `"mean_rank"` (default), `"topsis"`, or `"distance_t
 
 ## Where does the error come from?
 
-`error_sources` splits the mean squared error (MSE) of one prediction series into five components that add up to the MSE. The components are timing, bias, amplitude, non-linearity, and random. It also reports whether a few large errors dominate. To test for a time shift, give `max_lag`, the largest shift to test in time steps. For data without a time order, leave `max_lag` out.
+`error_sources` splits the mean squared error (MSE) of one prediction series into five components that add up to the MSE. The components are timing, bias, amplitude, nonlinearity, and random. It also reports whether a few large errors dominate. To test for a time shift, give `max_lag`, the largest shift to test in time steps. For data without a time order, leave `max_lag` out.
 
 The example builds 60 days of hourly values with a daily cycle, similar to surface ozone in ppb, and a fake model with four known errors: it is 2 hours late, its daily range is 24 ppb instead of the observed 30 ppb, its mean is 2 ppb too low, and random noise is added. The printout below shows that `error_sources` finds each one.
 
@@ -430,18 +430,18 @@ from error_metrics import error_sources
 rng = np.random.default_rng(1)
 t = np.arange(24 * 60)                                                     # 60 days of hourly steps
 obs = 40 + 15 * np.sin(2 * np.pi * t / 24) + rng.normal(0, 2, t.size)    # observations
-pred = 6 + 0.8 * np.roll(obs, 2) + rng.normal(0, 2, t.size)              # 2 h late, too flat, noisy
+pred = 6 + 0.8 * np.roll(obs, 2) + rng.normal(0, 2, t.size)              # 2 h late, range 24 not 30 ppb, mean 2 ppb low, noisy
 print(error_sources(obs, pred, max_lag=6, time_step="1 h", seed=0))
 ```
 
 ```text
 ErrorSourcesResult(MSE 42.7 in squared data units, 1428 points)
-  timing:        model 2 h late (bootstrap range 2 h); removes 72% of the error
-  bias:          -1.94 (model low); 9%
-  amplitude:     slope 0.80 (model too flat, varies too little); 11%
-  non-linearity: 0%
-  random:        9%
-  outliers:      RMSE/MAE 1.25 (normal noise gives 1.25): errors look like ordinary noise (indicator, not a component of the sum)
+  timing:       model 2 h late (bootstrap range 2 h); removes 72% of the error
+  bias:         -1.94 (model low); 9%
+  amplitude:    slope 0.80; 11%
+  nonlinearity: 0%
+  random:       9%
+  outliers:     RMSE/MAE 1.25 (normal noise gives 1.25): errors look like ordinary noise (indicator, not a component of the sum)
   3 note(s): see .notes
 ```
 
@@ -450,11 +450,11 @@ To read the printout, note that each component line ends with its share of the M
 - `timing` gives the shift that fits best. Here the model is 2 hours late, and shifting it back by 2 hours removes 72 percent of the MSE. The bootstrap range shows how sure the shift is. If the range includes 0, the line says "can't tell if there is a timing shift", and the split uses no shift.
 - `bias` is the mean prediction minus the mean observation, after the shift. Here the model is 1.94 ppb too low on average.
 - `amplitude` is the slope of a straight line fitted to the predictions against the observations. A slope of 0.80 means that when the observations rise by 10 ppb, the predictions rise by 8 ppb.
-- `non-linearity` is the component that a curve explains better than a straight line. The model is linear here, so the component is 0 percent. `random` is the rest.
+- `nonlinearity` is the component that a curve explains better than a straight line. The model is linear here, so the component is 0 percent. `random` is the rest.
 - `outliers` compares the RMSE with the MAE of the error that is left. For normally distributed errors this ratio is 1.25. A larger ratio means that a few large errors dominate. This line is not a component of the sum.
 - The first and last 6 points serve only as partners for the shifted series, so 1428 of the 1440 points remain.
 
-`error_sources` assumes equal time steps and observations that are much more accurate than the model. The options `n_boot` (default 500), `block_length`, and `seed` control the bootstrap, and `n_boot=0` skips it. The timing, bias, and amplitude steps follow published methods. The non-linearity step and the outlier line have no published method. They are defined here. [docs/error-sources.md](docs/error-sources.md) gives the formulas, the rule for accepting a shift, the sources, and the validation.
+`error_sources` assumes equal time steps and observations that are much more accurate than the model. The options `n_boot` (default 500), `block_length`, and `seed` control the bootstrap, and `n_boot=0` skips it. The timing, bias, and amplitude steps follow published methods. The nonlinearity step and the outlier line have no published method. They are defined here. [docs/error-sources.md](docs/error-sources.md) gives the formulas, the rule for accepting a shift, the sources, and the validation.
 
 ## Metric families
 

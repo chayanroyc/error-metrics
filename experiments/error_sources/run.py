@@ -26,8 +26,8 @@ LAG_SEEDS_MIN = 19      # of 20 seeds: accepted lag equals the injected lag (0 w
 HEAVY_RATIO_MIN = 1.6   # median RMSE/MAE for heavy-tailed errors
 MIXED_RATIO_MIN = 1.4   # median RMSE/MAE for spikes plus noise
 NORMAL_RATIO_RANGE = (1.15, 1.40)  # median RMSE/MAE for plain and pure noise
-PURE_NOISE_NONLIN_MAX = 0.02       # mean non-linearity share
-GROWING_NOISE_NONLIN_MAX = 0.05    # mean non-linearity share
+PURE_NOISE_NONLIN_MAX = 0.02       # mean nonlinearity share
+GROWING_NOISE_NONLIN_MAX = 0.05    # mean nonlinearity share
 TREND_LAG_BIAS_MAX = 0.10          # trend + lag: mean bias share
 FLIP_ZERO_SEEDS_MIN = 18           # lag that changes sign halfway: lag 0 accepted in >= 18 of 20 seeds
 SHORT_LAG_SEEDS_MIN = 16           # n = 100: lag 2 recovered in >= 16 of 20 seeds
@@ -90,7 +90,7 @@ def check(name, spec, rows):
             lo, hi = NORMAL_RATIO_RANGE
             out.append(("RMSE/MAE median in 1.15-1.40", lo <= med_ratio <= hi, f"{med_ratio:.2f}"))
     elif trap == "pure_noise":
-        out.append(("non-linearity share <= 2%", mean["nonlinearity"] <= PURE_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
+        out.append(("nonlinearity share <= 2%", mean["nonlinearity"] <= PURE_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
         out.append((f"lag 0 in >= {LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
         lo, hi = NORMAL_RATIO_RANGE
         out.append(("RMSE/MAE median in 1.15-1.40", lo <= med_ratio <= hi, f"{med_ratio:.2f}"))
@@ -111,10 +111,10 @@ def check(name, spec, rows):
         flagged = sum(bool(r["at_edge"]) for r in outr)
         out.append(("search-edge flag in all out-of-range seeds", flagged == len(outr), f"{flagged} of {len(outr)} out-of-range seeds"))
     elif trap == "growing_noise":
-        out.append(("non-linearity share <= 5%", mean["nonlinearity"] <= GROWING_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
+        out.append(("nonlinearity share <= 5%", mean["nonlinearity"] <= GROWING_NOISE_NONLIN_MAX, f"{mean['nonlinearity']:.4f}"))
     elif trap == "trend_lag":
         out.append((f"lag 2 in >= {LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
-        out.append(("displacement share >= 80%", mean["displacement"] >= RIGHT_MIN, f"{mean['displacement']:.3f}"))
+        out.append(("timing share >= 80%", mean["timing"] >= RIGHT_MIN, f"{mean['timing']:.3f}"))
         out.append(("bias share <= 10%", mean["bias"] <= TREND_LAG_BIAS_MAX, f"{mean['bias']:.3f}"))
     elif trap == "lag_flip":
         zero = sum(l == 0 for l in lags)

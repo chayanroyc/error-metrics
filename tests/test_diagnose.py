@@ -6,7 +6,7 @@ import pytest
 from error_metrics import ErrorMetrics, ErrorSourcesResult, MetricWarning, error_sources
 from error_metrics import diagnose
 
-KEYS = ("displacement", "bias", "amplitude", "nonlinearity", "random")
+KEYS = ("timing", "bias", "amplitude", "nonlinearity", "random")
 
 
 def _series(n=1440, seed=0, noise=0.5):
@@ -39,7 +39,7 @@ def test_sum_identity_without_time_order_and_with_curve():
     p = np.minimum(o, 6) + rng.normal(0, 0.3, 600)
     r = error_sources(o, p)
     assert r.lag == 0 and r.max_lag is None and r.lag_curve is None
-    assert r.components["displacement"] == 0
+    assert r.components["timing"] == 0
     assert sum(r.components.values()) == pytest.approx(r.mse, rel=1e-9)
     assert r.shares["nonlinearity"] > 0.1
     assert r.shape["text"]
@@ -62,7 +62,7 @@ def test_pure_lag_recovered_with_right_sign():
     for k in (1, 3, -2, -4):
         r = error_sources(o, _late(o, k), max_lag=6, time_step="1 h")
         assert r.lag == k
-        assert r.shares["displacement"] > 0.9
+        assert r.shares["timing"] > 0.9
         assert r.lag_label == f"{k} h"
         assert r.lag_gain > 0.9
     text = repr(error_sources(o, _late(o, 2), max_lag=6, time_step="30 min"))
@@ -89,7 +89,7 @@ def test_lag_rejected_when_only_part_of_the_series_is_shifted():
     p[:450] = _late(o, 3)[:450]  # shifted in the first 30% only: the bootstrap range reaches 0
     r = error_sources(o, p, max_lag=6)
     assert r.lag == 0
-    assert r.components["displacement"] == 0
+    assert r.components["timing"] == 0
     assert any("rejected" in n and "bootstrap range" in n for n in r.notes)
     assert len(r.lag_curve["lags"]) == 13 and r.lag_gain > 0.05
 
@@ -98,7 +98,7 @@ def test_best_shift_at_search_edge_is_flagged_not_accepted():
     o, _ = _series(seed=6)
     r = error_sources(o, _late(o, 4), max_lag=4, seed=0)
     assert r.lag == 0 and r.lag_at_edge and r.best_lag == 4
-    assert r.components["displacement"] == 0
+    assert r.components["timing"] == 0
     assert any("widen max_lag" in n for n in r.notes)
     assert "lag at the search edge" in repr(r) and "widen max_lag" in repr(r)
     r2 = error_sources(o, _late(o, -6), max_lag=6, seed=0)
@@ -163,7 +163,7 @@ def test_curve_step_skipped_for_short_series_and_block_reduction():
     r = error_sources(o, p)
     assert not r.nonlinearity_estimated
     assert r.components["nonlinearity"] == 0
-    assert any("Non-linearity not estimated" in n for n in r.notes)
+    assert any("Nonlinearity not estimated" in n for n in r.notes)
     assert "not estimated" in repr(r)
     o = rng.normal(size=100)
     r = error_sources(o, o + rng.normal(size=100))
@@ -298,7 +298,7 @@ def test_repr_is_plain_language():
     o, rng = _series(seed=16)
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
     text = repr(error_sources(o, p, max_lag=6, time_step="1 h"))
-    for word in ("timing:", "bias:", "amplitude:", "non-linearity:", "random:", "outliers:", "model 2 h late", "too flat"):
+    for word in ("timing:", "bias:", "amplitude:", "nonlinearity:", "random:", "outliers:", "model 2 h late", "slope 0.79;"):
         assert word in text
     assert "—" not in text
 
@@ -312,7 +312,7 @@ def test_bias_amplitude_match_mse_systematic_after_a_shift():
     total, systematic, unsystematic = ErrorMetrics(predictions=p[idx + 3], observations=o[idx]).mse_systematic_unsystematic()
     assert r.components["bias"] + r.components["amplitude"] == pytest.approx(systematic, rel=1e-9)
     assert r.components["nonlinearity"] + r.components["random"] == pytest.approx(unsystematic, rel=1e-9)
-    assert r.components["displacement"] + total == pytest.approx(r.mse, rel=1e-9)
+    assert r.components["timing"] + total == pytest.approx(r.mse, rel=1e-9)
 
 
 def test_small_gain_shift_is_rejected_with_note():
@@ -321,7 +321,7 @@ def test_small_gain_shift_is_rejected_with_note():
     o = np.sin(2 * np.pi * t / 50) + 0.3 * np.sin(2 * np.pi * t / 13) + rng.normal(0, 0.05, 600)
     p = np.roll(o, 1) + 0.005 * t  # a 1-step shift, hidden by a drift
     r = error_sources(o, p, max_lag=6)
-    assert r.lag == 0 and r.components["displacement"] == 0
+    assert r.lag == 0 and r.components["timing"] == 0
     assert 0 < r.lag_gain < 0.05
     assert any("rejected" in n and "at least 5% needed" in n for n in r.notes)
 
@@ -445,7 +445,7 @@ def test_exact_zero_parts_stay_zero_at_extreme_scale():
     o, _ = _series(n=300, seed=30)
     with pytest.warns(MetricWarning):
         r = error_sources(o * 1e200, (o + 2.5) * 1e200, max_lag=3, seed=0)
-    assert r.components["displacement"] == 0.0  # exact zero, not NaN from 0 * inf
+    assert r.components["timing"] == 0.0  # exact zero, not NaN from 0 * inf
     assert np.isnan(r.components["bias"])       # truly too large to store
     assert r.shares["bias"] == pytest.approx(1.0, abs=1e-6)
     z = error_sources(o * 1e200, (o * 1e200).copy())

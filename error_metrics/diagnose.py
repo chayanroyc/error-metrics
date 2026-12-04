@@ -3,12 +3,13 @@
 ``error_sources`` splits the mean squared error (MSE) of one prediction series
 against one observation series into five components that add up to it exactly:
 
-* timing (displacement): the series are shifted in time, for example "the model
+* timing: the series are shifted in time, for example "the model
   is two steps late";
 * bias: the predictions are on average too high or too low;
-* amplitude: the predictions vary too little or too much (straight-line slope
-  of the predictions on the observations is not 1);
-* non-linearity: the predictions follow a curve, not a straight line, of the
+* amplitude: the straight-line slope of the predictions on the observations
+  is not 1 (with slope 0.8, the predictions rise 0.8 units when the
+  observations rise 1 unit);
+* nonlinearity: the predictions follow a curve, not a straight line, of the
   observations (this library's own step);
 * random: what is left.
 
@@ -43,9 +44,9 @@ MIN_POINTS = 20          # fewest valid points on the common window
 _MIN_CV_BLOCK = 30       # points needed per time block for the curve step
 _ACCEPT_GAIN = 0.05      # a shift must cut the mean-removed MSE by this fraction
 _RANGE_LOW, _RANGE_HIGH = 0.05, 0.95  # the lag range is the 5th to 95th percentile of the bootstrap lags
-_SHAPE_MIN_SHARE = 0.05  # non-linearity share of the MSE needed before a shape phrase is given
+_SHAPE_MIN_SHARE = 0.05  # nonlinearity share of the MSE needed before a shape phrase is given
 _NORMAL_RATIO = math.sqrt(math.pi / 2.0)  # RMSE / MAE for normal errors, 1.2533
-_PARTS = ("displacement", "bias", "amplitude", "nonlinearity", "random")
+_PARTS = ("timing", "bias", "amplitude", "nonlinearity", "random")
 
 
 # ---------------------------------------------------------------------------
@@ -203,7 +204,7 @@ class ErrorSourcesResult:
     Attributes:
         mse: mean squared error of the unshifted series on the common window
             (data units squared). The five components add up to it.
-        components: {"displacement", "bias", "amplitude", "nonlinearity", "random"}:
+        components: {"timing", "bias", "amplitude", "nonlinearity", "random"}:
             each component in data units squared. NaN where undefined.
         shares: the same keys, each component divided by ``mse`` (they add up to 1).
         bias: signed bias after the shift, mean(prediction) - mean(observation), data units.
@@ -300,7 +301,7 @@ def _render_error_sources(result) -> str:
             a, b = sorted(abs(v) for v in result.lag_range)
             rng_text = (f" (bootstrap range {result._dur(a)}{result._unit(a)})" if a == b
                         else f" (bootstrap range {result._dur(a)} to {result._dur(b)}{result._unit()})")
-        rows.append(("timing:", f"{head}{rng_text}; removes {_pct(sh['displacement'])} of the error"))
+        rows.append(("timing:", f"{head}{rng_text}; removes {_pct(sh['timing'])} of the error"))
     if math.isnan(sh["bias"]):
         rows.append(("bias:", "undefined"))
     else:
@@ -309,20 +310,16 @@ def _render_error_sources(result) -> str:
     if math.isnan(sh["amplitude"]):
         rows.append(("amplitude:", "undefined (the observations are constant)"))
     else:
-        if abs(result.slope - 1) < 0.02:
-            word = "close to 1"
-        else:
-            word = "model too flat, varies too little" if result.slope < 1 else "model too steep, varies too much"
-        rows.append(("amplitude:", f"slope {result.slope:.2f} ({word}); {_pct(sh['amplitude'])}"))
+        rows.append(("amplitude:", f"slope {result.slope:.2f}; {_pct(sh['amplitude'])}"))
     if math.isnan(sh["nonlinearity"]):
-        rows.append(("non-linearity:", "undefined (the observations are constant)"))
+        rows.append(("nonlinearity:", "undefined (the observations are constant)"))
     elif not result.nonlinearity_estimated:
-        rows.append(("non-linearity:", "not estimated (too few points)"))
+        rows.append(("nonlinearity:", "not estimated (too few points)"))
     else:
         text = _pct(sh["nonlinearity"])
         if result.shape and result.shape["text"]:
             text += "; " + result.shape["text"]
-        rows.append(("non-linearity:", text))
+        rows.append(("nonlinearity:", text))
     rows.append(("random:", "undefined (the observations are constant)" if math.isnan(sh["random"]) else _pct(sh["random"])))
     rows.append(("outliers:", result.outlier_text + " (indicator, not a component of the sum)"))
     width = max(len(label) for label, _ in rows)
@@ -409,7 +406,7 @@ def _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes):
 
 
 def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
-    """Steps 2-5 on the (shifted, scaled) series: bias, amplitude, non-linearity, random and the outlier ratio.
+    """Steps 2-5 on the (shifted, scaled) series: bias, amplitude, nonlinearity, random and the outlier ratio.
 
     Returns ``(bias, slope, intercept, components, nonlinearity_estimated, shape, outlier_ratio)``, all scaled.
     Appends its remarks to ``notes``.
@@ -425,11 +422,11 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
     lin = float(np.mean(lin_resid ** 2))
     amp = (slope - 1.0) ** 2 * var_o
 
-    # Step 4: non-linearity by the same time-blocked cross-validation for line and curve.
+    # Step 4: nonlinearity by the same time-blocked cross-validation for line and curve.
     nb_cv = min(n_blocks, N // _MIN_CV_BLOCK)
     nonlin, estimated = 0.0, False
     if nb_cv < 2:
-        notes.append(f"Non-linearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random component includes it.")
+        notes.append(f"Nonlinearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random component includes it.")
     else:
         estimated = True
         sse_lin = sse_iso = 0.0
@@ -443,7 +440,7 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
         gain = sse_lin / N - sse_iso / N
         nonlin = min(max(gain, 0.0), lin)
         if gain > lin:
-            notes.append("Cross-validated non-linearity exceeded the in-sample linear residual and was capped at it.")
+            notes.append("Cross-validated nonlinearity exceeded the in-sample linear residual and was capped at it.")
         if nb_cv < n_blocks:
             notes.append(f"{nb_cv} time blocks were used for the curve step (at least {_MIN_CV_BLOCK} points per block).")
     random = lin - nonlin
@@ -465,7 +462,7 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
     mae = float(np.mean(np.abs(resid)))
     ratio = float(np.sqrt(np.mean(resid ** 2)) / mae) if mae > 0 else nan
 
-    components = {"displacement": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
+    components = {"timing": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
     return bias_s, slope, intercept, components, estimated, shape, ratio
 
 
@@ -518,7 +515,7 @@ def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope,
 
 def error_sources(observations, predictions, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5,
                   n_boot: int = 500, seed=None, block_length: Optional[int] = None) -> ErrorSourcesResult:
-    """Split the MSE of a prediction series into timing, bias, amplitude, non-linearity and random components.
+    """Split the MSE of a prediction series into timing, bias, amplitude, nonlinearity and random components.
 
     Args:
         observations: 1-D observed series in time order, equally spaced.
@@ -548,7 +545,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             points, or for a bad ``max_lag``, ``time_step``, ``n_blocks``, ``n_boot`` or ``block_length``.
 
     Emits a ``MetricWarning`` when the observations are constant on the window (the amplitude,
-    non-linearity and random components are then NaN) or a component cannot be stored as a float.
+    nonlinearity and random components are then NaN) or a component cannot be stored as a float.
 
     The five components add up to the MSE of the unshifted series on the window. Shift: the lag
     is chosen on the mean-removed MSE over k in [-max_lag, max_lag] (positive k: the model is late, so
@@ -557,8 +554,8 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     excludes 0; otherwise the lag is 0 and a note says so. A best shift at the edge of the
     search (+-max_lag) is not accepted: ``lag_at_edge`` is set and the lag is 0. Bias, amplitude and the linear residual are
     the systematic and unsystematic components of ``MSEsystematic`` (Willmott 1981) on the shifted
-    series. Non-linearity is the gain in time-blocked cross-validated squared error of an isotonic
-    curve over a straight line, and random is the linear residual minus it. The non-linearity
+    series. Nonlinearity is the gain in time-blocked cross-validated squared error of an isotonic
+    curve over a straight line, and random is the linear residual minus it. The nonlinearity
     and outlier steps are this library's own methods.
 
     References:
@@ -644,10 +641,10 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     if constant:
         bias_s = float(np.mean(p0) - np.mean(o))
         text = ("The observations are constant on the window, so the amplitude (slope of the predictions on the "
-                "observations) is undefined; amplitude, non-linearity and random are NaN. Timing is not tested either.")
+                "observations) is undefined; amplitude, nonlinearity and random are NaN. Timing is not tested either.")
         warnings.warn(text, MetricWarning, stacklevel=2)
         notes.append(text)
-        components = {"displacement": 0.0, "bias": bias_s ** 2, "amplitude": nan, "nonlinearity": nan, "random": nan}
+        components = {"timing": 0.0, "bias": bias_s ** 2, "amplitude": nan, "nonlinearity": nan, "random": nan}
         notes[:] = [n for n in notes if "shift partners" not in n]
         if test_lags:
             notes.append(f"The first and last {L} points are left out of the window (it is the one the timing step would use).")

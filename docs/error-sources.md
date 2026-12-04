@@ -4,13 +4,13 @@
 
 `error_sources(observations, predictions, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None)` splits the mean squared error (MSE) of one prediction series against one observation series into five components that add up to it.
 
-| Component (printout label, `components` key) | Meaning | Possible cause |
+| Component (printout label and `components` key) | Meaning | Possible cause |
 |---|---|---|
-| timing (`timing`, `displacement`) | the predictions have the right shape but are early or late | transport or emission timing |
-| bias (`bias`, `bias`) | the predictions are on average too high or too low | missing source or sink, wrong baseline |
-| amplitude (`amplitude`, `amplitude`) | the predictions vary too little or too much (the slope of the predictions on the observations is not 1) | over-smoothing, wrong sensitivity |
-| non-linearity (`non-linearity`, `nonlinearity`) | the predictions follow a curve, not a straight line, of the observations | saturation, thresholds |
-| random (`random`, `random`) | the remainder | noise, missing drivers |
+| `timing` | the predictions have the right shape but are early or late | transport or emission timing |
+| `bias` | the predictions are on average too high or too low | missing source or sink, wrong baseline |
+| `amplitude` | the slope of the predictions on the observations is not 1 (with slope 0.8, the predictions rise 0.8 units when the observations rise 1 unit) | over-smoothing, wrong sensitivity |
+| `nonlinearity` | the predictions follow a curve, not a straight line, of the observations | saturation, thresholds |
+| `random` | the remainder | noise, missing drivers |
 
 The outlier indicator (`outliers`) is the RMSE divided by the MAE of the final residual. It is not a component of the sum. The function returns a report and is not a registered metric.
 
@@ -36,12 +36,12 @@ O are the observations, P the predictions, N the number of points used, and L = 
 2. **Bias** = (mean P' - mean O)^2, with P' = P[i + k*]. The signed value mean P' - mean O is reported as `result.bias`.
 3. **Amplitude** = (b - 1)^2 * Var(O), where b is the slope of the least-squares line P' = a + b * O.
 4. **Linear residual** = mean((P' - a - b * O)^2). The identity MSE_k* = bias + amplitude + linear residual holds exactly. Bias plus amplitude is the systematic MSE, and the linear residual is the unsystematic MSE, of `MSEsystematic`, computed on the shifted data.
-5. **Non-linearity.** The code fits an isotonic curve of P' on O. An isotonic curve never decreases as O rises. The pool-adjacent-violators algorithm fits it. Tied O values are merged, and the curve is constant beyond the training range. The straight line and the curve are scored by the same cross-validation over contiguous time blocks. Cross-validation fits on the other blocks and predicts the held-out block. Each block has at least 30 points, and the step is skipped below 2 blocks. Non-linearity = max(0, CV_line - CV_curve), capped at the linear residual.
-6. **Random** = linear residual - non-linearity.
-7. **Shape note.** When non-linearity is at least 5 percent of the MSE, the code takes the mean of (curve - line) in the low, middle and high third of the observed values. It turns these three numbers into a phrase such as "model is too high at low observed values and too low at high observed values (compared with a straight line)". A third counts when its absolute mean is at least 20 percent of the largest of the three.
+5. **Nonlinearity.** The code fits an isotonic curve of P' on O. An isotonic curve never decreases as O rises. The pool-adjacent-violators algorithm fits it. Tied O values are merged, and the curve is constant beyond the training range. The straight line and the curve are scored by the same cross-validation over contiguous time blocks. Cross-validation fits on the other blocks and predicts the held-out block. Each block has at least 30 points, and the step is skipped below 2 blocks. Nonlinearity = max(0, CV_line - CV_curve), capped at the linear residual.
+6. **Random** = linear residual - nonlinearity.
+7. **Shape note.** When nonlinearity is at least 5 percent of the MSE, the code takes the mean of (curve - line) in the low, middle and high third of the observed values. It turns these three numbers into a phrase such as "model is too high at low observed values and too low at high observed values (compared with a straight line)". A third counts when its absolute mean is at least 20 percent of the largest of the three.
 8. **Outlier indicator.** The ratio is RMSE / MAE of the final residual after its mean is removed. The final residual is P' minus the isotonic curve fitted on all points. It is the linear residual when the curve step is skipped. Normal errors give sqrt(pi / 2) = 1.2533. The printout wording is "errors are more even in size than normal noise" below 1.15, "errors look like ordinary noise" up to 1.40, "somewhat heavy tails, some large errors" up to 1.60, and "a few large errors dominate" above that.
 
-The straight-line step comes before the curve step. When predictions level off at a ceiling, some of their error therefore goes to amplitude. In the validation, a series capped at the 30th percentile of the observations split 87 percent non-linearity and 13 percent amplitude.
+The straight-line step comes before the curve step. When predictions level off at a ceiling, some of their error therefore goes to amplitude. In the validation, a series capped at the 30th percentile of the observations split 87 percent nonlinearity and 13 percent amplitude.
 
 When the predictions equal the observations on W, every component is 0 and the printout says the outlier indicator is not computed.
 
@@ -52,7 +52,7 @@ The split uses a non-zero lag only if all of the following hold.
 - The best shift cuts the mean-removed MSE, relative to k = 0, by at least 5 percent.
 - The 90 percent range of the best shift excludes 0. The range is the 5th to 95th percentile of the best shift over `n_boot` moving-block bootstrap resamples of W (Künsch 1989). A bootstrap draws new series from the data. The moving-block version draws blocks of `block_length` consecutive indices with replacement and keeps the pairs together. The code computes the per-index squared errors of the mean-centred series at each lag once. The default block length is min(max(2 * max_lag + 1, round(N^(1/3))), N // 2). For hourly data, `block_length=24` (whole days) gives wider ranges.
 - k* is not at the edge of the search. The edge case is k* = +-L with a gain of at least 5 percent. The result then has `lag_at_edge=True`, `best_lag` holds k*, the printout says "the true lag may be larger, widen max_lag", and lag 0 is used.
-- The accepted shift lowers the plain MSE. Otherwise lag 0 is used, so displacement is never negative.
+- The accepted shift lowers the plain MSE. Otherwise lag 0 is used, so timing is never negative.
 
 When the range includes 0, the printout says "can't tell if there is a timing shift (bootstrap range a to b ... includes 0)" and lag 0 is used. `n_boot=0` skips the bootstrap, and the 5 percent rule then decides alone. `seed` (an int or a `numpy.random.Generator`) makes the range reproducible. With `seed=None`, a borderline range can change between calls. `lag_sign_share` is the share of resamples whose best shift has the sign of k*. The memory for the lag search is about N * (2 * max_lag + 1) numbers.
 
@@ -69,7 +69,7 @@ When the range includes 0, the printout says "can't tell if there is a timing sh
 - The observations are much more accurate than the model. The code regresses the predictions on the observations, so observation noise flattens the slope and moves error from amplitude to the other components.
 - The split is sequential (shift, bias, slope, curve). Each component is what remains after the earlier ones.
 - At least 20 valid points are required, and `ValueError` is raised otherwise. The curve step needs at least 60. `max_lag` is an integer with 0 <= max_lag < n / 4. `max_lag=0` or `None` skips the timing step.
-- Constant observations: the slope is undefined, so amplitude, non-linearity and random are NaN, with a `MetricWarning`. Timing is not tested.
+- Constant observations: the slope is undefined, so amplitude, nonlinearity and random are NaN, with a `MetricWarning`. Timing is not tested.
 - The bootstrap range describes how well the sample pins down the best shift. It does not test whether the model is meant to reproduce the observations.
 - The validation covers white noise on the predictions. Model noise that is smooth or periodic and unrelated to the observations is not covered.
 
@@ -79,15 +79,15 @@ When the range includes 0, the printout says "can't tell if there is a timing sh
 
 | Case | Result |
 |---|---|
-| lag 1, 2, 4 steps | lag recovered in 20 of 20 seeds; displacement 100 percent |
+| lag 1, 2, 4 steps | lag recovered in 20 of 20 seeds; timing 100 percent |
 | bias 0.25, 0.5, 1.0 SD; slope 0.6, 0.8, 1.2 | 100 percent in bias or amplitude |
-| saturation at the 60th, 45th, 30th percentile (matched to the observed mean and SD) | non-linearity 96, 92, 87 percent; amplitude 4, 8, 13 percent (limit 10 percent: exceeded at the 30th percentile, the one failed check) |
+| saturation at the 60th, 45th, 30th percentile (matched to the observed mean and SD) | nonlinearity 96, 92, 87 percent; amplitude 4, 8, 13 percent (limit 10 percent: exceeded at the 30th percentile, the one failed check) |
 | heavy-tailed errors; plain noise | random at least 99.8 percent; RMSE/MAE 1.63 and 1.25 |
 | pairs: lag + bias, slope + saturation, spikes + noise | both components found; no other component above 10 percent |
 | true lag 2 plus white noise, 0.25, 0.5, 1.0 SD | lag 2 in 20 of 20 seeds each |
 | unrelated white noise; unrelated smooth series with the observations' diurnal cycle | non-zero lag accepted in 0 of 20 seeds each |
 | diurnal cycle in a random phase (offset up to 12 h) | offsets under 8 steps: accepted lag within 1 step of the offset in 13 of 14 seeds; offsets of 8 steps or more: search-edge flag in 6 of 6 seeds |
-| pure autocorrelated noise; noise growing with level | non-linearity 0 percent |
+| pure autocorrelated noise; noise growing with level | nonlinearity 0 percent |
 | trend + lag; 100 points; lag flipping sign halfway | lag 2 in 20 of 20; lag 2 in 20 of 20; lag 0 in 20 of 20 |
 
 Single-source cases contain no other error. The three sizes of noise and of heavy-tailed errors differ by a scale factor only. Observation error, missing values and unequal spacing are not tested.
@@ -100,4 +100,4 @@ Runtime: about 0.004 s for n = 1440, `max_lag=6` and `n_boot=500`.
 - Hoffman, Liu, Louis and Grassotti (1995). Distortion representation of forecast errors. Monthly Weather Review 123:2758-2770. https://doi.org/10.1175/1520-0493(1995)123<2758:DROFE>2.0.CO;2 (displacement, then amplitude, then residual).
 - Willmott (1981). On the validation of models. Physical Geography 2(2):184-194. https://doi.org/10.1080/02723646.1981.10642213 (systematic and unsystematic MSE).
 - Künsch (1989). The jackknife and the bootstrap for general stationary observations. Annals of Statistics 17(3):1217-1241. https://doi.org/10.1214/aos/1176347265 (moving block bootstrap).
-- The non-linearity step (a cross-validated isotonic curve against a straight line) and the outlier indicator are this library's own methods. They have no published source.
+- The nonlinearity step (a cross-validated isotonic curve against a straight line) and the outlier indicator are this library's own methods. They have no published source.

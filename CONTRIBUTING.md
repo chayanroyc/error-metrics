@@ -48,3 +48,16 @@ Before you open a pull request, do these steps.
 - [ ] Check the inputs, the denominators, and the options.
 - [ ] Add tests for the value, for bad inputs, and for the registry entry.
 - [ ] Run the full test suite and the build with the development commands.
+
+## Keep the docs in step with the code
+
+`docs/.last-checked` holds the commit that the hand-written docs were last checked against. `scripts/docs_sync.py` never edits a doc. It reports.
+
+Before a release, follow these steps.
+
+1. Run `python scripts/docs_sync.py status`. The report lists the public names that are new, changed, or removed in `error_metrics/` since that commit, and the lines in `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, and `docs/*.md` that mention each name.
+2. Update the docs that the report points to. If a name appears in no doc, decide whether it needs one.
+3. Commit the doc changes.
+4. Run `python scripts/docs_sync.py mark` and commit `docs/.last-checked`.
+
+`mark` refuses to run while `error_metrics/` or the docs have uncommitted changes. Add `--force` to override. The generated files `docs/metric-audit.md`, `docs/metric-audit-findings.md`, and `docs/metric-taxonomy.md` are outside this check. Run `python scripts/audit_metrics.py render` to update them.

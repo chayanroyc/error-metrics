@@ -24,6 +24,11 @@ def audit_script():
     return _load("scripts/audit_metrics.py", "audit_metrics")
 
 
+def docs_sync_script():
+    """scripts/docs_sync.py."""
+    return _load("scripts/docs_sync.py", "docs_sync")
+
+
 def load_experiment(name, module="generate"):
     """experiments/<name>/<module>.py."""
     return _load(f"experiments/{name}/{module}.py", f"{name}_{module}")

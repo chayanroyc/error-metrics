@@ -1,5 +1,4 @@
 """Consistency between the metric tables in core.py, ranking.py and audit/metrics.yaml."""
-import importlib.util
 import inspect
 import json
 from pathlib import Path
@@ -11,6 +10,7 @@ from error_metrics import ErrorMetrics, MetricRegistry, ranking
 from error_metrics import core
 from _metric_probe_kwargs import ARGUMENT_VALUES, required_kwargs
 from _registry_helpers import EXEMPT
+from _scripts import audit_script
 from error_metrics.core import (
     _BEST_THEN_COUNT, _BEST_VALUES, _BEST_ZEROS_PER_BIN, _DOMAIN_NOTES, _EXEMPT_TUPLE_LENGTHS, NO_IDEAL,
     REQUIRED_PARAMS, _MetricFacts, _spec, _validate_facts)
@@ -18,9 +18,7 @@ from error_metrics.ranking import _NO_OVERALL, _OVERALL_FIRST, _RATIO_COMPONENTS
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
-_SPEC = importlib.util.spec_from_file_location("audit_metrics", ROOT / "scripts" / "audit_metrics.py")
-AUDIT = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(AUDIT)
+AUDIT = audit_script()
 TUPLE_METRICS = sorted(k for k, v in _BEST_VALUES.items() if isinstance(v, tuple))
 
 

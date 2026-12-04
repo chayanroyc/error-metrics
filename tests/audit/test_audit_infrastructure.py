@@ -1,10 +1,10 @@
-import importlib.util
 from pathlib import Path
 import subprocess
 import sys
 from copy import deepcopy
 
 from error_metrics import MetricRegistry
+from _scripts import audit_script
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,11 +16,7 @@ SCRIPT_PATH = ROOT / "scripts" / "audit_metrics.py"
 
 
 def load_audit_module():
-    spec = importlib.util.spec_from_file_location("audit_metrics", SCRIPT_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return audit_script()
 
 
 def valid_complete_record(info):

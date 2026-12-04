@@ -1,14 +1,10 @@
 """The spatial_behaviour generators must hit their stated correlation, spread ratio and mean gap."""
-import importlib.util
-from pathlib import Path
-
 import numpy as np
 import pytest
 
-_path = Path(__file__).parents[1] / "experiments" / "spatial_behaviour" / "generate.py"
-_spec = importlib.util.spec_from_file_location("spatial_behaviour_generate", _path)
-G = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(G)
+from _scripts import load_experiment
+
+G = load_experiment("spatial_behaviour")
 
 
 def test_matern_standard_values():

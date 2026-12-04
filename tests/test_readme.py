@@ -1,17 +1,14 @@
-import importlib.util
 from pathlib import Path
 
 import pytest
 
 from error_metrics import MetricRegistry
+from _scripts import audit_script
 
 README = Path(__file__).parents[1] / "README.md"
 START = "<!-- metric-reference:start -->"
 END = "<!-- metric-reference:end -->"
-_SPEC = importlib.util.spec_from_file_location(
-    "audit_metrics", Path(__file__).parents[1] / "scripts" / "audit_metrics.py")
-AUDIT = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(AUDIT)
+AUDIT = audit_script()
 FAMILIES_START = "| Family | Relevant abbreviations |"
 
 

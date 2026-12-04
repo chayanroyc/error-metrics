@@ -1,12 +1,10 @@
 """Each recipe of the metric-selection experiment must change only its own property."""
-import os
-import sys
-
 import numpy as np
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "experiments", "metric_selection"))
-import generate as G  # noqa: E402
+from _scripts import load_experiment
+
+G = load_experiment("metric_selection")
 
 N = 2000
 

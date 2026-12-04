@@ -1,6 +1,5 @@
 """CORE_SET and the runtime taxonomy filter."""
 
-import importlib.util
 import json
 import warnings
 from pathlib import Path
@@ -10,22 +9,16 @@ import pytest
 
 from error_metrics import CORE_SET, ErrorMetrics, MetricRegistry
 from error_metrics._taxonomy import TAXONOMY
+from _scripts import audit_script
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "audit" / "metrics.yaml").read_text(encoding="utf-8"))
 
 
-def _script():
-    spec = importlib.util.spec_from_file_location("audit_metrics", ROOT / "scripts" / "audit_metrics.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_taxonomy_module_matches_yaml():
     expected = {a: r["taxonomy"] for a, r in INVENTORY["metrics"].items() if "taxonomy" in r}
     assert TAXONOMY == expected
-    rendered = _script().render_taxonomy_module(INVENTORY)
+    rendered = audit_script().render_taxonomy_module(INVENTORY)
     assert (ROOT / "error_metrics" / "_taxonomy.py").read_text(encoding="utf-8") == rendered
 
 

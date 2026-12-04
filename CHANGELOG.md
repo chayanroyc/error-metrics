@@ -28,7 +28,7 @@ Each metric now computes its published formula. Example values are old -> new.
 
 - `VAF`: now 100 * (1 - Var(obs - pred) / Var(obs)), equal to `EV` * 100. It was 100 * the regression slope. Obs 1 to 5, pred 2, 4, 6, 8, 10: 200.0 -> 0.0.
 - `MAGE`: now mean(|pred - obs|), equal to `MAE` (Yu et al. 2006). It was normalized by the observation. Obs 1, 2, 4, pred 2, 2, 2: 0.5 -> 1.0.
-- `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0. Mean pred 1, mean obs 5: 0.2 -> -4.0. Mean pred 1, mean obs -5: -0.2 -> NaN.
+- `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs, or a prediction mean of 0, give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0. Mean pred 1, mean obs 5: 0.2 -> -4.0. Mean pred 1, mean obs -5: -0.2 -> NaN.
 - `CRM`: formula unchanged. Means of different signs now give NaN (Gustafson and Yu 2012). Pred 1, 1, obs -2, -3: -1.4 -> NaN.
 - `R2`: now the squared Pearson correlation (Moriasi et al. 2007), range [0, 1]. It was 1 - SSE/SST, which is `NSE`. Obs 1 to 5, pred 2, 4, 6, 8, 10: -4.5 -> 1.0.
 - `MASE`: the argument `m` now sets the lag of the scale. Obs 1, 3, 2, 4, 3, 5, pred = obs + 1: m = 2 gives 0.625 -> 1.0. m = 1 is unchanged at 0.625. `N <= m` gives NaN.
@@ -55,6 +55,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - `dCor` with zero distance variance, `iqRMSE` with zero IQR, and `KLD` with a zero sum now return NaN. They returned 0, inf and 0.
 - `SMA` slope, `SMA` intercept and `MLP` are NaN when the observations are constant or r is undefined. They returned 0. `RSE` with non-positive degrees of freedom is NaN.
 - `LME` and `LCEf` return NaN instead of +/-inf when a component is undefined.
+- `RNP` alpha is NaN when the prediction mean is 0, because the flow duration curve divides by that mean. It returned 1.0.
 - `KSI` and `OVER` with `normed=True` return NaN with a warning when the pooled value range overflows. They returned 0.0.
 
 ### Added

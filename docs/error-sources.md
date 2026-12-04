@@ -22,7 +22,7 @@ result.parts             # MSE parts in squared data units
 result.shares            # the parts as fractions of the MSE (add up to 1)
 result.lag, result.lag_label, result.lag_range, result.best_lag, result.lag_at_edge
 result.bias, result.slope
-result.lag_curve         # MSE against lag (lags, centred_mse, mse)
+result.lag_curve         # dict of arrays: lags, centred_mse, mse
 result.notes             # choices made and data dropped
 ```
 

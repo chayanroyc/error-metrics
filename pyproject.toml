@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,11 +8,12 @@ version = "0.2.0.dev0"
 description = "Statistical error metrics for predictions and observations"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Chayan Roychoudhury" }]
 dependencies = [
-    "numpy>=1.20.0",
-    "scipy>=1.7.0",
+    "numpy>=1.21.0",
+    "scipy>=1.7.3",
 ]
 
 [project.optional-dependencies]

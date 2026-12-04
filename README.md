@@ -10,7 +10,7 @@ Compute error metrics for predictions against observations through one Python AP
 
 </div>
 
-Error Metrics compares a series of predictions with a series of observations of the same length. It has 100 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
+Error Metrics compares a series of predictions with a series of observations of the same length. It has 100 metrics as of now, more to come perhaps :) Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
 ```python
 from error_metrics import ErrorMetrics

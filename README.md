@@ -12,18 +12,6 @@ Compute error metrics for predictions against observations through one Python AP
 
 Error Metrics compares a series of predictions with a series of observations of the same length. It has 100 metrics as of now, and perhaps more to come 🙂. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
-```python
-from error_metrics import ErrorMetrics
-
-predictions = [1.2, 1.8, 3.2, 3.9, 5.1]
-observations = [1.0, 2.0, 3.0, 4.0, 5.0]
-print(ErrorMetrics(predictions, observations).get_metrics(["MAE", "RMSE", "MB"], round_factor=3))
-```
-
-```text
-{'MAE': 0.16, 'RMSE': 0.167, 'MB': 0.04}
-```
-
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [I want to know...](#i-want-to-know)
@@ -72,14 +60,14 @@ predictions = [1.2, 1.8, 3.2, 3.9, 5.1]
 observations = [1.0, 2.0, 3.0, 4.0, 5.0]
 metrics = ErrorMetrics(predictions, observations)
 
-print(metrics.get_metrics(["MAE", "RMSE", "MBF"]))
+print(metrics.get_metrics(["MAE", "RMSE", "MBF"], round_factor=3))
 ```
 
 ```text
-{'MAE': 0.15999999999999998, 'RMSE': 0.16733200530681508, 'MBF': 1.0133333333333334}
+{'MAE': 0.16, 'RMSE': 0.167, 'MBF': 1.013}
 ```
 
-`get_metrics` returns a dictionary of plain Python floats at full precision. The keys are the abbreviations. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
+`get_metrics` returns a dictionary of plain Python floats. The keys are the abbreviations. `round_factor=3` rounds each value to 3 decimals. Without it, the values are at full precision. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
 
 <a id="choose-metrics"></a>
 <a id="which-metric-should-i-use"></a>

@@ -107,7 +107,7 @@ def test_canonical_ideal_forms():
     assert ideal("MAE") == "0" and ideal("R") == "1" and ideal("VAF") == "100"
     assert ideal("KGE") == "(1, 1, 1, 1)"
     assert ideal("QuantileDecomposition") == "All zeros (length `n_bins + 1`)"
-    assert ideal("PeakTiming") == "(0, 0) and the peak count"
+    assert ideal("PeakTiming") == "0 and the peak count"
     assert ideal("Gini") == "No fixed ideal"
 
 

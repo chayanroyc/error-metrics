@@ -47,7 +47,7 @@ class _MetricFacts:
         n_bins argument (the total plus one share per bin), the default n_bins. best holds the
         default form and _best_value_for gives the form for the n_bins of the call.
     trailing_count: the result has one more entry after the ideal ones, a count with no ideal
-        (PeakTiming returns (mean |offset|, mean offset, peaks used)). A perfect forecast keeps
+        (PeakTiming returns (mean |offset|, peaks used)). A perfect forecast keeps
         the count of the formula, or 0 when the formula is undefined.
     nan_length: length of the all-NaN tuple of a tuple metric with no fixed ideal.
     requires: keyword names the metric cannot run without. all_metrics() skips the metric

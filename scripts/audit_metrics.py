@@ -913,8 +913,10 @@ def canonical_ideal(abbreviation: str) -> str:
     if facts.per_bin_default is not None:
         return "All zeros (length `n_bins + 1`)"
     if isinstance(best, tuple):
-        text = "(" + ", ".join(_number_text(v) for v in best) + ")"
-        return text + " and the peak count" if facts.trailing_count else text
+        text = ", ".join(_number_text(v) for v in best)
+        if facts.trailing_count:
+            return (text if len(best) == 1 else "(" + text + ")") + " and the peak count"
+        return "(" + text + ")"
     return _number_text(best)
 
 

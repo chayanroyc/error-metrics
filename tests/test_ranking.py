@@ -303,8 +303,6 @@ def test_tuple_without_index_rejected_for_non_overall():
     obs, cands = _tuple_table()
     with pytest.raises(ValueError, match=r"SMAdecomposition\[0\]"):
         rank(obs, cands, ["SMAdecomposition"])
-    with pytest.raises(ValueError, match=r"PeakTiming\[0\]"):
-        rank(obs, cands, ["PeakTiming"])
     with pytest.raises(ValueError, match="one number"):
         rank(obs, cands, ["MAE[0]"])
     with pytest.raises(ValueError, match="components 0 to 3"):
@@ -314,12 +312,12 @@ def test_tuple_without_index_rejected_for_non_overall():
 def test_peaktiming_count_rejected():
     obs, cands = _tuple_table()
     with pytest.raises(ValueError, match="count"):
-        rank(obs, cands, ["PeakTiming[2]"])
+        rank(obs, cands, ["PeakTiming[1]"])
     with pytest.raises(ValueError, match="count"):
-        rank_table({"a": {"PeakTiming": (1.0, 0.0, 5)}, "b": {"PeakTiming": (2.0, 0.0, 5)}},
-                   ["PeakTiming[2]"])
-    ok = rank_table({"a": {"PeakTiming": (1.0, 0.0, 5)}, "b": {"PeakTiming": (2.0, 1.0, 5)}},
-                    ["PeakTiming[0]"])
+        rank_table({"a": {"PeakTiming": (1.0, 5)}, "b": {"PeakTiming": (2.0, 5)}},
+                   ["PeakTiming[1]"])
+    ok = rank_table({"a": {"PeakTiming": (1.0, 5)}, "b": {"PeakTiming": (2.0, 5)}},
+                    ["PeakTiming"])
     assert ok.order == ("a", "b")
 
 

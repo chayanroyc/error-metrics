@@ -231,24 +231,24 @@ class _DiagnosticMetrics:
 
     @MetricRegistry.register(
         "Peak Timing Error", "PeakTiming", "Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021)",
-        best=(0.0, 0.0),
+        best=(0.0,),
         trailing_count=True,
-        overall_first=False,
+        overall_first=True,
     )
     def peak_timing(self, window: int = 3, distance: int = 100,
-                    prominence: Optional[float] = None) -> Tuple[float, float, int]:
+                    prominence: Optional[float] = None) -> Tuple[float, int]:
         """Peak Timing Error (PeakTiming).
 
         For each peak of the observations, the number of time steps between that peak and the highest prediction near it. The score exists only at observed peaks, so it says nothing about timing elsewhere in the series.
 
         Formula: the observed peaks are scipy.signal.find_peaks(obs, distance=distance, prominence=prominence), with prominence = std(obs) (population form) when it is None. Peaks with fewer than window points before or after them are dropped. For each remaining peak at index i, the predicted peak is index i when pred[i] is larger than both of its neighbours. Otherwise it is the index of the highest prediction in pred[i - window : i + window + 1], the first one when values tie. The offset is the predicted peak index minus i.
-        Returns: the tuple (mean |offset|, mean offset, number of peaks used). A positive mean offset means the predicted peaks come later than the observed peaks.
-        Range: mean |offset| from 0 to window, mean offset from -window to window, and the count is an integer of 1 or more when the result is defined (0 when it is not). Best value: (0, 0). Units: time steps.
+        Returns: the tuple (mean |offset|, number of peaks used).
+        Range: mean |offset| from 0 to window, and the count is an integer of 1 or more when the result is defined (0 when it is not). Best value: 0 for the first element; the count has no best value. Units: time steps.
         Arguments: window, the half width of the search window in time steps, an integer of 1 or more (default 3). distance, the smallest distance in time steps between two kept observed peaks, an integer of 1 or more (default 100). prominence, the smallest prominence of an observed peak, a finite number of 0 or more, or None (default) for the standard deviation of the observations. NumPy integers are accepted. Any other value raises ValueError.
         Needs: values in time order, at least 2 * window + 1 points, and window and distance set for the time step of the data. Points with NaN or infinite values are removed first, which can make distant points neighbors. A MetricWarning reports the removal.
-        Undefined (NaN with a MetricWarning, count 0) when: no observed peak passes the filters. That happens when the series has fewer than 2 * window + 1 points, the observations are constant, or no peak meets the distance, prominence and end rules. If the predictions equal the observations, the result is (0, 0, number of peaks), or (0, 0, 0) when no peak is found. With prominence=None, extreme values also give NaN: squares overflow beyond about 1e154.
-        Notes: Only predictions inside the window are searched, so no offset is larger than window. The offset comes from the highest prediction inside the window, even when a higher prediction lies outside it. If the predictions inside the window only rise or only fall, that value sits at the window edge and the offset is +window or -window. If all predictions inside the window are equal, the first point wins and the offset is -window, whichever side the predicted peak is on. For example obs [0, 5, 0, 0, 0, 0, 0, 0, 0, 0] and pred [0, 0, 0, 0, 0, 0, 9, 0, 0, 0] with window=1 and distance=1 give (1.0, -1.0, 1), a late peak that reads as early. The mean |offset| matches NeuralHydrology, but the signed mean is unreliable when predicted peaks lie outside the window. When pred[i] is a local maximum and a higher value lies elsewhere in the window, the offset is 0. NeuralHydrology uses the same rule, and the paper text takes the highest value in the window instead. The defaults window=3 and distance=100 come from daily streamflow (Kratzert et al. 2021, Appendix B). The paper and NeuralHydrology report only the mean absolute offset, and this library adds the signed mean. NeuralHydrology skips peaks next to date gaps. This library has no dates and does not skip them, and a MetricWarning reports removed points instead.
-        Example: obs [0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0], pred [0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0], distance=1 gives (1.0, 1.0, 1). The predicted peak is one step late.
+        Undefined (NaN with a MetricWarning, count 0) when: no observed peak passes the filters. That happens when the series has fewer than 2 * window + 1 points, the observations are constant, or no peak meets the distance, prominence and end rules. If the predictions equal the observations, the result is (0, number of peaks), or (0, 0) when no peak is found. With prominence=None, extreme values also give NaN: squares overflow beyond about 1e154.
+        Notes: Only predictions inside the window are searched, so no offset is larger than window. A prediction peak outside the window counts as an offset equal to the window size, because the predictions inside the window then rise, fall or stay flat, and the highest of them is at a window edge or, when all are equal, the first point. The offset comes from the highest prediction inside the window, even when a higher prediction lies outside it. When pred[i] is a local maximum and a higher value lies elsewhere in the window, the offset is 0. NeuralHydrology uses the same rule, and the paper text takes the highest value in the window instead. The defaults window=3 and distance=100 come from daily streamflow (Kratzert et al. 2021, Appendix B). The paper and NeuralHydrology report only the mean absolute offset, as this metric does. NeuralHydrology skips peaks next to date gaps. This library has no dates and does not skip them, and a MetricWarning reports removed points instead.
+        Example: obs [0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0], pred [0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0], distance=1 gives (1.0, 1). The predicted peak is one step off.
 
         References:
             Kratzert, Klotz, Hochreiter and Nearing (2021). A note on leveraging synergy in multiple meteorological data sets with deep learning for rainfall-runoff modeling. Hydrology and Earth System Sciences 25:2685-2703, Appendix B. https://doi.org/10.5194/hess-25-2685-2021
@@ -274,7 +274,7 @@ class _DiagnosticMetrics:
                 MetricWarning,
                 stacklevel=2,
             )
-        nothing = (np.nan, np.nan, 0)
+        nothing = (np.nan, 0)
         obs, pred = self.observations, self.predictions
         if self.N < 2 * window + 1:
             raise _Undefined(f"the series has fewer than {2 * window + 1} points", value=nothing)
@@ -296,4 +296,4 @@ class _DiagnosticMetrics:
         if not offsets:
             raise _Undefined("no observed peak passes the filters", value=nothing)
         offsets = np.asarray(offsets, dtype=float)
-        return (float(np.mean(np.abs(offsets))), float(np.mean(offsets)), len(offsets))
+        return (float(np.mean(np.abs(offsets))), len(offsets))

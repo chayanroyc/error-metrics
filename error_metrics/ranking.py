@@ -82,8 +82,7 @@ _RATIO_COMPONENTS = MappingProxyType({a: f.ratio for a, f in MetricRegistry._fac
 # the total that the other elements add up to).
 _OVERALL_FIRST = frozenset(a for a, f in MetricRegistry._facts.items() if f.overall_first is True)
 # Tuple metrics with no overall score: they must be named with an index.
-# SMAdecomposition (element 0 is a slope, not a score), PeakTiming (mean offset
-# is not a total; its last element is a count and is never rankable) and
+# SMAdecomposition (element 0 is a slope, not a score) and
 # EventScores (nine independent scores of a 2x2 table).
 _NO_OVERALL = frozenset(a for a, f in MetricRegistry._facts.items() if f.overall_first is False)
 
@@ -843,9 +842,9 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
             candidate. A tuple metric needs a component, written ``"KGE[2]"``
             (0 is the first element), unless it is one of the metrics whose
             first element is the overall score (KGE, KGE2012, KGEdp, RNP, LME,
-            LCEf, DE, SPAEF, Esp, MSPAEF, WASPAEF, NSEdecomposition and the
-            total-first decompositions). The last element of ``PeakTiming`` is a
-            count and is rejected. Metrics without a perfect value (STD, MEAN,
+            LCEf, DE, SPAEF, Esp, MSPAEF, WASPAEF, NSEdecomposition, PeakTiming
+            and the total-first decompositions). The last element of
+            ``PeakTiming`` is a count and is rejected. Metrics without a perfect value (STD, MEAN,
             MEDIAN, IQR, Gini) and custom metrics need ``ideals``.
         method: ``"mean_rank"`` (default), ``"topsis"`` or ``"distance_to_perfect"``.
         normalization: ``"vector"`` (default), ``"max"`` or ``"minmax"``, used by

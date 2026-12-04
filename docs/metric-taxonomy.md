@@ -133,7 +133,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`PeakTiming`](metric-audit.md#metric-peaktiming) | `sequential` | `signed` | `none` | `not_applicable` | `not_applicable` | no | no |
+| [`PeakTiming`](metric-audit.md#metric-peaktiming) | `sequential` | `absolute` | `none` | `not_applicable` | `not_applicable` | no | no |
 
 ### Composite (18)
 

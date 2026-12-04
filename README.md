@@ -12,17 +12,33 @@ Compute error metrics for predictions against observations through one Python AP
 
 Error Metrics compares a series of predictions with a series of observations of the same length. It has 100 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
+```python
+from error_metrics import ErrorMetrics
+
+predictions = [1.2, 1.8, 3.2, 3.9, 5.1]
+observations = [1.0, 2.0, 3.0, 4.0, 5.0]
+print(ErrorMetrics(predictions, observations).get_metrics(["MAE", "RMSE", "MB"], round_factor=3))
+```
+
+```text
+{'MAE': 0.16, 'RMSE': 0.167, 'MB': 0.04}
+```
+
 - [Installation](#installation)
 - [Quick start](#quick-start)
-- [Choose metrics](#choose-metrics)
-- [Which metric should I use?](#which-metric-should-i-use)
+- [Changes in 0.2.0 that break old code](#changes-in-020-that-break-old-code)
+- [I want to know...](#i-want-to-know)
+- [Common tasks](#common-tasks)
 - [API patterns](#api-patterns)
 - [Ranking candidates](#ranking-candidates)
 - [Where does the error come from?](#where-does-the-error-come-from)
 - [Metric families](#metric-families)
 - [Complete metric reference](#complete-metric-reference)
 - [Input validation and missing values](#input-validation-and-missing-values)
+- [Performance](#performance)
 - [Contributing](#contributing)
+- [Citation](#citation)
+- [License](#license)
 
 ## Installation
 
@@ -44,13 +60,6 @@ To replace an installed copy with the latest version, run this command.
 python -m pip install --upgrade --force-reinstall "git+https://github.com/chayanroyc/error-metrics.git"
 ```
 
-## Changes in 0.2.0 that break old code
-
-- `MAAPE` now follows Kim and Kim (2016), `mean(arctan(abs(error/observation)))`, and returns radians. A zero observation with a nonzero error adds `pi/2` to the sum. A pair where both values are zero adds `0`. Earlier versions returned a different formula with no upper limit.
-- Version 0.2.0 removes `NAE`. Use `FAE`, which has the same formula.
-
-The full list is in [CHANGELOG.md](CHANGELOG.md).
-
 ## Quick start
 
 Create an `ErrorMetrics` object from the predictions and the observations. Then ask for metrics by their abbreviations.
@@ -71,56 +80,229 @@ print(metrics.get_metrics(["MAE", "RMSE", "MBF"]))
 
 `get_metrics` returns a dictionary of plain Python floats at full precision. The keys are the abbreviations. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
 
-## Choose metrics
+## Changes in 0.2.0 that break old code
 
-**A default pair.** `CORE_SET = ("KGEdp", "KendallTau")` is a starting pair of metrics. The simulation study in [docs/metric-selection.md](docs/metric-selection.md) picked it. In that study, each predicted series was an observed series with known damage: an offset, a wrong amplitude, a time shift, added noise, outliers, or a changed distribution shape. From the two metric values, a statistical model estimated the size of each damage. On series with a mean of zero, the two metrics estimated the damage as well as all 143 metric outputs of the library used together. In both cases, the estimate explained 44 percent of the variance of the true damage size on average. The pair estimates offset, amplitude, and time shift. No set of metrics in the study estimated noise, outliers, or shape. `KGEdp` combines correlation, a ratio of standard deviations, and a bias term. `KendallTau` is a rank correlation, which compares only the order of the values. The study and its limits are in [docs/metric-selection.md](docs/metric-selection.md).
+- `MAAPE` now follows Kim and Kim (2016), `mean(arctan(abs(error/observation)))`, and returns radians. A zero observation with a nonzero error adds `pi/2` to the sum. A pair where both values are zero adds `0`. Earlier versions returned a different formula with no upper limit.
+- Version 0.2.0 removes `NAE`. Use `FAE`, which has the same formula.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md).
+
+<a id="choose-metrics"></a>
+<a id="which-metric-should-i-use"></a>
+
+## I want to know...
+
+Find the question that matches your goal. Then check the third column against your data.
+
+| I want to know... | Use | Check before you trust it |
+| --- | --- | --- |
+| Is my model too high or too low on average? | `MB`, `MBF`, `MFB` | Positive and negative errors cancel in a signed mean. For `MB`, a positive value means the predictions are higher. `MBF` is the ratio of the two means and needs positive means. `MFB` needs values of zero or more. |
+| How large are the errors, in the units of the data? | `MAE`, `RMSE`, `MedAE`, `ME` | `RMSE` gives large errors more weight. `MedAE` is the median absolute error, so a few large errors do not change it. `ME` is the largest single absolute error. |
+| How large are the errors compared with a reference, so that different variables or sites can be compared? | `MASE`, `NMAEp`, `iqRMSE`, `FAE` | Each divides the error by a reference value, and each reference must be nonzero. `MASE` divides by the mean absolute change between consecutive observations, which is the error of a forecast that repeats the previous observation, so it needs values in time order. `NMAEp` divides by the mean observation and uses `p=1` by default. `iqRMSE` divides by the interquartile range of the observations. `FAE` divides by the sum of each prediction and observation. |
+| How large is the error in percent? | `MAPE`, `sMAPE`, `MPE` | `MAPE` and `MPE` divide by each observation, so the error becomes very large near zero. They drop each pair with an observation of 0 and add a warning. `sMAPE` divides by the mean of the absolute prediction and the absolute observation and is at most 200. It drops each pair where both values are 0. `MAAPE` (radians, 0 to pi/2) and `MFE` (a fraction, 0 to 2) stay bounded near zero, so they suit observations that can be 0. `MFE` needs values of zero or more. |
+| Does the model follow the ups and downs of the observations? | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `dCor`, `KGE` | A correlation does not measure the size of the error. A model with a large constant bias can still have a correlation of 1. `LCCC` also drops when the means or the spreads differ. `dCor` also detects relations that are not straight lines. `KGE` combines the correlation with the ratio of standard deviations and the ratio of means. A constant series makes `R`, `SpearmanR`, `KendallTau`, `dCor`, and `KGE` undefined. `LCCC` returns 0 for it. |
+| How well does the model reproduce a hydrological or environmental series overall? | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | These scores compare the errors with the variance, the mean, or the correlation of the series. A constant observation series makes `NSE`, `LCE`, `KGE`, `KGE2012`, and `KGEdp` undefined. A constant prediction series makes `KGE`, `KGE2012`, `KGEdp`, and `DE` undefined. `WIA` is defined for both. |
+| Do predictions and observations have the same distribution of values? | `KLD`, `PHI`, `SUSE`, `AD` | `PHI`, `SUSE`, and `AD` compare the sets of values and ignore which prediction goes with which observation. `KLD` divides each series by the sum of its absolute values and compares them entry by entry, so the order of the values matters and both sums must be nonzero. `PHI` and `SUSE` depend on the number of histogram bins. |
+| Are my maps similar? | `SPAEF`, `MSPAEF`, `WASPAEF`, `Esp` | Pass each map as an array. `ErrorMetrics` flattens it and drops pairs with a NaN, so the position of a cell is not used and cells are not weighted by area. `SPAEF` and `Esp` use the coefficient of variation, which is the standard deviation divided by the mean, so means near zero or of opposite sign make them unstable. `MSPAEF` needs a nonzero interquartile range of the observations. `SPAEF` depends on the number of histogram bins. For `WASPAEF`, 0 is best. For the other three, 1 is best. A constant map makes all four undefined. |
+| Does the model get the direction of change or the time of peaks right? | `PCD`, `PeakTiming` | `PCD` counts only whether each step goes up or down, not by how much. `PeakTiming` measures only the time offset at observed peaks. Its defaults, a window of 3 steps and at least 100 steps between peaks, come from daily streamflow. Both need values in time order. |
+| Do I catch the events above a threshold? | `EventScores` | `threshold` is required. An event is a value at or above the threshold. The result is a tuple of nine scores. A score is `NaN` when its denominator is zero, for example `POD` when the observations hold no event. |
+| Is my quantile forecast good? | `PinballLoss` | `alpha` is required and must be strictly between 0 and 1. Lower is better. With `alpha=0.5`, the loss is `MAE / 2`. |
+| Where does the error come from (timing, bias, amplitude)? | `error_sources`, `INE` | `error_sources` is a function. It splits the mean squared error of one series into five parts. See [Where does the error come from?](#where-does-the-error-come-from). `INE` splits the error into an information error along the observed anomaly and a noise error at right angles to it. It is undefined when the observed anomaly is 0 or negligible. |
+| Which of several models is best? | `rank` | `rank` is a function. It needs at least 2 candidates. See [Ranking candidates](#ranking-candidates). |
+
+### Check your data first
+
+| If your data has | Then |
+| --- | --- |
+| Zeros | Use `MAE` or `RMSE`. `MAPE` and `MPE` drop observations of 0 with a warning, `MBF` needs positive means, and `MAAPE` and `MFE` stay bounded. |
+| Negative values | `MAE`, `RMSE`, and `MedAE` work as usual. `MFB` and `MFE` give `NaN` with a warning. |
+| Outliers | Compare `MedAE` with `MAE`. `RMSE` gives large errors more weight on purpose. |
+| Variables on different scales | Use `MASE`, `NMAEp`, or `iqRMSE`, and check that the reference value is nonzero. |
+| Constant series, zero means, or values of zero or less | Read the requirements of each metric in the [complete metric reference](#complete-metric-reference). Ratio and efficiency metrics can be undefined for such data. |
+
+### Start with a core pair
+
+`CORE_SET = ("KGEdp", "KendallTau")` is a starting pair of metrics. `KGEdp` combines correlation, a ratio of standard deviations, and a bias term. `KendallTau` is a rank correlation, which compares only the order of the values.
+
+The simulation study in [docs/metric-selection.md](docs/metric-selection.md) picked the pair. Each simulated prediction series was an observed series with one known damage: an offset, a wrong amplitude, a time shift, added noise, outliers, or a changed distribution shape. A statistical model estimated the size of each damage from metric values. The study gave the model either the two metrics or 143 numbers from 87 metrics. Each component of a tuple counts as one number. The metrics left out of the study are listed in [docs/metric-selection.md](docs/metric-selection.md). On simulated series with a mean of zero, the two metrics estimated the damage as well as all 143 numbers together. For both, `R^2` was 0.44, averaged over the six kinds of damage and three series lengths. `R^2` is the share of the variance of the true damage size that the estimate explains. The variance is the mean squared distance of the values from their mean. The pair estimates offset, amplitude, and time shift. No set of metrics in the study estimated noise, outliers, or shape. The study design and its limits are in [docs/metric-selection.md](docs/metric-selection.md).
 
 ```python
-from error_metrics import CORE_SET, ErrorMetrics, MetricRegistry
+from error_metrics import CORE_SET, ErrorMetrics
 
-ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET))
-
-MetricRegistry.filter(aspect="bias", requires_positive=False)  # sorted abbreviations
-MetricRegistry.filter(coupling="sequential")                   # ['MASE', 'PCD', 'PeakTiming', 'U2']
-MetricRegistry.taxonomy("KendallTau")["coupling"]              # 'paired_pattern'
+predictions = [1.2, 1.8, 3.2, 3.9, 5.1]
+observations = [1.0, 2.0, 3.0, 4.0, 5.0]
+print(ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET), round_factor=3))
 ```
 
-**Find metrics by their labels.** The registry is the list of all metrics in the library. Each metric in it has labels. This section uses two of them, `aspect` and `coupling`.
+```text
+{'KGEdp': (0.971, 0.993, 0.997, 0.028), 'KendallTau': 1.0}
+```
+
+### Find metrics by their labels
+
+The registry is the list of all metrics in the library. Each metric in it has labels. This section uses two of them, `aspect` and `coupling`.
 
 - `aspect` is the part of the mismatch that the metric measures, such as `bias`, `accuracy`, `association`, or `timing`.
 - `coupling` is how the metric matches predictions to observations. `paired_point` compares each prediction with its own observation. `paired_pattern` compares how the two series vary together, as a correlation does. `unpaired` compares the two series as distributions and ignores which value goes with which. `sequential` uses the time order.
 
 `MetricRegistry.filter` takes any label or data requirement as a keyword and returns the matching abbreviations. `MetricRegistry.taxonomy` returns all labels of one metric. An unknown keyword or value raises `ValueError` and lists the allowed ones. [docs/metric-taxonomy.md](docs/metric-taxonomy.md) defines every label and lists metrics that compute the same thing.
 
-## Which metric should I use?
+```python
+from error_metrics import MetricRegistry
 
-Each metric answers a different question. Find the row that matches your question. Then check the limits in the third column against your data.
+print(MetricRegistry.filter(aspect="bias", requires_positive=False))
+print(MetricRegistry.filter(coupling="sequential"))
+print(MetricRegistry.taxonomy("KendallTau")["coupling"])
+```
 
-| Question | Metrics | Limits |
-| --- | --- | --- |
-| How large is the error, in the units of the data? | `MAE`, `RMSE`, `MedAE` | `RMSE` gives large errors more weight. `MedAE` is the median absolute error, so a few large errors do not change it, and it does not show their size. |
-| How large is the error compared with a reference, so that different variables or sites can be compared? | `MASE`, `NMAEp`, `iqRMSE`, `FAE` | Each divides the error by a reference value. `MASE` divides by the error of a forecast that repeats the previous observation. `NMAEp` divides by the mean observation. `iqRMSE` divides by the interquartile range of the observations. `FAE` divides by the sum of each prediction and observation. Each reference must be nonzero. |
-| How large is the error in percent? | `MAPE`, `sMAPE`, `MAAPE`, `MPE` | Percent errors become very large near zero. `MAPE` and `MPE` divide by each observation. `sMAPE` divides by the sum of prediction and observation, which can also be zero. |
-| Is the model too high or too low on average? | `MB`, `MBF`, `MFB`, `MFE` | Positive and negative errors cancel in a signed mean. `MBF` needs positive means. `MFB` and `MFE` need values of zero or more. |
-| How well does the model reproduce a hydrological or environmental series? | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | These scores divide by the variance or the mean of the observations, so a constant series makes them undefined. |
-| Do the predictions rise and fall with the observations? | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `dCor` | A correlation does not measure the size of the error. A model with a large constant bias can still have a correlation of 1. `LCCC` also drops when the means or the spreads differ. `dCor` also detects relations that are not straight lines. A constant series makes all of them undefined. |
-| Do predictions and observations have the same distribution of values? | `KLD`, `PHI`, `SUSE`, `AD` | `PHI`, `SUSE`, and `AD` compare the sets of values and ignore which prediction goes with which observation. `KLD` divides each series by the sum of its absolute values and compares them entry by entry, so the order of the values matters and both sums must be nonzero. `PHI` and `SUSE` depend on the number of histogram bins. |
-| Does a predicted map match an observed map? | `SPAEF`, `MSPAEF`, `Esp`, `WASPAEF` | Pass each map as a flat 1-D array. The metrics do not weight grid cells by area. `SPAEF` and `Esp` use the coefficient of variation, which is the standard deviation divided by the mean, so means near zero or of opposite sign make them unstable. `MSPAEF` needs a nonzero interquartile range of the observations. `SPAEF` depends on the number of histogram bins. For `WASPAEF`, 0 is best. For the other three, 1 is best. A constant map makes all four undefined. |
-| Does the model get the direction of change or the time of peaks right? | `PCD`, `PeakTiming` | `PCD` counts only whether each step goes up or down, not by how much. `PeakTiming` measures only the time offset at observed peaks. Its defaults, a window of 3 steps and at least 100 steps between peaks, come from daily streamflow. Both need values in time order. |
+```text
+['CRM', 'FB', 'MB', 'MBD', 'MFB', 'MNB', 'MPE', 'NMBF', 'TS']
+['MASE', 'PCD', 'PeakTiming', 'U2']
+paired_pattern
+```
 
-### Check your data first
+## Common tasks
 
-| If your data has | Then |
-| --- | --- |
-| Zeros | Use `MAE` or `RMSE`. Percent metrics divide by zero, and `MBF` needs positive means. |
-| Negative values | `MAE`, `RMSE`, and `MedAE` work as usual. `MFB` and `MFE` reject negative values. |
-| Outliers | Compare `MedAE` with `MAE`. `RMSE` gives large errors more weight on purpose. |
-| Variables on different scales | Use `MASE`, `NMAEp`, or `iqRMSE`, and check that the reference value is nonzero. |
-| Constant series, zero means, or values of zero or less | Read the requirements of each metric in the [complete metric reference](#complete-metric-reference). Ratio and efficiency metrics can be undefined for such data. |
+Each recipe is complete. Copy it and replace the data.
+
+### Compare two models
+
+```python
+from error_metrics import ErrorMetrics
+
+observations = [2.0, 4.1, 6.0, 7.9, 10.2, 12.0]
+model_a = [2.3, 4.0, 5.6, 8.4, 10.0, 12.5]
+model_b = [3.0, 5.2, 7.1, 9.0, 11.3, 13.1]
+for name, predictions in {"model_a": model_a, "model_b": model_b}.items():
+    print(name, ErrorMetrics(predictions, observations).get_metrics(["MAE", "RMSE", "MB"], round_factor=3))
+```
+
+```text
+model_a {'MAE': 0.333, 'RMSE': 0.365, 'MB': 0.1}
+model_b {'MAE': 1.083, 'RMSE': 1.084, 'MB': 1.083}
+```
+
+For `model_b`, `MB` equals `MAE`. This happens only when every prediction is too high.
+
+### Rank several models
+
+`rank` scores every candidate on the metrics you list and returns one order. The three metrics below are a common choice. [Ranking candidates](#ranking-candidates) explains the printout.
+
+```python
+from error_metrics import rank
+
+observations = [2.0, 4.1, 6.0, 7.9, 10.2, 12.0, 9.0, 5.0]
+candidates = {
+    "model_a": [2.3, 4.0, 5.6, 8.4, 10.0, 12.5, 8.1, 5.6],
+    "model_b": [3.0, 5.2, 7.1, 9.0, 11.3, 13.1, 8.2, 4.1],
+    "model_c": [2.0, 4.0, 6.5, 7.0, 10.9, 12.2, 9.9, 4.2],
+}
+print(rank(observations, candidates, ["KGEdp", "KendallTau", "RMSE"]))
+```
+
+```text
+RankResult(method='mean_rank', score: lower is better)
+  rank  candidate  score
+     1  model_a    1.33333
+     2  model_c    1.66667
+     3  model_b    3
+  metrics: KGEdp, KendallTau, RMSE
+  clearly better or worse: 'model_b' is dominated by 'model_a' and 'model_c' (no better on any metric, worse on at least one)
+  verdict:                 not checked (pass stability=True to see how firm this ranking is)
+  1 note(s): see .notes
+```
+
+### Score a map
+
+Pass each map as an array. `ErrorMetrics` flattens it. The first value of each tuple is the score.
+
+```python
+import numpy as np
+from error_metrics import ErrorMetrics
+
+rng = np.random.default_rng(0)
+observed_map = rng.normal(10, 2, size=(8, 8))
+predicted_map = observed_map + rng.normal(0, 1, size=(8, 8))
+metrics = ErrorMetrics(predicted_map, observed_map)
+print(metrics.get_metrics(["SPAEF", "MSPAEF", "WASPAEF"], round_factor=3))
+```
+
+```text
+{'SPAEF': (0.775, 0.862, 1.046, 0.828), 'MSPAEF': (0.784, 0.862, 0.382, 0.022, 0.144), 'WASPAEF': (0.221, 0.862, 1.052, 0.165)}
+```
+
+For `SPAEF` and `MSPAEF`, 1 is a perfect score. For `WASPAEF`, 0 is perfect.
+
+### Score events above a threshold
+
+`threshold` is required. `EventScores` returns `(FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)`. `contingency_table` returns the counts of hits, false alarms, misses, and correct negatives.
+
+```python
+from error_metrics import ErrorMetrics
+
+observations = [0.0, 1.2, 5.5, 7.0, 2.0, 6.1, 0.5, 8.0]
+predictions = [0.4, 0.9, 6.0, 4.8, 2.5, 6.6, 5.2, 7.5]
+metrics = ErrorMetrics(predictions, observations)
+print(metrics.get_metrics(["EventScores"], params={"EventScores": {"threshold": 5.0}}, round_factor=3))
+print(metrics.contingency_table(5.0, True))
+```
+
+```text
+{'EventScores': (1.0, 0.75, 0.25, 0.25, 0.6, 0.333, 0.5, 0.5, 0.656)}
+(3, 1, 1, 3)
+```
+
+### Score a quantile forecast
+
+`alpha` is the quantile level of the forecast, strictly between 0 and 1. Here the forecast is the 90th percentile.
+
+```python
+from error_metrics import ErrorMetrics
+
+observations = [10.0, 12.0, 9.0, 15.0, 11.0, 14.0]
+q90_forecast = [13.0, 14.0, 12.0, 16.0, 13.5, 15.0]
+metrics = ErrorMetrics(q90_forecast, observations)
+print(metrics.get_metrics(["PinballLoss"], params={"PinballLoss": {"alpha": 0.9}}, round_factor=3))
+```
+
+```text
+{'PinballLoss': 0.208}
+```
+
+### Compute all metrics at once
+
+`all_metrics` skips `EventScores` and `PinballLoss` unless `params` gives their required argument. Some metrics return tuples. A metric that cannot be computed for the data gives `NaN` and a `MetricWarning`. A bad argument raises `ValueError`. See [Input validation and missing values](#input-validation-and-missing-values). The example data is positive, so no warning appears.
+
+```python
+import numpy as np
+from error_metrics import ErrorMetrics
+
+rng = np.random.default_rng(0)
+observations = rng.gamma(4.0, 2.0, size=300)
+predictions = observations * rng.lognormal(0, 0.15, size=300)
+metrics = ErrorMetrics(predictions, observations)
+results = metrics.all_metrics(
+    round_factor=3,
+    params={"EventScores": {"threshold": 8.0}, "PinballLoss": {"alpha": 0.9}},
+)
+print(len(results))
+print(results["MAE"], results["PinballLoss"])
+```
+
+```text
+100
+0.874 0.426
+```
 
 ## API patterns
 
-The examples in this section use the `metrics` object from the quick start.
+Each example in this section continues from this block and uses its `metrics` object.
+
+```python
+from error_metrics import ErrorMetrics
+
+metrics = ErrorMetrics([1.2, 1.8, 3.2, 3.9, 5.1], [1.0, 2.0, 3.0, 4.0, 5.0])
+```
 
 ### Call one metric by its method
 
@@ -194,37 +376,7 @@ print(metrics.get_metrics(["RNP"]))
 
 ## Ranking candidates
 
-Ranking helps you choose between several sets of predictions for the same observations. Each set is a candidate. For example, you fit a regression with three different sets of predictors and want to know which set predicts the test data best. One metric can favor one candidate, and another metric can favor a different candidate. `rank` scores every candidate on the metrics you choose and combines the scores into one order.
-
-### How the scores are prepared
-
-`rank` first turns each metric value into a distance from the perfect value of that metric. For `RMSE` the perfect value is 0, so an `RMSE` of 1.8 is a distance of 1.8. For `KendallTau` the perfect value is 1, so a value of 0.6 is a distance of 0.4. For a ratio whose perfect value is 1, such as `MBF`, the distance is the absolute value of the natural logarithm, so a ratio of 2 and a ratio of 0.5 are equally far from perfect. After this step, a smaller distance is better on every metric.
-
-You choose the metrics. To start, use `CORE_SET`. Some metrics return a tuple. For those, add the position of one value in square brackets, counting from 0. For example, `"KGE[2]"` is the third value of `KGE`, the ratio of standard deviations.
-
-### Which method should I use?
-
-A method combines the distances on all metrics into one score per candidate. Set it with `method=`.
-
-| `method` | What it does | Choose it when |
-| --- | --- | --- |
-| `"mean_rank"` (default) | Ranks the candidates on each metric (1 is best), then averages the ranks. | You want a result that uses only the order on each metric. One very bad candidate does not change how the others compare. |
-| `"topsis"` | Finds the best and the worst value on each metric among the candidates. It then scores each candidate by how close it is to the best values and how far it is from the worst values, over all metrics together. The score is from 0 to 1, and a higher score is better. | The size of the differences matters to you, not only the order. |
-| `"distance_to_perfect"` | Adds up how far each candidate is from a perfect score on all metrics. A lower score is better. | You want each candidate judged by its own distance from perfect scores. With `p=np.inf`, each candidate is judged by its single worst metric. The step that puts the metrics on a common scale, described below the table, still uses the other candidates. |
-
-TOPSIS is short for "technique for order of preference by similarity to ideal solution" (Hwang and Yoon 1981).
-
-`"topsis"` and `"distance_to_perfect"` add distances from different metrics, so they first put the metrics on a common scale. This step is called normalization. The default, `normalization="vector"`, divides each distance by the square root of the sum of squares of that metric's distances over all candidates. As a result, an `RMSE` in ppb and a correlation without units count equally. `"mean_rank"` does not need this step, because ranks have no units.
-
-`p` sets how `"distance_to_perfect"` adds the normalized distances `d` with weights `w`. The score is `(sum of w * d^p)^(1/p)`.
-
-- With `p=2`, the default, the score is a weighted straight-line distance to the perfect point.
-- With `p=1`, the score is the weighted sum of the distances.
-- With `p=np.inf`, the score is the largest weighted distance, so the worst metric decides.
-
-By default all metrics have the same weight. To give a metric more weight, pass `weights={"RMSE": 2, "KGEdp": 1, "KendallTau": 1}`. `rank` scales the weights so that they add up to 1.
-
-### Example
+`rank` scores several sets of predictions for the same observations and combines the scores into one order. Each set is a candidate. One metric can favor one candidate and another metric a different one, so `rank` uses all the metrics you choose. Pass `CORE_SET` as a start. A metric that returns a tuple takes the position of one value in square brackets, counting from 0. For example, `"KGE[2]"` is the ratio of standard deviations.
 
 The example fits three regressions on the first 60 points and predicts the last 60 points. The first candidate uses predictor `x1`. The second uses `x1` and `x2`. The third uses all 12 predictors, and 9 of these have no relation to `y`.
 
@@ -246,7 +398,7 @@ def predict(columns):  # least-squares fit on the training rows, predictions on 
 candidates = {"x1 only": predict([0]), "x1 and x2": predict([0, 1]), "all 12": predict(list(range(12)))}
 result = rank(y[test], candidates, ["KGEdp", "KendallTau", "RMSE"], stability=True, seed=0)
 print(result)
-print(result.stability["weights"]["p_rank1"]["x1 and x2"])
+print(result.rank_grid())
 ```
 
 ```text
@@ -263,50 +415,25 @@ RankResult(method='mean_rank', score: lower is better)
   if one candidate is left out: the order of the others does not change
   verdict:                      no clear winner between 'x1 and x2' and 'all 12'
   1 note(s): see .notes
-0.764
-```
-
-### Read the printout
-
-The table gives the order and the score of each candidate. With `"mean_rank"`, the score is the average rank. `'x1 and x2'` is second on `KGEdp` and first on `KendallTau` and `RMSE`, so its score is (2 + 1 + 1) / 3 = 1.33. The lines below the table come from checks of how firm the order is. Without `stability=True`, the printout has only the `clearly better or worse` line, the `verdict` line, and the notes count. The `verdict` then names a clear winner only if one candidate dominates all others, and otherwise says "not checked". `stability=True` adds the other checks.
-
-- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. With any positive weights, a dominated candidate cannot be first on its own. Here `'x1 only'` is dominated.
-- `if metric importance varies` draws 1000 random sets of weights and counts how often each candidate is first. Every combination of weights has the same chance to be drawn. Here `'x1 and x2'` is first in 76 percent of the draws. The last line of the example reads the same share from `result.stability`, as 0.764.
-- `other ranking methods` names the first candidate under each of the three methods. All three use the same distances, so their agreement is weak evidence.
-- `if one metric is left out` repeats the ranking without each metric in turn. Here, without `KendallTau` or without `RMSE`, the two best candidates tie.
-- `if one candidate is left out` repeats the ranking without each candidate in turn. It reports whether the order of the other candidates changes.
-- `verdict` sums up the checks. A candidate is a clear winner if it dominates all others. It wins consistently if it is first under all three methods, first in every leave-one-metric-out run, and first in at least 90 percent of the weight draws. With exactly two metrics, the weight check is a sweep of one weight from 0 to 1 instead of random draws, and the candidate must be first over the whole sweep. The 90 percent limit is a fixed rule, not a statistical test.
-- `note(s)` gives the number of remarks in `result.notes`. Here the one note says that mean rank ignores how far apart the candidates are.
-
-The full numbers are in `result.stability` and `result.dominance`.
-
-### Rank grid and figure
-
-`result.rank_grid()` returns a table with one row per candidate, best first. It has one column per metric and one column per method. Each cell holds a rank, and 1 is best. Tied candidates share the lower rank. A metric column ranks the candidates on that metric alone, without weights. A method column ranks the candidates by that method, with the weights, normalization, and `p` of the result. The layout follows Figure 8 of Gómez et al. (2024).
-
-```python
-grid = result.rank_grid()
-print(grid)                        # grid.candidates, grid.columns, grid.ranks (2-D integer array)
-grid.to_csv("ranks.csv")           # or np.savetxt("ranks.csv", grid.ranks, fmt="%d", delimiter=",")
-
-from error_metrics import plot_ranks   # needs matplotlib: pip install "error-metrics[plot]"
-ax = plot_ranks(result)                # returns the matplotlib Axes. To save: ax.figure.savefig("ranks.png")
-```
-
-```text
 candidate  KGEdp  KendallTau  RMSE  mean rank  TOPSIS  distance to perfect
 x1 and x2      2           1     1          1       1                    1
 all 12         1           2     2          2       2                    2
 x1 only        3           3     3          3       3                    3
 ```
 
-`plot_ranks` draws the same grid as a figure. Darker cells have better ranks.
+To read the printout:
+
+- The table gives the order and the score of each candidate. With the default `method="mean_rank"`, the score is the average rank. `'x1 and x2'` is second on `KGEdp` and first on the other two metrics, so its score is (2 + 1 + 1) / 3 = 1.33.
+- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. A dominated candidate cannot be first with any positive weights.
+- The lines `if metric importance varies`, `other ranking methods`, `if one metric is left out`, and `if one candidate is left out` appear only with `stability=True`. They test how firm the order is. Here `'x1 and x2'` is first in 76 percent of 1000 random weightings, and the two best candidates tie when either `KendallTau` or `RMSE` is left out.
+- `verdict` sums up the checks. Here neither of the two best candidates is a clear winner.
+- The last table is `result.rank_grid()`. It has one row per candidate and one column per metric and per method. A cell holds a rank, and 1 is best.
+
+`plot_ranks(result)` draws the grid as a figure and needs `pip install "error-metrics[plot]"`. The figure for this example is below. Darker cells have better ranks.
 
 ![Rank grid for the example above](docs/figures/rank_grid_example.png)
 
-In the grid, `'all 12'` is best on `KGEdp` and second on the other two metrics. All three methods put `'x1 and x2'` first.
-
-`rank_table` ranks a dictionary of metric values that you already have, in the form `{candidate: {metric: value}}`. The order depends on the metrics, the weights, and the method, so check the printout before you act on a close result. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the handling of missing values, and more cautions.
+The `method` argument takes `"mean_rank"` (default), `"topsis"`, or `"distance_to_perfect"`. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
 
 ## Where does the error come from?
 
@@ -336,22 +463,16 @@ ErrorSourcesResult(MSE 42.7 in squared data units, 1428 points)
   3 note(s): see .notes
 ```
 
-### Read the printout
+To read the printout, note that each part line ends with its share of the MSE. The shares are rounded to whole percent, so their sum can be 99 or 101 percent.
 
-Each part line ends with its share of the MSE. The shares are rounded to whole percent, so their sum can be 99 or 101 percent.
-
-- The first line gives the MSE, 42.7 ppb² here, and the number of points used. The series has 1440 points. The first 6 and the last 6 points serve only as partners for the shifted series, so 1428 points remain.
-- `timing` gives the shift that fits best. Here the model is 2 hours late, and shifting it back by 2 hours removes 72 percent of the MSE. The bootstrap range shows how sure the shift is. A bootstrap builds new series of the same length from randomly drawn blocks of consecutive points, here 500 new series. `error_sources` finds the best shift again in each new series. The range is the 5th to the 95th percentile of these 500 shifts. Here the 5th and the 95th percentile are both 2 hours, so the range is the single value 2 h. If the range includes 0, the line says "can't tell if there is a timing shift", and the split uses no shift.
-- `bias` is the mean prediction minus the mean observation, after the shift. Here the model is 1.94 ppb too low on average, which is 9 percent of the MSE.
-- `amplitude` gives the slope of a straight line fitted to the predictions against the observations. A slope of 0.80 means that when the observations rise by 10 ppb, the predictions rise by 8 ppb. This part is 11 percent of the MSE.
-- `non-linearity` is the part that a curve explains better than a straight line. The curve can only rise or stay level as the observations rise. Here the model is linear, so the part is 0 percent.
-- `random` is the rest, 9 percent here.
+- `timing` gives the shift that fits best. Here the model is 2 hours late, and shifting it back by 2 hours removes 72 percent of the MSE. The bootstrap range shows how sure the shift is. If the range includes 0, the line says "can't tell if there is a timing shift", and the split uses no shift.
+- `bias` is the mean prediction minus the mean observation, after the shift. Here the model is 1.94 ppb too low on average.
+- `amplitude` is the slope of a straight line fitted to the predictions against the observations. A slope of 0.80 means that when the observations rise by 10 ppb, the predictions rise by 8 ppb.
+- `non-linearity` is the part that a curve explains better than a straight line. The model is linear here, so the part is 0 percent. `random` is the rest.
 - `outliers` compares the RMSE with the MAE of the error that is left. For normally distributed errors this ratio is 1.25. A larger ratio means that a few large errors dominate. This line is not part of the sum.
-- `note(s)` gives the number of remarks in `result.notes`. They state which points `error_sources` used, what it assumes, and how it computed the bootstrap range.
+- The first and last 6 points serve only as partners for the shifted series, so 1428 of the 1440 points remain.
 
-`error_sources` uses a shift only if all of these conditions hold. The shift must reduce the MSE by at least 5 percent, with the mean of each series removed. Its bootstrap range must exclude 0. Its size must be smaller than `max_lag`. The shift must also reduce the MSE itself, without the means removed. If the best shift equals `max_lag` or `-max_lag`, the printout says so, and you can test again with a larger `max_lag`. The bootstrap has three options: `n_boot` (default 500) sets the number of new series, `block_length` sets the block size, and `seed` makes the result repeatable. With `n_boot=0`, `error_sources` skips the bootstrap and uses the 5 percent rule alone.
-
-`error_sources` assumes equal time steps and observations that are much more accurate than the model. The timing, bias, and amplitude steps follow published methods. The non-linearity step and the outlier line have no published method. They are defined here. [docs/error-sources.md](docs/error-sources.md) gives the formulas, the sources, and the validation.
+`error_sources` assumes equal time steps and observations that are much more accurate than the model. The options `n_boot` (default 500), `block_length`, and `seed` control the bootstrap, and `n_boot=0` skips it. The timing, bias, and amplitude steps follow published methods. The non-linearity step and the outlier line have no published method. They are defined here. [docs/error-sources.md](docs/error-sources.md) gives the formulas, the rule for accepting a shift, the sources, and the validation.
 
 ## Metric families
 
@@ -374,6 +495,9 @@ The table groups the 100 metrics by what they measure. A decomposition splits on
 ## Complete metric reference
 
 The table lists every metric in the registry, in registry order. "Method" is the method name on `ErrorMetrics`. "Range" is the set of possible values, and "Ideal" is the value for a perfect match. "Context-dependent" means that no single value applies. In the table, OLS is an ordinary least-squares straight-line fit, SD is the standard deviation, and CV is the coefficient of variation. The Lp-norm in the `NMAEp` row is `mean(abs(error) ** p) ** (1 / p)`. With `p=2` it is the RMSE, and with `p=1` it is the MAE.
+
+<details>
+<summary>Show the table of all 100 metrics</summary>
 
 <!-- metric-reference:start -->
 | Abbreviation | Metric | Method | Purpose | Range | Ideal |
@@ -480,6 +604,11 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `PinballLoss` | Pinball Loss | `pinball_loss` | Mean pinball (quantile) loss at quantile level `alpha`: under-prediction costs `alpha` per unit and over-prediction costs `1 - alpha` (Koenker and Bassett 1978; Gneiting and Raftery 2007; Gneiting 2011). `alpha` is required and is a finite number strictly between 0 and 1. `alpha = 0.5` gives `MAE / 2`. `all_metrics()` skips it unless `params` has a `PinballLoss` entry with `alpha` | [0, ∞) | `0` |
 <!-- metric-reference:end -->
 
+</details>
+
+<details>
+<summary>Formulas for MBF, MFB, MFE, NMAEp, PHI, and SUSE</summary>
+
 ### Bias metrics
 
 - `MBF = mean(predictions) / mean(observations)`. Both means must be positive.
@@ -505,6 +634,8 @@ The table lists every metric in the registry, in registry order. "Method" is the
   The separate bins come from each series alone. `H` is the Shannon entropy,
   with the natural logarithm, of the nonzero histogram probabilities.
 
+</details>
+
 ## Input validation and missing values
 
 `ErrorMetrics` converts both inputs to float arrays. The two inputs must have
@@ -519,6 +650,8 @@ each pair where either value is NaN or infinite. If no pair remains,
   usual cases.
 - `NaN` means that the metric cannot be computed for that data. It does not
   mean that the predictions are bad.
+- A data problem gives `NaN` and a `MetricWarning`, or raises an error. A bad
+  argument, such as `alpha=2` for `PinballLoss`, raises `ValueError`.
 - Some methods check their options. For example, `PHI`, `SUSE`, and
   `QuantileDecomposition` need an integer `n_bins` of 1 or more, `NMAEp`
   needs a finite `p` greater than 0, and `PinballLoss` needs `alpha` strictly
@@ -530,65 +663,9 @@ The metrics use NumPy array operations. If Bottleneck is installed, some sums,
 means, and medians use it. Otherwise they use NumPy. The `speed` extra installs
 Bottleneck.
 
-## Development
-
-To install the library for development, run the tests, and build it, run these
-commands.
-
-```bash
-python -m pip install -e ".[dev]"
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q
-python -m build
-```
-
-## Add a new metric
-
-The example adds a scalar metric. The decorator `MetricRegistry.register` adds
-the method to the registry with a name, an abbreviation, and a description. The
-example is not part of the installed library.
-
-```python
-@MetricRegistry.register("Mean Signed Cubic Error", "MSCE", "Mean cubed residual")
-def mean_signed_cubic_error(self) -> float:
-    return float(np.nanmean((self.predictions - self.observations) ** 3))
-```
-
-Add one test for the value and one test for the registry entry.
-
-```python
-def test_mean_signed_cubic_error():
-    metrics = ErrorMetrics([2.0, 4.0], [1.0, 2.0])
-
-    assert metrics.mean_signed_cubic_error() == 4.5
-
-
-def test_mean_signed_cubic_error_registry_mapping():
-    metric = MetricRegistry.get_metric("MSCE")
-
-    assert metric.name == "Mean Signed Cubic Error"
-    assert metric.function.__name__ == "mean_signed_cubic_error"
-    assert metric.description == "Mean cubed residual"
-```
-
-A metric that ships in the library goes into the matching family module
-`error_metrics/_metrics/<family>.py`, as a method of its mixin class, with its
-facts (`best=` and so on) on the `register` decorator. Then add its abbreviation
-to `_ORDER` in `error_metrics/core.py` (the import fails without it), add its
-record to the audit YAML, and run `python scripts/audit_metrics.py render --write`.
-
-Before you open a pull request, do these steps.
-
-- [ ] Add the method to a family mixin in `error_metrics/_metrics/`, and its abbreviation to `_ORDER`.
-- [ ] Register a unique name, abbreviation, and description.
-- [ ] Check the inputs, the denominators, and the options.
-- [ ] Add tests for the value, for bad inputs, and for the registry entry.
-- [ ] Run the full test suite and the build with the development commands.
-
 ## Contributing
 
-Keep each pull request to one change. Add or update tests for any change in
-behavior. Run the development commands. In the pull request, describe the
-change and how you tested it.
+To add a metric, run the tests, or send a pull request, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Citation
 

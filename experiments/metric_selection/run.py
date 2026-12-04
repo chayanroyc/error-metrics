@@ -27,6 +27,8 @@ EXCLUDED.update({"MSPAEF", "SPAEF", "Esp", "WASPAEF"})
 # EventScores and PinballLoss were also added after this experiment ran; each needs an argument
 # (threshold, alpha), so neither has a default call.
 EXCLUDED.update({"EventScores", "PinballLoss"})
+# INE is not among the 143 stored outputs either.
+EXCLUDED.add("INE")
 
 
 def metric_columns():

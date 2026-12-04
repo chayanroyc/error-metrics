@@ -16,7 +16,8 @@ def test_readme_has_guided_sections():
     text = README.read_text(encoding="utf-8")
     for heading in (
         "## Quick start",
-        "## Which metric should I use?",
+        "## I want to know...",
+        "## Common tasks",
         "## API patterns",
         "## Metric families",
         "## Complete metric reference",

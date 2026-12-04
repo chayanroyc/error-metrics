@@ -26,7 +26,6 @@ print(ErrorMetrics(predictions, observations).get_metrics(["MAE", "RMSE", "MB"],
 
 - [Installation](#installation)
 - [Quick start](#quick-start)
-- [Changes in 0.2.0 that break old code](#changes-in-020-that-break-old-code)
 - [I want to know...](#i-want-to-know)
 - [Common tasks](#common-tasks)
 - [API patterns](#api-patterns)
@@ -60,6 +59,8 @@ To replace an installed copy with the latest version, run this command.
 python -m pip install --upgrade --force-reinstall "git+https://github.com/chayanroyc/error-metrics.git"
 ```
 
+**Upgrading from 0.1?** Some formulas, names and return values changed. See [Breaking changes](CHANGELOG.md#breaking-changes) in the CHANGELOG.
+
 ## Quick start
 
 Create an `ErrorMetrics` object from the predictions and the observations. Then ask for metrics by their abbreviations.
@@ -79,13 +80,6 @@ print(metrics.get_metrics(["MAE", "RMSE", "MBF"]))
 ```
 
 `get_metrics` returns a dictionary of plain Python floats at full precision. The keys are the abbreviations. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
-
-## Changes in 0.2.0 that break old code
-
-- `MAAPE` now follows Kim and Kim (2016), `mean(arctan(abs(error/observation)))`, and returns radians. A zero observation with a nonzero error adds `pi/2` to the sum. A pair where both values are zero adds `0`. Earlier versions returned a different formula with no upper limit.
-- Version 0.2.0 removes `NAE`. Use `FAE`, which has the same formula.
-
-The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 <a id="choose-metrics"></a>
 <a id="which-metric-should-i-use"></a>

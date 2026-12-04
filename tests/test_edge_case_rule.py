@@ -6,8 +6,6 @@
 3. Otherwise the result is NaN with exactly one MetricWarning; infinities and
    ZeroDivisionError/OverflowError never escape.
 """
-import json
-import re
 import warnings
 from pathlib import Path
 
@@ -104,18 +102,6 @@ def test_best_value_table_covers_every_registered_metric_except_exempt():
     registered = set(MetricRegistry.get_all_metrics())
     assert set(_BEST_VALUES) == registered - EXEMPT
     assert EXEMPT <= registered
-
-
-def test_best_values_match_the_audit_inventory_ideals():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
-    for abbr, best in _BEST_VALUES.items():
-        ideal = inventory[abbr]["output"]["ideal_value"]
-        tuple_match = re.match(r"\(([^)]*)\)", ideal)
-        if isinstance(best, tuple) and tuple_match:
-            assert tuple(float(x) for x in tuple_match.group(1).split(",")) == best, abbr
-        else:
-            first = float(re.match(r"-?\d+(\.\d+)?", ideal).group())
-            assert first == (best[0] if isinstance(best, tuple) else best), abbr
 
 
 @pytest.mark.parametrize("abbr", sorted(_BEST_VALUES))

@@ -4,6 +4,7 @@
 import argparse
 import json
 import pprint
+import re
 from pathlib import Path
 import sys
 from typing import Any, Dict, List, Mapping
@@ -15,6 +16,13 @@ REPORT_PATH = ROOT / "docs" / "metric-audit.md"
 TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
 FINDINGS_PATH = ROOT / "docs" / "metric-audit-findings.md"
 TAXONOMY_MODULE_PATH = ROOT / "error_metrics" / "_taxonomy.py"
+README_PATH = ROOT / "README.md"
+README_START = "<!-- metric-reference:start -->"
+README_END = "<!-- metric-reference:end -->"
+README_HEADER = (
+    "| Abbreviation | Metric | Method | Purpose | Range | Ideal |",
+    "| --- | --- | --- | --- | --- | --- |",
+)
 
 PENDING_FIELDS = ("status", "name", "method")
 COMPLETE_FIELDS = PENDING_FIELDS + (
@@ -61,6 +69,8 @@ NESTED_FIELDS = {
         "edge_case",
     ),
 }
+# Hand-written fields that may be absent. ideal_note qualifies the generated ideal_value.
+OPTIONAL_NESTED_FIELDS = {"output": ("ideal_note",)}
 REFERENCE_FIELDS = (
     "type",
     "title",
@@ -172,13 +182,14 @@ def load_inventory(path: Path) -> Dict[str, Any]:
 
 
 def _validate_exact_keys(
-    value: Mapping[str, Any], expected: tuple, path: str, errors: List[str]
+    value: Mapping[str, Any], expected: tuple, path: str, errors: List[str],
+    optional: tuple = (),
 ) -> None:
     for field in expected:
         if field not in value:
             errors.append(f"{path}.{field}: missing field")
     for field in value:
-        if field not in expected:
+        if field not in expected and field not in optional:
             errors.append(f"{path}.{field}: unexpected field")
 
 
@@ -196,12 +207,12 @@ def _validate_string_list(value: Any, path: str, errors: List[str]) -> None:
 
 
 def _validate_object(
-    value: Any, expected: tuple, path: str, errors: List[str]
+    value: Any, expected: tuple, path: str, errors: List[str], optional: tuple = ()
 ) -> bool:
     if not isinstance(value, dict):
         errors.append(f"{path}: expected object")
         return False
-    _validate_exact_keys(value, expected, path, errors)
+    _validate_exact_keys(value, expected, path, errors, optional)
     return True
 
 
@@ -340,10 +351,13 @@ def validate_inventory(
                 if field not in record:
                     continue
                 value = record[field]
-                if not _validate_object(value, nested_fields, f"{path}.{field}", errors):
+                optional = OPTIONAL_NESTED_FIELDS.get(field, ())
+                if not _validate_object(
+                    value, nested_fields, f"{path}.{field}", errors, optional
+                ):
                     continue
 
-                for nested_field in nested_fields:
+                for nested_field in nested_fields + optional:
                     if nested_field not in value:
                         continue
                     nested_path = f"{path}.{field}.{nested_field}"
@@ -441,6 +455,12 @@ def validate_inventory(
     return errors
 
 
+def _ideal_line(output: Mapping[str, Any]) -> str:
+    """The ideal value text, followed by its hand-written note when there is one."""
+    note = output.get("ideal_note")
+    return output["ideal_value"] + (f" ({note})" if note else "")
+
+
 def _render_string_items(lines: List[str], label: str, values: List[str]) -> None:
     lines.append(f"- {label}:")
     if values:
@@ -462,7 +482,7 @@ def _render_metric_record(
             f"- Category: {record['category']}",
             f"- Return shape: {record['output']['return_shape']}",
             f"- Implemented range: {record['output']['implemented_range']}",
-            f"- Ideal value: {record['output']['ideal_value']}",
+            f"- Ideal value: {_ideal_line(record['output'])}",
             "",
             "#### Implemented behavior",
             "",
@@ -895,6 +915,110 @@ def render_taxonomy_module(inventory: Mapping[str, Any]) -> str:
     )
 
 
+def _number_text(value: float) -> str:
+    return str(int(value)) if float(value).is_integer() else repr(float(value))
+
+
+def canonical_ideal(abbreviation: str) -> str:
+    """Ideal value text of a registered metric, built from its registry facts."""
+    sys.path.insert(0, str(ROOT))
+    from error_metrics.core import NO_IDEAL, _spec
+
+    facts = _spec(abbreviation)
+    best = facts.best
+    if best is None or best is NO_IDEAL:
+        return "No fixed ideal"
+    if facts.per_bin_default is not None:
+        return "All zeros (length `n_bins + 1`)"
+    if isinstance(best, tuple):
+        text = "(" + ", ".join(_number_text(v) for v in best) + ")"
+        return text + " and the peak count" if facts.trailing_count else text
+    return _number_text(best)
+
+
+def _readme_ideal_cell(text: str) -> str:
+    """README form of canonical ideal text: the number or tuple part in backticks."""
+    return re.sub(r"^(\([^)]*\)|-?\d+(?:\.\d+)?)", r"`\1`", text)
+
+
+def _json_string(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+_RECORD_START = re.compile(r'^    "([^"]+)": \{$', re.MULTILINE)
+_JSON_STRING = r'"(?:[^"\\]|\\.)*"'
+
+
+def sync_inventory_text(text: str, registry: Mapping[str, Any]) -> str:
+    """Rewrite name, method and ideal_value of every record from the registry.
+
+    One targeted replacement per field; a field already equal is left byte for byte.
+    """
+    starts = [(m.group(1), m.start(), m.end()) for m in _RECORD_START.finditer(text)]
+    pieces: List[str] = []
+    cursor = 0
+    for index, (abbreviation, _, body_start) in enumerate(starts):
+        end = starts[index + 1][1] if index + 1 < len(starts) else len(text)
+        block = text[body_start:end]
+        if abbreviation in registry:
+            info = registry[abbreviation]
+            wanted = {
+                "name": info.name,
+                "method": info.function.__name__,
+                "ideal_value": canonical_ideal(abbreviation),
+            }
+            for field, value in wanted.items():
+                prefix = r"^      " if field != "ideal_value" else r""
+                pattern = re.compile(
+                    f'({prefix}"{field}": )({_JSON_STRING})', re.MULTILINE
+                )
+                match = pattern.search(block)
+                if match is None or json.loads(match.group(2)) == value:
+                    continue
+                block = (
+                    block[: match.start(2)] + _json_string(value) + block[match.end(2):]
+                )
+        pieces.append(text[cursor:body_start])
+        pieces.append(block)
+        cursor = end
+    pieces.append(text[cursor:])
+    return "".join(pieces)
+
+
+def _readme_table_bounds(text: str) -> tuple:
+    start = text.index(README_START) + len(README_START)
+    return start, text.index(README_END)
+
+
+def render_readme(text: str, registry: Mapping[str, Any]) -> str:
+    """README text with the metric table rebuilt from the registry.
+
+    Purpose and Range are hand-written: they are kept from the existing row.
+    """
+    start, end = _readme_table_bounds(text)
+    prose: Dict[str, tuple] = {}
+    for line in text[start:end].splitlines():
+        if line.startswith("| `"):
+            cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+            prose[cells[0].strip("`")] = (cells[3], cells[4])
+    missing = [abbreviation for abbreviation in registry if abbreviation not in prose]
+    if missing:
+        raise ValueError(
+            "README metric table has no Purpose and Range row for: "
+            + ", ".join(missing)
+            + ". Write the row by hand, then rerun."
+        )
+    rows = list(README_HEADER)
+    for abbreviation, info in registry.items():
+        purpose, value_range = prose[abbreviation]
+        rows.append(
+            f"| `{abbreviation}` | {info.name} | `{info.function.__name__}` | "
+            f"{purpose} | {value_range} | "
+            f"{_readme_ideal_cell(canonical_ideal(abbreviation))} |"
+        )
+    return text[:start] + "\n" + "\n".join(rows) + "\n" + text[end:]
+
+
 def _live_registry() -> Mapping[str, Any]:
     sys.path.insert(0, str(ROOT))
     from error_metrics import MetricRegistry
@@ -914,6 +1038,21 @@ def _validate_command() -> int:
 
 
 def _render_command(check: bool, write: bool) -> int:
+    registry = _live_registry()
+    inventory_text = INVENTORY_PATH.read_text(encoding="utf-8")
+    synced_text = sync_inventory_text(inventory_text, registry)
+    readme_text = README_PATH.read_text(encoding="utf-8")
+    try:
+        readme_rendered = render_readme(readme_text, registry)
+    except ValueError as error:
+        print(error)
+        return 1
+    if write and synced_text != inventory_text:
+        INVENTORY_PATH.write_text(synced_text, encoding="utf-8")
+        print(f"Wrote {INVENTORY_PATH.relative_to(ROOT)}")
+    if check and synced_text != inventory_text:
+        print(f"Out of date: {INVENTORY_PATH.relative_to(ROOT)}")
+        return 1
     rendered = render_markdown(load_inventory(INVENTORY_PATH))
     findings_rendered = render_findings_markdown(load_inventory(INVENTORY_PATH))
     taxonomy_rendered = render_taxonomy_markdown(load_inventory(INVENTORY_PATH))
@@ -927,6 +1066,8 @@ def _render_command(check: bool, write: bool) -> int:
         print(f"Wrote {TAXONOMY_PATH.relative_to(ROOT)}")
         TAXONOMY_MODULE_PATH.write_text(module_rendered, encoding="utf-8")
         print(f"Wrote {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
+        README_PATH.write_text(readme_rendered, encoding="utf-8")
+        print(f"Wrote {README_PATH.relative_to(ROOT)}")
         return 0
     if check:
         if not REPORT_PATH.is_file() or REPORT_PATH.read_text(encoding="utf-8") != rendered:
@@ -942,6 +1083,11 @@ def _render_command(check: bool, write: bool) -> int:
                 or TAXONOMY_MODULE_PATH.read_text(encoding="utf-8") != module_rendered):
             print(f"Out of date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
             return 1
+        if readme_rendered != readme_text:
+            print(f"Out of date: {README_PATH.relative_to(ROOT)}")
+            return 1
+        print(f"Up to date: {INVENTORY_PATH.relative_to(ROOT)}")
+        print(f"Up to date: {README_PATH.relative_to(ROOT)}")
         print(f"Up to date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
         print(f"Up to date: {REPORT_PATH.relative_to(ROOT)}")
         print(f"Up to date: {FINDINGS_PATH.relative_to(ROOT)}")

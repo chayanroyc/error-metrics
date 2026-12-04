@@ -434,7 +434,7 @@ No public parameters.
 - Category: correlation and agreement
 - Return shape: scalar
 - Implemented range: [-1, 1] for defined finite data; NaN when undefined
-- Ideal value: 1 for perfect positive association
+- Ideal value: 1 (for perfect positive association)
 
 #### Implemented behavior
 
@@ -495,7 +495,7 @@ No public parameters.
 - Category: correlation and agreement
 - Return shape: scalar
 - Implemented range: [-1, 1] for defined finite data; NaN when undefined
-- Ideal value: 1 for identical rank order
+- Ideal value: 1 (for identical rank order)
 
 #### Implemented behavior
 
@@ -555,7 +555,7 @@ No public parameters.
 - Category: correlation and agreement
 - Return shape: scalar
 - Implemented range: [-1, 1] for defined finite data; NaN when undefined
-- Ideal value: 1 for identical order
+- Ideal value: 1 (for identical order)
 
 #### Implemented behavior
 
@@ -677,7 +677,7 @@ No public parameters.
 - Category: efficiency and environmental evaluation
 - Return shape: scalar
 - Implemented range: (-infinity, 1] for nonconstant observations; NaN for constant observations unless the forecast is exact (then 1)
-- Ideal value: 1 for zero residual variance
+- Ideal value: 1 (for zero residual variance)
 
 #### Implemented behavior
 
@@ -736,7 +736,7 @@ No public parameters.
 - Category: normalized and relative error
 - Return shape: scalar
 - Implemented range: Context-dependent: nonnegative for same-sign nonzero means, negative for opposite-sign means, NaN for a zero mean
-- Ideal value: 0 for exact agreement when the product of means is nonzero
+- Ideal value: 0 (for exact agreement when the product of means is nonzero)
 
 #### Implemented behavior
 
@@ -2297,7 +2297,7 @@ No public parameters.
 - Category: bias
 - Return shape: scalar
 - Implemented range: [0, infinity), or NaN
-- Ideal value: 0; exact agreement returns 0 by the perfect-forecast rule
+- Ideal value: 0 (exact agreement returns 0 by the perfect-forecast rule)
 
 #### Implemented behavior
 
@@ -2595,7 +2595,7 @@ No public parameters.
 - Category: core error
 - Return shape: scalar
 - Implemented range: [0, infinity) for positive degrees of freedom; NaN with a MetricWarning for zero or negative degrees of freedom
-- Ideal value: 0 when degrees of freedom are positive
+- Ideal value: 0 (when degrees of freedom are positive)
 
 #### Implemented behavior
 
@@ -3425,7 +3425,7 @@ No public parameters.
 - Category: distribution and statistical comparison
 - Return shape: scalar
 - Implemented range: [0, infinity)
-- Ideal value: context-dependent
+- Ideal value: No fixed ideal (context-dependent)
 
 #### Implemented behavior
 
@@ -3481,7 +3481,7 @@ No public parameters.
 - Category: distribution and statistical comparison
 - Return shape: scalar
 - Implemented range: [0, infinity)
-- Ideal value: context-dependent
+- Ideal value: No fixed ideal (context-dependent)
 
 #### Implemented behavior
 
@@ -4437,7 +4437,7 @@ No public parameters.
 - Category: correlation and agreement
 - Return shape: scalar
 - Implemented range: [0, 1] or NaN
-- Ideal value: 1 for perfect dependence
+- Ideal value: 1 (for perfect dependence)
 
 #### Implemented behavior
 
@@ -4611,7 +4611,7 @@ No public parameters.
 - Category: diagnostic and decomposition
 - Return shape: 7-tuple (slope, intercept, MSE, MLA, MLP, PLA%, PLP%)
 - Implemented range: mixed signed/nonnegative components; NaNs possible
-- Ideal value: (1, 0, 0, 0, 0, 0, 0) for a perfect nonconstant fit
+- Ideal value: (1, 0, 0, 0, 0, 0, 0) (for a perfect nonconstant fit)
 
 #### Implemented behavior
 
@@ -4784,7 +4784,7 @@ No public parameters.
 - Category: distribution and statistical comparison
 - Return shape: 2-tuple (observation mean, prediction mean)
 - Implemented range: each component is any finite real value
-- Ideal value: equal components
+- Ideal value: No fixed ideal (equal components)
 
 #### Implemented behavior
 
@@ -4838,7 +4838,7 @@ No public parameters.
 - Category: distribution and statistical comparison
 - Return shape: 2-tuple (observation median, prediction median)
 - Implemented range: each component is any finite real value
-- Ideal value: equal components
+- Ideal value: No fixed ideal (equal components)
 
 #### Implemented behavior
 
@@ -5062,7 +5062,7 @@ No public parameters.
 - Category: correlation and agreement
 - Return shape: scalar
 - Implemented range: data-dependent signed real, or NaN
-- Ideal value: maximum attainable value for the fixed observations
+- Ideal value: No fixed ideal (maximum attainable value for the fixed observations)
 
 #### Implemented behavior
 
@@ -5408,7 +5408,7 @@ No public parameters.
 - Category: diagnostic and decomposition
 - Return shape: tuple (MSE, share_1, ..., share_k) of length n_bins + 1
 - Implemented range: each component [0, inf)
-- Ideal value: (0, 0, 0, 0, 0) for the default n_bins = 4; all zeros, length n_bins + 1
+- Ideal value: All zeros (length `n_bins + 1`) (five zeros for the default of four bins)
 
 #### Implemented behavior
 
@@ -5712,7 +5712,7 @@ No public parameters.
 - Category: trend and direction
 - Return shape: 3-tuple (mean |offset|, mean offset, number of peaks used)
 - Implemented range: mean |offset| [0, window]; mean offset [-window, window]; count integer >= 1; or (NaN, NaN, 0)
-- Ideal value: (0, 0) for the first two entries; the third entry is the number of peaks used and has no ideal
+- Ideal value: (0, 0) and the peak count (the (0, 0) applies to the first two entries; the third entry is the number of peaks used and has no ideal)
 
 #### Implemented behavior
 

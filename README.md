@@ -387,7 +387,7 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `KendallTau` | Kendall Tau Correlation | `kendall_tau` | Kendall's tau rank correlation coefficient | [-1, 1] | `1` |
 | `LCCC` | Lin's Concordance Correlation | `lccc` | Measure of agreement | [-1, 1] | `1` |
 | `EV` | Explained Variance | `ev` | Proportion of variance explained | (-∞, 1] | `1` |
-| `NMSE` | Normalized Mean Square Error | `nmse` | Normalized mean square error | Context-dependent | Context-dependent |
+| `NMSE` | Normalized Mean Square Error | `nmse` | Normalized mean square error | Context-dependent | `0` |
 | `CRM` | Coefficient of Residual Mass | `coefficient_of_residual_mass` | Coefficient of Residual Mass | Unbounded | `0` |
 | `RE` | Relative Error | `relative_error` | Relative Error | [0, ∞) | `0` |
 | `EC` | Efficiency Coefficient | `efficiency_coefficient` | Efficiency Coefficient | (-∞, 1] | `1` |
@@ -400,7 +400,7 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `MNB` | Mean Normalized Bias | `mean_normalized_bias` | Mean Normalized Bias | Unbounded | `0` |
 | `MNAE` | Mean Normalized Absolute Error | `mean_normalized_absolute_error` | Mean Normalized Absolute Error | [0, ∞) | `0` |
 | `FB` | Fractional Bias | `fb` | Measure of relative bias | Unbounded | `0` |
-| `FAE` | Fractional Absolute Error | `fae` | Measure of relative absolute error | Context-dependent | Context-dependent |
+| `FAE` | Fractional Absolute Error | `fae` | Measure of relative absolute error | Context-dependent | `0` |
 | `MFB` | Mean Fractional Bias | `mean_fractional_bias` | Pointwise mean fractional bias; requires nonnegative paired inputs | [-2, 2] | `0` |
 | `MFE` | Mean Fractional Error | `mean_fractional_error` | Pointwise mean fractional absolute error; requires nonnegative paired inputs | [0, 2] | `0` |
 | `MAGE` | Mean Absolute Gross Error | `mean_absolute_gross_error` | Mean Absolute Gross Error | [0, ∞) | `0` |
@@ -418,12 +418,12 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `RAE` | Relative Absolute Error | `relative_absolute_error` | Relative Absolute Error | [0, ∞) | `0` |
 | `VAF` | Variance Accounted For | `variance_accounted_for` | Variance Accounted For | (-∞, 100] | `100` |
 | `RSE` | Residual Standard Error | `residual_standard_error` | Residual Standard Error | [0, ∞) | `0` |
-| `KGE` | Kling-Gupta Efficiency | `kling_gupta_efficiency` | Kling-Gupta Efficiency (2009 version) | (-∞, 1] | `1` |
-| `KGE2012` | Modified Kling-Gupta Efficiency | `modified_kling_gupta_efficiency` | Kling-Gupta Efficiency (2012 version) | (-∞, 1] | `1` |
-| `KGEdp` | Kling-Gupta Efficiency Double Prime | `kling_gupta_efficiency_double_prime` | Kling-Gupta Efficiency (Tang et al. 2021) | (-∞, 1] | `1` |
-| `DE` | Diagnostic Efficiency | `diagnostic_efficiency` | Diagnostic Efficiency (Schwemmle et al. 2021) | [0, ∞) | `0` |
-| `LME` | Liu Model Efficiency | `liu_model_efficiency` | Liu Model Efficiency (Liu 2020) | (-∞, 1] | `1` |
-| `LCEf` | Least-squares Combined Efficiency | `least_squares_combined_efficiency` | Least-squares Combined Efficiency (Lee & Choi 2022) | (-∞, 1] | `1` |
+| `KGE` | Kling-Gupta Efficiency | `kling_gupta_efficiency` | Kling-Gupta Efficiency (2009 version) | (-∞, 1] | `(1, 1, 1, 1)` |
+| `KGE2012` | Modified Kling-Gupta Efficiency | `modified_kling_gupta_efficiency` | Kling-Gupta Efficiency (2012 version) | (-∞, 1] | `(1, 1, 1, 1)` |
+| `KGEdp` | Kling-Gupta Efficiency Double Prime | `kling_gupta_efficiency_double_prime` | Kling-Gupta Efficiency (Tang et al. 2021) | (-∞, 1] | `(1, 1, 1, 0)` |
+| `DE` | Diagnostic Efficiency | `diagnostic_efficiency` | Diagnostic Efficiency (Schwemmle et al. 2021) | [0, ∞) | `(0, 1, 0, 0)` |
+| `LME` | Liu Model Efficiency | `liu_model_efficiency` | Liu Model Efficiency (Liu 2020) | (-∞, 1] | `(1, 1, 1, 1, 1)` |
+| `LCEf` | Least-squares Combined Efficiency | `least_squares_combined_efficiency` | Least-squares Combined Efficiency (Lee & Choi 2022) | (-∞, 1] | `(1, 1, 1, 1, 1, 1)` |
 | `WIA` | Willmott's Index of Agreement | `willmotts_index_of_agreement` | Willmott's Index of Agreement | [0, 1] | `1` |
 | `WIAr` | Refined Index of Agreement | `refined_index_of_agreement` | Refined Index of Agreement (Willmott et al. 2012) | [-1, 1] | `1` |
 | `LCE` | Legates Coefficient of Efficiency | `legates_coefficient_of_efficiency` | Legates Coefficient of Efficiency | (-∞, 1] | `1` |
@@ -431,14 +431,14 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `PHI` | Percentage of Histogram Intersection | `phi` | Histogram-overlap distribution similarity; requires integer `n_bins >= 1` | [0, 1] | `1` |
 | `SUSE` | Scaled and Unscaled Shannon Entropy Difference | `suse` | Entropy-based variability similarity; requires integer `n_bins >= 1` | [0, ∞) | `0` |
 | `OVER` | OVER Statistic | `over_metric` | KSI area above the critical value | [0, ∞) | `0` |
-| `IQR` | Interquartile Range | `IQR` | Measure of statistical dispersion | [0, ∞) | Context-dependent |
-| `STD` | Standard Deviation | `STD` | Measure of data spread | [0, ∞) | Context-dependent |
+| `IQR` | Interquartile Range | `IQR` | Measure of statistical dispersion | [0, ∞) | No fixed ideal |
+| `STD` | Standard Deviation | `STD` | Measure of data spread | [0, ∞) | No fixed ideal |
 | `MBF` | Mean Bias Factor | `mean_bias_factor` | Ratio of mean prediction to mean observation; requires strictly positive prediction and observation means | (0, ∞) | `1` |
 | `NMBF` | Normalized Mean Bias Factor | `nmbf` | Measure of bias factor | (-∞, ∞) | `0` |
 | `CPI` | Combined Performance Index | `cpi` | Overall performance measure | [0, ∞) | `0` |
 | `RED` | Relative Euclidean Distance | `red` | Measure of relative distance | [0, ∞) | `0` |
-| `FoM` | Figure of Merit | `figure_of_merit` | Measure of model performance | Context-dependent | Context-dependent |
-| `MSDdecomposition` | MSD Decomposition | `msd_decomposition` | Mean Square Deviation decomposition (Gauch, Hwang and Fick 2003) | Context-dependent | Context-dependent |
+| `FoM` | Figure of Merit | `figure_of_merit` | Measure of model performance | Context-dependent | `100` |
+| `MSDdecomposition` | MSD Decomposition | `msd_decomposition` | Mean Square Deviation decomposition (Gauch, Hwang and Fick 2003) | Context-dependent | `(0, 0, 0, 0)` |
 | `SS` | Skill Score vs Climatology | `skill_score_against_climatology` | Skill score against climatology | (-∞, 1] | `1` |
 | `AD` | Anderson-Darling Distance | `anderson_darling_distance` | Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987) | [0, ∞) | `0` |
 | `KLD` | Kullback-Leibler Divergence | `kullback_leibler_divergence` | Kullback-Leibler divergence | [0, ∞) | `0` |
@@ -451,15 +451,15 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `dCor` | Distance Correlation | `distance_correlation` | Distance correlation (Székely et al. 2007) | [0, 1] | `1` |
 | `lambda` | Duveiller Agreement Coefficient | `duveiller_agreement_coefficient` | Symmetric agreement coefficient with the kappa correction (Duveiller et al. 2016) | [0, 1] | `1` |
 | `iqRMSE` | Inter-Quartile RMSE | `interquartile_rmse` | Inter-Quartile Root Mean Squared Error | [0, ∞) | `0` |
-| `SMAdecomposition` | SMA Decomposition | `sma_decomposition` | SMA regression and error decomposition (Correndo et al. 2021) | Context-dependent | Context-dependent |
-| `RNP` | Non-parametric KGE | `rnp` | Non-parametric Kling-Gupta efficiency | Context-dependent | `1` |
+| `SMAdecomposition` | SMA Decomposition | `sma_decomposition` | SMA regression and error decomposition (Correndo et al. 2021) | Context-dependent | `(1, 0, 0, 0, 0, 0, 0)` |
+| `RNP` | Non-parametric KGE | `rnp` | Non-parametric Kling-Gupta efficiency | Context-dependent | `(1, 1, 1, 1)` |
 | `TSS` | Taylor Skill Score | `taylor_skill_score` | Taylor skill score | Context-dependent | `1` |
-| `MEAN` | Mean Values | `meann` | Mean values of observations and predictions | Context-dependent | Context-dependent |
-| `MEDIAN` | Median Values | `mediann` | Median values of observations and predictions | Context-dependent | Context-dependent |
+| `MEAN` | Mean Values | `meann` | Mean values of observations and predictions | Context-dependent | No fixed ideal |
+| `MEDIAN` | Median Values | `mediann` | Median values of observations and predictions | Context-dependent | No fixed ideal |
 | `CRMSE` | Centered Root Mean Square | `centered_root_mean_square` | Centered root mean square error | [0, ∞) | `0` |
 | `MSLE` | Mean Squared Logarithmic Error | `mean_squared_logarithmic_error` | Mean squared logarithmic error | [0, ∞) | `0` |
 | `NMAEp` | Normalized Mean Absolute p-Error | `nmaep` | Lp-norm accuracy normalized by mean observation; requires finite `p > 0` and nonzero observation mean | [0, ∞) | `0` |
-| `Gini` | Gini Coefficient | `gini_coefficient` | Gini coefficient for ranking evaluation | Context-dependent | `1` |
+| `Gini` | Gini Coefficient | `gini_coefficient` | Gini coefficient for ranking evaluation | Context-dependent | No fixed ideal |
 | `PCD` | Prediction of Change in Direction | `prediction_of_change_in_direction` | Prediction of Change in Direction | [0, 1] | `1` |
 | `AIndex` | A-Index | `a_index` | Share of points with observation/prediction within 1 +/- tolerance (default 0.20, 0 < tolerance < 1) | [0, 1] | `1` |
 | `A20` | A20 Index | `a20_index` | A20 Index | [0, 1] | `1` |

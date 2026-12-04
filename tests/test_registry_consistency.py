@@ -1,7 +1,7 @@
 """Consistency between the metric tables in core.py, ranking.py and audit/metrics.yaml."""
+import importlib.util
 import inspect
 import json
-import re
 from pathlib import Path
 
 import numpy as np
@@ -17,13 +17,11 @@ from error_metrics.ranking import _NO_OVERALL, _OVERALL_FIRST, _RATIO_COMPONENTS
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
+_SPEC = importlib.util.spec_from_file_location("audit_metrics", ROOT / "scripts" / "audit_metrics.py")
+AUDIT = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(AUDIT)
 EXEMPT = {a for a, f in MetricRegistry._facts.items() if f.best is NO_IDEAL}
 TUPLE_METRICS = sorted(k for k, v in _BEST_VALUES.items() if isinstance(v, tuple))
-
-
-def _ideal_tuple(text):
-    match = re.match(r"\(([^)]*)\)", text)
-    return tuple(float(x) for x in match.group(1).split(",")) if match else None
 
 
 def test_every_tuple_metric_is_overall_first_or_no_overall_exactly_once():
@@ -90,26 +88,35 @@ def test_total_pairs_are_all_overall_first_metrics():
     assert {a for a, _, _ in _TOTAL_PAIRS} <= _OVERALL_FIRST
 
 
-def test_best_values_equal_the_full_audit_ideal_tuples():
-    for abbr in TUPLE_METRICS:
-        parsed = _ideal_tuple(INVENTORY[abbr]["output"]["ideal_value"])
-        assert parsed is not None, abbr
-        assert parsed == _BEST_VALUES[abbr], abbr
+def test_audit_ideal_value_is_the_canonical_text_of_the_registry_facts():
+    assert set(INVENTORY) == set(MetricRegistry.get_all_metrics())
+    for abbr, record in INVENTORY.items():
+        assert record["output"]["ideal_value"] == AUDIT.canonical_ideal(abbr), abbr
 
 
-def test_scalar_best_values_equal_the_audit_ideals():
-    for abbr, best in _BEST_VALUES.items():
-        if not isinstance(best, tuple):
-            ideal = INVENTORY[abbr]["output"]["ideal_value"]
-            assert float(re.match(r"-?\d+(\.\d+)?", ideal).group()) == best, abbr
+def test_every_number_in_an_ideal_note_is_in_the_canonical_text():
+    import re
+    for abbr, record in INVENTORY.items():
+        note = record["output"].get("ideal_note")
+        if note:
+            canonical = AUDIT.canonical_ideal(abbr)
+            for number in re.findall(r"\d+(?:\.\d+)?", note):
+                assert number in re.findall(r"\d+(?:\.\d+)?", canonical), (abbr, number)
+
+
+def test_canonical_ideal_forms():
+    ideal = AUDIT.canonical_ideal
+    assert ideal("MAE") == "0" and ideal("R") == "1" and ideal("VAF") == "100"
+    assert ideal("KGE") == "(1, 1, 1, 1)"
+    assert ideal("QuantileDecomposition") == "All zeros (length `n_bins + 1`)"
+    assert ideal("PeakTiming") == "(0, 0) and the peak count"
+    assert ideal("Gini") == "No fixed ideal"
 
 
 @pytest.mark.parametrize("abbr", sorted(EXEMPT))
 def test_exempt_metrics_have_no_fixed_ideal_in_the_audit(abbr):
     assert abbr not in _BEST_VALUES
-    ideal = INVENTORY[abbr]["output"]["ideal_value"]
-    assert not re.match(r"\s*\(?\s*-?\d", ideal), ideal
-    assert re.search(r"context-dependent|equal components|maximum attainable", ideal), ideal
+    assert INVENTORY[abbr]["output"]["ideal_value"] == "No fixed ideal"
 
 
 @pytest.mark.parametrize("abbr, default", sorted(_BEST_ZEROS_PER_BIN.items()))

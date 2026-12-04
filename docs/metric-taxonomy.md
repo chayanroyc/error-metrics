@@ -1,23 +1,41 @@
-# Metric Taxonomy
+# Metric taxonomy
 
-This page is generated from the `taxonomy` object of each record in `audit/metrics.yaml`. It helps a reader choose between metrics that look alike and shows where the library overlaps itself or leaves gaps. Each answer describes what this library computes by default, not other definitions of the same name.
+This page is generated from the `taxonomy` object of each record in `audit/metrics.yaml`. It labels every registered metric on a fixed set of axes, so a reader can compare metrics that look alike and see where the library repeats itself or has no metric. Each label describes what the library computes by default, not other definitions that share the name.
 
-## What each axis means
+## Axes
 
-- **coupling**: how predictions and observations are matched. `unpaired` compares the two series as distributions or summaries and ignores the pairing (Bennett et al. 2013, section 4.1). `paired_point` forms point-by-point errors (section 4.2). `paired_pattern` compares co-variation over the whole series, such as correlation (section 4.3). `sequential` uses time order. `mixed` combines parts with different coupling. `univariate` reads one series and is not a comparison.
-- **aspect**: which part of the mismatch is measured: accuracy, bias, spread, association, distribution shape, timing, a composite score, a decomposition returned in parts, or a plain summary (Murphy 1988; Gupta et al. 2009).
-- **error_form**: the form of the discrepancy: signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, or moments such as means, SDs and correlation (Botchkarev 2019, point distances D1 to D5; Bennett et al. 2013, Table 3 for hit rates).
-- **scaling**: what the error is divided by or compared against: nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in NSE), a no-change persistence baseline (as in MASE), or dimensionless by construction (Botchkarev 2019, N1 to N5; Hyndman and Koehler 2006).
-- **scaling_order**: for scaled metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` means the metric is not scaled. Scaled metrics of any coupling take one of the two values; for a ratio of means or a ratio of aggregates the order is `after_aggregation`.
-- **aggregation**: how point errors are combined (mean, median, sum, and so on). Only point-by-point metrics have one.
+- **coupling**: how predictions are matched to observations.
+  - `unpaired` compares the two series as distributions or summaries and ignores the pairing (Bennett et al. 2013, section 4.1).
+  - `paired_point` forms point-by-point errors (section 4.2).
+  - `paired_pattern` compares how the two series vary together over the whole series, such as correlation (section 4.3).
+  - `sequential` uses time order.
+  - `mixed` combines parts with different coupling.
+  - `univariate` reads one series and does not compare.
+- **aspect**: the part of the mismatch the metric measures. The values are accuracy, bias, spread, association, distribution shape, timing, composite (one score built from several parts), decomposed (a result returned in parts), and summary (a plain statistic of one series). Murphy (1988) and Gupta et al. (2009) discuss these aspects.
+- **error_form**: the form of the discrepancy. The values are signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, and moments (means, standard deviations and correlation). Botchkarev (2019) lists the point distances as D1 to D5. Bennett et al. (2013), Table 3, lists the hit rates.
+- **scaling**: what the error is divided by or compared with. The values are nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in `NSE`), a persistence baseline (a forecast that repeats the previous observation, as in `MASE`), and dimensionless by construction. Botchkarev (2019) lists the scalings as N1 to N5. Hyndman and Koehler (2006) define the baselines.
+- **scaling_order**: for a scaled metric, when the scaling happens.
+  - `per_point`: each error is scaled before the average. Example: `MAPE` = mean(|e| / |obs|). Hyndman and Koehler (2006) call this a relative error.
+  - `after_aggregation`: the errors are aggregated first, and the result is then scaled. Example: `MAD` = 100 * mean|e| / mean(obs). Hyndman and Koehler (2006) call this a relative measure. Botchkarev (2019) calls the two forms primary and extended measures.
+  - `not_applicable`: the metric is not scaled.
+  - A scaled metric of any coupling has `per_point` or `after_aggregation`. A ratio of means or of other aggregates has `after_aggregation`.
+- **aggregation**: how point errors combine, for example mean, median or sum. Only point-by-point metrics have one.
 - **swap_invariant**: whether swapping predictions and observations leaves the value unchanged.
-- **penalty_symmetric**: whether over-prediction and under-prediction of the same size are penalised equally.
+- **penalty_symmetric**: whether an over-prediction and an under-prediction of the same size get the same penalty.
 
-Sources: Hyndman and Koehler (2006), International Journal of Forecasting 22(4):679-688. Botchkarev (2019), Interdisciplinary Journal of Information, Knowledge, and Management 14:45-76, doi 10.28945/4184. Bennett et al. (2013), Environmental Modelling and Software 40:1-20, doi 10.1016/j.envsoft.2012.09.011, sections 4.1 to 4.3. Murphy (1988). Gupta et al. (2009).
+## Sources
 
-How the answers were obtained: the four invariance answers (unpaired and paired_pattern coupling, swap_invariant, penalty_symmetric) are measured by running the code, and `tests/test_taxonomy.py` repeats those runs so the labels stay true if the code changes. All other answers were labelled independently by two reviewers and then reconciled. Each record also stores the data requirements and the output shape under `properties`.
+- Hyndman and Koehler (2006), International Journal of Forecasting 22(4):679-688.
+- Botchkarev (2019), Interdisciplinary Journal of Information, Knowledge, and Management 14:45-76, doi 10.28945/4184.
+- Bennett et al. (2013), Environmental Modelling and Software 40:1-20, doi 10.1016/j.envsoft.2012.09.011, sections 4.1 to 4.3.
+- Murphy (1988).
+- Gupta et al. (2009).
 
-## All metrics by aspect
+## How the labels are checked
+
+Running the code gives four labels: the `unpaired` and `paired_pattern` values of coupling, `swap_invariant` and `penalty_symmetric`. `tests/test_taxonomy.py` repeats those runs, so a code change that breaks a label fails the test. A person assigned all other labels. Each record also stores the data requirements and the output shape under `properties`.
+
+## Metrics by aspect
 
 ### Accuracy (39)
 
@@ -166,7 +184,7 @@ How the answers were obtained: the four invariance answers (unpaired and paired_
 
 ## Confirmed duplicates
 
-These metrics share one computation engine, stated in their docstrings and checked by the audit. Each group differs only by scale, a flag, or a special-case rule.
+The metrics in each group share one computation engine, as their docstrings state. Within a group, the metrics differ only by a scale, a flag, or a special-case rule.
 
 - [`MAE`](metric-audit.md#metric-mae), [`MAGE`](metric-audit.md#metric-mage), [`CRPS`](metric-audit.md#metric-crps)
 - [`LCCC`](metric-audit.md#metric-lccc), [`lambda`](metric-audit.md#metric-lambda)
@@ -179,9 +197,9 @@ These metrics share one computation engine, stated in their docstrings and check
 - [`FAE`](metric-audit.md#metric-fae), [`MFE`](metric-audit.md#metric-mfe)
 - [`KGE`](metric-audit.md#metric-kge), [`RED`](metric-audit.md#metric-red)
 
-## Candidate duplicates (unconfirmed)
+## Candidate duplicates
 
-Non-univariate metrics with the same answer on coupling, error_form, scaling, scaling_order, aggregation, swap_invariant and penalty_symmetric, excluding groups that already share one engine. Agreement on these axes does not mean the values are equal; it only marks metrics worth comparing. This list is generated.
+Each group lists metrics that are not `univariate` and have the same label on coupling, error_form, scaling, scaling_order, aggregation, swap_invariant and penalty_symmetric. Groups that share one engine are left out. Equal labels do not mean equal values. The groups are unconfirmed and mark metrics to compare.
 
 - [`R`](metric-audit.md#metric-r), [`R2`](metric-audit.md#metric-r2) (coupling `paired_pattern`, error form `moments`, scaling `dimensionless_by_construction`)
 - [`SpearmanR`](metric-audit.md#metric-spearmanr), [`KendallTau`](metric-audit.md#metric-kendalltau) (coupling `paired_pattern`, error form `rank`, scaling `dimensionless_by_construction`)
@@ -202,18 +220,18 @@ Non-univariate metrics with the same answer on coupling, error_form, scaling, sc
 
 ### Known algebraic relations
 
-Each relation below was checked against the code on random positive data. They are written by hand.
+A person wrote these relations. Each was checked against the code on random positive data.
 
-- LCE = 1 - RAE. Both divide the sum of absolute errors by the sum of absolute deviations of the observations from their mean.
-- R2 = R squared.
-- NNSE = 1 / (2 - NSE).
-- sMAPE = 100 * FAE when prediction and observation values are all positive. For mixed signs the two denominators differ.
-- MFB and FB differ only in how a (0, 0) pair is handled: MFB counts it as 0, FB leaves it out of the mean. Without such pairs they are equal. MFE and FAE have the same relation.
+- `LCE` = 1 - `RAE`. Both divide the sum of absolute errors by the sum of the absolute deviations of the observations from their mean.
+- `R2` is the square of `R`.
+- `NNSE` = 1 / (2 - `NSE`).
+- `sMAPE` = 100 * `FAE` when all prediction and observation values are positive. With mixed signs, the two denominators differ.
+- `MFB` and `FB` differ only in how they handle a (0, 0) pair. `MFB` counts the pair as 0. `FB` leaves it out of the mean. Without such pairs, the two are equal. `MFE` and `FAE` have the same relation.
 
 ## Gaps named in the literature
 
-The library has no metric for these. Each absence was checked in `error_metrics/_metrics/`.
+The library has no metric for these topics. `error_metrics/_metrics/` contains none.
 
-- Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.
-- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak-error metric: it scores the time offset at observed peaks, not peak magnitude.
-- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.
+- Time shift or lag: no cross-correlation function and no lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for the persistence baseline.
+- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak metric. It scores the time offset at observed peaks, not the peak magnitude.
+- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have `after_aggregation` scaling order, because each divides an aggregated error by an aggregated persistence error. `RAE` compares summed errors with an observation-mean baseline, not with a point-by-point benchmark forecast.

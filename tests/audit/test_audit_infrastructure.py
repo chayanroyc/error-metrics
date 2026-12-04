@@ -213,7 +213,7 @@ def test_renderer_emits_a_complete_anchored_section_for_every_metric():
     rendered = audit_metrics.render_markdown(inventory)
 
     assert rendered.count('<a id="metric-') == len(inventory["metrics"]) == len(MetricRegistry.get_all_metrics())
-    assert '<a id="metric-mb"></a>\n### `MB` — Mean Bias' in rendered
+    assert '<a id="metric-mb"></a>\n### `MB`: Mean Bias' in rendered
     assert "#### Scientific basis" in rendered
     canonical_definition = inventory["metrics"]["MB"]["scientific_basis"][
         "canonical_definition"
@@ -233,7 +233,7 @@ def test_renderer_includes_parameters_output_and_all_edge_case_labels():
     )
 
     assert (
-        '<a id="metric-mase"></a>\n### `MASE` — Mean Absolute Scaled Error'
+        '<a id="metric-mase"></a>\n### `MASE`: Mean Absolute Scaled Error'
         in rendered
     )
     assert (
@@ -305,7 +305,7 @@ def test_synthesis_reports_are_deterministic_and_committed():
     assert first_findings == second_findings == FINDINGS_PATH.read_text()
     assert "| `possible-defect` | 0 | High |" in first_audit
     assert "| High | 0 |" in first_findings
-    assert "requires separate approval" in first_findings
+    assert "needs a separate decision" in first_findings
 
 
 def test_validate_cli_runs_from_repository_root():

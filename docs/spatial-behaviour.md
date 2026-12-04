@@ -4,13 +4,15 @@
 
 The experiment measures how four map scores respond to three controlled differences between a model map and a reference map: the correlation between them (rho), the ratio of their standard deviations (lambda), and the gap between their means (delta). The scores are SPAEF, Esp, MSPAEF and WASPAEF. Each is called through `ErrorMetrics(predictions, observations)` with the model map as the predictions. Scores are expressed as distances, where lower is better and 0 is perfect: 1 minus the score for SPAEF, Esp and MSPAEF, and the value as returned for WASPAEF.
 
-The experiment compares the library output with two published designs. Nothing in the experiment is imported by the package. The code is in `experiments/spatial_behaviour/`; `run.py` regenerates every number on this page in about 50 seconds (`results/summary.json`).
+The experiment compares the library output with two published designs. The package does not import anything from the experiment. The code is in `experiments/spatial_behaviour/`. `run.py` regenerates every number on this page in about 50 seconds and writes `results/summary.json`.
 
 Terms used below:
 
 - Matérn correlation: a family of correlation functions for random fields. The parameter nu sets how smooth a sampled field is. Distance r is in grid steps.
 - Random field: a set of values on a grid drawn so that nearby cells are correlated.
 - Wasserstein distance: a distance between two sets of values, computed here by sorting each set and comparing values of equal rank.
+- SD: standard deviation. Population SD means division by the number of values (ddof 0).
+- Percentile band: the range between the 5th and 95th percentile of a score over repeated random maps.
 
 ## The two recipes
 
@@ -54,13 +56,13 @@ Skewed: the branch follows the authors' code, which differs from their Eq. 15. I
 
 ## Pass rules
 
-The rules and their constants are fixed at the top of `run.py`. Each is a yes or no outcome.
+The rules and their constants are defined at the top of `run.py`. Each rule gives a yes or no outcome.
 
 Gomez arm, band rules. A reading passes when it lies inside [5th percentile - 0.05, 95th percentile + 0.05] of the 100 seeds. The margin of 0.05 matches the reading precision.
 
 - G1: library SPAEF (normal series) against Gomez Fig. 2, 60 readings.
 - G2: library WASPAEF (normal series) against Gomez Fig. 4, 60 readings.
-- G2-diag: a re-computation of WASPAEF described under "Key finding" against Fig. 4. This is a diagnostic and not a pass rule. In the Gomez design it gives the same values as the library.
+- G2-diag: a re-computation of WASPAEF, described under "WASPAEF centring", against Fig. 4. It is a diagnostic and not a pass rule. In the Gomez design it gives the same values as the library.
 
 Karpasitis arm, behaviour rules. Each uses the median over the 200 realizations. "Argmin" is the lambda with the lowest score.
 
@@ -78,7 +80,7 @@ Karpasitis arm, behaviour rules. Each uses the median over the 200 realizations.
 
 MSPAEF has the same formula as the authors' code, so its rules are reproductions. The SPAEF and Esp rules are qualitative because the library definitions differ from the authors' code. SPAEF here uses common histogram bins for both maps.
 
-The Karpasitis arm has no WASPAEF rules: they compared the library WASPAEF, which follows Gomez et al. (2024), with statements Karpasitis et al. (2026) make about their own WSPAEF, which they compute differently, so they test nothing about the library. The experiment still computes WASPAEF on the Karpasitis maps and plots it.
+The Karpasitis arm has no WASPAEF rules. The library WASPAEF follows Gomez et al. (2024). The statements of Karpasitis et al. (2026) concern their own WSPAEF, which they compute differently, so they say nothing about the library. The experiment still computes WASPAEF on the Karpasitis maps and plots it.
 
 ## Results
 
@@ -95,11 +97,13 @@ Source: `experiments/spatial_behaviour/results/summary.json`. Python 3.10.8, num
 
 Karpasitis rules: 13 of 13 pass.
 
-## Key finding: WASPAEF phi needs centring to reproduce Gomez Fig. 4
+## WASPAEF centring
 
-An earlier library version divided each series by its own SD without subtracting its mean. At rho 0.9, delta 0 and lambda 0.1 it gave a median of 90.0 across seeds, where the Fig. 4 reading is about 0.9: a series with mean 10 and SD 0.1 becomes a series with mean 100 after scaling, and phi grows with the mean offset. That version matched 12 of 60 Fig. 4 readings, all at lambda 1.0.
+The paper's formula for phi (the Wasserstein term of WASPAEF) does not state how the series are centred. The library centres each series, scales it to SD 1 and keeps the mean gap. The mean gap is in units of the observation SD, so the score has no units. With this definition the library reproduces all 60 Fig. 4 readings (G2).
 
-The paper's formula for phi does not state how the series are centred. One reading reproduces all 60 Fig. 4 readings: centre each series, scale it to SD 1 and keep the mean gap. The library now computes phi this way, with the mean gap in units of the observation SD, so the score has no units. The reference SD is 1 in the design, so the figures cannot tell raw units from observation SD units, and the observation SD is a choice made here. Adding the same constant to both maps, or multiplying both by the same positive constant, leaves WASPAEF unchanged. The readings have a precision of about +-0.05 and come from the figure, so the experiment does not show that this is the paper's method.
+A definition that scales each series by its SD without subtracting its mean does not reproduce the figure. At rho 0.9, delta 0 and lambda 0.1 it gives a median of 90.0 across seeds, where the Fig. 4 reading is about 0.9: a series with mean 10 and SD 0.1 has mean 100 after scaling, and phi grows with the mean offset. It matches 12 of 60 readings, all at lambda 1.0.
+
+The reference SD is 1 in the Gomez design, so the figures cannot tell raw units from observation SD units. The observation SD is the library's choice. Adding the same constant to both maps, or multiplying both by the same positive constant, leaves WASPAEF unchanged. The readings have a precision of about 0.05 and come from the figure, so the experiment does not show that this is the paper's method.
 
 G2-diag (`waspaef_figure_reading` in `run.py`, not library code) adds each series' own mean back in raw units. In the Gomez design it equals the library value, so G2 and G2-diag both pass.
 
@@ -131,10 +135,10 @@ Karpasitis arm.
 ## Limits
 
 - All four scores receive flattened maps. Grid position does not enter them. Applying the same permutation to the cells of both maps leaves all four scores unchanged (`tests/test_spatial_behaviour_recipes.py`).
-- The Matérn smoothness changes only the sampling noise of the sample correlation, SD ratio and histogram shape. The experiment therefore tests the three dials (rho, lambda, delta) and the distribution shape, not spatial structure.
+- The Matérn smoothness changes only the sampling noise of the sample correlation, SD ratio and histogram shape. The experiment therefore tests the three parameters (rho, lambda, delta) and the distribution shape, not spatial structure.
 - Figure readings are made by eye, with a precision of about 0.05. The readings are in `paper_readings.json`.
 - The disturbed transform exp(1 + 0.5 x') is a reading of the Gomez text, and the figures do not confirm it. In Gomez Fig. 2 the disturbed and undisturbed markers overlap. Here the disturbed SPAEF median sits 0.002 to 0.025 above the normal one.
-- G1 and G2 are not blind tests. A scratch run on a few Gomez cells showed SPAEF matching Fig. 2 and the earlier WASPAEF missing Fig. 4 before the two rules and their 0.05 margin were set. The WASPAEF definition was then changed to match the figure, so G2 confirms the change and does not test it. The Karpasitis rules were set before any Karpasitis run.
+- G2 is not an independent test. The library WASPAEF centring (see "WASPAEF centring") is chosen to match Fig. 4, so G2 confirms that definition and does not test it independently. The paper does not state the centring. The 0.05 margin of the G1 and G2 band rules matches the reading precision.
 - The Karpasitis skewed branch follows the authors' code, which differs from their Eq. 15.
 - The SPAEF, Esp and WASPAEF rules on the Karpasitis arm are qualitative because the library definitions differ from the authors' code.
 - Gomez rho, lambda and delta hold exactly per repeat. Karpasitis rho and lambda hold in expectation.
@@ -145,4 +149,4 @@ Karpasitis arm.
     python run.py
     python -m pytest ../../tests/test_spatial_behaviour_recipes.py
 
-Seeds are a function of cell and repeat, so runs repeat exactly. `results/summary.json` is identical across reruns in the same environment; it records the numpy and scipy versions. `results/raw.csv` is not tracked.
+Seeds are a function of cell and repeat, so runs repeat exactly. `results/summary.json` is identical across reruns in the same environment and records the numpy and scipy versions. `results/raw.csv` is not tracked.

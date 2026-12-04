@@ -440,7 +440,7 @@ def _render_metric_record(
     lines.extend(
         [
             f'<a id="metric-{anchor}"></a>',
-            f"### `{abbreviation}` — {record['name']}",
+            f"### `{abbreviation}`: {record['name']}",
             "",
             f"- Registered method: `{record['method']}`",
             f"- Category: {record['category']}",
@@ -501,7 +501,7 @@ def _render_metric_record(
     if basis["references"]:
         for reference in basis["references"]:
             lines.append(
-                f"  - [{reference['title']}]({reference['url_or_doi']}) — "
+                f"  - [{reference['title']}]({reference['url_or_doi']}), "
                 f"{reference['authors_or_organization']} ({reference['year']}), "
                 f"{reference['type']}. Supports: {reference['supports']}"
             )
@@ -579,7 +579,7 @@ def render_markdown(inventory: Mapping[str, Any]) -> str:
             "",
             "### Findings by type",
             "",
-            "Priority is synthesis triage, not a change to the reviewed finding.",
+            "Priority groups the finding types. It does not change any finding.",
             "",
             "| Finding type | Count | Review priority |",
             "| --- | ---: | --- |",
@@ -639,13 +639,13 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
         priority_counts[FINDING_PRIORITY[finding_type]] += count
 
     lines = [
-        "# Metric Audit Findings and Phase 2 Proposal",
+        "# Metric Audit Findings",
         "",
-        f"This synthesis is generated from the {len(metrics)} reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.",
+        f"This page is generated from the {len(metrics)} reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.",
         "",
-        "## Review-priority summary",
+        "## Review priority",
         "",
-        "Priority is a synthesis triage: High covers possible defects, Medium covers definition variants and validation gaps, and Low covers documentation, tests, overlaps, and consistent results.",
+        "Each finding type has one priority. High is a possible defect. Medium is a definition variant or a validation gap. Low is a documentation gap, a test gap, an overlap, or a consistent result.",
         "",
         "| Priority | Findings |",
         "| --- | ---: |",
@@ -654,7 +654,7 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
         lines.append(f"| {priority} | {priority_counts[priority]} |")
 
     headings = {
-        "possible-defect": "Evidence-backed possible defects",
+        "possible-defect": "Possible defects",
         "definition-variant": "Definition variants",
         "validation-gap": "Validation gaps",
         "duplicate-or-overlap": "Duplicate and overlap groups",
@@ -667,7 +667,7 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
                 "",
                 f"## {headings[finding_type]}",
                 "",
-                "| Metric record | Evidence | Impact | Reviewed future action |",
+                "| Metric record | Evidence | Impact | Recommended action |",
                 "| --- | --- | --- | --- |",
             ]
         )
@@ -685,15 +685,15 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## Non-binding Phase 2 proposal",
+            "## Open work by tier",
             "",
-            "Every proposal below requires separate approval. Ordering reflects scientific risk first, then compatibility impact and implementation dependency; it is not authorization to change behavior.",
+            "Each item needs a separate decision before any behaviour changes. The tiers run from highest scientific risk to lowest, then by compatibility impact and dependency.",
             "",
-            "| Tier | Proposal | Scientific risk | Compatibility impact | Dependency | Approval |",
+            "| Tier | Item | Scientific risk | Compatibility impact | Dependency | Status |",
             "| --- | --- | --- | --- | --- | --- |",
-            "| 1 | No open possible defects remain; `FB` is recorded as a definition variant (Yu et al. 2006 versus Chang and Hanna 2004). | High if one is found: possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |",
-            "| 2 | Done for the validation gaps: since 0.2.0 each metric returns the same value for data outside its domain and adds a `MetricWarning` (user decision 2026-11-28). Values are unchanged. | Low: values are unchanged and only warnings are new. | Low: callers that turn warnings into errors see new errors. | None. | Done |",
-            "| 3 | Done in the 0.2.0 docstrings for most metrics: standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, and `NSE`/`SS`. Still open: the findings that stay as documentation gaps or variants (for example `KSI` and the `MBF`/`NMBF` cross-reference). Keep the characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |",
+            "| 1 | No possible defect is open. `FB` is a definition variant (Yu et al. 2006 and Chang and Hanna 2004 define it differently). | High if a defect is found: formula, sign, domain, or ideal value. | High: values, ranges, exceptions, names, or parameters can change. | A decision on the correct definition, and a migration plan. | Needs a decision |",
+            "| 2 | Done for the validation gaps. Since 0.2.0, a metric given data outside its domain returns the formula's value and adds a `MetricWarning`. | Low: values are unchanged and only the warning is new. | Low: code that turns warnings into errors sees new errors. | None. | Done |",
+            "| 3 | Mostly done in the 0.2.0 docstrings: standard variants and units, the order of tuple components, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF` and `NSE`/`SS`. Open: the definition variants and overlaps, for example `KSI` and the `MBF`/`NMBF` cross-reference. The characterization tests stay. | Low for documentation. Higher if an alias is deprecated. | Low for documentation and tests. Possibly high for a registry cleanup. | Naming decisions from Tier 1. Registry changes are a separate item. | Needs a decision for registry changes |",
             "",
         ]
     )
@@ -761,31 +761,49 @@ def _candidate_duplicate_groups(metrics: Mapping[str, Any]) -> List[List[str]]:
     return groups
 
 
-TAXONOMY_INTRO = """# Metric Taxonomy
+TAXONOMY_INTRO = """# Metric taxonomy
 
-This page is generated from the `taxonomy` object of each record in `audit/metrics.yaml`. It helps a reader choose between metrics that look alike and shows where the library overlaps itself or leaves gaps. Each answer describes what this library computes by default, not other definitions of the same name.
+This page is generated from the `taxonomy` object of each record in `audit/metrics.yaml`. It labels every registered metric on a fixed set of axes, so a reader can compare metrics that look alike and see where the library repeats itself or has no metric. Each label describes what the library computes by default, not other definitions that share the name.
 
-## What each axis means
+## Axes
 
-- **coupling**: how predictions and observations are matched. `unpaired` compares the two series as distributions or summaries and ignores the pairing (Bennett et al. 2013, section 4.1). `paired_point` forms point-by-point errors (section 4.2). `paired_pattern` compares co-variation over the whole series, such as correlation (section 4.3). `sequential` uses time order. `mixed` combines parts with different coupling. `univariate` reads one series and is not a comparison.
-- **aspect**: which part of the mismatch is measured: accuracy, bias, spread, association, distribution shape, timing, a composite score, a decomposition returned in parts, or a plain summary (Murphy 1988; Gupta et al. 2009).
-- **error_form**: the form of the discrepancy: signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, or moments such as means, SDs and correlation (Botchkarev 2019, point distances D1 to D5; Bennett et al. 2013, Table 3 for hit rates).
-- **scaling**: what the error is divided by or compared against: nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in NSE), a no-change persistence baseline (as in MASE), or dimensionless by construction (Botchkarev 2019, N1 to N5; Hyndman and Koehler 2006).
-- **scaling_order**: for scaled metrics, whether each error is scaled before averaging (`per_point`, for example MAPE = mean(|e| / |obs|), a "relative error" in Hyndman and Koehler 2006) or whether the errors are aggregated first and the result is then scaled (`after_aggregation`, for example MAD = 100 * mean|e| / mean(obs), a "relative measure"). Botchkarev 2019 calls these primary and extended measures. `not_applicable` means the metric is not scaled. Scaled metrics of any coupling take one of the two values; for a ratio of means or a ratio of aggregates the order is `after_aggregation`.
-- **aggregation**: how point errors are combined (mean, median, sum, and so on). Only point-by-point metrics have one.
+- **coupling**: how predictions are matched to observations.
+  - `unpaired` compares the two series as distributions or summaries and ignores the pairing (Bennett et al. 2013, section 4.1).
+  - `paired_point` forms point-by-point errors (section 4.2).
+  - `paired_pattern` compares how the two series vary together over the whole series, such as correlation (section 4.3).
+  - `sequential` uses time order.
+  - `mixed` combines parts with different coupling.
+  - `univariate` reads one series and does not compare.
+- **aspect**: the part of the mismatch the metric measures. The values are accuracy, bias, spread, association, distribution shape, timing, composite (one score built from several parts), decomposed (a result returned in parts), and summary (a plain statistic of one series). Murphy (1988) and Gupta et al. (2009) discuss these aspects.
+- **error_form**: the form of the discrepancy. The values are signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, and moments (means, standard deviations and correlation). Botchkarev (2019) lists the point distances as D1 to D5. Bennett et al. (2013), Table 3, lists the hit rates.
+- **scaling**: what the error is divided by or compared with. The values are nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in `NSE`), a persistence baseline (a forecast that repeats the previous observation, as in `MASE`), and dimensionless by construction. Botchkarev (2019) lists the scalings as N1 to N5. Hyndman and Koehler (2006) define the baselines.
+- **scaling_order**: for a scaled metric, when the scaling happens.
+  - `per_point`: each error is scaled before the average. Example: `MAPE` = mean(|e| / |obs|). Hyndman and Koehler (2006) call this a relative error.
+  - `after_aggregation`: the errors are aggregated first, and the result is then scaled. Example: `MAD` = 100 * mean|e| / mean(obs). Hyndman and Koehler (2006) call this a relative measure. Botchkarev (2019) calls the two forms primary and extended measures.
+  - `not_applicable`: the metric is not scaled.
+  - A scaled metric of any coupling has `per_point` or `after_aggregation`. A ratio of means or of other aggregates has `after_aggregation`.
+- **aggregation**: how point errors combine, for example mean, median or sum. Only point-by-point metrics have one.
 - **swap_invariant**: whether swapping predictions and observations leaves the value unchanged.
-- **penalty_symmetric**: whether over-prediction and under-prediction of the same size are penalised equally.
+- **penalty_symmetric**: whether an over-prediction and an under-prediction of the same size get the same penalty.
 
-Sources: Hyndman and Koehler (2006), International Journal of Forecasting 22(4):679-688. Botchkarev (2019), Interdisciplinary Journal of Information, Knowledge, and Management 14:45-76, doi 10.28945/4184. Bennett et al. (2013), Environmental Modelling and Software 40:1-20, doi 10.1016/j.envsoft.2012.09.011, sections 4.1 to 4.3. Murphy (1988). Gupta et al. (2009).
+## Sources
 
-How the answers were obtained: the four invariance answers (unpaired and paired_pattern coupling, swap_invariant, penalty_symmetric) are measured by running the code, and `tests/test_taxonomy.py` repeats those runs so the labels stay true if the code changes. All other answers were labelled independently by two reviewers and then reconciled. Each record also stores the data requirements and the output shape under `properties`.
+- Hyndman and Koehler (2006), International Journal of Forecasting 22(4):679-688.
+- Botchkarev (2019), Interdisciplinary Journal of Information, Knowledge, and Management 14:45-76, doi 10.28945/4184.
+- Bennett et al. (2013), Environmental Modelling and Software 40:1-20, doi 10.1016/j.envsoft.2012.09.011, sections 4.1 to 4.3.
+- Murphy (1988).
+- Gupta et al. (2009).
+
+## How the labels are checked
+
+Running the code gives four labels: the `unpaired` and `paired_pattern` values of coupling, `swap_invariant` and `penalty_symmetric`. `tests/test_taxonomy.py` repeats those runs, so a code change that breaks a label fails the test. A person assigned all other labels. Each record also stores the data requirements and the output shape under `properties`.
 """
 
 
 def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
     """Render the metric taxonomy tables, duplicate lists and gap list."""
     metrics = inventory["metrics"]
-    lines = [TAXONOMY_INTRO.rstrip("\n"), "", "## All metrics by aspect", ""]
+    lines = [TAXONOMY_INTRO.rstrip("\n"), "", "## Metrics by aspect", ""]
     header = ["Metric"] + [axis.replace("_", " ") for axis in TAXONOMY_TABLE_AXES]
     for aspect in TAXONOMY_ASPECT_ORDER:
         members = [
@@ -810,7 +828,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
         [
             "## Confirmed duplicates",
             "",
-            "These metrics share one computation engine, stated in their docstrings and checked by the audit. Each group differs only by scale, a flag, or a special-case rule.",
+            "The metrics in each group share one computation engine, as their docstrings state. Within a group, the metrics differ only by a scale, a flag, or a special-case rule.",
             "",
         ]
     )
@@ -819,9 +837,9 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## Candidate duplicates (unconfirmed)",
+            "## Candidate duplicates",
             "",
-            "Non-univariate metrics with the same answer on coupling, error_form, scaling, scaling_order, aggregation, swap_invariant and penalty_symmetric, excluding groups that already share one engine. Agreement on these axes does not mean the values are equal; it only marks metrics worth comparing. This list is generated.",
+            "Each group lists metrics that are not `univariate` and have the same label on coupling, error_form, scaling, scaling_order, aggregation, swap_invariant and penalty_symmetric. Groups that share one engine are left out. Equal labels do not mean equal values. The groups are unconfirmed and mark metrics to compare.",
             "",
         ]
     )
@@ -841,21 +859,21 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
             "",
             "### Known algebraic relations",
             "",
-            "Each relation below was checked against the code on random positive data. They are written by hand.",
+            "A person wrote these relations. Each was checked against the code on random positive data.",
             "",
-            "- LCE = 1 - RAE. Both divide the sum of absolute errors by the sum of absolute deviations of the observations from their mean.",
-            "- R2 = R squared.",
-            "- NNSE = 1 / (2 - NSE).",
-            "- sMAPE = 100 * FAE when prediction and observation values are all positive. For mixed signs the two denominators differ.",
-            "- MFB and FB differ only in how a (0, 0) pair is handled: MFB counts it as 0, FB leaves it out of the mean. Without such pairs they are equal. MFE and FAE have the same relation.",
+            "- `LCE` = 1 - `RAE`. Both divide the sum of absolute errors by the sum of the absolute deviations of the observations from their mean.",
+            "- `R2` is the square of `R`.",
+            "- `NNSE` = 1 / (2 - `NSE`).",
+            "- `sMAPE` = 100 * `FAE` when all prediction and observation values are positive. With mixed signs, the two denominators differ.",
+            "- `MFB` and `FB` differ only in how they handle a (0, 0) pair. `MFB` counts the pair as 0. `FB` leaves it out of the mean. Without such pairs, the two are equal. `MFE` and `FAE` have the same relation.",
             "",
             "## Gaps named in the literature",
             "",
-            "The library has no metric for these. Each absence was checked in `error_metrics/_metrics/`.",
+            "The library has no metric for these topics. `error_metrics/_metrics/` contains none.",
             "",
-            "- Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.",
-            "- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak-error metric: it scores the time offset at observed peaks, not peak magnitude.",
-            "- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have scaling_order after_aggregation (they divide an aggregated error by an aggregated no-change error), and `RAE` compares summed errors against an observation-mean baseline, not a point-by-point benchmark forecast.",
+            "- Time shift or lag: no cross-correlation function and no lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for the persistence baseline.",
+            "- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak metric. It scores the time offset at observed peaks, not the peak magnitude.",
+            "- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have `after_aggregation` scaling order, because each divides an aggregated error by an aggregated persistence error. `RAE` compares summed errors with an observation-mean baseline, not with a point-by-point benchmark forecast.",
             "",
         ]
     )

@@ -2,197 +2,173 @@
 
 ## Unreleased (0.2.0)
 
-### Added
+The package version is `0.2.0.dev0`. The registry has 100 metrics. Read "Breaking changes" first when you upgrade from 0.1.x.
 
-- Metric facts (perfect value, required arguments, tuple layout, ratio components, domain notes) are declared on each metric with `MetricRegistry.register(..., best=..., requires=..., ...)`. Inconsistent facts raise at registration; a custom metric needs none. The module tables (`REQUIRED_PARAMS`, `_BEST_VALUES` and the rest) are read-only views of the facts built at import, so writing to them raises.
-- `PinballLoss` (`pinball_loss(alpha=None)`): mean pinball (quantile) loss, mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)). Under-prediction costs `alpha` per unit and over-prediction costs `1 - alpha`. `alpha` is required and must be a finite real number strictly between 0 and 1. `alpha = 0.5` gives `MAE / 2`, and `PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE`. Values agree with scikit-learn `mean_pinball_loss`. A module-level `REQUIRED_PARAMS` lists the metrics that need an argument (`EventScores`: `threshold`, `PinballLoss`: `alpha`), and `all_metrics()` skips each unless `params` has an entry for it. Sources: Koenker and Bassett (1978), doi 10.2307/1913643; Gneiting and Raftery (2007), doi 10.1198/016214506000001437; Gneiting (2011), doi 10.1198/jasa.2011.r10138.
-- `EventScores` (`event_scores(threshold=None, inclusive=True)`) and `contingency_table(threshold, inclusive=True)`: binary event scores from a 2x2 table of hits (a), false alarms (b), misses (c) and correct negatives (d). An event is a value >= `threshold` (> when `inclusive=False`) in both series, after non-finite pairs are dropped. `threshold` is required. `event_scores` returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI), and `contingency_table` returns (a, b, c, d) as ints and is not registered. Only the parts with a zero denominator are NaN, and SEDI is also NaN when the hit rate or the false alarm rate is 0 or 1. PSS is not the library's `TSS` (Taylor Skill Score). `all_metrics()` skips `EventScores` unless `params` has an `EventScores` entry with a threshold. In `rank`, `FBI` is scored by |FBI - 1|, because FBI is 0 when no event is predicted. Sources: Hogan and Mason (2012), doi 10.1002/9781119960003.ch3; Peirce (1884); Gilbert (1884); Heidke (1926); Ferro and Stephenson (2011), doi 10.1175/WAF-D-10-05030.1. The registry has 99 metrics.
-- `spatial_behaviour` experiment (`experiments/spatial_behaviour/`): checks how SPAEF, Esp, MSPAEF and WASPAEF respond to correlation, standard-deviation ratio and mean gap on the synthetic maps of Gomez et al. (2024), Sect. 2.2, and Karpasitis et al. (2026), Sect. 2.2-2.4 and 3.1 (authors' script `Metric_evaluation.py`). Library SPAEF matches Gomez Fig. 2 in 60 of 60 cells (G1) and library WASPAEF matches Gomez Fig. 4 in 60 of 60 cells (G2). Karpasitis behaviour rules: 13 of 13 pass. There are no WASPAEF rules in that arm, because Karpasitis et al. state their WASPAEF results for their own WSPAEF, which they compute differently from the Gomez form the library follows. Nothing in the experiment is imported by the package. See `docs/spatial-behaviour.md`.
-- `INE` (`information_noise(climatology=None, subtract_mean=True, weights=None)`): splits the forecast error into an information error (IE, along the observed anomaly) and a noise error (NE, at right angles to it). The two satisfy total^2 = IE^2 + NE^2. The metric returns (total, IE, NE, FI, ACC, SDAF/SDAV). Source: Bonavita and Geer (2026), Quarterly Journal of the Royal Meteorological Society 152:e70109, Eq. 1-15 and Appendix A. `weights` is None (equal weights) or an array of non-negative point weights such as cos(latitude), given for the original inputs and cut to the kept pairs; every mean becomes a weighted mean (Eq. A1-A12). `climatology` is None, a number or an array. An array is given for the original inputs and cut to the kept pairs internally, after non-finite pairs are dropped. `subtract_mean=False` gives the uncentred form and needs a climatology. With no climatology, FI is the least-squares slope of the predictions on the observations. IE^2 equals the `amplitude` part of `error_sources`. NE^2 equals its `nonlinearity` plus `random` parts at lag 0. In `rank`, an array climatology or weights is cut to the pairs kept for all candidates, and the activity ratio is ranked as a ratio.
-- `error_sources(observations, predictions, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None)` and `ErrorSourcesResult` (`error_metrics/diagnose.py`): splits the MSE of one prediction series into timing (displacement), bias, amplitude, non-linearity and random parts that add up to it, with a plain-language printout, the MSE-versus-lag curve, a shape note and an RMSE/MAE outlier indicator. Timing follows Ebert and McBride (2000), Sect. 2.3, with the lag chosen on the mean-removed MSE and used only if it cuts that MSE by 5% and its 90% moving-block-bootstrap range (Künsch 1989) excludes 0; a best shift at the search edge is reported (`lag_at_edge`, `best_lag`) and not used. Amplitude follows Hoffman et al. (1995); bias plus amplitude and the linear residual equal the two parts of `MSEsystematic` (Willmott 1981). The non-linearity step (cross-validated isotonic curve against a straight line) and the outlier indicator are this library's own methods. Not a registered metric. Validated on 60-day synthetic hourly series (119 of 120 checks). See `docs/error-sources.md` and `experiments/error_sources/`.
-- `RankResult.rank_grid()` and `plot_ranks(result, ax=None, cmap="Blues_r", annotate=True)`: a grid of each candidate's rank on every metric and under mean rank, TOPSIS and distance to perfect, and a heatmap of it (idea from Figure 8 of Gómez et al. 2024, doi 10.1002/joc.8619). `RankResult.method_ranks` now holds the full overall ranks of all three methods on every result. matplotlib is optional (`pip install "error-metrics[plot]"`). See `docs/ranking.md`.
-- `rank`, `rank_table` and `RankResult` (`error_metrics/ranking.py`): rank candidate predictions on several metrics. Each metric value becomes its distance from the perfect value (ratio metrics such as `GMB`, `MBF` and the SD and mean ratios inside `KGE` use `|ln value|`), then `"mean_rank"` (default), `"topsis"` (Hwang and Yoon 1981) or `"distance_to_perfect"` (weighted L-p distance) combine them. Weights, three normalizations, NaN policies, tuple components by index (`"KGE[2]"`), custom perfect values (`ideals`), an always-on dominance check and an opt-in `stability=True` report (weight sweep or random weights, method agreement, leave-one-metric-out, leave-one-candidate-out). Ranking over repeats is not included yet. See `docs/ranking.md`.
-- `WASPAEF` (`wasserstein_spatial_efficiency()`): Wasserstein Spatial Efficiency, a distance (0 is best) from the Pearson correlation, the SD ratio and an order-2 Wasserstein term between the two series, each centred and scaled to SD 1, plus the mean gap in units of the observation SD; returns (WASPAEF, r, c, phi). Gómez, Barboza, Hidalgo and Alfaro (2024), Sect. 2.1.3-2.1.4. The library sorts each series and averages the squared differences (the paper prints an unsorted sum without 1/n). The centring is not stated in the paper text; this reading reproduces Fig. 4 (60 of 60 readings, `docs/spatial-behaviour.md`). The score does not change when the same constant is added to both series. The docstring lists each reading. Karpasitis et al. (2026) call it WSPAEF and compute it differently.
-- `MSPAEF` (`modified_spatial_efficiency()`), `SPAEF` (`spatial_efficiency(n_bins=None)`) and `Esp` (`spatial_pattern_efficiency()`): single scores for how well a predicted map matches an observed map, passed flattened to 1-D with no area weighting. Each returns the score first, then its components: (MSPAEF, r, NRMSE, G, D), (SPAEF, r, CV ratio, histogram intersection) and (Esp, Spearman rho, CV ratio, z-score term). Karpasitis, Hadjinicolaou and Zittis (2026) Eq. 7-9 (checked against the authors' Zenodo code); Demirel et al. (2018) Eq. 7; Dembélé et al. (2020) Eq. 4-7. SPAEF uses common histogram bins for both maps, unlike the authors' reference code. Taxonomy: coupling mixed, aspect composite.
-- `PeakTiming` (`peak_timing(window=3, distance=100, prominence=None)`): time offset between observed peaks and the highest prediction near each, returns (mean absolute offset, mean offset, number of peaks used) in time steps. Kratzert, Klotz, Hochreiter and Nearing (2021), Appendix B; reference implementation NeuralHydrology `mean_peak_timing` (BSD-3-Clause). The signed mean is added by this library. First metric with taxonomy aspect `timing`.
-- `CORE_SET = ("KGEdp", "KendallTau")`, a default starting pair chosen by a known-truth simulation experiment (`experiments/metric_selection/`, `docs/metric-selection.md`). The result is partial; the page lists what the set does not recover.
-- `MetricRegistry.taxonomy(abbr)` and `MetricRegistry.filter(**criteria)` expose the taxonomy labels at runtime. Labels ship in the generated module `error_metrics/_taxonomy.py`; `python scripts/audit_metrics.py render --write` regenerates it and `render --check` fails when it is stale.
-- Metric taxonomy: every record in `audit/metrics.yaml` has a validated `taxonomy` object, and `docs/metric-taxonomy.md` is generated from it with tables of confirmed duplicates, candidate duplicates and literature gaps. `tests/test_taxonomy.py` re-runs the invariance probes against the stored labels.
+### Breaking changes
 
-### Changed
+#### Return values and defaults
 
-- `rank`, `rank_table` and `error_sources` now accept `Decimal` and `Fraction` numbers (weights, ideals, `p`, scores, `time_step`) like the metrics do. Results match the same numbers given as floats. A weight, ideal, `p` or `n_draws` that is NaN, too large for a float, a string or a bool raises `ValueError`; NaN scores still follow `nan_policy`.
-- Degenerate inputs no longer crash only when `bottleneck` is installed.
-  Reductions now go through an internal shim that returns NumPy scalars
-  (`np.float64`) in both cases. Previously, with bottleneck installed,
-  inputs such as constant series or zero denominators raised
-  `ZeroDivisionError` or `OverflowError` from Python floats. They now return
-  NumPy `nan` or `inf`, as already happened without bottleneck. Known
-  remaining differences between the two backends: last-digit rounding
-  (amplified when an observed mean is zero up to rounding), and NumPy emits
-  some `RuntimeWarning`s (for example "Mean of empty slice") that bottleneck
-  does not. The edge-case rule (below) removes the warning difference and the
-  amplified zero-mean case; differences around 1e-16 remain.
-- Characterization tests that pinned `ZeroDivisionError` now assert the
-  `nan`/`inf` results.
-- Hardcoded metric counts in tests and `scripts/audit_metrics.py` are derived
-  from the live registry and inventory.
-- Version is now `0.2.0.dev0`.
-- `statsmodels` is no longer a dependency. `KSI`, `OVER` and `CPI` compute the
-  empirical CDF with NumPy, using the same arithmetic as the statsmodels
-  `ECDF`. An old-versus-new check of all 90 metrics on 1019 inputs found no
-  difference in any value or warning.
-
-### Added (edge-case rule)
-
-- `MetricWarning` (a `RuntimeWarning` subclass), exported from `error_metrics`.
-- One edge-case rule, applied by the outermost registered metric call (direct
-  calls and `get_metrics`): a perfect forecast (exact equality after
-  preprocessing) returns the metric's best value, with a `MetricWarning` when
-  the formula itself does not give it; otherwise a defined formula returns its
-  number; otherwise the result is NaN with a `MetricWarning` naming the metric
-  and the cause (a separate warning may also report dropped invalid pairs). Infinities are never returned, and
-  `ZeroDivisionError`/`OverflowError` never escape. Descriptive metrics (IQR,
-  STD, MEAN, MEDIAN) and Gini are exempt from the perfect-forecast value.
-  Values outside a metric's intended domain return the formula's number plus a
-  `MetricWarning`.
-- Signed means and sums that are zero up to rounding (`|sum| <= 4*sqrt(n)*eps*sum|x|`)
-  are treated as zero.
-
-### Changed (edge-case rule)
-
-- LCCC uses population moments (`2*cov/(var_p + var_o + bias^2)`), so a flat
-  series that misses gives 0 instead of NaN.
-- SD is a two-pass residual standard deviation; U95 follows. TS is NaN when the
-  residual spread is zero relative to the bias.
-- MSLE returns NaN for any value below 0. MBF, NMAEp, MFB and MFE return
-  NaN with a warning for data problems instead of raising `ValueError`;
-  invalid arguments (`p`, `n_bins`, `normed`, RSE `p`, MASE `m`) still raise.
-- PCD and MASE warn with `MetricWarning` when invalid pairs were dropped.
-- dCor with zero distance variance, iqRMSE with zero IQR, and KLD with a zero
-  sum now return NaN (were 0, inf and 0).
-- SMA slope, intercept and MLP are NaN when observations are constant or r is
-  undefined (were 0). RSE with non-positive degrees of freedom is NaN.
-- LME and LCEf return NaN instead of +/-inf when a component is undefined.
-- GMB's nonpositive-value warning is now a `MetricWarning`.
+- `get_metrics` and `all_metrics` return full precision by default (`round_factor=None`). Pass an integer of 0 or more to round floats, including floats inside tuples.
+- Results are plain Python floats (tuple elements too), not NumPy scalars.
+- `get_metrics` no longer catches exceptions. Data problems still give NaN and a `MetricWarning`. Argument errors and bugs now raise.
+- An unknown metric name raises `ValueError` and lists the closest matches. The call checks all arguments before it computes any metric.
 - `ErrorMetrics(None, None)` raises `ValueError("inputs contain no numeric values")`.
-- DE looks up `np.trapezoid` at call time (falls back to `np.trapz`).
-- `MetricWarning` text is now short plain sentences that follow ASD-STE100
-  structure rules (no semicolons, at most 20 words per sentence). iqRMSE now
-  names a zero IQR as the cause.
+- Complex values for `p`, `m`, `n_bins` and `normed` raise a `ValueError` that says the value must be a real number. `NMAEp(p=1j)` raised `TypeError` before.
 
-### Changed (formulas)
+#### Removed and renamed metrics
+
+- `NAE` is removed. Use `FAE`, which computes the same formula. The registry and `get_metrics` raise `ValueError` for `NAE`.
+- `nESkew`, `nEKurt`, `RMBF`, `RNMBF` and `TAcc` are removed. No published source defines them.
+- `MSDdec` is now `MSDdecomposition`. `SMA` is now `SMAdecomposition`, and its method `sma_metrics()` is now `sma_decomposition()`. The old names raise a `ValueError` that names the new one, in the registry and in `get_metrics`.
+- The `BM` argument `c` (default 2) is removed. See `BM` below.
+
+#### Changed formulas
 
 Each metric now computes its published formula. Example values are old -> new.
 
 - `VAF`: now 100 * (1 - Var(obs - pred) / Var(obs)), equal to `EV` * 100. It was 100 * the regression slope. Obs 1 to 5, pred 2, 4, 6, 8, 10: 200.0 -> 0.0.
 - `MAGE`: now mean(|pred - obs|), equal to `MAE` (Yu et al. 2006). It was normalized by the observation. Obs 1, 2, 4, pred 2, 2, 2: 0.5 -> 1.0.
-- `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0; mean pred 1, mean obs 5: 0.2 -> -4.0; mean pred 1, mean obs -5: -0.2 -> NaN.
-- `R2`: now the squared Pearson correlation (Moriasi et al. 2007), range [0, 1]. It was 1 - SSE/SST, which is `NSE`. Obs 1 to 5, pred 2, 4, 6, 8, 10: -4.5 -> 1.0.
-- `MASE`: the argument `m` now sets the lag of the scale. Obs 1, 3, 2, 4, 3, 5, pred = obs + 1: m = 2 gives 0.625 -> 1.0; m = 1 is unchanged at 0.625. `N <= m` gives NaN.
-- `WIAr`: the A > B branch is now B/A - 1 (Willmott et al. 2012). Obs 1, 2, 3, pred 3, 0, 5: 0.3333 -> -0.3333.
-- `lambda`: adds Duveiller et al. (2016) kappa (0 if covariance >= 0, else 2|covariance|) to the denominator, so the range is [0, 1]. It equaled LCCC before. Obs [1, 2, 3], pred [3, 2, 1]: -1.0 -> 0.0; LCCC stays -1.0. Positive covariance still equals LCCC.
-- `FAC2`: now the share of points with obs/pred in [0.5, 2], a fraction from 0 to 1 (best 1). It was multiplied by 100 and used pred/obs. A (0, 0) pair is now a hit; it was a miss. Obs [1, 2, 4, 0], pred [2, 5, 4, 0]: 50.0 -> 0.75.
-- `BM`: the unsourced factor c (default 2) is removed from mu, as in Kyriakidis et al. (2015) eq 6. 0 now means no better than random pairing (it was 0.5). The argument `c` is removed. Range [-1, 1]. Obs 1, 2, pred 2, 1: 0.0 -> -1.0.
-- `A10`: now the share of points with obs/pred in [0.9, 1.1]. It was |error/obs| <= 0.1. Obs 100, pred 111: 0.0 -> 1.0; obs 100, pred 90.5: 1.0 -> 0.0. A (0, 0) pair is a hit.
+- `NMBF`: now Gustafson and Yu (2012) eq 4, with ideal 0 (was 1). Means of different signs give NaN. Mean pred 5, mean obs 1: 5.0 -> 4.0. Mean pred 1, mean obs 5: 0.2 -> -4.0. Mean pred 1, mean obs -5: -0.2 -> NaN.
 - `CRM`: formula unchanged. Means of different signs now give NaN (Gustafson and Yu 2012). Pred 1, 1, obs -2, -3: -1.4 -> NaN.
-- `DE`: now returns sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
-- `U2`: now Theil's (1966) form on changes, sqrt(sum (pred_t - obs_t)^2) / sqrt(sum (obs_t - obs_(t-1))^2) over t = 2..N, so a forecast that repeats the previous observation scores 1. It was RMSE / RMS(obs) on raw values (Kyriakidis et al. 2015 eq 3). The data must be in time order. Constant nonzero observations now give NaN (they gave a number before). Obs 10, 11, 12, pred 10, 10, 11: 0.074 -> 1.0.
-- `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures); constant observations are undefined. It was the uncentered L2 ratio. Same input: 0.2320 -> 0.4167.
+- `R2`: now the squared Pearson correlation (Moriasi et al. 2007), range [0, 1]. It was 1 - SSE/SST, which is `NSE`. Obs 1 to 5, pred 2, 4, 6, 8, 10: -4.5 -> 1.0.
+- `MASE`: the argument `m` now sets the lag of the scale. Obs 1, 3, 2, 4, 3, 5, pred = obs + 1: m = 2 gives 0.625 -> 1.0. m = 1 is unchanged at 0.625. `N <= m` gives NaN.
+- `WIAr`: the A > B branch is now B/A - 1 (Willmott et al. 2012). Obs 1, 2, 3, pred 3, 0, 5: 0.3333 -> -0.3333.
+- `lambda`: adds the Duveiller et al. (2016) kappa (0 if covariance >= 0, else 2|covariance|) to the denominator, so the range is [0, 1]. It equaled `LCCC` before. Obs [1, 2, 3], pred [3, 2, 1]: -1.0 -> 0.0. `LCCC` stays -1.0. With positive covariance, `lambda` still equals `LCCC`.
+- `FAC2`: now the share of points with obs/pred in [0.5, 2], a fraction from 0 to 1 (best 1). It was multiplied by 100 and used pred/obs. A (0, 0) pair is now a hit. It was a miss. Obs [1, 2, 4, 0], pred [2, 5, 4, 0]: 50.0 -> 0.75.
+- `BM`: the unsourced factor c (default 2) is removed from mu, as in Kyriakidis et al. (2015) eq 6. A value of 0 now means no better than random pairing. It was 0.5. Range [-1, 1]. Obs 1, 2, pred 2, 1: 0.0 -> -1.0.
+- `A10`: now the share of points with obs/pred in [0.9, 1.1]. It was |error/obs| <= 0.1. A (0, 0) pair is a hit. Obs 100, pred 111: 0.0 -> 1.0. Obs 100, pred 90.5: 1.0 -> 0.0.
+- `DE`: now sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
+- `U2`: now Theil's (1966) form on changes, sqrt(sum (pred_t - obs_t)^2) / sqrt(sum (obs_t - obs_(t-1))^2) over t = 2..N, so a forecast that repeats the previous observation scores 1. It was RMSE / RMS(obs) on raw values (Kyriakidis et al. 2015 eq 3). The data must be in time order. Constant nonzero observations now give NaN. Obs 10, 11, 12, pred 10, 10, 11: 0.074 -> 1.0.
+- `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures). Constant observations are undefined. It was the uncentered L2 ratio. Same input as `U2`: 0.2320 -> 0.4167.
 - `OVER`: now integrates max(|F_obs - F_pred| - 1.63/sqrt(N), 0) (Gueymard 2014 eq 15; Espinar et al. 2009). It was the one-sided area max(F_pred - F_obs, 0) with no cutoff. The name is now "OVER Statistic" (was "Over-estimation Metric"). Obs 1, 2, 3, 4, pred = obs + 10: raw 0.0 -> 1.295, normalized 0.0 -> 12.2227. `CPI` follows: 7.5 -> 7.82375.
-- `AD`: now the two-sample Anderson-Darling rank statistic A2akN, midrank form (Scholz and Stephens 1987 eq 7), range [0, inf), best 0. It weighted only by the observation ECDF with a 1e-10 stabilizer and came from no published source. `scipy.stats.anderson_ksamp` reports the standardized T = (A2 - 1)/sigma_N instead. Pred 2, 2, 4, 3, 12, obs 1, 2, 3, 4, 10: 400000000.25 -> 0.282.
-- `MNAE`: now divides by |obs|, as Zheng et al. (2026) section 4.1.1 define it. Same result for positive observations. It now equals `RE` and shares its engine. Obs -2, 4, pred -1, 5: -0.125 -> 0.375.
+- `AD`: now the two-sample Anderson-Darling rank statistic A2akN in midrank form (Scholz and Stephens 1987 eq 7), range [0, inf), best 0. It weighted only by the observation ECDF with a 1e-10 stabilizer and had no published source. `scipy.stats.anderson_ksamp` reports the standardized T = (A2 - 1)/sigma_N instead. Pred 2, 2, 4, 3, 12, obs 1, 2, 3, 4, 10: 400000000.25 -> 0.282.
+- `MNAE`: now divides by |obs|, as Zheng et al. (2026) section 4.1.1 define it. The result is the same for positive observations. `MNAE` now equals `RE` and shares its engine. Obs -2, 4, pred -1, 5: -0.125 -> 0.375.
 - `RED`: now the published relative Euclidean distance, sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), equal to 1 - `KGE`. It was the root mean square of the pointwise relative errors. Obs 1, 3, pred 2, 6: 1.0 -> 1.4142. Points with obs = 0 are no longer dropped. A zero observation mean gives NaN.
+
+#### Changed results at edge cases
+
+- One edge-case rule applies to every registered metric (details under Changed). A perfect forecast returns the best value, NaN replaces infinity, and a `MetricWarning` names the cause.
+- `LCCC` uses population moments (`2*cov/(var_p + var_o + bias^2)`), so a flat series that misses gives 0 instead of NaN.
+- `SD` is a two-pass residual standard deviation, and `U95` follows. `TS` is NaN when the residual spread is zero relative to the bias.
+- `MSLE` returns NaN for any value below 0.
+- `MBF`, `NMAEp`, `MFB` and `MFE` return NaN with a warning for data problems instead of raising `ValueError`. Invalid arguments (`p`, `n_bins`, `normed`, `RSE` `p`, `MASE` `m`) still raise.
+- `dCor` with zero distance variance, `iqRMSE` with zero IQR, and `KLD` with a zero sum now return NaN. They returned 0, inf and 0.
+- `SMA` slope, `SMA` intercept and `MLP` are NaN when the observations are constant or r is undefined. They returned 0. `RSE` with non-positive degrees of freedom is NaN.
+- `LME` and `LCEf` return NaN instead of +/-inf when a component is undefined.
+- `KSI` and `OVER` with `normed=True` return NaN with a warning when the pooled value range overflows. They returned 0.0.
 
 ### Added
 
-- `BVdecomposition` (`bias_variance_decomposition()`): MSE split into squared bias and error variance, returns (MSE, Bias^2, Var(e)). Hodson, Over and Foks (2021), eq 13.
-- `BDSdecomposition` (`bias_distribution_sequence_decomposition()`): MSE split into squared bias, a distribution part (wrong values) and a sequence part (wrong order), returns (MSE, Bias^2, Distribution, Sequence). Hodson et al. (2021), eq 23-31.
-- `QuantileDecomposition` (`quantile_decomposition(n_bins=4)`): MSE split by observation quantile bins, returns (MSE, share_1, ..., share_k). Hodson et al. (2021), eq 32-35.
-- `MAEdecomposition` (`mae_decomposition()`): MAE shared among bias, proportionality and unsystematic parts, returns (MAE, MAE_b, MAE_p, MAE_u). Robeson and Willmott (2023), eq 8-17.
-- `MSEsystematic` (`mse_systematic_unsystematic()`): MSE split into systematic and unsystematic parts from the OLS fit of predictions on observations, returns (MSE, MSE_s, MSE_u). Willmott (1981); Robeson and Willmott (2023), eq 4-6.
-- `KSdecomposition` (`kobayashi_salam_decomposition()`): MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD, returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). Kobayashi and Salam (2000), eq 13-24.
-- `NSEdecomposition` (`nse_decomposition()`): skill score against the observation mean (NSE) as correlation strength minus conditional bias minus unconditional bias, returns (SS, A, B, C). Murphy (1988), eq 11-12.
-- Warnings when a metric gets data it is not made for: negative values (FB,
-  FAE, FAC2, FoM, KLD), opposite-sign means (NMSE), a negative observation mean
-  (RMSD, MAD, SD), skipped zero observations (MAPE, RE, MNAE, MPE, MNB), fewer
-  points than bins (SUSE, PHI). Values are unchanged. Example: FB with obs 1, pred
-  -0.5 still gives -6.0, now with a warning.
-- `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in
-  [1 - tolerance, 1 + tolerance]; tolerance must satisfy 0 < tolerance < 1.
-  `A20` is `AIndex` with tolerance 0.20. Obs 100, pred 85: ratio 1.176, a hit
-  for `AIndex` and `A20`, a miss for `A10`.
+#### Metrics
 
-### Changed (get_metrics)
+- `PinballLoss` (`pinball_loss(alpha=None)`): mean pinball (quantile) loss, mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)). Under-prediction costs `alpha` per unit and over-prediction costs `1 - alpha`. `alpha` is required and must be a finite real number strictly between 0 and 1. `alpha = 0.5` gives `MAE / 2`, and `PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE`. Values agree with scikit-learn `mean_pinball_loss`. Sources: Koenker and Bassett (1978), doi 10.2307/1913643; Gneiting and Raftery (2007), doi 10.1198/016214506000001437; Gneiting (2011), doi 10.1198/jasa.2011.r10138.
+- `EventScores` (`event_scores(threshold=None, inclusive=True)`) and `contingency_table(threshold, inclusive=True)`: binary event scores from a 2x2 table of hits (a), false alarms (b), misses (c) and correct negatives (d). An event is a value >= `threshold` (> when `inclusive=False`) in both series, after non-finite pairs are dropped. `threshold` is required.
+  - `event_scores` returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI). Only the parts with a zero denominator are NaN. SEDI is also NaN when the hit rate or the false alarm rate is 0 or 1.
+  - `contingency_table` returns (a, b, c, d) as ints and is not registered.
+  - PSS is not the library's `TSS` (Taylor Skill Score).
+  - In `rank`, `FBI` is scored by |FBI - 1|, because FBI is 0 when no event is predicted.
+  - Sources: Hogan and Mason (2012), doi 10.1002/9781119960003.ch3; Peirce (1884); Gilbert (1884); Heidke (1926); Ferro and Stephenson (2011), doi 10.1175/WAF-D-10-05030.1.
+- `INE` (`information_noise(climatology=None, subtract_mean=True, weights=None)`): splits the forecast error into an information error (IE, along the observed anomaly) and a noise error (NE, at right angles to it). The two satisfy total^2 = IE^2 + NE^2. The metric returns (total, IE, NE, FI, ACC, SDAF/SDAV). Source: Bonavita and Geer (2026), Quarterly Journal of the Royal Meteorological Society 152:e70109, Eq. 1-15 and Appendix A.
+  - `weights` is None (equal weights) or an array of non-negative point weights such as cos(latitude). It is given for the original inputs and cut to the kept pairs. Every mean becomes a weighted mean (Eq. A1-A12).
+  - `climatology` is None, a number or an array. An array is given for the original inputs and cut to the kept pairs after non-finite pairs are dropped.
+  - `subtract_mean=False` gives the uncentred form and needs a climatology. With no climatology, FI is the least-squares slope of the predictions on the observations.
+  - IE^2 equals the `amplitude` part of `error_sources`. NE^2 equals its `nonlinearity` plus `random` parts at lag 0.
+  - In `rank`, an array climatology or weights is cut to the pairs kept for all candidates, and the activity ratio is ranked as a ratio.
+- `WASPAEF` (`wasserstein_spatial_efficiency()`): Wasserstein Spatial Efficiency, a distance (0 is best) from the Pearson correlation, the SD ratio and an order-2 Wasserstein term between the two series, each centred and scaled to SD 1, plus the mean gap in units of the observation SD. It returns (WASPAEF, r, c, phi). Source: Gómez, Barboza, Hidalgo and Alfaro (2024), Sect. 2.1.3-2.1.4.
+  - The library sorts each series and averages the squared differences. The paper prints an unsorted sum without 1/n.
+  - The paper text does not state the centring. This reading reproduces Fig. 4 (60 of 60 readings, `docs/spatial-behaviour.md`). The score does not change when the same constant is added to both series. The docstring lists each reading.
+  - Karpasitis et al. (2026) call it WSPAEF and compute it differently.
+- `MSPAEF` (`modified_spatial_efficiency()`), `SPAEF` (`spatial_efficiency(n_bins=None)`) and `Esp` (`spatial_pattern_efficiency()`): single scores for how well a predicted map matches an observed map. The maps are passed flattened to 1-D, with no area weighting. Each returns the score first, then its components: (MSPAEF, r, NRMSE, G, D), (SPAEF, r, CV ratio, histogram intersection) and (Esp, Spearman rho, CV ratio, z-score term). Sources: Karpasitis, Hadjinicolaou and Zittis (2026) Eq. 7-9 (checked against the authors' Zenodo code); Demirel et al. (2018) Eq. 7; Dembélé et al. (2020) Eq. 4-7. SPAEF uses common histogram bins for both maps, unlike the authors' reference code. Taxonomy: coupling `mixed`, aspect `composite`.
+- `PeakTiming` (`peak_timing(window=3, distance=100, prominence=None)`): time offset between the observed peaks and the highest prediction near each. It returns (mean absolute offset, mean offset, number of peaks used) in time steps. Source: Kratzert, Klotz, Hochreiter and Nearing (2021), Appendix B; reference implementation NeuralHydrology `mean_peak_timing` (BSD-3-Clause). The signed mean is added by this library. It is the first metric with taxonomy aspect `timing`.
+- `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in [1 - tolerance, 1 + tolerance]. The tolerance must satisfy 0 < tolerance < 1. `A20` is `AIndex` with tolerance 0.20. Obs 100, pred 85: ratio 1.176, a hit for `AIndex` and `A20`, a miss for `A10`.
+- Error decompositions:
+  - `BVdecomposition` (`bias_variance_decomposition()`): MSE split into squared bias and error variance. Returns (MSE, Bias^2, Var(e)). Hodson, Over and Foks (2021), eq 13.
+  - `BDSdecomposition` (`bias_distribution_sequence_decomposition()`): MSE split into squared bias, a distribution part (wrong values) and a sequence part (wrong order). Returns (MSE, Bias^2, Distribution, Sequence). Hodson et al. (2021), eq 23-31.
+  - `QuantileDecomposition` (`quantile_decomposition(n_bins=4)`): MSE split by observation quantile bins. Returns (MSE, share_1, ..., share_k). Hodson et al. (2021), eq 32-35.
+  - `MAEdecomposition` (`mae_decomposition()`): MAE shared among bias, proportionality and unsystematic parts. Returns (MAE, MAE_b, MAE_p, MAE_u). Robeson and Willmott (2023), eq 8-17.
+  - `MSEsystematic` (`mse_systematic_unsystematic()`): MSE split into systematic and unsystematic parts from the OLS fit of predictions on observations. Returns (MSE, MSE_s, MSE_u). Willmott (1981); Robeson and Willmott (2023), eq 4-6.
+  - `KSdecomposition` (`kobayashi_salam_decomposition()`): MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD. Returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). Kobayashi and Salam (2000), eq 13-24.
+  - `NSEdecomposition` (`nse_decomposition()`): skill score against the observation mean (NSE) as correlation strength minus conditional bias minus unconditional bias. Returns (SS, A, B, C). Murphy (1988), eq 11-12.
 
-- `get_metrics` and `all_metrics` return full precision by default
-  (`round_factor=None`). Pass an integer of 0 or more to round floats,
-  including floats inside tuples.
-- Results are plain Python floats (tuple elements too), not NumPy scalars.
-- Unknown metric names raise `ValueError` and list the closest matches.
-  Arguments are checked before any metric is computed.
-- New `params` argument: `{abbreviation: {keyword: value}}` is passed to that
-  metric. A key that is not in `metric_names`, or a keyword the metric does not
-  accept, raises `ValueError` before anything is computed.
-- `get_metrics` no longer catches exceptions. Data problems still give NaN and
-  a `MetricWarning`. Argument errors and bugs now raise.
-- `NAE` is removed. Use `FAE`, which computes the same formula. The registry
-  and `get_metrics` raise `ValueError` for `NAE`.
-- `nESkew`, `nEKurt`, `RMBF`, `RNMBF` and `TAcc` are removed. No published
-  source defines them (searched 2026-11-28 and 2026-11-30).
-- `MSDdec` is renamed `MSDdecomposition`. `SMA` is renamed `SMAdecomposition`,
-  and its method `sma_metrics()` is renamed `sma_decomposition()`. The old
-  names raise a `ValueError` that names the new one, in the registry and in
-  `get_metrics`.
-- Complex values for `p`, `m`, `n_bins` and `normed` raise a
-  `ValueError` that says the value must be a real number. `NMAEp(p=1j)`
-  raised `TypeError` before.
-- `PHI` and `SUSE` accept NumPy integers for `n_bins`, as `MASE` already does
-  for `m`. `phi(n_bins=np.int64(10))` raised `ValueError` before.
+#### Ranking and diagnosis
+
+- `rank`, `rank_table` and `RankResult` (`error_metrics/ranking.py`): rank candidate predictions on several metrics. Each metric value becomes its distance from the perfect value. Ratio metrics such as `GMB`, `MBF` and the SD and mean ratios inside `KGE` use `|ln value|`. Then `"mean_rank"` (default), `"topsis"` (Hwang and Yoon 1981) or `"distance_to_perfect"` (weighted L-p distance) combine the distances. Options: weights, three normalizations, NaN policies, tuple components by index (`"KGE[2]"`), custom perfect values (`ideals`), an always-on dominance check, and an opt-in `stability=True` report (weight sweep or random weights, method agreement, leave-one-metric-out, leave-one-candidate-out). Ranking over repeats is not included. See `docs/ranking.md`.
+- `RankResult.rank_grid()` and `plot_ranks(result, ax=None, cmap="Blues_r", annotate=True)`: a grid of each candidate's rank on every metric and under mean rank, TOPSIS and distance to perfect, and a heatmap of it (idea from Figure 8 of Gómez et al. 2024, doi 10.1002/joc.8619). `RankResult.method_ranks` holds the full overall ranks of all three methods on every result. matplotlib is optional (`pip install "error-metrics[plot]"`).
+- `error_sources(observations, predictions, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None)` and `ErrorSourcesResult` (`error_metrics/diagnose.py`): splits the MSE of one prediction series into timing (displacement), bias, amplitude, non-linearity and random parts that add up to it. The result has a plain-language printout, the MSE-versus-lag curve, a shape note and an RMSE/MAE outlier indicator. It is not a registered metric. See `docs/error-sources.md` and `experiments/error_sources/`.
+  - Timing follows Ebert and McBride (2000), Sect. 2.3. The lag is chosen on the mean-removed MSE. The lag is used only if it cuts that MSE by 5% and its 90% moving-block-bootstrap range (Künsch 1989) excludes 0. A best shift at the search edge is reported (`lag_at_edge`, `best_lag`) and not used.
+  - Amplitude follows Hoffman et al. (1995). Bias plus amplitude and the linear residual equal the two parts of `MSEsystematic` (Willmott 1981).
+  - The non-linearity step (a cross-validated isotonic curve against a straight line) and the outlier indicator are this library's own methods.
+  - Validation: 119 of 120 checks pass on 60-day synthetic hourly series.
+- `CORE_SET = ("KGEdp", "KendallTau")`: a default starting pair chosen by a known-truth simulation experiment (`experiments/metric_selection/`, `docs/metric-selection.md`). The result is partial. The page lists what the set does not recover.
+
+#### Registry and taxonomy
+
+- Metric facts (perfect value, required arguments, tuple layout, ratio components, domain notes) are declared on each metric with `MetricRegistry.register(..., best=..., requires=..., ...)`. Inconsistent facts raise at registration. A custom metric needs none. The module tables (`REQUIRED_PARAMS`, `_BEST_VALUES` and the rest) are read-only views of the facts, built at import. Writing to them raises.
+- `REQUIRED_PARAMS` lists the metrics that need an argument (`EventScores`: `threshold`, `PinballLoss`: `alpha`). `all_metrics()` skips each of them unless `params` has an entry for it.
+- `get_metrics` takes a `params` argument, `{abbreviation: {keyword: value}}`, and passes each entry to that metric. A key that is not in `metric_names`, or a keyword the metric does not accept, raises `ValueError` before anything is computed.
+- Metric taxonomy: every record in `audit/metrics.yaml` has a validated `taxonomy` object. `docs/metric-taxonomy.md` is generated from it, with tables of confirmed duplicates, candidate duplicates and literature gaps. `tests/test_taxonomy.py` re-runs the invariance probes against the stored labels.
+- `MetricRegistry.taxonomy(abbr)` and `MetricRegistry.filter(**criteria)` expose the taxonomy labels at runtime. The labels ship in the generated module `error_metrics/_taxonomy.py`. `python scripts/audit_metrics.py render --write` regenerates it, and `render --check` fails when it is stale.
+
+#### Warnings
+
+- `MetricWarning` (a `RuntimeWarning` subclass) is exported from `error_metrics`.
+- A metric warns when it gets data it is not made for. Values are unchanged. Example: `FB` with obs 1, pred -0.5 still gives -6.0, now with a warning.
+  - Negative values: `FB`, `FAE`, `FAC2`, `FoM`, `KLD`.
+  - Opposite-sign means: `NMSE`.
+  - A negative observation mean: `RMSD`, `MAD`, `SD`.
+  - Skipped zero observations: `MAPE`, `RE`, `MNAE`, `MPE`, `MNB`.
+  - Fewer points than bins: `SUSE`, `PHI`.
+
+#### Experiment
+
+- `spatial_behaviour` experiment (`experiments/spatial_behaviour/`): checks how `SPAEF`, `Esp`, `MSPAEF` and `WASPAEF` respond to correlation, standard-deviation ratio and mean gap. It uses the synthetic maps of Gomez et al. (2024), Sect. 2.2, and Karpasitis et al. (2026), Sect. 2.2-2.4 and 3.1 (authors' script `Metric_evaluation.py`). Nothing in the experiment is imported by the package. See `docs/spatial-behaviour.md`.
+  - Library `SPAEF` matches Gomez Fig. 2 in 60 of 60 cells (G1). Library `WASPAEF` matches Gomez Fig. 4 in 60 of 60 cells (G2).
+  - Karpasitis behaviour rules: 13 of 13 pass.
+  - The Karpasitis arm has no `WASPAEF` rules. Karpasitis et al. state their results for their own WSPAEF, which they compute differently from the Gomez form the library follows.
+
+### Changed
+
+- One edge-case rule applies to every registered metric. The outermost registered metric call applies it, so direct calls and `get_metrics` behave the same.
+  1. A perfect forecast (exact equality after preprocessing) returns the metric's best value, with a `MetricWarning` when the formula does not give that value.
+  2. Otherwise, a defined formula returns its number.
+  3. Otherwise, the result is NaN with a `MetricWarning` that names the metric and the cause. A separate warning can also report dropped invalid pairs.
+  - Infinities are never returned. `ZeroDivisionError` and `OverflowError` never escape.
+  - Descriptive metrics (`IQR`, `STD`, `MEAN`, `MEDIAN`) and `Gini` are exempt from the perfect-forecast value.
+  - A value outside a metric's intended domain returns the formula's number plus a `MetricWarning`.
+- Signed means and sums that are zero up to rounding (`|sum| <= 4*sqrt(n)*eps*sum|x|`) are treated as zero.
+- `PCD` and `MASE` warn with `MetricWarning` when invalid pairs were dropped. `GMB`'s nonpositive-value warning is now a `MetricWarning`.
+- `MetricWarning` text is short plain sentences that follow ASD-STE100 structure rules (no semicolons, at most 20 words per sentence). `iqRMSE` names a zero IQR as the cause.
+- `rank`, `rank_table` and `error_sources` accept `Decimal` and `Fraction` numbers (weights, ideals, `p`, scores, `time_step`) like the metrics do. Results match the same numbers given as floats. A weight, ideal, `p` or `n_draws` that is NaN, too large for a float, a string or a bool raises `ValueError`. NaN scores still follow `nan_policy`.
+- `PHI` and `SUSE` accept NumPy integers for `n_bins`, as `MASE` already does for `m`. `phi(n_bins=np.int64(10))` raised `ValueError` before.
+- `NSE` (with `EC`, `SS` and `NNSE`), `NSEdecomposition` and `KSdecomposition` scale both series by the largest absolute value first, so tiny or huge values no longer give NaN or an all-zero result. Pred 1, 2, 4 and obs 1, 2, 3 times 1e-170: `NSE` NaN -> 0.5, and `KSdecomposition` all zeros -> shares as at scale 1.
+  - When the true `NSE` is below about -1e308 (observations that vary far less than the errors), the warning says so instead of "divides by 0 or overflows".
+  - `KSdecomposition` returns NaN with a warning for each squared-unit part that still overflows or underflows to 0 when the scale is undone.
+- `statsmodels` is no longer a dependency. `KSI`, `OVER` and `CPI` compute the empirical CDF with NumPy, using the same arithmetic as the statsmodels `ECDF`. An old-versus-new check of all 90 metrics on 1019 inputs found no difference in any value or warning.
+
+### Fixed
+
+- Degenerate inputs no longer crash only when `bottleneck` is installed. Reductions go through an internal shim that returns NumPy scalars (`np.float64`) in both cases. Before, with `bottleneck` installed, inputs such as constant series or zero denominators raised `ZeroDivisionError` or `OverflowError` from Python floats. They now return NumPy `nan` or `inf`, as already happened without `bottleneck`.
+  - The two backends still differ in last-digit rounding, about 1e-16.
+  - The edge-case rule removes the other known differences: the extra `RuntimeWarning`s that NumPy emits (for example "Mean of empty slice") and the amplified case of an observed mean that is zero up to rounding.
+- `DE` looks up `np.trapezoid` at call time and falls back to `np.trapz`.
 
 ### Documentation
 
-- Every metric docstring states its formula, range, best value, NaN cases
-  and sources. Each source in `audit/metrics.yaml` was checked against
-  Crossref, and `tests/test_docstring_sources.py` fails if a docstring
-  drops one.
-- `KSI` and `OVER` with `normed=True` return NaN with a warning when the
-  pooled value range overflows. They returned 0.0 before.
-- `NSE` (with `EC`, `SS` and `NNSE`), `NSEdecomposition` and `KSdecomposition`
-  scale both series by the largest absolute value first, so tiny or huge
-  values no longer give NaN or an all-zero result (pred 1, 2, 4 and obs 1, 2, 3
-  times 1e-170: `NSE` NaN -> 0.5, `KSdecomposition` all zeros -> shares as at scale 1).
-  When the true NSE is below about -1e308 (observations that vary far less
-  than the errors), the warning now says so instead of "divides by 0 or
-  overflows".
-  `KSdecomposition` returns NaN with a warning for each squared-unit part that
-  still overflows or underflows to 0 when the scale is undone.
-- `SUSE`, `PHI` and `NMAEp` now cite Wu et al. (2026), which defines all three
-  as computed here. The audit claim that SUSE is divided by ln(n_bins) had no
-  source and is removed.
-- CI and iqRMSE sources are corrected. CI's dead link is replaced.
-  iqRMSE now cites the metrica and HydroErr definitions.
-- Audit findings: 26 documentation and test findings already covered by the
-  0.2.0 docstrings are marked consistent. Variant and overlap findings now say
-  where both forms are documented. Open: 0 validation gaps, 21 definition
-  variants, 2 overlaps, 0 documentation gaps.
-- Help text for SBF, U95, PHI, dCor, TSS and CRMSE now states the limits the
-  audit found (e.g. SBF: pred = obs + 10 still scores 1).
-- MNAE cites Zheng et al. (2026) for its name.
+- Every metric docstring states its formula, range, best value, NaN cases and sources. Each source in `audit/metrics.yaml` was checked against Crossref. `tests/test_docstring_sources.py` fails if a docstring drops one.
+- `SUSE`, `PHI` and `NMAEp` cite Wu et al. (2026), which defines all three as computed here. The audit claim that `SUSE` is divided by ln(n_bins) had no source and is removed.
+- `MNAE` cites Zheng et al. (2026) for its name.
+- `CI` and `iqRMSE` sources are corrected. The dead link for `CI` is replaced. `iqRMSE` cites the metrica and HydroErr definitions.
+- The help text for `SBF`, `U95`, `PHI`, `dCor`, `TSS` and `CRMSE` states the limits the audit found. Example: for `SBF`, pred = obs + 10 still scores 1.
+- Audit findings: 26 documentation and test findings that the 0.2.0 docstrings cover are marked consistent. Variant and overlap findings say where both forms are documented. Open: 0 validation gaps, 21 definition variants, 2 overlaps, 0 documentation gaps.
 
 ### Internal
 
-- Metrics with the same formula now share one private engine (NSE/EC/SS, MAE/CRPS/MAGE, MFE/FAE, MAPE/RE, MPE/MNB, MBD/CRM, EV/VAF, LCCC/lambda); values are unchanged.
-- `KGE` and `RED` share one engine. `KGE` values and warnings are unchanged. The new `RED` formula is listed under "Changed (formulas)".
+- Metrics with the same formula share one private engine (`NSE`/`EC`/`SS`, `MAE`/`CRPS`/`MAGE`, `MFE`/`FAE`, `MAPE`/`RE`, `MPE`/`MNB`, `MBD`/`CRM`, `EV`/`VAF`, `LCCC`/`lambda`, `KGE`/`RED`). `KGE` values and warnings are unchanged.
+- Characterization tests that pinned `ZeroDivisionError` assert the `nan` and `inf` results.
+- The tests and `scripts/audit_metrics.py` derive metric counts from the live registry and inventory.
+- Set `ERROR_METRICS_BLOCK_BOTTLENECK=1` to run the whole test suite on the NumPy path even where `bottleneck` is installed (`tests/conftest.py`).
 
 ### Known limitations
 
-- Warning capture inside metrics uses `warnings.catch_warnings`, which is not
-  thread-safe in Python; results are unaffected.
+- Warning capture inside metrics uses `warnings.catch_warnings`, which is not thread-safe in Python. Results are unaffected.
 - `BM` and `dCor` build N x N arrays, so their memory use grows with N squared.
-
-### Testing
-
-- Set `ERROR_METRICS_BLOCK_BOTTLENECK=1` to run the whole test suite on the
-  NumPy path even in an environment where bottleneck is installed
-  (`tests/conftest.py`).

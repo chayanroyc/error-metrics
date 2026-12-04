@@ -24,7 +24,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ### Findings by type
 
-Priority is synthesis triage, not a change to the reviewed finding.
+Priority groups the finding types. It does not change any finding.
 
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
@@ -184,7 +184,7 @@ Priority is synthesis triage, not a change to the reviewed finding.
 ## Detailed metric records
 
 <a id="metric-mb"></a>
-### `MB` — Mean Bias
+### `MB`: Mean Bias
 
 - Registered method: `mean_bias`
 - Category: bias
@@ -220,8 +220,8 @@ No public parameters.
 
 - Canonical or reference definition: Mean signed prediction error, with the sign determined by the declared prediction-minus-observation convention.
 - References:
-  - [Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT) — U.S. Environmental Protection Agency (2009), authoritative. Supports: Air-model evaluation uses prediction-minus-observation signed differences, supporting the implemented bias direction.
-  - [permetrics v1.4.3 MBE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MBE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: mean(pred - obs), sign prediction minus observation.
+  - [Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT), U.S. Environmental Protection Agency (2009), authoritative. Supports: Air-model evaluation uses prediction-minus-observation signed differences, supporting the implemented bias direction.
+  - [permetrics v1.4.3 MBE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MBE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: mean(pred - obs), sign prediction minus observation.
 - Known variants:
   - Some fields define bias with observation minus prediction, reversing the sign.
 
@@ -245,7 +245,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mae"></a>
-### `MAE` — Mean Absolute Error
+### `MAE`: Mean Absolute Error
 
 - Registered method: `mean_absolute_error`
 - Category: core error
@@ -281,8 +281,8 @@ No public parameters.
 
 - Canonical or reference definition: The arithmetic mean of absolute paired residuals; a nonnegative loss minimized at zero.
 - References:
-  - [Metrics and scoring: Mean absolute error](https://scikit-learn.org/stable/modules/model_evaluation.html#mean-absolute-error) — scikit-learn maintainers (unknown), authoritative. Supports: Defines MAE as the mean absolute residual with best value zero.
-  - [permetrics v1.4.3 MAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: mean absolute error.
+  - [Metrics and scoring: Mean absolute error](https://scikit-learn.org/stable/modules/model_evaluation.html#mean-absolute-error), scikit-learn maintainers (unknown), authoritative. Supports: Defines MAE as the mean absolute residual with best value zero.
+  - [permetrics v1.4.3 MAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: mean absolute error.
 - Known variants:
   - Weighted and multioutput reductions are common; this implementation is unweighted and scalar.
 
@@ -306,7 +306,7 @@ No public parameters.
   - Recommended future action: Retain the characterization baseline.
 
 <a id="metric-medae"></a>
-### `MedAE` — Median Absolute Error
+### `MedAE`: Median Absolute Error
 
 - Registered method: `median_absolute_error`
 - Category: core error
@@ -342,8 +342,8 @@ No public parameters.
 
 - Canonical or reference definition: The median of the absolute paired residuals; a nonnegative loss minimized at zero.
 - References:
-  - [median_absolute_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.median_absolute_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Defines median absolute error as the median absolute residual and identifies zero as optimal.
-  - [permetrics v1.4.3 MedAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MedAE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: median of absolute errors.
+  - [median_absolute_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.median_absolute_error.html), scikit-learn maintainers (unknown), authoritative. Supports: Defines median absolute error as the median absolute residual and identifies zero as optimal.
+  - [permetrics v1.4.3 MedAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MedAE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: median of absolute errors.
 - Known variants:
   - For even sample counts, median implementations conventionally average the two middle ordered residual magnitudes.
 
@@ -367,7 +367,7 @@ No public parameters.
   - Recommended future action: Retain the characterization baseline.
 
 <a id="metric-rmse"></a>
-### `RMSE` — Root Mean Squared Error
+### `RMSE`: Root Mean Squared Error
 
 - Registered method: `root_mean_squared_error`
 - Category: core error
@@ -403,8 +403,8 @@ No public parameters.
 
 - Canonical or reference definition: The square root of the arithmetic mean of squared paired residuals; a nonnegative loss minimized at zero.
 - References:
-  - [root_mean_squared_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.root_mean_squared_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Defines RMSE as a nonnegative regression loss with best value zero.
-  - [permetrics v1.4.3 RMSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RMSE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: square root of the mean squared error.
+  - [root_mean_squared_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.root_mean_squared_error.html), scikit-learn maintainers (unknown), authoritative. Supports: Defines RMSE as a nonnegative regression loss with best value zero.
+  - [permetrics v1.4.3 RMSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RMSE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: square root of the mean squared error.
 - Known variants:
   - Weighted and multioutput reductions exist; this implementation is unweighted and scalar.
 
@@ -428,7 +428,7 @@ No public parameters.
   - Recommended future action: Retain the characterization baseline.
 
 <a id="metric-r"></a>
-### `R` — Correlation Coefficient
+### `R`: Correlation Coefficient
 
 - Registered method: `correlation_coefficient`
 - Category: correlation and agreement
@@ -464,8 +464,8 @@ No public parameters.
 
 - Canonical or reference definition: Pearson product-moment correlation is covariance divided by the product of standard deviations.
 - References:
-  - [numpy.corrcoef](https://numpy.org/doc/stable/reference/generated/numpy.corrcoef.html) — NumPy maintainers (unknown), authoritative. Supports: Defines the delegated correlation calculation and its covariance-standardization formula.
-  - [permetrics v1.4.3 R page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/R.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Pearson correlation coefficient.
+  - [numpy.corrcoef](https://numpy.org/doc/stable/reference/generated/numpy.corrcoef.html), NumPy maintainers (unknown), authoritative. Supports: Defines the delegated correlation calculation and its covariance-standardization formula.
+  - [permetrics v1.4.3 R page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/R.html), permetrics maintainers (2023), authoritative. Supports: Same formula: Pearson correlation coefficient.
 - Known variants:
   - Population and sample covariance divisors cancel in correlation when used consistently.
 
@@ -489,7 +489,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-spearmanr"></a>
-### `SpearmanR` — Spearman Rank Correlation
+### `SpearmanR`: Spearman Rank Correlation
 
 - Registered method: `spearman_r`
 - Category: correlation and agreement
@@ -524,8 +524,8 @@ No public parameters.
 
 - Canonical or reference definition: A rank-based coefficient measuring monotonic association, reaching +1 or -1 for exact increasing or decreasing rank order.
 - References:
-  - [The Proof and Measurement of Association between Two Things](https://doi.org/10.2307/1412159) — Charles Spearman (1904), primary. Supports: Introduces rank-based measurement of association.
-  - [scipy.stats.spearmanr](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.spearmanr.html) — SciPy maintainers (unknown), authoritative. Supports: Defines the delegated coefficient, range, monotonic interpretation, tie handling dependency, and constant-input warning/NaN behavior.
+  - [The Proof and Measurement of Association between Two Things](https://doi.org/10.2307/1412159), Charles Spearman (1904), primary. Supports: Introduces rank-based measurement of association.
+  - [scipy.stats.spearmanr](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.spearmanr.html), SciPy maintainers (unknown), authoritative. Supports: Defines the delegated coefficient, range, monotonic interpretation, tie handling dependency, and constant-input warning/NaN behavior.
 - Known variants:
   - Tie-ranking and p-value algorithms vary; runtime follows the installed SciPy version.
 
@@ -549,7 +549,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kendalltau"></a>
-### `KendallTau` — Kendall Tau Correlation
+### `KendallTau`: Kendall Tau Correlation
 
 - Registered method: `kendall_tau`
 - Category: correlation and agreement
@@ -584,8 +584,8 @@ No public parameters.
 
 - Canonical or reference definition: Kendall rank association compares concordant and discordant pairs; tie-aware tau-b adjusts the denominator for ties.
 - References:
-  - [A New Measure of Rank Correlation](https://doi.org/10.1093/biomet/30.1-2.81) — M. G. Kendall (1938), primary. Supports: Introduces concordant/discordant-pair rank correlation.
-  - [scipy.stats.kendalltau](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kendalltau.html) — SciPy maintainers (unknown), authoritative. Supports: Documents default tau-b, its tie-adjusted formula, and undefined constant-input behavior.
+  - [A New Measure of Rank Correlation](https://doi.org/10.1093/biomet/30.1-2.81), M. G. Kendall (1938), primary. Supports: Introduces concordant/discordant-pair rank correlation.
+  - [scipy.stats.kendalltau](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.kendalltau.html), SciPy maintainers (unknown), authoritative. Supports: Documents default tau-b, its tie-adjusted formula, and undefined constant-input behavior.
 - Known variants:
   - Tau-a omits tie adjustments; tau-b is the implemented default and equals tau-a when there are no ties.
   - SciPy also supports tau-c for rectangular tables.
@@ -611,7 +611,7 @@ No public parameters.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-lccc"></a>
-### `LCCC` — Lin's Concordance Correlation
+### `LCCC`: Lin's Concordance Correlation
 
 - Registered method: `lccc`
 - Category: correlation and agreement
@@ -647,7 +647,7 @@ No public parameters.
 
 - Canonical or reference definition: Lin's coefficient is 2 cov(prediction, observation) divided by the sum of their variances and squared mean difference, measuring agreement with the 45-degree identity line.
 - References:
-  - [A Concordance Correlation Coefficient to Evaluate Reproducibility](https://doi.org/10.2307/2532051) — Lawrence I-Kuei Lin (1989), primary. Supports: Introduces concordance correlation as agreement with the identity line and provides its covariance/location-scale form.
+  - [A Concordance Correlation Coefficient to Evaluate Reproducibility](https://doi.org/10.2307/2532051), Lawrence I-Kuei Lin (1989), primary. Supports: Introduces concordance correlation as agreement with the identity line and provides its covariance/location-scale form.
 - Known variants:
   - Equivalent expressions use Pearson R times an accuracy factor or twice the covariance directly.
 
@@ -671,7 +671,7 @@ No public parameters.
   - Recommended future action: Retain the formula and document undefined constant-series behavior.
 
 <a id="metric-ev"></a>
-### `EV` — Explained Variance
+### `EV`: Explained Variance
 
 - Registered method: `ev`
 - Category: efficiency and environmental evaluation
@@ -707,8 +707,8 @@ No public parameters.
 
 - Canonical or reference definition: Regression explained variance is one minus residual variance divided by target variance; best value is one and constant offsets are not penalized for nonconstant targets.
 - References:
-  - [Metrics and scoring: Explained variance score](https://scikit-learn.org/stable/modules/model_evaluation.html#explained-variance-score) — scikit-learn maintainers (unknown), authoritative. Supports: Defines the variance-ratio score, best value, constant-offset property, and nonfinite constant-target raw cases.
-  - [permetrics v1.4.3 EVS page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/EVS.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: 1 - Var(obs - pred)/Var(obs).
+  - [Metrics and scoring: Explained variance score](https://scikit-learn.org/stable/modules/model_evaluation.html#explained-variance-score), scikit-learn maintainers (unknown), authoritative. Supports: Defines the variance-ratio score, best value, constant-offset property, and nonfinite constant-target raw cases.
+  - [permetrics v1.4.3 EVS page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/EVS.html), permetrics maintainers (2023), authoritative. Supports: Same formula: 1 - Var(obs - pred)/Var(obs).
 - Known variants:
   - For constant targets the raw formula is NaN when residual variance is zero, including perfect and constant-offset predictions, and negative infinity when residual variance is positive; some APIs map these cases to finite convenience scores, while this package returns NaN for every zero target variance.
 
@@ -730,7 +730,7 @@ No public parameters.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-nmse"></a>
-### `NMSE` — Normalized Mean Square Error
+### `NMSE`: Normalized Mean Square Error
 
 - Registered method: `nmse`
 - Category: normalized and relative error
@@ -766,8 +766,8 @@ No public parameters.
 
 - Canonical or reference definition: In air-quality model evaluation, one established NMSE is paired mean squared error normalized by the product of predicted and observed means.
 - References:
-  - [On the use of the normalized mean square error in evaluating dispersion model performance](https://doi.org/10.1016/0960-1686(93)90410-Z) — A. A. Poli and M. C. Cirillo (1993), primary. Supports: Analyzes the implemented product-of-means NMSE and warns of counterintuitive behavior.
-  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — J. C. Chang and S. R. Hanna (2004), primary. Supports: Reviews NMSE as an air-quality model-performance measure.
+  - [On the use of the normalized mean square error in evaluating dispersion model performance](https://doi.org/10.1016/0960-1686(93)90410-Z), A. A. Poli and M. C. Cirillo (1993), primary. Supports: Analyzes the implemented product-of-means NMSE and warns of counterintuitive behavior.
+  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7), J. C. Chang and S. R. Hanna (2004), primary. Supports: Reviews NMSE as an air-quality model-performance measure.
 - Known variants:
   - NMSE is also normalized by target variance, target energy, range, or other scale factors in other fields.
   - The implemented variant has a nonnegative error interpretation only when the two means have a positive product.
@@ -797,7 +797,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-crm"></a>
-### `CRM` — Coefficient of Residual Mass
+### `CRM`: Coefficient of Residual Mass
 
 - Registered method: `coefficient_of_residual_mass`
 - Category: normalized and relative error
@@ -833,10 +833,10 @@ No public parameters.
 
 - Canonical or reference definition: CRM equals Yu et al. (2006) NMB; Gustafson and Yu (2012) restrict NMB to means of the same sign. The published Loague and Green sign is observation - prediction.
 - References:
-  - [Statistical and graphical methods for evaluating solute transport models: Overview and application](https://doi.org/10.1016/0169-7722(91)90038-3) — Loague and Green (1991), primary. Supports: Defines conventional CRM and its sign.
-  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines NMB = sum(M - O)/sum(O), which CRM computes.
-  - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393) — Gustafson and Yu (2012), primary. Supports: Eq 4 extends NMBF to same-sign negative means and excludes means with opposite signs; eq 5 gives NMAEF.
-  - [permetrics v1.4.3 CRM page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CRM.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; both have the opposite sign to Loague and Green.
+  - [Statistical and graphical methods for evaluating solute transport models: Overview and application](https://doi.org/10.1016/0169-7722(91)90038-3), Loague and Green (1991), primary. Supports: Defines conventional CRM and its sign.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125), Yu and coauthors (2006), primary. Supports: Table I defines NMB = sum(M - O)/sum(O), which CRM computes.
+  - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393), Gustafson and Yu (2012), primary. Supports: Eq 4 extends NMBF to same-sign negative means and excludes means with opposite signs; eq 5 gives NMAEF.
+  - [permetrics v1.4.3 CRM page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CRM.html), permetrics maintainers (2023), authoritative. Supports: Same formula; both have the opposite sign to Loague and Green.
 - Known variants:
   - This library uses prediction - observation, so over-prediction is positive.
 
@@ -859,7 +859,7 @@ No public parameters.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-re"></a>
-### `RE` — Relative Error
+### `RE`: Relative Error
 
 - Registered method: `relative_error`
 - Category: normalized and relative error
@@ -895,8 +895,8 @@ No public parameters.
 
 - Canonical or reference definition: Absolute relative error scales absolute residual by reference magnitude.
 - References:
-  - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Documents mean absolute relative error and zero-reference sensitivity.
-  - [permetrics v1.4.3 MRE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MRE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: mean relative error.
+  - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html), scikit-learn maintainers (unknown), authoritative. Supports: Documents mean absolute relative error and zero-reference sensitivity.
+  - [permetrics v1.4.3 MRE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MRE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: mean relative error.
 - Known variants:
   - Relative error may be pointwise rather than mean; zero policies vary.
 
@@ -920,7 +920,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ec"></a>
-### `EC` — Efficiency Coefficient
+### `EC`: Efficiency Coefficient
 
 - Registered method: `efficiency_coefficient`
 - Category: efficiency and environmental evaluation
@@ -956,8 +956,8 @@ No public parameters.
 
 - Canonical or reference definition: Nash-Sutcliffe efficiency compares SSE with observed deviations from their mean.
 - References:
-  - [River flow forecasting through conceptual models part I](https://doi.org/10.1016/0022-1694(70)90255-6) — Nash and Sutcliffe (1970), primary. Supports: Introduces the implemented efficiency formula.
-  - [permetrics v1.4.3 EC page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/EC.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Nash-Sutcliffe efficiency, 1 - SSE/SST; shared engine with NSE and SS here.
+  - [River flow forecasting through conceptual models part I](https://doi.org/10.1016/0022-1694(70)90255-6), Nash and Sutcliffe (1970), primary. Supports: Introduces the implemented efficiency formula.
+  - [permetrics v1.4.3 EC page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/EC.html), permetrics maintainers (2023), authoritative. Supports: Same formula: Nash-Sutcliffe efficiency, 1 - SSE/SST; shared engine with NSE and SS here.
 - Known variants:
   - The same algebra is named NSE; EC shares one engine with NSE and SS here; R2 is the squared Pearson r since 0.2.0 and differs.
 
@@ -980,7 +980,7 @@ No public parameters.
   - Recommended future action: None. The overlap is documented in the 0.2.0 docstrings.
 
 <a id="metric-mase"></a>
-### `MASE` — Mean Absolute Scaled Error
+### `MASE`: Mean Absolute Scaled Error
 
 - Registered method: `mean_absolute_scaled_error`
 - Category: normalized and relative error
@@ -1019,8 +1019,8 @@ No public parameters.
 
 - Canonical or reference definition: MASE scales forecast MAE by the naive MAE at seasonal lag m (Hyndman and Koehler 2006).
 - References:
-  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Introduces MASE and seasonal scaling.
-  - [permetrics v1.4.3 MASE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MASE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: scaled by the evaluation series, as in permetrics.
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Introduces MASE and seasonal scaling.
+  - [permetrics v1.4.3 MASE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MASE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: scaled by the evaluation series, as in permetrics.
 - Known variants:
   - Scale uses the evaluation observations, as in permetrics v1.4.3, not a training series.
 
@@ -1045,7 +1045,7 @@ No public parameters.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-maape"></a>
-### `MAAPE` — Mean Arctangent Absolute Percentage Error
+### `MAAPE`: Mean Arctangent Absolute Percentage Error
 
 - Registered method: `mean_arctangent_absolute_percentage_error`
 - Category: percentage error
@@ -1081,8 +1081,8 @@ No public parameters.
 
 - Canonical or reference definition: Published MAAPE is mean(arctan(abs(error/actual))), bounded by pi/2.
 - References:
-  - [A new metric of absolute percentage error for intermittent demand forecasts](https://doi.org/10.1016/j.ijforecast.2015.12.003) — Kim and Kim (2016), primary. Supports: Defines bounded MAAPE and zero-actual limits.
-  - [permetrics v1.4.3 MAAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAAPE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the permetrics code.
+  - [A new metric of absolute percentage error for intermittent demand forecasts](https://doi.org/10.1016/j.ijforecast.2015.12.003), Kim and Kim (2016), primary. Supports: Defines bounded MAAPE and zero-actual limits.
+  - [permetrics v1.4.3 MAAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAAPE.html), permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the permetrics code.
 - Known variants:
   - None
 
@@ -1105,7 +1105,7 @@ No public parameters.
   - Recommended future action: Maintain the Kim and Kim (2016) behavior in future changes.
 
 <a id="metric-a10"></a>
-### `A10` — A10 Index
+### `A10`: A10 Index
 
 - Registered method: `a10_index`
 - Category: normalized and relative error
@@ -1141,9 +1141,9 @@ No public parameters.
 
 - Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; A10 uses t = 0.10.
 - References:
-  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
-  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
-  - [permetrics v1.4.3 A10 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/A10.html) — permetrics maintainers (2023), authoritative. Supports: Permetrics code matches (obs/pred); its docs page formula does not.
+  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277), Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8), Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+  - [permetrics v1.4.3 A10 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/A10.html), permetrics maintainers (2023), authoritative. Supports: Permetrics code matches (obs/pred); its docs page formula does not.
 - Known variants:
   - permetrics v1.4.3 code uses the same ratio band.
 
@@ -1163,7 +1163,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-ci"></a>
-### `CI` — Confidence Index
+### `CI`: Confidence Index
 
 - Registered method: `confidence_index`
 - Category: correlation and agreement
@@ -1199,9 +1199,9 @@ No public parameters.
 
 - Canonical or reference definition: Camargo-Sentelhas confidence index multiplies Pearson r by Willmott d.
 - References:
-  - [Avaliação do desempenho de diferentes métodos de estimativa da evapotranspiração potencial no Estado de São Paulo, Brasil](https://repositorio.usp.br/item/000977579) — Camargo and Sentelhas (1997), primary. Supports: Conceição (2004) reports that this paper proposes the confidence coefficient c, the product of the correlation coefficient r and Willmott's accuracy coefficient d, and its rating criterion (English title: Performance evaluation of different methods of estimating potential evapotranspiration in the State of Sao Paulo, Brazil; Revista Brasileira de Agrometeorologia 5(1):89-97). No DOI exists. Only the repository metadata record was checked; the full text was not read.
-  - [Conceição (2004), XXXIII Congresso Brasileiro de Engenharia Agrícola (CONBEA)](https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/539628/1/ID5869.pdf) — Conceição (2004), secondary. Supports: Read. Quotes the definition c = r * d, citing Camargo and Sentelhas (1997), and the rating bands: c > 0.85 optimal, 0.76-0.85 very good, 0.66-0.75 good, 0.51-0.65 fair, 0.41-0.50 poor, below 0.40 very poor (Portuguese: ótimo, muito bom, bom, regular, ruim, péssimo).
-  - [permetrics v1.4.3 CI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CI.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: confidence index, the product of R and WIA.
+  - [Avaliação do desempenho de diferentes métodos de estimativa da evapotranspiração potencial no Estado de São Paulo, Brasil](https://repositorio.usp.br/item/000977579), Camargo and Sentelhas (1997), primary. Supports: Conceição (2004) reports that this paper proposes the confidence coefficient c, the product of the correlation coefficient r and Willmott's accuracy coefficient d, and its rating criterion (English title: Performance evaluation of different methods of estimating potential evapotranspiration in the State of Sao Paulo, Brazil; Revista Brasileira de Agrometeorologia 5(1):89-97). No DOI exists. Only the repository metadata record was checked; the full text was not read.
+  - [Conceição (2004), XXXIII Congresso Brasileiro de Engenharia Agrícola (CONBEA)](https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/539628/1/ID5869.pdf), Conceição (2004), secondary. Supports: Read. Quotes the definition c = r * d, citing Camargo and Sentelhas (1997), and the rating bands: c > 0.85 optimal, 0.76-0.85 very good, 0.66-0.75 good, 0.51-0.65 fair, 0.41-0.50 poor, below 0.40 very poor (Portuguese: ótimo, muito bom, bom, regular, ruim, péssimo).
+  - [permetrics v1.4.3 CI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/CI.html), permetrics maintainers (2023), authoritative. Supports: Same formula: confidence index, the product of R and WIA.
 - Known variants:
   - Interpretation bands are application-specific. Band labels vary between later papers; one 2024 source splits the 0.51-0.65 band into two.
 
@@ -1224,7 +1224,7 @@ No public parameters.
   - Recommended future action: Keep the bands qualified as source-specific.
 
 <a id="metric-me"></a>
-### `ME` — Max Error
+### `ME`: Max Error
 
 - Registered method: `max_error`
 - Category: core error
@@ -1260,8 +1260,8 @@ No public parameters.
 
 - Canonical or reference definition: Maximum error is the largest absolute paired residual.
 - References:
-  - [max_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.max_error.html) — scikit-learn maintainers (unknown), authoritative. Supports: Defines scalar maximum absolute residual.
-  - [permetrics v1.4.3 ME page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/ME.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: maximum absolute error.
+  - [max_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.max_error.html), scikit-learn maintainers (unknown), authoritative. Supports: Defines scalar maximum absolute residual.
+  - [permetrics v1.4.3 ME page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/ME.html), permetrics maintainers (2023), authoritative. Supports: Same formula: maximum absolute error.
 - Known variants:
   - Multioutput APIs may return per-output values; inputs here are flattened.
 
@@ -1283,7 +1283,7 @@ No public parameters.
   - Recommended future action: Retain behavior and coverage.
 
 <a id="metric-r2"></a>
-### `R2` — Coefficient of Determination
+### `R2`: Coefficient of Determination
 
 - Registered method: `coefficient_of_determination`
 - Category: efficiency and environmental evaluation
@@ -1318,9 +1318,9 @@ No public parameters.
 
 - Canonical or reference definition: R2 is the squared Pearson correlation coefficient (Moriasi et al. 2007).
 - References:
-  - [Model evaluation guidelines for systematic quantification of accuracy in watershed simulations](https://doi.org/10.13031/2013.23153) — Moriasi and coauthors (2007), authoritative. Supports: Defines R2 as the squared Pearson correlation, range 0 to 1.
-  - [permetrics v1.4.3 R2 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/R2.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics computes 1 - SSE/SST; this library uses the squared Pearson r since 0.2.0.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 5 defines R2 as the squared Pearson r (supporting). Class A indicators are in percent of the mean observation.
+  - [Model evaluation guidelines for systematic quantification of accuracy in watershed simulations](https://doi.org/10.13031/2013.23153), Moriasi and coauthors (2007), authoritative. Supports: Defines R2 as the squared Pearson correlation, range 0 to 1.
+  - [permetrics v1.4.3 R2 page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/R2.html), permetrics maintainers (2023), authoritative. Supports: Differs: permetrics computes 1 - SSE/SST; this library uses the squared Pearson r since 0.2.0.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 5 defines R2 as the squared Pearson r (supporting). Class A indicators are in percent of the mean observation.
 - Known variants:
   - scikit-learn r2_score computes 1 - SSE/SST, which is NSE in this library.
 
@@ -1344,7 +1344,7 @@ No public parameters.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring. Use NSE for the scikit-learn value.
 
 <a id="metric-mnb"></a>
-### `MNB` — Mean Normalized Bias
+### `MNB`: Mean Normalized Bias
 
 - Registered method: `mean_normalized_bias`
 - Category: normalized and relative error
@@ -1380,7 +1380,7 @@ No public parameters.
 
 - Canonical or reference definition: MNB averages pointwise prediction-minus-observation residuals normalized by observations, often as percent.
 - References:
-  - [Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT) — U.S. EPA (2009), authoritative. Supports: Documents air-quality MNB definition and percent reporting.
+  - [Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT), U.S. EPA (2009), authoritative. Supports: Documents air-quality MNB definition and percent reporting.
 - Known variants:
   - Runtime returns a fraction; aggregate NMB uses ratio of sums.
 
@@ -1408,7 +1408,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mnae"></a>
-### `MNAE` — Mean Normalized Absolute Error
+### `MNAE`: Mean Normalized Absolute Error
 
 - Registered method: `mean_normalized_absolute_error`
 - Category: normalized and relative error
@@ -1444,9 +1444,9 @@ No public parameters.
 
 - Canonical or reference definition: Zheng et al. (2026, section 4.1.1) define MNAE by this name as (1/N) sum |(yhat - y) / y|, which divides by |obs|. The runtime computes this form. Zero ground truth is not discussed there. The runtime skips pairs where obs = 0, as RE and MAPE do.
 - References:
-  - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html) — scikit-learn maintainers (2026), authoritative. Supports: Provides only a nearby comparison: MAPE uses an absolute target denominator and relative output units; it does not establish a canonical MNAE definition.
-  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines MNAE = (1/N) sum(|M - O|/O).
-  - [Learning to count small and clustered objects with application to bacterial colonies](https://doi.org/10.48550/arXiv.2604.20030) — Zheng, Helian, Lane, Sun and Donald (2026), primary. Supports: Defines MNAE by name, section 4.1.1, dividing by |obs|. Read.
+  - [mean_absolute_percentage_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html), scikit-learn maintainers (2026), authoritative. Supports: Provides only a nearby comparison: MAPE uses an absolute target denominator and relative output units; it does not establish a canonical MNAE definition.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125), Yu and coauthors (2006), primary. Supports: Table I defines MNAE = (1/N) sum(|M - O|/O).
+  - [Learning to count small and clustered objects with application to bacterial colonies](https://doi.org/10.48550/arXiv.2604.20030), Zheng, Helian, Lane, Sun and Donald (2026), primary. Supports: Defines MNAE by name, section 4.1.1, dividing by |obs|. Read.
 - Known variants:
   - Before 0.2.0 this library divided by the signed observation, so a negative observation gave a negative term. Yu et al. (2006) Table I give that form for positive concentrations, where the two agree.
   - Normalization may use observations, an absolute mean, range, or ratio of sums.
@@ -1480,7 +1480,7 @@ No public parameters.
   - Recommended future action: None. Values for positive observations are unchanged.
 
 <a id="metric-fb"></a>
-### `FB` — Fractional Bias
+### `FB`: Fractional Bias
 
 - Registered method: `fb`
 - Category: bias
@@ -1515,8 +1515,8 @@ No public parameters.
 
 - Canonical or reference definition: Air-dispersion FB compares predicted and observed means as 2(mean observation - mean prediction)/(mean observation + mean prediction).
 - References:
-  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — Chang and Hanna (2004), primary. Supports: Defines ratio-of-means fractional bias with observation-minus-prediction sign.
-  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Table I defines FB as the pointwise mean of 2(M-O)/(M+O), citing Seigneur et al. 2000; matches the implemented model-minus-observation sign.
+  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7), Chang and Hanna (2004), primary. Supports: Defines ratio-of-means fractional bias with observation-minus-prediction sign.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125), Yu and coauthors (2006), primary. Supports: Table I defines FB as the pointwise mean of 2(M-O)/(M+O), citing Seigneur et al. 2000; matches the implemented model-minus-observation sign.
 - Known variants:
   - Chang and Hanna 2004 eq 1 is the ratio-of-means form with observation-minus-prediction sign; the implementation follows Yu et al. 2006 Table I instead.
   - Pointwise mean fractional bias averages per-pair fractions.
@@ -1547,7 +1547,7 @@ No public parameters.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-fae"></a>
-### `FAE` — Fractional Absolute Error
+### `FAE`: Fractional Absolute Error
 
 - Registered method: `fae`
 - Category: normalized and relative error
@@ -1582,7 +1582,7 @@ No public parameters.
 
 - Canonical or reference definition: Fractional absolute/gross error averages twice the absolute paired difference divided by the pair sum for nonnegative concentrations.
 - References:
-  - [PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models](https://doi.org/10.1016/j.atmosenv.2005.09.087) — Boylan and Russell (2006), primary. Supports: Defines the pointwise mean fractional error expression and percentage reporting.
+  - [PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models](https://doi.org/10.1016/j.atmosenv.2005.09.087), Boylan and Russell (2006), primary. Supports: Defines the pointwise mean fractional error expression and percentage reporting.
 - Known variants:
   - The statistic is also abbreviated FE, MFE, or called fractional gross error.
 
@@ -1607,7 +1607,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mfb"></a>
-### `MFB` — Mean Fractional Bias
+### `MFB`: Mean Fractional Bias
 
 - Registered method: `mean_fractional_bias`
 - Category: bias
@@ -1644,7 +1644,7 @@ No public parameters.
 
 - Canonical or reference definition: Mean fractional bias averages the symmetric paired fractional bias over nonnegative model-observation pairs.
 - References:
-  - [PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models](https://doi.org/10.1016/j.atmosenv.2005.09.087) — Boylan and Russell (2006), primary. Supports: Defines pointwise mean fractional bias and percentage performance thresholds.
+  - [PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models](https://doi.org/10.1016/j.atmosenv.2005.09.087), Boylan and Russell (2006), primary. Supports: Defines pointwise mean fractional bias and percentage performance thresholds.
 - Known variants:
   - Some sources use FB for related ratio-of-means bias.
   - Percent form multiplies runtime fractions by 100.
@@ -1668,7 +1668,7 @@ No public parameters.
   - Recommended future action: None. The distinction is documented in the 0.2.0 docstring.
 
 <a id="metric-mfe"></a>
-### `MFE` — Mean Fractional Error
+### `MFE`: Mean Fractional Error
 
 - Registered method: `mean_fractional_error`
 - Category: normalized and relative error
@@ -1705,7 +1705,7 @@ No public parameters.
 
 - Canonical or reference definition: Mean fractional error averages twice the absolute paired difference divided by the pair sum for nonnegative data.
 - References:
-  - [PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models](https://doi.org/10.1016/j.atmosenv.2005.09.087) — Boylan and Russell (2006), primary. Supports: Defines pointwise mean fractional error and percentage performance thresholds.
+  - [PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models](https://doi.org/10.1016/j.atmosenv.2005.09.087), Boylan and Russell (2006), primary. Supports: Defines pointwise mean fractional error and percentage performance thresholds.
 - Known variants:
   - The same expression is often abbreviated FE or FAE.
   - Percent form multiplies runtime fractions by 100.
@@ -1729,7 +1729,7 @@ No public parameters.
   - Recommended future action: None. The distinction is documented in the 0.2.0 docstring.
 
 <a id="metric-mage"></a>
-### `MAGE` — Mean Absolute Gross Error
+### `MAGE`: Mean Absolute Gross Error
 
 - Registered method: `mean_absolute_gross_error`
 - Category: normalized and relative error
@@ -1764,8 +1764,8 @@ No public parameters.
 
 - Canonical or reference definition: MAGE = mean(|prediction - observation|) in data units (Yu et al. 2006 Table I; US EPA).
 - References:
-  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Defines MAGE as mean absolute gross error in data units (Table I) and the piecewise symmetric NMBF with zero ideal.
-  - [Meteorological Model Evaluation Protocol](https://www.epa.gov/sites/default/files/2020-10/documents/tesche_2002_evaluation_protocol.pdf) — U.S. EPA (2002), authoritative. Supports: Defines dimensional MAGE separately from mean absolute normalized gross error.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125), Yu and coauthors (2006), primary. Supports: Defines MAGE as mean absolute gross error in data units (Table I) and the piecewise symmetric NMBF with zero ideal.
+  - [Meteorological Model Evaluation Protocol](https://www.epa.gov/sites/default/files/2020-10/documents/tesche_2002_evaluation_protocol.pdf), U.S. EPA (2002), authoritative. Supports: Defines dimensional MAGE separately from mean absolute normalized gross error.
 - Known variants:
   - Normalized gross-error metrics use an observation denominator and may report percent; see MNAE.
 
@@ -1785,7 +1785,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-gmb"></a>
-### `GMB` — Geometric Mean Bias
+### `GMB`: Geometric Mean Bias
 
 - Registered method: `geometric_mean_bias`
 - Category: bias
@@ -1823,7 +1823,7 @@ No public parameters.
 
 - Canonical or reference definition: Geometric mean bias is the exponential of the mean log prediction-to-observation ratio and requires strictly positive included pairs.
 - References:
-  - [Atmospheric Dispersion in Nuclear Power Plant Siting and Emergency Planning](https://www-pub.iaea.org/MTCD/Publications/PDF/TE-1738_web.pdf) — International Atomic Energy Agency (2014), authoritative. Supports: Defines the geometric mean bias/log-ratio statistic and ideal agreement.
+  - [Atmospheric Dispersion in Nuclear Power Plant Siting and Emergency Planning](https://www-pub.iaea.org/MTCD/Publications/PDF/TE-1738_web.pdf), International Atomic Energy Agency (2014), authoritative. Supports: Defines the geometric mean bias/log-ratio statistic and ideal agreement.
 - Known variants:
   - Some air-dispersion sources use MG and reverse the ratio orientation.
 
@@ -1845,7 +1845,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-fac2"></a>
-### `FAC2` — Factor of Observations 2
+### `FAC2`: Factor of Observations 2
 
 - Registered method: `factor_of_observations2`
 - Category: percentage error
@@ -1881,8 +1881,8 @@ No public parameters.
 
 - Canonical or reference definition: FAC2 is the fraction of predictions satisfying the inclusive factor-of-two ratio interval 0.5 through 2.
 - References:
-  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — Chang and Hanna (2004), primary. Supports: Defines FAC2 with Cp/Co in [0.5, 2] (eq 6); the band is closed under inversion, so obs/pred gives the same count.
-  - [Atmospheric Dispersion in Nuclear Power Plant Siting and Emergency Planning](https://www-pub.iaea.org/MTCD/Publications/PDF/TE-1738_web.pdf) — International Atomic Energy Agency (2014), authoritative. Supports: States the inclusive factor-of-two condition and fractional ideal of 1.
+  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7), Chang and Hanna (2004), primary. Supports: Defines FAC2 with Cp/Co in [0.5, 2] (eq 6); the band is closed under inversion, so obs/pred gives the same count.
+  - [Atmospheric Dispersion in Nuclear Power Plant Siting and Emergency Planning](https://www-pub.iaea.org/MTCD/Publications/PDF/TE-1738_web.pdf), International Atomic Energy Agency (2014), authoritative. Supports: States the inclusive factor-of-two condition and fractional ideal of 1.
 - Known variants:
   - Versions before 0.2.0 multiplied by 100 and counted (0, 0) as a miss.
 
@@ -1906,7 +1906,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mbd"></a>
-### `MBD` — Mean Bias Difference
+### `MBD`: Mean Bias Difference
 
 - Registered method: `mean_bias_difference`
 - Category: bias
@@ -1942,8 +1942,8 @@ No public parameters.
 
 - Canonical or reference definition: Dimensional MBD is the mean prediction-minus-observation difference; relative MBD divides by mean reference observation and is commonly expressed in percent.
 - References:
-  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392) — Riihelä and coauthors (2018), primary. Supports: Defines dimensional MBD and its percentage relative variant.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 1 defines MBD. Class A indicators are in percent of the mean observation.
+  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392), Riihelä and coauthors (2018), primary. Supports: Defines dimensional MBD and its percentage relative variant.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 1 defines MBD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Sign orientation may be observation minus prediction.
   - Unqualified MBD is dimensional rather than percent-normalized.
@@ -1966,7 +1966,7 @@ No public parameters.
   - Recommended future action: None. The 0.2.0 docstring documents the percent units. The name is kept, as in Gueymard (2014) (user decision 2026-11-28).
 
 <a id="metric-rmsd"></a>
-### `RMSD` — Root Mean Square Difference
+### `RMSD`: Root Mean Square Difference
 
 - Registered method: `root_mean_square_difference`
 - Category: core error
@@ -2003,8 +2003,8 @@ No public parameters.
 
 - Canonical or reference definition: Dimensional RMSD is the square root of mean squared paired differences; relative RMSD divides by mean reference observation and is often expressed in percent.
 - References:
-  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392) — Riihelä and coauthors (2018), primary. Supports: Defines dimensional RMSD and its percentage relative variant.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 2 defines RMSD. Class A indicators are in percent of the mean observation.
+  - [Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India](https://doi.org/10.3390/rs10030392), Riihelä and coauthors (2018), primary. Supports: Defines dimensional RMSD and its percentage relative variant.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 2 defines RMSD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Normalization may use an absolute mean or another scale.
 
@@ -2032,7 +2032,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mad"></a>
-### `MAD` — Mean Absolute Difference
+### `MAD`: Mean Absolute Difference
 
 - Registered method: `mean_absolute_difference`
 - Category: normalized and relative error
@@ -2068,8 +2068,8 @@ No public parameters.
 
 - Canonical or reference definition: Mean absolute difference is the dimensional mean of absolute paired differences.
 - References:
-  - [Motivation: How do we Construct a Goodness-of-fit Metric for a Model?](https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines average absolute residual in response-variable units.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 3 defines MAD. Class A indicators are in percent of the mean observation.
+  - [Motivation: How do we Construct a Goodness-of-fit Metric for a Model?](https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm), NIST/SEMATECH (2012), authoritative. Supports: Defines average absolute residual in response-variable units.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 3 defines MAD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - MAD can instead abbreviate median absolute deviation.
   - Relative variants divide by an observation scale and may report percent.
@@ -2098,7 +2098,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-sd"></a>
-### `SD` — Standard Deviation of Residual
+### `SD`: Standard Deviation of Residual
 
 - Registered method: `standard_deviation_of_residual`
 - Category: normalized and relative error
@@ -2135,9 +2135,9 @@ No public parameters.
 
 - Canonical or reference definition: Population residual standard deviation is the square root of the mean squared centered residual; regression residual standard error instead uses residual degrees of freedom.
 - References:
-  - [numpy.std](https://numpy.org/doc/stable/reference/generated/numpy.std.html) — NumPy maintainers (2026), authoritative. Supports: Defines population standard deviation with divisor N when ddof is zero.
-  - [Cumulative residual standard deviation plot](https://www.itl.nist.gov/div898/handbook/pri/section5/pri599.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines fitted-model residual standard deviation with degrees-of-freedom adjustment.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 4 defines SD. Class A indicators are in percent of the mean observation.
+  - [numpy.std](https://numpy.org/doc/stable/reference/generated/numpy.std.html), NumPy maintainers (2026), authoritative. Supports: Defines population standard deviation with divisor N when ddof is zero.
+  - [Cumulative residual standard deviation plot](https://www.itl.nist.gov/div898/handbook/pri/section5/pri599.htm), NIST/SEMATECH (2012), authoritative. Supports: Defines fitted-model residual standard deviation with degrees-of-freedom adjustment.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 4 defines SD. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Regression residual SD may be uncentered and degrees-of-freedom adjusted.
 
@@ -2165,7 +2165,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-sbf"></a>
-### `SBF` — Slope of Best-Fit Line
+### `SBF`: Slope of Best-Fit Line
 
 - Registered method: `slope_of_best_fit_line`
 - Category: correlation and agreement
@@ -2201,8 +2201,8 @@ No public parameters.
 
 - Canonical or reference definition: The OLS-with-intercept slope of predictions on observations is centered cross-product divided by centered observation sum of squares.
 - References:
-  - [Linear Least Squares Regression](https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm) — NIST/SEMATECH (2012), authoritative. Supports: Derives least-squares line estimates by minimizing squared residuals.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 6 defines SBF. Class A indicators are in percent of the mean observation.
+  - [Linear Least Squares Regression](https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm), NIST/SEMATECH (2012), authoritative. Supports: Derives least-squares line estimates by minimizing squared residuals.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 6 defines SBF. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Axis orientation and whether an intercept is fitted vary.
 
@@ -2228,7 +2228,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-u95"></a>
-### `U95` — Uncertainty at 95%
+### `U95`: Uncertainty at 95%
 
 - Registered method: `uncertainty_95`
 - Category: normalized and relative error
@@ -2264,8 +2264,8 @@ No public parameters.
 
 - Canonical or reference definition: A model-evaluation convention defines U95 as 1.96 times the square root of SD squared plus RMSE squared; it is a composite index, not a general calibrated confidence interval.
 - References:
-  - [Machine learning models for mechanical properties prediction of basalt fiber-reinforced concrete incorporating graphical user interface](https://doi.org/10.1038/s41598-025-20304-2) — Haque and coauthors (2025), primary. Supports: Uses U95 = 1.96 sqrt(SD^2 + RMSE^2) and describes 1.96 as the normal 95% factor. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 7 defines U95. Class A indicators are in percent of the mean observation.
+  - [Machine learning models for mechanical properties prediction of basalt fiber-reinforced concrete incorporating graphical user interface](https://doi.org/10.1038/s41598-025-20304-2), Haque and coauthors (2025), primary. Supports: Uses U95 = 1.96 sqrt(SD^2 + RMSE^2) and describes 1.96 as the normal 95% factor. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 7 defines U95. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Components may be dimensional rather than percentage normalized.
 
@@ -2291,7 +2291,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ts"></a>
-### `TS` — t-Statistic
+### `TS`: t-Statistic
 
 - Registered method: `t_statistic`
 - Category: bias
@@ -2328,8 +2328,8 @@ No public parameters.
 
 - Canonical or reference definition: A specialized model-evaluation t statistic is sqrt((n-1) MBE^2 / (RMSE^2-MBE^2)).
 - References:
-  - [Statistical procedures for the evaluation of evapotranspiration computing models](https://doi.org/10.1016/0378-3774(95)01152-9) — Jacovides and Kontoyiannis (1995), primary. Supports: Proposes the MBE/RMSE t-statistic formula for model evaluation.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 8 defines TS. Class A indicators are in percent of the mean observation.
+  - [Statistical procedures for the evaluation of evapotranspiration computing models](https://doi.org/10.1016/0378-3774(95)01152-9), Jacovides and Kontoyiannis (1995), primary. Supports: Proposes the MBE/RMSE t-statistic formula for model evaluation.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 8 defines TS. Class A indicators are in percent of the mean observation.
 - Known variants:
   - Generic t-statistics use other estimators and standard errors.
 
@@ -2352,7 +2352,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-nse"></a>
-### `NSE` — Nash-Sutcliffe Efficiency
+### `NSE`: Nash-Sutcliffe Efficiency
 
 - Registered method: `nash_sutcliffe_efficiency`
 - Category: efficiency and environmental evaluation
@@ -2388,8 +2388,8 @@ No public parameters.
 
 - Canonical or reference definition: NSE is one minus residual sum of squares divided by observed deviations from their mean.
 - References:
-  - [River flow forecasting through conceptual models part I](https://doi.org/10.1016/0022-1694(70)90255-6) — Nash and Sutcliffe (1970), primary. Supports: Introduces the efficiency based on squared model errors relative to observed variance.
-  - [permetrics v1.4.3 NSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/NSE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Nash-Sutcliffe efficiency.
+  - [River flow forecasting through conceptual models part I](https://doi.org/10.1016/0022-1694(70)90255-6), Nash and Sutcliffe (1970), primary. Supports: Introduces the efficiency based on squared model errors relative to observed variance.
+  - [permetrics v1.4.3 NSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/NSE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: Nash-Sutcliffe efficiency.
 - Known variants:
   - None
 
@@ -2412,7 +2412,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-nnse"></a>
-### `NNSE` — Normalized NSE
+### `NNSE`: Normalized NSE
 
 - Registered method: `normalized_nse`
 - Category: efficiency and environmental evaluation
@@ -2447,8 +2447,8 @@ No public parameters.
 
 - Canonical or reference definition: NNSE is the monotone transform 1/(2-NSE), mapping finite NSE at most one into (0,1].
 - References:
-  - [Hyper Resolution Modeling of Urban Flood Inundation](https://doi.org/10.25923/9t55-tn77) — Michael Smith, Nathan Patrick, Nels Frazier, Jongkwan Kim, Trey Flowers, and Fred Ogden; United States National Weather Service (2020), authoritative. Supports: NOAA Technical Report NWS 56, section 8.2 on report pages 13-14 (PDF pages 18-19), explicitly defines NNSE as 1/(2-NSE), states its 0-to-1 range, and maps NSE=0 to NNSE=0.5.
-  - [permetrics v1.4.3 NNSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/NNSE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: normalized NSE, 1/(2 - NSE).
+  - [Hyper Resolution Modeling of Urban Flood Inundation](https://doi.org/10.25923/9t55-tn77), Michael Smith, Nathan Patrick, Nels Frazier, Jongkwan Kim, Trey Flowers, and Fred Ogden; United States National Weather Service (2020), authoritative. Supports: NOAA Technical Report NWS 56, section 8.2 on report pages 13-14 (PDF pages 18-19), explicitly defines NNSE as 1/(2-NSE), states its 0-to-1 range, and maps NSE=0 to NNSE=0.5.
+  - [permetrics v1.4.3 NNSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/NNSE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: normalized NSE, 1/(2 - NSE).
 - Known variants:
   - Other normalizations of efficiency exist.
 
@@ -2474,7 +2474,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-rae"></a>
-### `RAE` — Relative Absolute Error
+### `RAE`: Relative Absolute Error
 
 - Registered method: `relative_absolute_error`
 - Category: normalized and relative error
@@ -2510,8 +2510,8 @@ No public parameters.
 
 - Canonical or reference definition: Conventional RAE is sum of absolute errors divided by sum of absolute deviations of observations from their mean.
 - References:
-  - [Relative Absolute Error](https://mlr3measures.mlr-org.com/reference/rae.html) — mlr3measures maintainers (2026), authoritative. Supports: Defines RAE relative to the absolute-error baseline that predicts the observation mean.
-  - [permetrics v1.4.3 RAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RAE.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics uses sqrt(sum d^2)/sqrt(sum y^2); this library uses sum|d|/sum|y - ybar| since 0.2.0.
+  - [Relative Absolute Error](https://mlr3measures.mlr-org.com/reference/rae.html), mlr3measures maintainers (2026), authoritative. Supports: Defines RAE relative to the absolute-error baseline that predicts the observation mean.
+  - [permetrics v1.4.3 RAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RAE.html), permetrics maintainers (2023), authoritative. Supports: Differs: permetrics uses sqrt(sum d^2)/sqrt(sum y^2); this library uses sum|d|/sum|y - ybar| since 0.2.0.
 - Known variants:
   - Relative L2 error uses Euclidean norms instead of absolute-error sums; earlier versions of this library and permetrics v1.4.3 used it.
 
@@ -2531,7 +2531,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-vaf"></a>
-### `VAF` — Variance Accounted For
+### `VAF`: Variance Accounted For
 
 - Registered method: `variance_accounted_for`
 - Category: efficiency and environmental evaluation
@@ -2568,8 +2568,8 @@ No public parameters.
 
 - Canonical or reference definition: VAF = 100 * (1 - Var(observation - prediction) / Var(observation)), identical to 100 * EV.
 - References:
-  - [permetrics v1.4.3 regression.py (VAF)](https://github.com/thieu1995/permetrics) — permetrics maintainers (2025), authoritative. Supports: The code computes 1 - Var(error) / Var(observation) times 100; its documentation page shows a different formula and the code is followed.
-  - [permetrics v1.4.3 VAF page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/VAF.html) — permetrics maintainers (2023), authoritative. Supports: Permetrics code matches this library; its docs page formula does not.
+  - [permetrics v1.4.3 regression.py (VAF)](https://github.com/thieu1995/permetrics), permetrics maintainers (2025), authoritative. Supports: The code computes 1 - Var(error) / Var(observation) times 100; its documentation page shows a different formula and the code is followed.
+  - [permetrics v1.4.3 VAF page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/VAF.html), permetrics maintainers (2023), authoritative. Supports: Permetrics code matches this library; its docs page formula does not.
 - Known variants:
   - Some fields use squared-correlation definitions.
 
@@ -2589,7 +2589,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-rse"></a>
-### `RSE` — Residual Standard Error
+### `RSE`: Residual Standard Error
 
 - Registered method: `residual_standard_error`
 - Category: core error
@@ -2627,8 +2627,8 @@ No public parameters.
 
 - Canonical or reference definition: Residual standard error is sqrt(RSS/(n-k)); with p predictors and an intercept, k=p+1.
 - References:
-  - [Residual standard deviation](https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm) — NIST/SEMATECH (2012), authoritative. Supports: Defines residual standard deviation using residual sum of squares and n minus fitted coefficients.
-  - [permetrics v1.4.3 RSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RSE.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics default p = N/2, this library uses p = 1.
+  - [Residual standard deviation](https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm), NIST/SEMATECH (2012), authoritative. Supports: Defines residual standard deviation using residual sum of squares and n minus fitted coefficients.
+  - [permetrics v1.4.3 RSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RSE.html), permetrics maintainers (2023), authoritative. Supports: Differs: permetrics default p = N/2, this library uses p = 1.
 - Known variants:
   - Some APIs define p as total fitted coefficients rather than predictors excluding intercept.
 
@@ -2650,7 +2650,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kge"></a>
-### `KGE` — Kling-Gupta Efficiency
+### `KGE`: Kling-Gupta Efficiency
 
 - Registered method: `kling_gupta_efficiency`
 - Category: efficiency and environmental evaluation
@@ -2687,8 +2687,8 @@ No public parameters.
 
 - Canonical or reference definition: The 2009 KGE uses correlation r, variability ratio alpha=sigma_s/sigma_o, and bias ratio beta=mu_s/mu_o in Euclidean distance from (1,1,1).
 - References:
-  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003) — Gupta, Kling, Yilmaz, and Martinez (2009), primary. Supports: Introduces the three-component KGE construction.
-  - [permetrics v1.4.3 KGE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: permetrics KGE is the 2012 form, which is KGE2012 in this library; this KGE is the 2009 form.
+  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003), Gupta, Kling, Yilmaz, and Martinez (2009), primary. Supports: Introduces the three-component KGE construction.
+  - [permetrics v1.4.3 KGE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: permetrics KGE is the 2012 form, which is KGE2012 in this library; this KGE is the 2009 form.
 - Known variants:
   - KGE2012 replaces the standard-deviation ratio with a coefficient-of-variation ratio; KGE double prime replaces the mean ratio with normalized additive bias.
   - RED is the distance term and KGE = 1 - RED; both share one private engine here.
@@ -2711,7 +2711,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kge2012"></a>
-### `KGE2012` — Modified Kling-Gupta Efficiency
+### `KGE2012`: Modified Kling-Gupta Efficiency
 
 - Registered method: `modified_kling_gupta_efficiency`
 - Category: efficiency and environmental evaluation
@@ -2746,8 +2746,8 @@ No public parameters.
 
 - Canonical or reference definition: KGE prime retains r and beta but uses gamma=CV_s/CV_o as its variability component.
 - References:
-  - [Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios](https://doi.org/10.1016/j.jhydrol.2012.01.011) — Kling, Fuchs, and Paulin (2012), primary. Supports: Defines modified KGE with coefficient-of-variation ratio gamma.
-  - [permetrics v1.4.3 KGE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: the permetrics KGE page is the 2012 form (variability ratio of coefficients of variation).
+  - [Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios](https://doi.org/10.1016/j.jhydrol.2012.01.011), Kling, Fuchs, and Paulin (2012), primary. Supports: Defines modified KGE with coefficient-of-variation ratio gamma.
+  - [permetrics v1.4.3 KGE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KGE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: the permetrics KGE page is the 2012 form (variability ratio of coefficients of variation).
 - Known variants:
   - The implementation calls the third tuple member alpha although the source commonly denotes this CV ratio gamma.
 
@@ -2769,7 +2769,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-kgedp"></a>
-### `KGEdp` — Kling-Gupta Efficiency Double Prime
+### `KGEdp`: Kling-Gupta Efficiency Double Prime
 
 - Registered method: `kling_gupta_efficiency_double_prime`
 - Category: efficiency and environmental evaluation
@@ -2804,7 +2804,7 @@ No public parameters.
 
 - Canonical or reference definition: KGE double prime uses r, standard-deviation ratio alpha, and normalized additive bias beta_n whose ideal is zero.
 - References:
-  - [SC-Earth: A Station-Based Serially Complete Earth Dataset from 1950 to 2019](https://doi.org/10.1175/JCLI-D-21-0067.1) — Tang, Clark, and Papalexiou (2021), primary. Supports: Defines the 2021 KGE double-prime components, including normalized bias.
+  - [SC-Earth: A Station-Based Serially Complete Earth Dataset from 1950 to 2019](https://doi.org/10.1175/JCLI-D-21-0067.1), Tang, Clark, and Papalexiou (2021), primary. Supports: Defines the 2021 KGE double-prime components, including normalized bias.
 - Known variants:
   - Unlike KGE and KGE prime, beta_n is squared directly because its ideal is zero.
 
@@ -2826,7 +2826,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-de"></a>
-### `DE` — Diagnostic Efficiency
+### `DE`: Diagnostic Efficiency
 
 - Registered method: `diagnostic_efficiency`
 - Category: efficiency and environmental evaluation
@@ -2861,7 +2861,7 @@ No public parameters.
 
 - Canonical or reference definition: DE = sqrt(B_rel_mean^2 + |B_area|^2 + (r-1)^2), the unbounded Euclidean distance of constant, dynamic and timing errors; ideal 0 (Schwemmle et al. 2021 eq 1-6).
 - References:
-  - [Technical note: Diagnostic efficiency – specific evaluation of model performance](https://doi.org/10.5194/hess-25-2187-2021) — Schwemmle, Demand, and Weiler (2021), primary. Supports: Defines DE, its FDC components, unbounded error range, and zero optimum.
+  - [Technical note: Diagnostic efficiency – specific evaluation of model performance](https://doi.org/10.5194/hess-25-2187-2021), Schwemmle, Demand, and Weiler (2021), primary. Supports: Defines DE, its FDC components, unbounded error range, and zero optimum.
 - Known variants:
   - Some users report 1 - DE; this library returns DE itself.
 
@@ -2881,7 +2881,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-lme"></a>
-### `LME` — Liu Model Efficiency
+### `LME`: Liu Model Efficiency
 
 - Registered method: `liu_model_efficiency`
 - Category: efficiency and environmental evaluation
@@ -2915,7 +2915,7 @@ No public parameters.
 
 - Canonical or reference definition: Liu mean efficiency combines forward least-squares slope r*alpha and mean ratio beta.
 - References:
-  - [A rational performance criterion for hydrological model](https://doi.org/10.1016/j.jhydrol.2020.125488) — Dedi Liu (2020), primary. Supports: Introduces Liu mean efficiency and its combined slope/bias formula.
+  - [A rational performance criterion for hydrological model](https://doi.org/10.1016/j.jhydrol.2020.125488), Dedi Liu (2020), primary. Supports: Introduces Liu mean efficiency and its combined slope/bias formula.
 - Known variants:
   - None
 
@@ -2937,7 +2937,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-lcef"></a>
-### `LCEf` — Least-squares Combined Efficiency
+### `LCEf`: Least-squares Combined Efficiency
 
 - Registered method: `least_squares_combined_efficiency`
 - Category: efficiency and environmental evaluation
@@ -2971,7 +2971,7 @@ No public parameters.
 
 - Canonical or reference definition: Least-squares combined efficiency adds forward and reverse regression slope distances to mean-ratio distance.
 - References:
-  - [A rebalanced performance criterion for hydrological model calibration](https://doi.org/10.1016/j.jhydrol.2021.127372) — Lee and Choi (2022), primary. Supports: Introduces LCE using r*alpha, r/alpha, and beta.
+  - [A rebalanced performance criterion for hydrological model calibration](https://doi.org/10.1016/j.jhydrol.2021.127372), Lee and Choi (2022), primary. Supports: Introduces LCE using r*alpha, r/alpha, and beta.
 - Known variants:
   - The paper calls the metric LCE; this registry uses LCEf to avoid collision with its Legates metric abbreviation.
 
@@ -2993,7 +2993,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-wia"></a>
-### `WIA` — Willmott's Index of Agreement
+### `WIA`: Willmott's Index of Agreement
 
 - Registered method: `willmotts_index_of_agreement`
 - Category: efficiency and environmental evaluation
@@ -3026,8 +3026,8 @@ No public parameters.
 
 - Canonical or reference definition: Willmott's original d is one minus squared error divided by squared potential error about the observed mean.
 - References:
-  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213) — Willmott (1981), primary. Supports: Introduces the index of agreement and potential-error denominator.
-  - [permetrics v1.4.3 WI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/WI.html) — permetrics maintainers (2023), authoritative. Supports: Same formula: Willmott index of agreement.
+  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213), Willmott (1981), primary. Supports: Introduces the index of agreement and potential-error denominator.
+  - [permetrics v1.4.3 WI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/WI.html), permetrics maintainers (2023), authoritative. Supports: Same formula: Willmott index of agreement.
 - Known variants:
   - Absolute-error modified and refined indices reduce squared-error sensitivity.
 
@@ -3050,7 +3050,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-wiar"></a>
-### `WIAr` — Refined Index of Agreement
+### `WIAr`: Refined Index of Agreement
 
 - Registered method: `refined_index_of_agreement`
 - Category: efficiency and environmental evaluation
@@ -3083,7 +3083,7 @@ No public parameters.
 
 - Canonical or reference definition: Refined d_r returns 1-A/B when A<=B and B/A-1 when A>B, yielding range [-1,1].
 - References:
-  - [A refined index of model performance](https://doi.org/10.1002/joc.2419) — Willmott, Robeson, and Matsuura (2012), primary. Supports: Defines the piecewise refined index and its negative second branch.
+  - [A refined index of model performance](https://doi.org/10.1002/joc.2419), Willmott, Robeson, and Matsuura (2012), primary. Supports: Defines the piecewise refined index and its negative second branch.
 - Known variants:
   - None
 
@@ -3104,7 +3104,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-lce"></a>
-### `LCE` — Legates Coefficient of Efficiency
+### `LCE`: Legates Coefficient of Efficiency
 
 - Registered method: `legates_coefficient_of_efficiency`
 - Category: efficiency and environmental evaluation
@@ -3138,7 +3138,7 @@ No public parameters.
 
 - Canonical or reference definition: The modified coefficient E1 uses absolute residuals relative to absolute deviations from the observed mean.
 - References:
-  - [Evaluating the use of goodness-of-fit measures in hydrologic and hydroclimatic model validation](https://doi.org/10.1029/1998WR900018) — Legates and McCabe (1999), primary. Supports: Presents the absolute-error modified coefficient of efficiency.
+  - [Evaluating the use of goodness-of-fit measures in hydrologic and hydroclimatic model validation](https://doi.org/10.1029/1998WR900018), Legates and McCabe (1999), primary. Supports: Presents the absolute-error modified coefficient of efficiency.
 - Known variants:
   - Published notation is commonly E1 rather than LCE; LCE also names Lee and Choi's different least-squares metric.
 
@@ -3164,7 +3164,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ksi"></a>
-### `KSI` — Kolmogorov-Smirnov Test Integral
+### `KSI`: Kolmogorov-Smirnov Test Integral
 
 - Registered method: `ksi`
 - Category: distribution and statistical comparison
@@ -3203,9 +3203,9 @@ No public parameters.
 
 - Canonical or reference definition: KSI integrates absolute separation between two empirical CDFs; percent KSI divides by a Kolmogorov-Smirnov critical area.
 - References:
-  - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009) — Espinar and coauthors (2009), primary. Supports: Introduces KSI as integrated ECDF separation and normalized critical-area percentage.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 12-14 define KSI. Class A indicators are in percent of the mean observation.
-  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: kolmogorov_smirnov_integral is the KSI implementation of the same library.
+  - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009), Espinar and coauthors (2009), primary. Supports: Introduces KSI as integrated ECDF separation and normalized critical-area percentage.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 12-14 define KSI. Class A indicators are in percent of the mean observation.
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html), Solar Forecast Arbiter (2020), authoritative. Supports: kolmogorov_smirnov_integral is the KSI implementation of the same library.
 - Known variants:
   - Critical constants vary with confidence level and sample-size convention; runtime fixes 1.63 and uses only observation N.
 
@@ -3228,7 +3228,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-phi"></a>
-### `PHI` — Percentage of Histogram Intersection
+### `PHI`: Percentage of Histogram Intersection
 
 - Registered method: `phi`
 - Category: distribution and statistical comparison
@@ -3264,8 +3264,8 @@ No public parameters.
 
 - Canonical or reference definition: Histogram intersection sums the componentwise minima of two normalized histograms.
 - References:
-  - [Color indexing](https://doi.org/10.1007/BF00130487) — Swain and Ballard (1991), primary. Supports: Introduces histogram intersection for distribution similarity.
-  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026) — Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 11 defines PHI as the sum over n_PHI bins of min(P_S,k, P_O,k), with range 0 (no overlap) to 1 (identical distributions).
+  - [Color indexing](https://doi.org/10.1007/BF00130487), Swain and Ballard (1991), primary. Supports: Introduces histogram intersection for distribution similarity.
+  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026), Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 11 defines PHI as the sum over n_PHI bins of min(P_S,k, P_O,k), with range 0 (no overlap) to 1 (identical distributions).
 - Known variants:
   - Some presentations multiply the normalized fraction by 100; runtime returns a fraction despite Percentage in its name.
 
@@ -3290,7 +3290,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-suse"></a>
-### `SUSE` — Scaled and Unscaled Shannon Entropy Difference
+### `SUSE`: Scaled and Unscaled Shannon Entropy Difference
 
 - Registered method: `suse`
 - Category: distribution and statistical comparison
@@ -3326,10 +3326,10 @@ No public parameters.
 
 - Canonical or reference definition: SUSE is the maximum of common-range scaled and separate-range unscaled Shannon entropy differences. Wu et al. (2026) credit SUSE to Pechlivanidis, Jackson and McMillan (2010), a conference paper not checked here.
 - References:
-  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026) — Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 7-10 define SUSE as the larger of two absolute entropy differences, H = -sum(p log p) over n_SUSE bins (default 10): scaled on a common range min(S, O) to max(S, O), unscaled with each series binned over its own range. The paper also allows normalizing each series first. The paper writes log without a base. The authors code (github.com/wuzezhen5577/Model-Fidelity-Metric, mfm.py, no license file) uses np.log, the natural log. Nothing is divided by log(n_bins).
-  - [Use of an entropy-based metric in multiobjective calibration to improve model performance](https://doi.org/10.1002/2013WR014537) — Pechlivanidis and coauthors (2014), primary. Supports: Full text not read. Wu et al. (2026) state that this paper combined SUSE with other metrics in multiobjective calibration.
-  - [Robust informational entropy-based descriptors of flow in catchment hydrology](https://doi.org/10.1080/02626667.2014.983516) — Pechlivanidis and coauthors (2016), primary. Supports: Full text not read. Wu et al. (2026) do not cite it.
-  - [A Mathematical Theory of Communication](https://doi.org/10.1002/j.1538-7305.1948.tb01338.x) — Claude E. Shannon (1948), primary. Supports: Defines discrete entropy as the negative probability-weighted logarithm sum.
+  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026), Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 7-10 define SUSE as the larger of two absolute entropy differences, H = -sum(p log p) over n_SUSE bins (default 10): scaled on a common range min(S, O) to max(S, O), unscaled with each series binned over its own range. The paper also allows normalizing each series first. The paper writes log without a base. The authors code (github.com/wuzezhen5577/Model-Fidelity-Metric, mfm.py, no license file) uses np.log, the natural log. Nothing is divided by log(n_bins).
+  - [Use of an entropy-based metric in multiobjective calibration to improve model performance](https://doi.org/10.1002/2013WR014537), Pechlivanidis and coauthors (2014), primary. Supports: Full text not read. Wu et al. (2026) state that this paper combined SUSE with other metrics in multiobjective calibration.
+  - [Robust informational entropy-based descriptors of flow in catchment hydrology](https://doi.org/10.1080/02626667.2014.983516), Pechlivanidis and coauthors (2016), primary. Supports: Full text not read. Wu et al. (2026) do not cite it.
+  - [A Mathematical Theory of Communication](https://doi.org/10.1002/j.1538-7305.1948.tb01338.x), Claude E. Shannon (1948), primary. Supports: Defines discrete entropy as the negative probability-weighted logarithm sum.
 - Known variants:
   - Wu et al. (2026) write log without a base. Their code uses the natural log, as this library does.
   - Logarithm base and bin estimator change the numerical scale.
@@ -3358,7 +3358,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-over"></a>
-### `OVER` — OVER Statistic
+### `OVER`: OVER Statistic
 
 - Registered method: `over_metric`
 - Category: distribution and statistical comparison
@@ -3395,9 +3395,9 @@ No public parameters.
 
 - Canonical or reference definition: OVER integrates max(abs(F_prediction-F_observation)-1.63/sqrt(N),0) over the pooled grid and, in percent, normalizes by the KS critical area Vc*(Xmax-Xmin).
 - References:
-  - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009) — Espinar and coauthors (2009), primary. Supports: Introduced KSI and OVER with the 1.63/sqrt(N) critical value.
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 15 defines OVER in percent as (100/Ac) times the integral of max(Dn-Dc,0), with Ac=Dc*(Xmax-Xmin) and Dc=1.63/sqrt(N).
-  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: over(obs, fx) returns the raw area sum(Dstar[:-1]*diff(x)) with no normalization; this is the normed=False form.
+  - [Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations](https://doi.org/10.1016/j.solener.2008.07.009), Espinar and coauthors (2009), primary. Supports: Introduced KSI and OVER with the 1.63/sqrt(N) critical value.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 15 defines OVER in percent as (100/Ac) times the integral of max(Dn-Dc,0), with Ac=Dc*(Xmax-Xmin) and Dc=1.63/sqrt(N).
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html), Solar Forecast Arbiter (2020), authoritative. Supports: over(obs, fx) returns the raw area sum(Dstar[:-1]*diff(x)) with no normalization; this is the normed=False form.
 - Known variants:
   - The registry name and the old docstring called OVER an over-estimation metric. It is not: it measures where the ECDF gap exceeds the critical value, in either direction.
 
@@ -3419,7 +3419,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-iqr"></a>
-### `IQR` — Interquartile Range
+### `IQR`: Interquartile Range
 
 - Registered method: `IQR`
 - Category: distribution and statistical comparison
@@ -3453,7 +3453,7 @@ No public parameters.
 
 - Canonical or reference definition: IQR is the 75th percentile minus the 25th percentile.
 - References:
-  - [numpy.percentile documentation](https://numpy.org/doc/stable/reference/generated/numpy.percentile.html) — NumPy developers (2026), authoritative. Supports: Defines percentile calculation and the default linear method used by runtime.
+  - [numpy.percentile documentation](https://numpy.org/doc/stable/reference/generated/numpy.percentile.html), NumPy developers (2026), authoritative. Supports: Defines percentile calculation and the default linear method used by runtime.
 - Known variants:
   - Sample quantile interpolation methods differ for finite samples.
 
@@ -3475,7 +3475,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-std"></a>
-### `STD` — Standard Deviation
+### `STD`: Standard Deviation
 
 - Registered method: `STD`
 - Category: distribution and statistical comparison
@@ -3509,7 +3509,7 @@ No public parameters.
 
 - Canonical or reference definition: Standard deviation is the square root of the mean squared deviation; population and sample divisor conventions differ.
 - References:
-  - [numpy.std documentation](https://numpy.org/doc/stable/reference/generated/numpy.std.html) — NumPy developers (2026), authoritative. Supports: Defines the ddof=0 population normalization used by the compatible implementation.
+  - [numpy.std documentation](https://numpy.org/doc/stable/reference/generated/numpy.std.html), NumPy developers (2026), authoritative. Supports: Defines the ddof=0 population normalization used by the compatible implementation.
 - Known variants:
   - Sample standard deviation uses N-1 rather than runtime's population divisor N.
 
@@ -3531,7 +3531,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mbf"></a>
-### `MBF` — Mean Bias Factor
+### `MBF`: Mean Bias Factor
 
 - Registered method: `mean_bias_factor`
 - Category: bias
@@ -3565,8 +3565,8 @@ No public parameters.
 
 - Canonical or reference definition: Mean bias factor is a ratio of modeled and observed arithmetic means, with unity indicating equal means; orientation varies by source.
 - References:
-  - [Assessing precipitation event characteristics throughout North Carolina derived from GPM IMERG data products](https://doi.org/10.3389/frwa.2024.1296586) — Bartuska and Beighley (2024), primary. Supports: Defines the reciprocal observation/prediction MBF orientation, demonstrating that orientation must be explicit.
-  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7) — Chang and Hanna (2004), primary. Supports: Eq 10 defines the mean bias factor as a ratio of means.
+  - [Assessing precipitation event characteristics throughout North Carolina derived from GPM IMERG data products](https://doi.org/10.3389/frwa.2024.1296586), Bartuska and Beighley (2024), primary. Supports: Defines the reciprocal observation/prediction MBF orientation, demonstrating that orientation must be explicit.
+  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7), Chang and Hanna (2004), primary. Supports: Eq 10 defines the mean bias factor as a ratio of means.
 - Known variants:
   - Runtime uses prediction/observation, the reciprocal of the cited precipitation convention.
   - Runtime deliberately restricts both means to positive values.
@@ -3590,7 +3590,7 @@ No public parameters.
   - Recommended future action: None. Both forms are documented in the 0.2.0 docstring.
 
 <a id="metric-nmbf"></a>
-### `NMBF` — Normalized Mean Bias Factor
+### `NMBF`: Normalized Mean Bias Factor
 
 - Registered method: `nmbf`
 - Category: bias
@@ -3625,8 +3625,8 @@ No public parameters.
 
 - Canonical or reference definition: Gustafson and Yu NMBF is piecewise symmetric with ideal zero: |M|/|O| - 1 for overprediction and 1 - |O|/|M| for underprediction, for means of the same sign.
 - References:
-  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125) — Yu and coauthors (2006), primary. Supports: Defines the piecewise symmetric NMBF and its zero ideal.
-  - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393) — Gustafson and Yu (2012), primary. Supports: Extends the original positive-domain metric to same-sign negative means and excludes opposite signs.
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125), Yu and coauthors (2006), primary. Supports: Defines the piecewise symmetric NMBF and its zero ideal.
+  - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393), Gustafson and Yu (2012), primary. Supports: Extends the original positive-domain metric to same-sign negative means and excludes opposite signs.
 - Known variants:
   - Yu et al. 2006 eq 3 is the positive-mean case.
 
@@ -3653,7 +3653,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-cpi"></a>
-### `CPI` — Combined Performance Index
+### `CPI`: Combined Performance Index
 
 - Registered method: `cpi`
 - Category: efficiency and environmental evaluation
@@ -3689,9 +3689,9 @@ No public parameters.
 
 - Canonical or reference definition: Gueymard 2014 eq 16: CPI=(KSI+OVER+2 RMSE)/4 where all values are expressed in percent. Solar Forecast Arbiter core 1.0.1 uses the raw-unit form.
 - References:
-  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117) — Gueymard (2014), primary. Supports: Eq 16 defines CPI=(KSI+OVER+2 RMSE)/4 with all values in percent.
-  - [Site-Adaptation of Modeled Solar Radiation Data: The SiteAdapt Procedure](https://doi.org/10.3390/rs12132127) — Fernández-Peruchena and coauthors (2020), primary. Supports: Defines CPI=(KSI+OVER+2 relRMSD)/4 with normalized components. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
-  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: combined_performance_index returns (ksi_raw+over_raw+2*rmse)/4.
+  - [A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects](https://doi.org/10.1016/j.rser.2014.07.117), Gueymard (2014), primary. Supports: Eq 16 defines CPI=(KSI+OVER+2 RMSE)/4 with all values in percent.
+  - [Site-Adaptation of Modeled Solar Radiation Data: The SiteAdapt Procedure](https://doi.org/10.3390/rs12132127), Fernández-Peruchena and coauthors (2020), primary. Supports: Defines CPI=(KSI+OVER+2 relRMSD)/4 with normalized components. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html), Solar Forecast Arbiter (2020), authoritative. Supports: combined_performance_index returns (ksi_raw+over_raw+2*rmse)/4.
 - Known variants:
   - Runtime uses the Solar Forecast Arbiter raw-unit form (raw KSI, raw OVER, RMSE in data units), not the all-percent Gueymard eq 16 form.
 
@@ -3713,7 +3713,7 @@ No public parameters.
   - Recommended future action: Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval.
 
 <a id="metric-red"></a>
-### `RED` — Relative Euclidean Distance
+### `RED`: Relative Euclidean Distance
 
 - Registered method: `red`
 - Category: normalized and relative error
@@ -3750,10 +3750,10 @@ No public parameters.
 
 - Canonical or reference definition: Wu, Liu and Betts (2012) and Liu, Liu and Endo (2013) define the relative Euclidean distance D from the relative mean difference, the relative standard deviation difference and the correlation discrepancy, both relative terms divided by the observation. D is 0 for perfect agreement. Solar Forecast Arbiter implements it with population standard deviation. It equals 1 - KGE (2009 form).
 - References:
-  - [Observationally based evaluation of NWP reanalyses in modeling cloud properties over the Southern Great Plains](https://doi.org/10.1029/2011JD016971) — Wu, Liu and Betts (2012), primary. Supports: Names the relative Euclidean distance metric. Crossref verified; full text not read.
-  - [Evaluation of Surface Flux Parameterizations with Long-Term ARM Observations](https://doi.org/10.1175/MWR-D-12-00095.1) — Liu, Liu and Endo (2013), primary. Supports: Subsection on the relative Euclidean distance gives the equation with x the model and y the observation, both relative terms divided by the observation, and D equal to 0 for perfect agreement.
-  - [Solar Forecast Arbiter metric documentation](https://forecastarbiter.epri.com/metrics/) — Electric Power Research Institute (2026), authoritative. Supports: Defines RED from mean bias, spread difference, and correlation components.
-  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py, relative_euclidean_distance (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html) — Solar Forecast Arbiter (2020), authoritative. Supports: Computes the three-term distance with population standard deviation and sets the mean term to 0 when both means are 0.
+  - [Observationally based evaluation of NWP reanalyses in modeling cloud properties over the Southern Great Plains](https://doi.org/10.1029/2011JD016971), Wu, Liu and Betts (2012), primary. Supports: Names the relative Euclidean distance metric. Crossref verified; full text not read.
+  - [Evaluation of Surface Flux Parameterizations with Long-Term ARM Observations](https://doi.org/10.1175/MWR-D-12-00095.1), Liu, Liu and Endo (2013), primary. Supports: Subsection on the relative Euclidean distance gives the equation with x the model and y the observation, both relative terms divided by the observation, and D equal to 0 for perfect agreement.
+  - [Solar Forecast Arbiter metric documentation](https://forecastarbiter.epri.com/metrics/), Electric Power Research Institute (2026), authoritative. Supports: Defines RED from mean bias, spread difference, and correlation components.
+  - [Solar Forecast Arbiter core 1.0.1, solarforecastarbiter/metrics/deterministic.py, relative_euclidean_distance (MIT license)](https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html), Solar Forecast Arbiter (2020), authoritative. Supports: Computes the three-term distance with population standard deviation and sets the mean term to 0 when both means are 0.
 - Known variants:
   - Solar Forecast Arbiter sets the mean term to 0 when both means are 0 (obs [-2, 2], pred [3, -3] gives 2.0616). This library returns NaN with a MetricWarning, as KGE does, because 0/0 is undefined.
   - RED = 1 - KGE (2009 form); both share one private engine here.
@@ -3780,7 +3780,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-fom"></a>
-### `FoM` — Figure of Merit
+### `FoM`: Figure of Merit
 
 - Registered method: `figure_of_merit`
 - Category: distribution and statistical comparison
@@ -3816,7 +3816,7 @@ No public parameters.
 
 - Canonical or reference definition: For nonnegative spatial fields, figure of merit in space is intersection area divided by union area, commonly expressed as a percentage.
 - References:
-  - [User-Oriented Two-Dimensional Measure of Effectiveness for the Evaluation of Transport and Dispersion Models](https://doi.org/10.1175/1520-0450(2004)043<0058:UTMOEF>2.0.CO;2) — Warner and coauthors (2004), primary. Supports: Defines intersection-over-union Figure of Merit in Space and discusses concentration-weighted generalization.
+  - [User-Oriented Two-Dimensional Measure of Effectiveness for the Evaluation of Transport and Dispersion Models](https://doi.org/10.1175/1520-0450(2004)043<0058:UTMOEF>2.0.CO;2), Warner and coauthors (2004), primary. Supports: Defines intersection-over-union Figure of Merit in Space and discusses concentration-weighted generalization.
 - Known variants:
   - Binary-set overlap and continuous nonnegative min/max overlap are distinct variants.
 
@@ -3840,7 +3840,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-msddecomposition"></a>
-### `MSDdecomposition` — MSD Decomposition
+### `MSDdecomposition`: MSD Decomposition
 
 - Registered method: `msd_decomposition`
 - Category: diagnostic and decomposition
@@ -3878,7 +3878,7 @@ No public parameters.
 
 - Canonical or reference definition: Gauch and coauthors decompose mean squared deviation into squared bias, nonunity slope, and lack-of-correlation components that add to MSD.
 - References:
-  - [Model evaluation by comparison of model-based predictions and measured values](https://doi.org/10.2134/agronj2003.1442) — Gauch, Hwang, and Fick (2003), primary. Supports: Defines the three-component MSD decomposition and additivity.
+  - [Model evaluation by comparison of model-based predictions and measured values](https://doi.org/10.2134/agronj2003.1442), Gauch, Hwang, and Fick (2003), primary. Supports: Defines the three-component MSD decomposition and additivity.
 - Known variants:
   - Regression orientation and component labels must be explicit; runtime regresses observation on prediction.
 
@@ -3900,7 +3900,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-ss"></a>
-### `SS` — Skill Score vs Climatology
+### `SS`: Skill Score vs Climatology
 
 - Registered method: `skill_score_against_climatology`
 - Category: efficiency and environmental evaluation
@@ -3935,7 +3935,7 @@ No public parameters.
 
 - Canonical or reference definition: A skill score compares forecast score to a reference score as 1-score_forecast/score_reference; with squared error and mean climatology this equals Nash-Sutcliffe efficiency.
 - References:
-  - [River flow forecasting through conceptual models part I — A discussion of principles](https://doi.org/10.1016/0022-1694(70)90255-6) — Nash and Sutcliffe (1970), primary. Supports: Defines the same squared-error ratio against deviations from the observed mean.
+  - [River flow forecasting through conceptual models part I — A discussion of principles](https://doi.org/10.1016/0022-1694(70)90255-6), Nash and Sutcliffe (1970), primary. Supports: Defines the same squared-error ratio against deviations from the observed mean.
 - Known variants:
   - Forecast skill scores may use out-of-sample or seasonal climatology and other proper scores.
 
@@ -3953,7 +3953,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-ad"></a>
-### `AD` — Anderson-Darling Distance
+### `AD`: Anderson-Darling Distance
 
 - Registered method: `anderson_darling_distance`
 - Category: distribution and statistical comparison
@@ -3987,8 +3987,8 @@ No public parameters.
 
 - Canonical or reference definition: The k-sample Anderson-Darling statistic A2akN (eq 7) is a rank-based sum over the distinct pooled values of squared differences between each sample midrank ECDF and the pooled one, weighted by the pooled variance term and scaled by sample size.
 - References:
-  - [K-Sample Anderson-Darling Tests](https://doi.org/10.1080/01621459.1987.10478517) — Scholz and Stephens (1987), primary. Supports: Eq 6 defines A2kN (right-continuous ECDF) and eq 7 defines A2akN (midrank ECDF); Table 4 gives 8.3559 and 8.3926 for four samples of eight.
-  - [scipy.stats.anderson_ksamp (SciPy, BSD-3-Clause), _anderson_ksamp_midrank and _anderson_ksamp_right in scipy/stats/_morestats.py](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.anderson_ksamp.html) — SciPy developers (2026), authoritative. Supports: Reference computing form of eq 6 and eq 7; midrank=True is the default; reports the standardized T.
+  - [K-Sample Anderson-Darling Tests](https://doi.org/10.1080/01621459.1987.10478517), Scholz and Stephens (1987), primary. Supports: Eq 6 defines A2kN (right-continuous ECDF) and eq 7 defines A2akN (midrank ECDF); Table 4 gives 8.3559 and 8.3926 for four samples of eight.
+  - [scipy.stats.anderson_ksamp (SciPy, BSD-3-Clause), _anderson_ksamp_midrank and _anderson_ksamp_right in scipy/stats/_morestats.py](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.anderson_ksamp.html), SciPy developers (2026), authoritative. Supports: Reference computing form of eq 6 and eq 7; midrank=True is the default; reports the standardized T.
 - Known variants:
   - scipy.stats.anderson_ksamp reports the standardized T=(A2-(k-1))/sigma_N, which can be negative; runtime returns A2 itself.
   - Eq 6 (A2kN, right-continuous ECDF) differs from eq 7 only when values tie; runtime uses eq 7.
@@ -4012,7 +4012,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-kld"></a>
-### `KLD` — Kullback-Leibler Divergence
+### `KLD`: Kullback-Leibler Divergence
 
 - Registered method: `kullback_leibler_divergence`
 - Category: distribution and statistical comparison
@@ -4047,9 +4047,9 @@ No public parameters.
 
 - Canonical or reference definition: Relative entropy D(P||Q)=sum P log(P/Q) is directional and defined for probability distributions, with infinite divergence where P has mass and Q has none.
 - References:
-  - [On information and sufficiency](https://doi.org/10.1214/aoms/1177729694) — Kullback and Leibler (1951), primary. Supports: Introduces the directional information divergence.
-  - [scipy.special.rel_entr documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.special.rel_entr.html) — SciPy developers (2026), authoritative. Supports: Defines elementwise x*log(x/y) and boundary behavior used by runtime.
-  - [permetrics v1.4.3 KLD page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KLD.html) — permetrics maintainers (2023), authoritative. Supports: Differs: permetrics uses raw arrays and log base 2; this library normalizes each vector and uses the natural log.
+  - [On information and sufficiency](https://doi.org/10.1214/aoms/1177729694), Kullback and Leibler (1951), primary. Supports: Introduces the directional information divergence.
+  - [scipy.special.rel_entr documentation](https://docs.scipy.org/doc/scipy/reference/generated/scipy.special.rel_entr.html), SciPy developers (2026), authoritative. Supports: Defines elementwise x*log(x/y) and boundary behavior used by runtime.
+  - [permetrics v1.4.3 KLD page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/KLD.html), permetrics maintainers (2023), authoritative. Supports: Differs: permetrics uses raw arrays and log base 2; this library normalizes each vector and uses the natural log.
 - Known variants:
   - Raw samples normally require density estimation or binning before KLD; runtime treats array positions as categories and discards signs.
 
@@ -4073,7 +4073,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-mpe"></a>
-### `MPE` — Mean Percentage Error
+### `MPE`: Mean Percentage Error
 
 - Registered method: `mean_percentage_error`
 - Category: percentage error
@@ -4108,8 +4108,8 @@ No public parameters.
 
 - Canonical or reference definition: Mean percentage error averages signed forecast error divided by actual value and is undefined when an actual value is zero.
 - References:
-  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Reviews percentage-error measures and their degeneracy at zero actual values.
-  - [permetrics v1.4.3 MPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MPE.html) — permetrics maintainers (2023), authoritative. Supports: Differs in sign: permetrics uses obs - pred, this library uses pred - obs.
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Reviews percentage-error measures and their degeneracy at zero actual values.
+  - [permetrics v1.4.3 MPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MPE.html), permetrics maintainers (2023), authoritative. Supports: Differs in sign: permetrics uses obs - pred, this library uses pred - obs.
 - Known variants:
   - Libraries may raise, return infinity, add an epsilon, or omit zero actuals; runtime omits them.
 
@@ -4133,7 +4133,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mape"></a>
-### `MAPE` — Mean Absolute Percentage Error
+### `MAPE`: Mean Absolute Percentage Error
 
 - Registered method: `mean_absolute_percentage_error`
 - Category: percentage error
@@ -4168,8 +4168,8 @@ No public parameters.
 
 - Canonical or reference definition: MAPE is the arithmetic mean of absolute errors divided by actual values, usually multiplied by 100; it is undefined for zero actuals and asymmetric under over/underforecasting.
 - References:
-  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001) — Hyndman and Koehler (2006), primary. Supports: Reviews MAPE, its zero-value undefinedness, and asymmetry limitations.
-  - [permetrics v1.4.3 MAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAPE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the docs page and reports percent (x100).
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Reviews MAPE, its zero-value undefinedness, and asymmetry limitations.
+  - [permetrics v1.4.3 MAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAPE.html), permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the docs page and reports percent (x100).
 - Known variants:
   - Zero actuals may be rejected, omitted, epsilon-clipped, or handled by symmetric alternatives; runtime omits them.
 
@@ -4193,7 +4193,7 @@ No public parameters.
   - Recommended future action: None. Warns since 0.2.0.
 
 <a id="metric-smape"></a>
-### `sMAPE` — Symmetric Mean Absolute Percentage Error
+### `sMAPE`: Symmetric Mean Absolute Percentage Error
 
 - Registered method: `symmetric_mean_absolute_percentage_error`
 - Category: percentage error
@@ -4228,8 +4228,8 @@ No public parameters.
 
 - Canonical or reference definition: The common sMAPE form averages 2|forecast-actual|/(|actual|+|forecast|), usually as a percentage, but published naming and scaling conventions vary.
 - References:
-  - [The M3-Competition: results, conclusions and implications](https://doi.org/10.1016/S0169-2070(00)00057-1) — Makridakis and Hibon (2000), primary. Supports: Uses symmetric absolute percentage error in forecast-comparison practice.
-  - [permetrics v1.4.3 SMAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/SMAPE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the docs page and reports percent (x100).
+  - [The M3-Competition: results, conclusions and implications](https://doi.org/10.1016/S0169-2070(00)00057-1), Makridakis and Hibon (2000), primary. Supports: Uses symmetric absolute percentage error in forecast-comparison practice.
+  - [permetrics v1.4.3 SMAPE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/SMAPE.html), permetrics maintainers (2023), authoritative. Supports: Same formula; this library follows the docs page and reports percent (x100).
 - Known variants:
   - Factors of 100 versus 200 and signed versus absolute denominators occur in the literature.
   - Undefined 0/0 pairs may be rejected, assigned zero, or omitted; runtime omits them.
@@ -4252,7 +4252,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-crps"></a>
-### `CRPS` — Continuous Ranked Probability Score
+### `CRPS`: Continuous Ranked Probability Score
 
 - Registered method: `continuous_ranked_probability_score`
 - Category: core error
@@ -4285,7 +4285,7 @@ No public parameters.
 
 - Canonical or reference definition: CRPS is the integral over thresholds of the squared difference between a predictive CDF and the observation step CDF; for a point-mass forecast it equals absolute error.
 - References:
-  - [Strictly proper scoring rules, prediction, and estimation](https://doi.org/10.1198/016214506000001437) — Gneiting and Raftery (2007), primary. Supports: Defines CRPS and its deterministic absolute-error reduction.
+  - [Strictly proper scoring rules, prediction, and estimation](https://doi.org/10.1198/016214506000001437), Gneiting and Raftery (2007), primary. Supports: Defines CRPS and its deterministic absolute-error reduction.
 - Known variants:
   - Ensemble and parametric-distribution CRPS require forecast-distribution input not represented by this API.
 
@@ -4307,7 +4307,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-u2"></a>
-### `U2` — Theil's Inequality Coefficient
+### `U2`: Theil's Inequality Coefficient
 
 - Registered method: `theils_u2`
 - Category: normalized and relative error
@@ -4340,10 +4340,10 @@ No public parameters.
 
 - Canonical or reference definition: Theil (1966, chapter 2) defined U2 on predicted and observed changes (as quoted by DescTools). The predicted change is pred_t - obs_(t-1) and the observed change is obs_t - obs_(t-1). DescTools TheilU(type = 2) computes sqrt(sum((a - p)^2)) / sqrt(sum(a^2)) on the vectors passed. Given these changes it equals this library's U2. A forecast that repeats the previous observation scores 1.
 - References:
-  - [Applied Economic Forecasting](https://archive.org/details/appliedeconomicf0000thei) — Henri Theil (1966), primary. Supports: Introduces Theil inequality coefficients for forecast evaluation.
-  - [DescTools TheilU help page](https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html) — DescTools maintainers (unknown), authoritative. Supports: Read. Says Theil proposed two error measures under the same symbol U, and that Theil (1966, chapter 2) proposed type 2 on predicted and observed changes. Its type 2 formula, given the observed and predicted changes, equals this library's U2.
-  - [New Statistical Indices for Evaluating Model Forecasting Performance](https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance) — Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015), secondary. Supports: Read. Conference paper, Skiathos Island, Greece, pp. 105-118. Its eq 3 is U2 = sqrt((1/n) sum (A_i - F_i)^2) / sqrt((1/n) sum A_i^2) on raw values, citing Theil (1966). This is the formula this library used before 0.2.0.
-  - [Theil's Forecast Accuracy Coefficient: A Clarification](https://doi.org/10.1177/002224377301000413) — Bliemel (1973), primary. Supports: Journal of Marketing Research 10(4):444-446. Paywalled; not read.
+  - [Applied Economic Forecasting](https://archive.org/details/appliedeconomicf0000thei), Henri Theil (1966), primary. Supports: Introduces Theil inequality coefficients for forecast evaluation.
+  - [DescTools TheilU help page](https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html), DescTools maintainers (unknown), authoritative. Supports: Read. Says Theil proposed two error measures under the same symbol U, and that Theil (1966, chapter 2) proposed type 2 on predicted and observed changes. Its type 2 formula, given the observed and predicted changes, equals this library's U2.
+  - [New Statistical Indices for Evaluating Model Forecasting Performance](https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance), Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015), secondary. Supports: Read. Conference paper, Skiathos Island, Greece, pp. 105-118. Its eq 3 is U2 = sqrt((1/n) sum (A_i - F_i)^2) / sqrt((1/n) sum A_i^2) on raw values, citing Theil (1966). This is the formula this library used before 0.2.0.
+  - [Theil's Forecast Accuracy Coefficient: A Clarification](https://doi.org/10.1177/002224377301000413), Bliemel (1973), primary. Supports: Journal of Marketing Research 10(4):444-446. Paywalled; not read.
 - Known variants:
   - Kyriakidis et al. (2015) eq 3 apply the same ratio to raw values (the formula here before 0.2.0). With raw values a no-change forecast does not score 1: obs 10, 11, 12, pred 10, 10, 11 gives 0.074.
   - The R forecast package accuracy() divides each change by the previous observation (relative changes). A no-change forecast also scores 1 there, but other values differ.
@@ -4367,7 +4367,7 @@ No public parameters.
   - Recommended future action: Keep the time-order requirement documented.
 
 <a id="metric-bm"></a>
-### `BM` — Berry-Mielke Index
+### `BM`: Berry-Mielke Index
 
 - Registered method: `berry_mielke_score`
 - Category: correlation and agreement
@@ -4403,8 +4403,8 @@ No public parameters.
 
 - Canonical or reference definition: Kyriakidis et al. (2015) eq 4-6 define BM = 1 - delta / mu, with delta the mean paired absolute difference and mu the mean absolute difference over all N^2 prediction-observation pairs. There is no constant in mu. mu equals the average of delta over all N! pairings of the predictions with the observations. So 0 means no better than random pairing, 1 is perfect, and below 0 is worse than random pairing.
 - References:
-  - [A generalization of Cohen's kappa agreement measure to interval measurement and multiple raters](https://doi.org/10.1177/0013164488484007) — Berry and Mielke (1988), primary. Supports: Educational and Psychological Measurement 48:921-933. Full text not read in this audit (Crossref metadata only). Its title names the measure.
-  - [New Statistical Indices for Evaluating Model Forecasting Performance](https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance) — Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015), secondary. Supports: Read. Conference paper, Skiathos Island, Greece, pp. 105-118. Its eq 4-6 define BM = 1 - delta / mu with no constant in mu. The paper cites Berry and Mielke (1992) for it (text only, no reference entry). Its note "c = 2" belongs to the index of agreement d_r.
+  - [A generalization of Cohen's kappa agreement measure to interval measurement and multiple raters](https://doi.org/10.1177/0013164488484007), Berry and Mielke (1988), primary. Supports: Educational and Psychological Measurement 48:921-933. Full text not read in this audit (Crossref metadata only). Its title names the measure.
+  - [New Statistical Indices for Evaluating Model Forecasting Performance](https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance), Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015), secondary. Supports: Read. Conference paper, Skiathos Island, Greece, pp. 105-118. Its eq 4-6 define BM = 1 - delta / mu with no constant in mu. The paper cites Berry and Mielke (1992) for it (text only, no reference entry). Its note "c = 2" belongs to the index of agreement d_r.
 - Known variants:
   - This library used mu = (c / N^2) sum_i sum_j |pred_j - obs_i| with c = 2 before 0.2.0, and exposed c as an argument. No source supports the factor. It shifts "no better than random" from 0 to 0.5. Obs 1, 2 with pred 2, 1 gave 0 there and gives -1 here.
 
@@ -4431,7 +4431,7 @@ No public parameters.
   - Recommended future action: None. Verified from Kyriakidis et al. (2015), a secondary source. Berry and Mielke (1988) is not read; reopen if its full text becomes available (user decision 2026-11-30).
 
 <a id="metric-dcor"></a>
-### `dCor` — Distance Correlation
+### `dCor`: Distance Correlation
 
 - Registered method: `distance_correlation`
 - Category: correlation and agreement
@@ -4466,7 +4466,7 @@ No public parameters.
 
 - Canonical or reference definition: Distance correlation normalizes distance covariance by the two distance variances and detects general dependence; the empirical biased version uses double-centered pairwise distance matrices.
 - References:
-  - [Measuring and testing dependence by correlation of distances](https://doi.org/10.1214/009053607000000505) — Székely, Rizzo, and Bakirov (2007), primary. Supports: Introduces distance covariance/correlation and empirical distance-matrix computation.
+  - [Measuring and testing dependence by correlation of distances](https://doi.org/10.1214/009053607000000505), Székely, Rizzo, and Bakirov (2007), primary. Supports: Introduces distance covariance/correlation and empirical distance-matrix computation.
 - Known variants:
   - Bias-corrected/U-centered estimators differ at finite sample sizes.
 
@@ -4488,7 +4488,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-lambda"></a>
-### `lambda` — Duveiller Agreement Coefficient
+### `lambda`: Duveiller Agreement Coefficient
 
 - Registered method: `duveiller_agreement_coefficient`
 - Category: correlation and agreement
@@ -4521,8 +4521,8 @@ No public parameters.
 
 - Canonical or reference definition: Duveiller's corrected symmetric lambda adds a nonnegative-covariance correction kappa to the variance-and-bias denominator, making lambda equal CCC for nonnegative covariance and zero rather than negative for negative covariance.
 - References:
-  - [Revisiting the concept of a symmetric index of agreement for continuous datasets](https://doi.org/10.1038/srep19401) — Duveiller, Fasbender, and Meroni (2016), primary. Supports: Defines the symmetric lambda agreement coefficient including the negative-covariance correction.
-  - [Author Correction: Revisiting the concept of a symmetric index of agreement for continuous datasets](https://doi.org/10.1038/s41598-022-23771-z) — Duveiller, Fasbender, and Meroni (2022), primary. Supports: Corrects the published kappa equation and confirms that kappa is not divided by sample size.
+  - [Revisiting the concept of a symmetric index of agreement for continuous datasets](https://doi.org/10.1038/srep19401), Duveiller, Fasbender, and Meroni (2016), primary. Supports: Defines the symmetric lambda agreement coefficient including the negative-covariance correction.
+  - [Author Correction: Revisiting the concept of a symmetric index of agreement for continuous datasets](https://doi.org/10.1038/s41598-022-23771-z), Duveiller, Fasbender, and Meroni (2022), primary. Supports: Corrects the published kappa equation and confirms that kappa is not divided by sample size.
 - Known variants:
   - With nonnegative covariance lambda equals Lin's CCC (LCCC); with negative covariance lambda is 0 and LCCC is negative. Versions before 0.2.0 omitted kappa.
 
@@ -4543,7 +4543,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-iqrmse"></a>
-### `iqRMSE` — Inter-Quartile RMSE
+### `iqRMSE`: Inter-Quartile RMSE
 
 - Registered method: `interquartile_rmse`
 - Category: normalized and relative error
@@ -4578,11 +4578,11 @@ No public parameters.
 
 - Canonical or reference definition: iqRMSE normalizes root mean squared error by the observed interquartile range. The metrica vignette and HydroErr define it this way. No paper read here defines iqRMSE.
 - References:
-  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Unverified: closed access, full text not read. The metrica vignette does not cite it for iqRMSE.
-  - [metrica R package vignette: available_metrics_regression](https://cran.r-project.org/web/packages/metrica/vignettes/available_metrics_regression.html) — metrica maintainers (unknown), authoritative. Supports: Read. Defines iqRMSE as 'RMSE normalized by the interquartile range length (between percentiles 25th and 75th)'. Its iqRMSE entry cites no paper.
-  - [metrica R package documentation](https://adriancorrendo.github.io/metrica/) — Correndo (unknown), authoritative. Supports: Package home page for the metrica implementation.
-  - [HydroErr nrmse_iqr](https://hydroerr.readthedocs.io/en/stable/api/HydroErr.HydroErr.nrmse_iqr.html) — HydroErr maintainers (unknown), authoritative. Supports: Read. Same formula: RMSE / (Q3 - Q1). Its page cites Pontius, Thontteh and Chen (2008).
-  - [Components of information for multiple resolution comparison between maps that share a real variable](https://doi.org/10.1007/s10651-007-0043-y) — Pontius, Thontteh and Chen (2008), primary. Supports: Environmental and Ecological Statistics 15:111-142. Cited by HydroErr for nrmse_iqr. Full text not read.
+  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194), Correndo and coauthors (2021), primary. Supports: Unverified: closed access, full text not read. The metrica vignette does not cite it for iqRMSE.
+  - [metrica R package vignette: available_metrics_regression](https://cran.r-project.org/web/packages/metrica/vignettes/available_metrics_regression.html), metrica maintainers (unknown), authoritative. Supports: Read. Defines iqRMSE as 'RMSE normalized by the interquartile range length (between percentiles 25th and 75th)'. Its iqRMSE entry cites no paper.
+  - [metrica R package documentation](https://adriancorrendo.github.io/metrica/), Correndo (unknown), authoritative. Supports: Package home page for the metrica implementation.
+  - [HydroErr nrmse_iqr](https://hydroerr.readthedocs.io/en/stable/api/HydroErr.HydroErr.nrmse_iqr.html), HydroErr maintainers (unknown), authoritative. Supports: Read. Same formula: RMSE / (Q3 - Q1). Its page cites Pontius, Thontteh and Chen (2008).
+  - [Components of information for multiple resolution comparison between maps that share a real variable](https://doi.org/10.1007/s10651-007-0043-y), Pontius, Thontteh and Chen (2008), primary. Supports: Environmental and Ecological Statistics 15:111-142. Cited by HydroErr for nrmse_iqr. Full text not read.
 - Known variants:
   - Quantile interpolation conventions differ for small samples.
   - Undefined zero-IQR cases may return NaN rather than infinity.
@@ -4605,7 +4605,7 @@ No public parameters.
   - Recommended future action: Maintain the NaN-for-zero-IQR behavior in future changes.
 
 <a id="metric-smadecomposition"></a>
-### `SMAdecomposition` — SMA Decomposition
+### `SMAdecomposition`: SMA Decomposition
 
 - Registered method: `sma_decomposition`
 - Category: diagnostic and decomposition
@@ -4641,7 +4641,7 @@ No public parameters.
 
 - Canonical or reference definition: Standardized major axis regression uses the sign of correlation times the response-to-predictor standard-deviation ratio; the reported MLA/MLP decomposition separates accuracy and precision contributions to MSE.
 - References:
-  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194) — Correndo and coauthors (2021), primary. Supports: Uses SMA-based accuracy/precision decomposition for model evaluation. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
+  - [Revisiting linear regression to test agreement in continuous predicted-observed datasets](https://doi.org/10.1016/j.agsy.2021.103194), Correndo and coauthors (2021), primary. Supports: Uses SMA-based accuracy/precision decomposition for model evaluation. Unverified: the title was corrected from Crossref and this claim was not re-checked against the paper.
 - Known variants:
   - Regression orientation determines which standard-deviation ratio is the slope; runtime models prediction as a function of observation.
 
@@ -4663,7 +4663,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-rnp"></a>
-### `RNP` — Non-parametric KGE
+### `RNP`: Non-parametric KGE
 
 - Registered method: `rnp`
 - Category: efficiency and environmental evaluation
@@ -4699,7 +4699,7 @@ No public parameters.
 
 - Canonical or reference definition: Non-parametric KGE combines Spearman rank correlation, normalized flow-duration-curve similarity, and mean-flow bias in Euclidean component space.
 - References:
-  - [Evaluating model performance: towards a non-parametric variant of the Kling-Gupta efficiency](https://doi.org/10.1080/02626667.2018.1552002) — Pool, Vis, Knight, and Seibert (2018), primary. Supports: Defines the non-parametric KGE components based on Spearman correlation, flow-duration curves, and bias.
+  - [Evaluating model performance: towards a non-parametric variant of the Kling-Gupta efficiency](https://doi.org/10.1080/02626667.2018.1552002), Pool, Vis, Knight, and Seibert (2018), primary. Supports: Defines the non-parametric KGE components based on Spearman correlation, flow-duration curves, and bias.
 - Known variants:
   - Component labels and ordering differ across software; runtime returns score, r, alpha, beta.
 
@@ -4721,7 +4721,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring. Keep the characterization tests.
 
 <a id="metric-tss"></a>
-### `TSS` — Taylor Skill Score
+### `TSS`: Taylor Skill Score
 
 - Registered method: `taylor_skill_score`
 - Category: correlation and agreement
@@ -4757,7 +4757,7 @@ No public parameters.
 
 - Canonical or reference definition: Taylor's skill score combines pattern correlation and the ratio of modeled to observed standard deviations; the reference correlation is commonly set to one.
 - References:
-  - [Summarizing multiple aspects of model performance in a single diagram](https://doi.org/10.1029/2000JD900719) — Karl E. Taylor (2001), primary. Supports: Introduces the skill score based on correlation and relative standard deviation alongside the Taylor diagram.
+  - [Summarizing multiple aspects of model performance in a single diagram](https://doi.org/10.1029/2000JD900719), Karl E. Taylor (2001), primary. Supports: Introduces the skill score based on correlation and relative standard deviation alongside the Taylor diagram.
 - Known variants:
   - The exponent on the correlation term and the reference correlation can be configured in generalized forms; runtime fixes exponent four and reference correlation one.
 
@@ -4778,7 +4778,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-mean"></a>
-### `MEAN` — Mean Values
+### `MEAN`: Mean Values
 
 - Registered method: `meann`
 - Category: distribution and statistical comparison
@@ -4811,7 +4811,7 @@ No public parameters.
 
 - Canonical or reference definition: The arithmetic mean is the sum of observations divided by their count.
 - References:
-  - [NIST/SEMATECH e-Handbook of Statistical Methods: Measures of Location](https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm) — National Institute of Standards and Technology (2012), authoritative. Supports: Defines the sample mean as a measure of location and distinguishes it from the median.
+  - [NIST/SEMATECH e-Handbook of Statistical Methods: Measures of Location](https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm), National Institute of Standards and Technology (2012), authoritative. Supports: Defines the sample mean as a measure of location and distinguishes it from the median.
 - Known variants:
   - Weighted, geometric, and trimmed means are distinct summaries; runtime uses the unweighted arithmetic mean.
 
@@ -4832,7 +4832,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring. Keep the characterization test.
 
 <a id="metric-median"></a>
-### `MEDIAN` — Median Values
+### `MEDIAN`: Median Values
 
 - Registered method: `mediann`
 - Category: distribution and statistical comparison
@@ -4865,7 +4865,7 @@ No public parameters.
 
 - Canonical or reference definition: The median is the middle ordered value, averaging the two middle values for an even sample under the usual sample convention.
 - References:
-  - [NIST/SEMATECH e-Handbook of Statistical Methods: Measures of Location](https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm) — National Institute of Standards and Technology (2012), authoritative. Supports: Defines the median as a robust measure of location.
+  - [NIST/SEMATECH e-Handbook of Statistical Methods: Measures of Location](https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm), National Institute of Standards and Technology (2012), authoritative. Supports: Defines the median as a robust measure of location.
 - Known variants:
   - Even-sample and weighted-median conventions can differ; Bottleneck uses the average of the middle order statistics.
 
@@ -4886,7 +4886,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring. Keep the characterization test.
 
 <a id="metric-crmse"></a>
-### `CRMSE` — Centered Root Mean Square
+### `CRMSE`: Centered Root Mean Square
 
 - Registered method: `centered_root_mean_square`
 - Category: core error
@@ -4920,7 +4920,7 @@ No public parameters.
 
 - Canonical or reference definition: Centered RMS difference is the root mean square difference after removing each field's mean and measures centered-pattern disagreement.
 - References:
-  - [Summarizing multiple aspects of model performance in a single diagram](https://doi.org/10.1029/2000JD900719) — Karl E. Taylor (2001), primary. Supports: Defines centered RMS difference and its relationship to correlation and standard deviations.
+  - [Summarizing multiple aspects of model performance in a single diagram](https://doi.org/10.1029/2000JD900719), Karl E. Taylor (2001), primary. Supports: Defines centered RMS difference and its relationship to correlation and standard deviations.
 - Known variants:
   - Sample-weighted spatial fields and degrees-of-freedom corrections are possible; runtime uses an unweighted population mean square.
 
@@ -4941,7 +4941,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-msle"></a>
-### `MSLE` — Mean Squared Logarithmic Error
+### `MSLE`: Mean Squared Logarithmic Error
 
 - Registered method: `mean_squared_logarithmic_error`
 - Category: core error
@@ -4977,8 +4977,8 @@ No public parameters.
 
 - Canonical or reference definition: MSLE averages squared differences of log(1+prediction) and log(1+observation) and therefore requires both values to be nonnegative in standard regression APIs.
 - References:
-  - [mean_squared_log_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_squared_log_error.html) — scikit-learn developers (2026), authoritative. Supports: Documents the log(1+x) squared-error definition and rejects negative targets or predictions.
-  - [permetrics v1.4.3 MSLE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MSLE.html) — permetrics maintainers (2023), authoritative. Supports: Same formula; differs in that permetrics drops zero rows by default.
+  - [mean_squared_log_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_squared_log_error.html), scikit-learn developers (2026), authoritative. Supports: Documents the log(1+x) squared-error definition and rejects negative targets or predictions.
+  - [permetrics v1.4.3 MSLE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MSLE.html), permetrics maintainers (2023), authoritative. Supports: Same formula; differs in that permetrics drops zero rows by default.
 - Known variants:
   - Some log errors use log values without the +1 shift or explicitly validate nonnegative inputs; runtime uses log1p without validation.
 
@@ -4999,7 +4999,7 @@ No public parameters.
   - Recommended future action: Maintain the nonnegative-domain behavior in future changes.
 
 <a id="metric-nmaep"></a>
-### `NMAEp` — Normalized Mean Absolute p-Error
+### `NMAEp`: Normalized Mean Absolute p-Error
 
 - Registered method: `nmaep`
 - Category: normalized and relative error
@@ -5035,8 +5035,8 @@ No public parameters.
 
 - Canonical or reference definition: NMAEp is published in Wu et al. (2026) eq 4: the p-th root of the mean of the p-th powers of the absolute errors, divided by the absolute mean of the observations.
 - References:
-  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026) — Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 4 defines NMAEp = (sum |S_i - O_i|^p / n)^(1/p) / |mu_O|, which is the formula computed here.
-  - [numpy.linalg.norm](https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html) — NumPy developers (2026), authoritative. Supports: Documents vector p-norm conventions that motivate the p-root of powered absolute errors.
+  - [Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation](https://doi.org/10.5194/hess-30-2651-2026), Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026), primary. Supports: Eq 4 defines NMAEp = (sum |S_i - O_i|^p / n)^(1/p) / |mu_O|, which is the formula computed here.
+  - [numpy.linalg.norm](https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html), NumPy developers (2026), authoritative. Supports: Documents vector p-norm conventions that motivate the p-root of powered absolute errors.
 - Known variants:
   - Lp norms usually use a sum rather than a mean, and normalized errors use many denominators; runtime uses the power mean divided by absolute observation mean.
 
@@ -5056,7 +5056,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-gini"></a>
-### `Gini` — Gini Coefficient
+### `Gini`: Gini Coefficient
 
 - Registered method: `gini_coefficient`
 - Category: correlation and agreement
@@ -5091,9 +5091,9 @@ No public parameters.
 
 - Canonical or reference definition: The concentration/Gini ranking statistic is twice the area between a cumulative outcome curve ordered by model score and the equality line; normalized Gini divides by the perfect-order statistic.
 - References:
-  - [On Economic Inequality](https://doi.org/10.1093/0198281935.001.0001) — Amartya Sen (1973), primary. Supports: Develops the Lorenz-curve and Gini-area interpretation for nonnegative distributions.
-  - [MATLAB Gini metric implementation](https://github.com/benhamner/Metrics/blob/master/MATLAB/metrics/gini.m) — Ben Hamner Metrics repository (2012), authoritative. Supports: Implements the exact descending-prediction cumulative-loss ranking algorithm reproduced by the runtime.
-  - [permetrics v1.4.3 GINI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/GINI.html) — permetrics maintainers (2023), authoritative. Supports: Same unnormalized Hamner form.
+  - [On Economic Inequality](https://doi.org/10.1093/0198281935.001.0001), Amartya Sen (1973), primary. Supports: Develops the Lorenz-curve and Gini-area interpretation for nonnegative distributions.
+  - [MATLAB Gini metric implementation](https://github.com/benhamner/Metrics/blob/master/MATLAB/metrics/gini.m), Ben Hamner Metrics repository (2012), authoritative. Supports: Implements the exact descending-prediction cumulative-loss ranking algorithm reproduced by the runtime.
+  - [permetrics v1.4.3 GINI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/GINI.html), permetrics maintainers (2023), authoritative. Supports: Same unnormalized Hamner form.
 - Known variants:
   - Competition Gini is often normalized by the perfect ranking; runtime returns an unnormalized discrete area.
   - Tie handling can average ranks or preserve input order; runtime relies on argsort ordering.
@@ -5115,7 +5115,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-pcd"></a>
-### `PCD` — Prediction of Change in Direction
+### `PCD`: Prediction of Change in Direction
 
 - Registered method: `prediction_of_change_in_direction`
 - Category: trend and direction
@@ -5148,8 +5148,8 @@ No public parameters.
 
 - Canonical or reference definition: Directional accuracy counts cases where forecast and actual changes have the same sign; exact treatments of zero change vary.
 - References:
-  - [A Simple Nonparametric Test of Predictive Performance](https://doi.org/10.1080/07350015.1992.10509922) — Pesaran and Timmermann (1992), primary. Supports: Develops evaluation of whether predictions correctly identify the direction of change.
-  - [permetrics v1.4.3 PCD page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/PCD.html) — permetrics maintainers (2023), authoritative. Supports: Same idea; this library follows the docs (strict > 0), while permetrics code counts flat-flat steps as correct.
+  - [A Simple Nonparametric Test of Predictive Performance](https://doi.org/10.1080/07350015.1992.10509922), Pesaran and Timmermann (1992), primary. Supports: Develops evaluation of whether predictions correctly identify the direction of change.
+  - [permetrics v1.4.3 PCD page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/PCD.html), permetrics maintainers (2023), authoritative. Supports: Same idea; this library follows the docs (strict > 0), while permetrics code counts flat-flat steps as correct.
 - Known variants:
   - Zero changes may count as agreement when both are flat, be excluded, or count as incorrect; runtime counts every zero-product transition as incorrect.
 
@@ -5171,7 +5171,7 @@ No public parameters.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
 <a id="metric-aindex"></a>
-### `AIndex` — A-Index
+### `AIndex`: A-Index
 
 - Registered method: `a_index`
 - Category: normalized and relative error
@@ -5209,8 +5209,8 @@ No public parameters.
 
 - Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; AIndex takes t as a parameter (default 0.20).
 - References:
-  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
-  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277), Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8), Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
 - Known variants:
   - permetrics v1.4.3 code uses the same ratio band.
 
@@ -5230,7 +5230,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-a20"></a>
-### `A20` — A20 Index
+### `A20`: A20 Index
 
 - Registered method: `a20_index`
 - Category: normalized and relative error
@@ -5266,8 +5266,8 @@ No public parameters.
 
 - Canonical or reference definition: The a-index is the share of points with observation/prediction in [1 - t, 1 + t]; A20 uses t = 0.20.
 - References:
-  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277) — Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
-  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8) — Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
+  - [Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement](https://doi.org/10.1016/j.mtcomm.2026.115277), Getachew and coauthors (2026), primary. Supports: Eq 7 defines the a-index as the share of observation/prediction ratios in [1 - t, 1 + t].
+  - [Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks](https://doi.org/10.1007/s00603-022-02992-8), Le and coauthors (2022), primary. Supports: Eq 9 defines the same a-index; proposed by Apostolopoulou et al. 2019, 2020 and Asteris and Mokos 2019.
 - Known variants:
   - permetrics v1.4.3 code uses the same ratio band.
 
@@ -5287,7 +5287,7 @@ No public parameters.
 - No reviewed findings.
 
 <a id="metric-bvdecomposition"></a>
-### `BVdecomposition` — Bias-Variance Decomposition
+### `BVdecomposition`: Bias-Variance Decomposition
 
 - Registered method: `bias_variance_decomposition`
 - Category: diagnostic and decomposition
@@ -5320,8 +5320,8 @@ No public parameters.
 
 - Canonical or reference definition: The MSE equals the squared mean error plus the variance of the errors.
 - References:
-  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681) — Hodson, Over and Foks (2021), primary. Supports: Eq 13 gives MSE = Bias^2 + Var(e), with Var the population variance.
-  - [Neural Networks and the Bias/Variance Dilemma](https://doi.org/10.1162/neco.1992.4.1.1) — Geman, Bienenstock and Doursat (1992), primary. Supports: Classic bias and variance split of the mean squared error of an estimator.
+  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681), Hodson, Over and Foks (2021), primary. Supports: Eq 13 gives MSE = Bias^2 + Var(e), with Var the population variance.
+  - [Neural Networks and the Bias/Variance Dilemma](https://doi.org/10.1162/neco.1992.4.1.1), Geman, Bienenstock and Doursat (1992), primary. Supports: Classic bias and variance split of the mean squared error of an estimator.
 - Known variants:
   - Sample variance (divide by N - 1) would not add up to the MSE; runtime uses the population form.
 
@@ -5345,7 +5345,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-bdsdecomposition"></a>
-### `BDSdecomposition` — Bias-Distribution-Sequence Decomposition
+### `BDSdecomposition`: Bias-Distribution-Sequence Decomposition
 
 - Registered method: `bias_distribution_sequence_decomposition`
 - Category: diagnostic and decomposition
@@ -5378,7 +5378,7 @@ No public parameters.
 
 - Canonical or reference definition: The MSE splits into squared bias, a distribution part (wrong values regardless of timing, from sorted pairing) and a sequence part (wrong order or timing).
 - References:
-  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681) — Hodson, Over and Foks (2021), primary. Supports: Eq 23-31 define the bias, distribution and sequence parts. The paper also calls the decomposition bias-distribution-phase once.
+  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681), Hodson, Over and Foks (2021), primary. Supports: Eq 23-31 define the bias, distribution and sequence parts. The paper also calls the decomposition bias-distribution-phase once.
 - Known variants:
   - Sequence is never negative because sorted pairing minimizes the sum of squared differences (rearrangement inequality).
 
@@ -5402,7 +5402,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-quantiledecomposition"></a>
-### `QuantileDecomposition` — Quantile Decomposition
+### `QuantileDecomposition`: Quantile Decomposition
 
 - Registered method: `quantile_decomposition`
 - Category: diagnostic and decomposition
@@ -5438,7 +5438,7 @@ No public parameters.
 
 - Canonical or reference definition: The MSE is split into the parts contributed by the pairs in each quantile bin of the observations.
 - References:
-  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681) — Hodson, Over and Foks (2021), primary. Supports: Eq 32-35 split the MSE by observation quartiles, each share divided by the total N (Sec 3.1).
+  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681), Hodson, Over and Foks (2021), primary. Supports: Eq 32-35 split the MSE by observation quartiles, each share divided by the total N (Sec 3.1).
 - Known variants:
   - The paper uses 4 bins (quartiles); runtime default is 4 and n_bins is a parameter.
   - Per-bin MSE (dividing by the bin size) would not add up to the MSE; runtime divides by the total N.
@@ -5466,7 +5466,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-maedecomposition"></a>
-### `MAEdecomposition` — MAE Decomposition
+### `MAEdecomposition`: MAE Decomposition
 
 - Registered method: `mae_decomposition`
 - Category: diagnostic and decomposition
@@ -5499,8 +5499,8 @@ No public parameters.
 
 - Canonical or reference definition: Each point's absolute error is shared among the bias, the proportionality error and the unsystematic scatter in proportion to their per-point sizes; the shares average to the MAE parts.
 - References:
-  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774) — Robeson and Willmott (2023), primary. Supports: Eq 8-17 define the per-point bias, proportional and unsystematic weights and the MAE parts.
-  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components, S1 File (R and Matlab functions)](https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0279774.s001) — Robeson and Willmott (2023), primary. Supports: Reference code mae_decomp. It does not exclude points with b + p + u = 0 and returns NaN there.
+  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774), Robeson and Willmott (2023), primary. Supports: Eq 8-17 define the per-point bias, proportional and unsystematic weights and the MAE parts.
+  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components, S1 File (R and Matlab functions)](https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0279774.s001), Robeson and Willmott (2023), primary. Supports: Reference code mae_decomp. It does not exclude points with b + p + u = 0 and returns NaN there.
 - Known variants:
   - MSEsystematic is the squared-error counterpart.
 
@@ -5525,7 +5525,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-msesystematic"></a>
-### `MSEsystematic` — Systematic and Unsystematic MSE
+### `MSEsystematic`: Systematic and Unsystematic MSE
 
 - Registered method: `mse_systematic_unsystematic`
 - Category: diagnostic and decomposition
@@ -5558,8 +5558,8 @@ No public parameters.
 
 - Canonical or reference definition: The MSE equals the mean squared distance of the OLS line from the observations plus the mean squared scatter of the predictions around the line.
 - References:
-  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213) — Willmott (1981), primary. Supports: Splits the MSE into systematic and unsystematic parts by regressing predictions on observations.
-  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774) — Robeson and Willmott (2023), primary. Supports: Eq 4-6 restate the systematic and unsystematic MSE.
+  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213), Willmott (1981), primary. Supports: Splits the MSE into systematic and unsystematic parts by regressing predictions on observations.
+  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774), Robeson and Willmott (2023), primary. Supports: Eq 4-6 restate the systematic and unsystematic MSE.
 - Known variants:
   - MSDdecomposition (Gauch et al. 2003) regresses observations on predictions and splits into bias, nonunity slope and lack of correlation.
 
@@ -5582,7 +5582,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-ksdecomposition"></a>
-### `KSdecomposition` — Kobayashi-Salam MSD Decomposition
+### `KSdecomposition`: Kobayashi-Salam MSD Decomposition
 
 - Registered method: `kobayashi_salam_decomposition`
 - Category: diagnostic and decomposition
@@ -5615,8 +5615,8 @@ No public parameters.
 
 - Canonical or reference definition: The MSD between simulated and measured values is the sum of the squared bias, the squared difference between the standard deviations and the lack of positive correlation weighted by the standard deviations.
 - References:
-  - [Comparing simulated and measured values using mean squared deviation and its components](https://doi.org/10.2134/agronj2000.922345x) — Kobayashi and Salam (2000), primary. Supports: Eq 13, 15, 17-19, 21, 22 and 24 define MSD, SB, SD, r, SDSD, LCS and their sum.
-  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003) — Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 5-6 give the same three parts as shares of the MSD. The same shares are Theil's U^M, U^S and U^C in econometrics; Theil (1966) was not checked.
+  - [Comparing simulated and measured values using mean squared deviation and its components](https://doi.org/10.2134/agronj2000.922345x), Kobayashi and Salam (2000), primary. Supports: Eq 13, 15, 17-19, 21, 22 and 24 define MSD, SB, SD, r, SDSD, LCS and their sum.
+  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003), Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 5-6 give the same three parts as shares of the MSD. The same shares are Theil's U^M, U^S and U^C in econometrics; Theil (1966) was not checked.
 - Known variants:
   - SB + SDSD equals the MLA and LCS equals the MLP of SMAdecomposition (Correndo et al. 2021).
   - MSDdecomposition (Gauch et al. 2003) uses a different split (bias, nonunity slope, lack of correlation).
@@ -5645,7 +5645,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-nsedecomposition"></a>
-### `NSEdecomposition` — Murphy NSE Decomposition
+### `NSEdecomposition`: Murphy NSE Decomposition
 
 - Registered method: `nse_decomposition`
 - Category: diagnostic and decomposition
@@ -5678,8 +5678,8 @@ No public parameters.
 
 - Canonical or reference definition: The MSE skill score against the sample mean of the observations equals the squared correlation minus the squared conditional bias minus the squared unconditional bias.
 - References:
-  - [Skill scores based on the mean square error and their relationships to the correlation coefficient](https://doi.org/10.1175/1520-0493(1988)116<2417:SSBOTM>2.0.CO;2) — Murphy (1988), primary. Supports: Eq 11-12 define the skill score against the sample mean and its split into A, B and C.
-  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003) — Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 3-4 write NSE as 2 * alpha * r - alpha^2 - beta_n^2, the same sum.
+  - [Skill scores based on the mean square error and their relationships to the correlation coefficient](https://doi.org/10.1175/1520-0493(1988)116<2417:SSBOTM>2.0.CO;2), Murphy (1988), primary. Supports: Eq 11-12 define the skill score against the sample mean and its split into A, B and C.
+  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003), Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 3-4 write NSE as 2 * alpha * r - alpha^2 - beta_n^2, the same sum.
 - Known variants:
   - SS equals NSE (nash_sutcliffe_efficiency) in this library.
 
@@ -5706,7 +5706,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-peaktiming"></a>
-### `PeakTiming` — Peak Timing Error
+### `PeakTiming`: Peak Timing Error
 
 - Registered method: `peak_timing`
 - Category: trend and direction
@@ -5745,8 +5745,8 @@ No public parameters.
 
 - Canonical or reference definition: Observed peaks are local maxima kept at least 100 time steps apart. The simulated peak is the highest value within +/- 3 days of each observed peak. The metric is the mean offset over all peaks.
 - References:
-  - [A note on leveraging synergy in multiple meteorological data sets with deep learning for rainfall-runoff modeling](https://doi.org/10.5194/hess-25-2685-2021) — Kratzert, Klotz, Hochreiter and Nearing (2021), primary. Supports: Appendix B defines the peak timing error: observed peaks by local-maximum search with a minimum distance of 100 time steps, simulated peak as the highest value within +/- 3 d, and the average offset over all peaks.
-  - [NeuralHydrology mean_peak_timing](https://github.com/neuralhydrology/neuralhydrology) — NeuralHydrology developers (2021), authoritative. Supports: Reference implementation (BSD-3-Clause), neuralhydrology/evaluation/metrics.py: find_peaks with distance 100 and prominence std(obs), peaks within window of an end skipped, simulated peak taken at the observed index when it is a strict local maximum, else the argmax in the window, mean of absolute offsets. This library follows that rule and reports the signed mean as well.
+  - [A note on leveraging synergy in multiple meteorological data sets with deep learning for rainfall-runoff modeling](https://doi.org/10.5194/hess-25-2685-2021), Kratzert, Klotz, Hochreiter and Nearing (2021), primary. Supports: Appendix B defines the peak timing error: observed peaks by local-maximum search with a minimum distance of 100 time steps, simulated peak as the highest value within +/- 3 d, and the average offset over all peaks.
+  - [NeuralHydrology mean_peak_timing](https://github.com/neuralhydrology/neuralhydrology), NeuralHydrology developers (2021), authoritative. Supports: Reference implementation (BSD-3-Clause), neuralhydrology/evaluation/metrics.py: find_peaks with distance 100 and prominence std(obs), peaks within window of an end skipped, simulated peak taken at the observed index when it is a strict local maximum, else the argmax in the window, mean of absolute offsets. This library follows that rule and reports the signed mean as well.
 - Known variants:
   - The paper text takes the highest simulated value in the window; NeuralHydrology keeps the observed index when the simulation has a strict local maximum there. They differ only when a higher value lies elsewhere in the window.
   - The paper and NeuralHydrology report the mean absolute offset only; the signed mean is added by this library.
@@ -5778,7 +5778,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-mspaef"></a>
-### `MSPAEF` — Modified Spatial Efficiency
+### `MSPAEF`: Modified Spatial Efficiency
 
 - Registered method: `modified_spatial_efficiency`
 - Category: efficiency and environmental evaluation
@@ -5812,8 +5812,8 @@ No public parameters.
 
 - Canonical or reference definition: The paper combines correlation, IQR-normalized RMSE, IQR-normalized mean bias and a symmetric standard deviation ratio term into one Euclidean distance, divided by sqrt(4) so that the distance scale matches the number of terms.
 - References:
-  - [Modified Spatial Efficiency (MSPAEF)](https://doi.org/10.5194/gmd-19-345-2026) — Karpasitis, Hadjinicolaou and Zittis (2026), primary. Supports: Geoscientific Model Development 19:345-367, Eq. 7-9 define the score and its components; Appendix A3 gives it as a distance with best value 0.
-  - [Authors' code, Metric_counterexample.py](https://doi.org/10.5281/zenodo.15094921) — Karpasitis, Hadjinicolaou and Zittis (2025), authoritative. Supports: Zenodo archive (CC BY 4.0), line 190: the same combination with the standard deviation ratio taken as obs over model, which gives the same D.
+  - [Modified Spatial Efficiency (MSPAEF)](https://doi.org/10.5194/gmd-19-345-2026), Karpasitis, Hadjinicolaou and Zittis (2026), primary. Supports: Geoscientific Model Development 19:345-367, Eq. 7-9 define the score and its components; Appendix A3 gives it as a distance with best value 0.
+  - [Authors' code, Metric_counterexample.py](https://doi.org/10.5281/zenodo.15094921), Karpasitis, Hadjinicolaou and Zittis (2025), authoritative. Supports: Zenodo archive (CC BY 4.0), line 190: the same combination with the standard deviation ratio taken as obs over model, which gives the same D.
 - Known variants:
   - The paper's Appendix A3 and the authors' code report a distance with best value 0; this library reports one minus that distance (Eq. 7) so that 1 is best.
   - The authors take the standard deviation ratio as obs over model; D is the same for s and 1/s.
@@ -5842,7 +5842,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-spaef"></a>
-### `SPAEF` — Spatial Efficiency
+### `SPAEF`: Spatial Efficiency
 
 - Registered method: `spatial_efficiency`
 - Category: efficiency and environmental evaluation
@@ -5878,9 +5878,9 @@ No public parameters.
 
 - Canonical or reference definition: SPAEF combines the Pearson correlation, the ratio of the coefficients of variation (model over observation), and the intersection of the histograms of the z-scores of both maps.
 - References:
-  - [Combining satellite data and appropriate objective functions for improved spatial pattern performance of a distributed hydrologic model](https://doi.org/10.5194/hess-22-1299-2018) — Demirel, Mai, Mendiguren, Koch, Samaniego and Stisen (2018), primary. Supports: Hydrology and Earth System Sciences 22:1299-1315, Sect. 4.1, Eq. 7 define SPAEF.
-  - [The SPAtial EFficiency metric (SPAEF): multiple-component evaluation of spatial patterns for optimization of hydrological models](https://doi.org/10.5194/gmd-11-1873-2018) — Koch, Demirel and Stisen (2018), primary. Supports: Geoscientific Model Development 11:1873-1886 tests SPAEF and gives the CV ratio as model over observation.
-  - [spaef](https://github.com/cuneyd/spaef) — Demirel (2018), authoritative. Supports: Authors' reference code (MIT): n bins default round(sqrt(N)); it bins each map over its own range, which this library does not copy.
+  - [Combining satellite data and appropriate objective functions for improved spatial pattern performance of a distributed hydrologic model](https://doi.org/10.5194/hess-22-1299-2018), Demirel, Mai, Mendiguren, Koch, Samaniego and Stisen (2018), primary. Supports: Hydrology and Earth System Sciences 22:1299-1315, Sect. 4.1, Eq. 7 define SPAEF.
+  - [The SPAtial EFficiency metric (SPAEF): multiple-component evaluation of spatial patterns for optimization of hydrological models](https://doi.org/10.5194/gmd-11-1873-2018), Koch, Demirel and Stisen (2018), primary. Supports: Geoscientific Model Development 11:1873-1886 tests SPAEF and gives the CV ratio as model over observation.
+  - [spaef](https://github.com/cuneyd/spaef), Demirel (2018), authoritative. Supports: Authors' reference code (MIT): n bins default round(sqrt(N)); it bins each map over its own range, which this library does not copy.
 - Known variants:
   - The authors' Python code bins each z-score map over its own range; this library uses common bins over both (the papers say n common bins).
   - Later work uses the CV ratio as observation over model; this library follows the GMD paper (model over observation).
@@ -5909,7 +5909,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-esp"></a>
-### `Esp` — Spatial Pattern Efficiency
+### `Esp`: Spatial Pattern Efficiency
 
 - Registered method: `spatial_pattern_efficiency`
 - Category: efficiency and environmental evaluation
@@ -5943,7 +5943,7 @@ No public parameters.
 
 - Canonical or reference definition: Esp combines the Spearman rank correlation, the ratio of coefficients of variation and the root mean square difference of the standardized values.
 - References:
-  - [Improving the predictive skill of a distributed hydrological model by calibration on spatial patterns with multiple satellite data sets](https://doi.org/10.1029/2019WR026085) — Dembélé, Hrachowitz, Savenije, Mariéthoz and Schaefli (2020), primary. Supports: Water Resources Research 56(1):e2019WR026085, Eq. 4-7 define Esp. The paper does not state how ties are ranked.
+  - [Improving the predictive skill of a distributed hydrological model by calibration on spatial patterns with multiple satellite data sets](https://doi.org/10.1029/2019WR026085), Dembélé, Hrachowitz, Savenije, Mariéthoz and Schaefli (2020), primary. Supports: Water Resources Research 56(1):e2019WR026085, Eq. 4-7 define Esp. The paper does not state how ties are ranked.
 - Known variants:
   - Tie handling is not stated in the paper; this library uses average ranks (scipy.stats.spearmanr).
   - Like SPAEF, the CV ratio is model over observation.
@@ -5970,7 +5970,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-waspaef"></a>
-### `WASPAEF` — Wasserstein Spatial Efficiency
+### `WASPAEF`: Wasserstein Spatial Efficiency
 
 - Registered method: `wasserstein_spatial_efficiency`
 - Category: efficiency and environmental evaluation
@@ -6004,8 +6004,8 @@ No public parameters.
 
 - Canonical or reference definition: WASPAEF combines the Pearson correlation, the ratio of standard deviations (model over reference) and a Wasserstein distance of order 2 between the series centred and scaled to unit variance, plus the mean gap in observation SD units.
 - References:
-  - [Comparison of indicators to evaluate the performance of climate models](https://doi.org/10.1002/joc.8619) — Gomez, Barboza, Hidalgo and Alfaro (2024), primary. Supports: International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4 define the score and the Wasserstein distance of order p.
-  - [Modified Spatial Efficiency (MSPAEF)](https://doi.org/10.5194/gmd-19-345-2026) — Karpasitis, Hadjinicolaou and Zittis (2026), authoritative. Supports: Geoscientific Model Development 19:345-367 calls the score WSPAEF; its text computes phi on unscaled values and its code uses 1 - 1/std_ratio and a scipy order-1 Wasserstein distance on 100-bin histograms of the raw values.
+  - [Comparison of indicators to evaluate the performance of climate models](https://doi.org/10.1002/joc.8619), Gomez, Barboza, Hidalgo and Alfaro (2024), primary. Supports: International Journal of Climatology 44(13):4907-4924, Sect. 2.1.3-2.1.4 define the score and the Wasserstein distance of order p.
+  - [Modified Spatial Efficiency (MSPAEF)](https://doi.org/10.5194/gmd-19-345-2026), Karpasitis, Hadjinicolaou and Zittis (2026), authoritative. Supports: Geoscientific Model Development 19:345-367 calls the score WSPAEF; its text computes phi on unscaled values and its code uses 1 - 1/std_ratio and a scipy order-1 Wasserstein distance on 100-bin histograms of the raw values.
 - Known variants:
   - The paper prints the distance as an unsorted sum without 1/n; this library sorts each series and averages (the empirical-distribution form).
   - The paper's scaling to unit variance is read here as centring and scaling each series to SD 1 with the mean gap added in observation SD units; this reproduces Gomez et al. Fig. 4 (docs/spatial-behaviour.md), and the paper's text does not state the centring.
@@ -6038,7 +6038,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-ine"></a>
-### `INE` — Information and Noise Error
+### `INE`: Information and Noise Error
 
 - Registered method: `information_noise`
 - Category: diagnostic and decomposition
@@ -6079,7 +6079,7 @@ No public parameters.
 
 - Canonical or reference definition: Bonavita and Geer (2026) split the error vector along the observed anomaly (information error) and at right angles to it (noise error), so that total^2 = IE^2 + NE^2. FI = p/a_t^2 is the signed square root of the FI of Feng et al. (2024).
 - References:
-  - [Forecast verification using information and noise](https://doi.org/10.1002/qj.70109) — Bonavita and Geer (2026), primary. Supports: Eq. 1-15 (RMSE form) and Appendix A (mean-subtracted form, ECMWF practice), Appendix B (edge cases of FI and IE).
+  - [Forecast verification using information and noise](https://doi.org/10.1002/qj.70109), Bonavita and Geer (2026), primary. Supports: Eq. 1-15 (RMSE form) and Appendix A (mean-subtracted form, ECMWF practice), Appendix B (edge cases of FI and IE).
 - Known variants:
   - Feng et al. (2024) define FI as the square of the FI used here and the forecast noise FN = r.r / a_t^2, which differs from NE.
   - Bonavita and Geer apply area weights (Eq. A1-A12); weights=None gives equal weights. A flattened 2-D field gives one pooled score, not the average of per-forecast scores of Eq. A13-A18.
@@ -6106,7 +6106,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-eventscores"></a>
-### `EventScores` — Event Scores
+### `EventScores`: Event Scores
 
 - Registered method: `event_scores`
 - Category: diagnostic and decomposition
@@ -6145,11 +6145,11 @@ No public parameters.
 
 - Canonical or reference definition: Scores of the 2x2 contingency table of a deterministic binary forecast, as defined in Hogan and Mason (2012). PSS is Peirce (1884), ETS is Gilbert (1884), HSS is Heidke (1926), SEDI is Ferro and Stephenson (2011).
 - References:
-  - [Deterministic forecasts of binary events](https://doi.org/10.1002/9781119960003.ch3) — Hogan and Mason (2012), primary. Supports: Definitions of FBI, POD, FAR, POFD, CSI, ETS, HSS and PSS.
-  - [Extremal dependence indices: improved verification measures for deterministic forecasts of rare binary events](https://doi.org/10.1175/WAF-D-10-05030.1) — Ferro and Stephenson (2011), primary. Supports: SEDI.
-  - [The numerical measure of the success of predictions](https://doi.org/10.1126/science.ns-4.93.453.b) — Peirce (1884), primary. Supports: PSS.
-  - [Finley's tornado predictions](American Meteorological Journal 1(5):166-172) — Gilbert (1884), primary. Supports: ETS and CSI.
-  - [Berechnung des Erfolges und der Guete der Windstaerkevorhersagen im Sturmwarnungsdienst](https://doi.org/10.1080/20014422.1926.11881138) — Heidke (1926), primary. Supports: HSS.
+  - [Deterministic forecasts of binary events](https://doi.org/10.1002/9781119960003.ch3), Hogan and Mason (2012), primary. Supports: Definitions of FBI, POD, FAR, POFD, CSI, ETS, HSS and PSS.
+  - [Extremal dependence indices: improved verification measures for deterministic forecasts of rare binary events](https://doi.org/10.1175/WAF-D-10-05030.1), Ferro and Stephenson (2011), primary. Supports: SEDI.
+  - [The numerical measure of the success of predictions](https://doi.org/10.1126/science.ns-4.93.453.b), Peirce (1884), primary. Supports: PSS.
+  - [Finley's tornado predictions](American Meteorological Journal 1(5):166-172), Gilbert (1884), primary. Supports: ETS and CSI.
+  - [Berechnung des Erfolges und der Guete der Windstaerkevorhersagen im Sturmwarnungsdienst](https://doi.org/10.1080/20014422.1926.11881138), Heidke (1926), primary. Supports: HSS.
 - Known variants:
   - PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score.
   - HSS equals Cohen's kappa for a 2x2 table.
@@ -6173,7 +6173,7 @@ No public parameters.
   - Recommended future action: None.
 
 <a id="metric-pinballloss"></a>
-### `PinballLoss` — Pinball Loss
+### `PinballLoss`: Pinball Loss
 
 - Registered method: `pinball_loss`
 - Category: core error
@@ -6210,10 +6210,10 @@ No public parameters.
 
 - Canonical or reference definition: The mean check (pinball) loss at quantile level alpha. It is a nonnegative loss minimized at zero, and its expected value is minimized by the alpha-quantile of the observation distribution.
 - References:
-  - [Regression quantiles](https://doi.org/10.2307/1913643) — Koenker and Bassett (1978), primary. Supports: Origin of the check loss. Econometrica 46(1):33-50.
-  - [Strictly proper scoring rules, prediction, and estimation](https://doi.org/10.1198/016214506000001437) — Gneiting and Raftery (2007), primary. Supports: Sect. 6.1, Eq. (41) and Theorem 6 give the pinball loss for alpha in (0, 1).
-  - [Making and evaluating point forecasts](https://doi.org/10.1198/jasa.2011.r10138) — Gneiting (2011), primary. Supports: Theorem 9: the pinball loss is consistent for the alpha-quantile.
-  - [mean_pinball_loss](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_pinball_loss.html) — scikit-learn maintainers (unknown), authoritative. Supports: Cross-check implementation of the mean pinball loss (BSD-3-Clause).
+  - [Regression quantiles](https://doi.org/10.2307/1913643), Koenker and Bassett (1978), primary. Supports: Origin of the check loss. Econometrica 46(1):33-50.
+  - [Strictly proper scoring rules, prediction, and estimation](https://doi.org/10.1198/016214506000001437), Gneiting and Raftery (2007), primary. Supports: Sect. 6.1, Eq. (41) and Theorem 6 give the pinball loss for alpha in (0, 1).
+  - [Making and evaluating point forecasts](https://doi.org/10.1198/jasa.2011.r10138), Gneiting (2011), primary. Supports: Theorem 9: the pinball loss is consistent for the alpha-quantile.
+  - [mean_pinball_loss](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_pinball_loss.html), scikit-learn maintainers (unknown), authoritative. Supports: Cross-check implementation of the mean pinball loss (BSD-3-Clause).
 - Known variants:
   - Also called quantile loss, check loss and tick loss.
   - alpha = 0.5 gives MAE / 2.

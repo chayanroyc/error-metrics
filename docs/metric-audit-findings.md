@@ -1,10 +1,10 @@
-# Metric Audit Findings and Phase 2 Proposal
+# Metric Audit Findings
 
-This synthesis is generated from the 100 reviewed records in `audit/metrics.yaml`. It does not revise individual findings or approve runtime changes.
+This page is generated from the 100 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.
 
-## Review-priority summary
+## Review priority
 
-Priority is a synthesis triage: High covers possible defects, Medium covers definition variants and validation gaps, and Low covers documentation, tests, overlaps, and consistent results.
+Each finding type has one priority. High is a possible defect. Medium is a definition variant or a validation gap. Low is a documentation gap, a test gap, an overlap, or a consistent result.
 
 | Priority | Findings |
 | --- | ---: |
@@ -12,14 +12,14 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 | Medium | 21 |
 | Low | 78 |
 
-## Evidence-backed possible defects
+## Possible defects
 
-| Metric record | Evidence | Impact | Reviewed future action |
+| Metric record | Evidence | Impact | Recommended action |
 | --- | --- | --- | --- |
 
 ## Definition variants
 
-| Metric record | Evidence | Impact | Reviewed future action |
+| Metric record | Evidence | Impact | Recommended action |
 | --- | --- | --- | --- |
 | [ `KendallTau` ](metric-audit.md#metric-kendalltau) | Runtime uses SciPy's default tau-b. The docstring names tau-b, describes its tie-adjusted pair count, and says it equals tau-a, (concordant - discordant) / total pairs, when there are no ties. | Results with ties differ from the untied tau-a formula even though tau-b is a standard variant. The docstring says so. | None. Both forms are documented in the 0.2.0 docstring. |
 | [ `EV` ](metric-audit.md#metric-ev) | The package's shared safe division maps all constant-target denominators to NaN. The raw formula is already NaN for zero residual variance (perfect or constant-offset predictions), but is negative infinity for positive residual variance; some APIs instead force finite scores. The docstring states that the result is NaN when the observations are constant and that some libraries return a finite score. | The implementation collapses raw negative-infinity varying-prediction cases into NaN, while raw 0/0 cases return NaN except exact agreement, which returns 1 by rule. | None. Both forms are documented in the 0.2.0 docstring. |
@@ -45,32 +45,32 @@ Priority is a synthesis triage: High covers possible defects, Medium covers defi
 
 ## Validation gaps
 
-| Metric record | Evidence | Impact | Reviewed future action |
+| Metric record | Evidence | Impact | Recommended action |
 | --- | --- | --- | --- |
 
 ## Duplicate and overlap groups
 
-| Metric record | Evidence | Impact | Reviewed future action |
+| Metric record | Evidence | Impact | Recommended action |
 | --- | --- | --- | --- |
 | [ `EC` ](metric-audit.md#metric-ec) | EC, NSE and SS share one engine and return identical values. The EC, NSE and SS docstrings each name the shared engine. | Three identities return the same number. | None. The overlap is documented in the 0.2.0 docstrings. |
 | [ `NMBF` ](metric-audit.md#metric-nmbf) | For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. The NMBF docstring gives the formula, the sign rule and the NaN domain. It calls NMBF a symmetric bias factor but does not name MBF. | NMBF and MBF carry related information with different symmetry and domain handling. | None. Documented in the 0.2.0 docstring. |
 
 ## Test gaps
 
-| Metric record | Evidence | Impact | Reviewed future action |
+| Metric record | Evidence | Impact | Recommended action |
 | --- | --- | --- | --- |
 
 ## Documentation gaps
 
-| Metric record | Evidence | Impact | Reviewed future action |
+| Metric record | Evidence | Impact | Recommended action |
 | --- | --- | --- | --- |
 
-## Non-binding Phase 2 proposal
+## Open work by tier
 
-Every proposal below requires separate approval. Ordering reflects scientific risk first, then compatibility impact and implementation dependency; it is not authorization to change behavior.
+Each item needs a separate decision before any behaviour changes. The tiers run from highest scientific risk to lowest, then by compatibility impact and dependency.
 
-| Tier | Proposal | Scientific risk | Compatibility impact | Dependency | Approval |
+| Tier | Item | Scientific risk | Compatibility impact | Dependency | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | No open possible defects remain; `FB` is recorded as a definition variant (Yu et al. 2006 versus Chang and Hanna 2004). | High if one is found: possible formula, sign, domain, or ideal-value defects. | High: values, ranges, exceptions, names, or parameter behavior may change. | Scientific decision and migration policy before code. | Separate approval required |
-| 2 | Done for the validation gaps: since 0.2.0 each metric returns the same value for data outside its domain and adds a `MetricWarning` (user decision 2026-11-28). Values are unchanged. | Low: values are unchanged and only warnings are new. | Low: callers that turn warnings into errors see new errors. | None. | Done |
-| 3 | Done in the 0.2.0 docstrings for most metrics: standard variants and units, tuple/component order, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF`, and `NSE`/`SS`. Still open: the findings that stay as documentation gaps or variants (for example `KSI` and the `MBF`/`NMBF` cross-reference). Keep the characterization coverage. | Low when documentation-only; higher if aliases are deprecated. | Low for documentation and tests; potentially high for registry cleanup. | Can start after Tier 1 naming decisions; registry changes remain separate. | Separate approval required |
+| 1 | No possible defect is open. `FB` is a definition variant (Yu et al. 2006 and Chang and Hanna 2004 define it differently). | High if a defect is found: formula, sign, domain, or ideal value. | High: values, ranges, exceptions, names, or parameters can change. | A decision on the correct definition, and a migration plan. | Needs a decision |
+| 2 | Done for the validation gaps. Since 0.2.0, a metric given data outside its domain returns the formula's value and adds a `MetricWarning`. | Low: values are unchanged and only the warning is new. | Low: code that turns warnings into errors sees new errors. | None. | Done |
+| 3 | Mostly done in the 0.2.0 docstrings: standard variants and units, the order of tuple components, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF` and `NSE`/`SS`. Open: the definition variants and overlaps, for example `KSI` and the `MBF`/`NMBF` cross-reference. The characterization tests stay. | Low for documentation. Higher if an alias is deprecated. | Low for documentation and tests. Possibly high for a registry cleanup. | Naming decisions from Tier 1. Registry changes are a separate item. | Needs a decision for registry changes |

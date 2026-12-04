@@ -10,6 +10,7 @@ import pytest
 from error_metrics import ErrorMetrics, MetricRegistry, ranking
 from error_metrics import core
 from _metric_probe_kwargs import ARGUMENT_VALUES, required_kwargs
+from _registry_helpers import EXEMPT
 from error_metrics.core import (
     _BEST_THEN_COUNT, _BEST_VALUES, _BEST_ZEROS_PER_BIN, _DOMAIN_NOTES, _EXEMPT_TUPLE_LENGTHS, NO_IDEAL,
     REQUIRED_PARAMS, _MetricFacts, _spec, _validate_facts)
@@ -20,7 +21,6 @@ INVENTORY = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
 _SPEC = importlib.util.spec_from_file_location("audit_metrics", ROOT / "scripts" / "audit_metrics.py")
 AUDIT = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(AUDIT)
-EXEMPT = {a for a, f in MetricRegistry._facts.items() if f.best is NO_IDEAL}
 TUPLE_METRICS = sorted(k for k, v in _BEST_VALUES.items() if isinstance(v, tuple))
 
 
@@ -133,7 +133,8 @@ FACTS = MetricRegistry._facts
 
 def test_every_registered_metric_has_facts_and_exempt_set_is_the_documented_one():
     assert set(FACTS) == set(MetricRegistry.get_all_metrics())
-    assert EXEMPT == {"IQR", "STD", "MEAN", "MEDIAN", "Gini"}
+    no_ideal_in_audit = {a for a, r in INVENTORY.items() if r["output"]["ideal_value"] == "No fixed ideal"}
+    assert EXEMPT and EXEMPT == no_ideal_in_audit
 
 
 def test_views_round_trip_from_the_facts():

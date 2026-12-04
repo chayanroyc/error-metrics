@@ -15,11 +15,10 @@ import pytest
 import error_metrics.core as core
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 from _metric_probe_kwargs import required_kwargs
-from error_metrics.core import NO_IDEAL, _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
+from _registry_helpers import EXEMPT
+from error_metrics.core import _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
 
 ROOT = Path(__file__).resolve().parents[1]
-# Metrics with no fixed ideal, as declared on the registry.
-EXEMPT = {a for a, f in MetricRegistry._facts.items() if f.best is NO_IDEAL}
 # Metrics whose formula is itself undefined for a perfect varying forecast.
 UNDEFINED_ON_PERFECT_VARYING = {"TS", "EventScores"}  # EventScores: SEDI is NaN when b = c = 0
 

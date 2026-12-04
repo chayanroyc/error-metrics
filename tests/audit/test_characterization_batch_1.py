@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricWarning
+from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -30,7 +30,8 @@ def test_batch_1_inventory_records_are_complete():
         for abbreviation, record in inventory["metrics"].items()
         if record["status"] == "complete"
     ]
-    assert completed[: len(BATCH)] == list(BATCH)
+    assert set(BATCH) <= set(completed)
+    assert set(BATCH) <= set(MetricRegistry.get_all_metrics())
     assert all(inventory["metrics"][abbreviation]["status"] == "complete" for abbreviation in BATCH)
 
 

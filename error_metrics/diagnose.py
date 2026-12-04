@@ -33,6 +33,7 @@ from typing import Any, Mapping, Optional, Tuple
 
 import numpy as np
 
+from ._checks import is_real_number, to_float as _to_float
 from .core import MetricWarning
 from .ranking import _freeze, _pct
 
@@ -128,8 +129,10 @@ def _parse_time_step(time_step) -> Optional[Tuple[float, str]]:
         return None
     if isinstance(time_step, bool):
         raise ValueError("time_step must be a positive number or a string such as '1 h'.")
-    if isinstance(time_step, numbers.Real):
-        value, unit = float(time_step), ""
+    if is_real_number(time_step):
+        value, unit = _to_float(time_step), ""
+        if value is None:
+            raise ValueError("time_step must be positive and finite.")
     elif isinstance(time_step, str):
         m = re.fullmatch(r"\s*([0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?)\s*([^0-9\s].*?)?\s*", time_step)
         if m is None:

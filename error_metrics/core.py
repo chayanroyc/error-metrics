@@ -55,6 +55,7 @@ from types import MappingProxyType
 import warnings
 from scipy.spatial.distance import pdist, squareform
 
+from ._checks import is_real_number as _is_real_number, to_float as _to_float
 from ._pairs import cut_by_mask as _cut_by_mask, finite_mask as _finite_mask
 from ._taxonomy import TAXONOMY as _TAXONOMY
 
@@ -3100,8 +3101,11 @@ class ErrorMetrics:
         _reject_complex(p, "p")
         if p is None or isinstance(p, str) or not np.isscalar(p):
             raise _ArgumentError("p must be a positive number")
-        if isinstance(p, (bool, np.bool_)) or not np.isfinite(p) or p <= 0:
+        as_float = _to_float(p) if _is_real_number(p) else None
+        if as_float is None or not np.isfinite(as_float) or as_float <= 0:
             raise _ArgumentError("p must be finite and > 0")
+        if not isinstance(p, (int, float, np.number)):
+            p = as_float  # Decimal, Fraction; NumPy and plain numbers keep their own type
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
         lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
@@ -3196,13 +3200,9 @@ class ErrorMetrics:
     def _a_index_tolerance(self, tolerance) -> float:
         _reject_complex(tolerance, "tolerance")
         message = "tolerance must be a finite number with 0 < tolerance < 1"
-        if isinstance(tolerance, (bool, np.bool_)) \
-                or not isinstance(tolerance, (numbers.Real, decimal.Decimal)):
+        value = _to_float(tolerance) if _is_real_number(tolerance) else None
+        if value is None:
             raise _ArgumentError(message)
-        try:
-            value = float(tolerance)
-        except (TypeError, ValueError, OverflowError):
-            raise _ArgumentError(message) from None
         if not np.isfinite(value) or not 0 < value < 1:
             raise _ArgumentError(message)
         return value
@@ -3569,13 +3569,9 @@ class ErrorMetrics:
         if prominence is not None:
             _reject_complex(prominence, "prominence")
             message = "prominence must be None or a finite number >= 0"
-            if isinstance(prominence, (bool, np.bool_)) \
-                    or not isinstance(prominence, (numbers.Real, decimal.Decimal)):
+            prominence = _to_float(prominence) if _is_real_number(prominence) else None
+            if prominence is None:
                 raise _ArgumentError(message)
-            try:
-                prominence = float(prominence)
-            except (TypeError, ValueError, OverflowError):
-                raise _ArgumentError(message) from None
             if not np.isfinite(prominence) or prominence < 0:
                 raise _ArgumentError(message)
         if self._n_dropped:
@@ -3936,13 +3932,9 @@ class ErrorMetrics:
         if alpha is None:
             raise _ArgumentError(message + "; None is not accepted.")
         _reject_complex(alpha, "alpha")
-        if isinstance(alpha, (bool, np.bool_)) \
-                or not isinstance(alpha, (numbers.Real, decimal.Decimal)):
+        value = _to_float(alpha) if _is_real_number(alpha) else None
+        if value is None:
             raise _ArgumentError(message)
-        try:
-            value = float(alpha)
-        except (TypeError, ValueError, OverflowError):
-            raise _ArgumentError(message) from None
         if not np.isfinite(value) or not 0.0 < value < 1.0:
             raise _ArgumentError(message)
         return value
@@ -3954,13 +3946,9 @@ class ErrorMetrics:
         if threshold is None:
             raise _ArgumentError(message + "; None is not accepted.")
         _reject_complex(threshold, "threshold")
-        if isinstance(threshold, (bool, np.bool_)) \
-                or not isinstance(threshold, (numbers.Real, decimal.Decimal)):
+        value = _to_float(threshold) if _is_real_number(threshold) else None
+        if value is None:
             raise _ArgumentError(message)
-        try:
-            value = float(threshold)
-        except (TypeError, ValueError, OverflowError):
-            raise _ArgumentError(message) from None
         if not np.isfinite(value):
             raise _ArgumentError(message)
         if not isinstance(inclusive, (bool, np.bool_)):

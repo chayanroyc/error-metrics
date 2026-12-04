@@ -25,6 +25,7 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from scipy.stats import rankdata
 
+from ._checks import is_real_number, to_float as _to_float
 from ._pairs import cut_by_mask, finite_mask
 from .core import (
     ErrorMetrics,
@@ -409,8 +410,10 @@ class RankResult:
 # Validation helpers
 # ---------------------------------------------------------------------------
 
-def _is_number(x) -> bool:
-    return isinstance(x, (int, float, np.integer, np.floating)) and not isinstance(x, (bool, np.bool_))
+def _finite_float(x):
+    """x as a float when it is a real number with a finite float value, else None."""
+    value = _to_float(x) if is_real_number(x) else None
+    return value if value is not None and math.isfinite(value) else None
 
 
 def _check_options(method, normalization, nan_policy, stability, n_draws, p):
@@ -424,10 +427,19 @@ def _check_options(method, normalization, nan_policy, stability, n_draws, p):
             f"nan_policy must be one of {', '.join(map(repr, _NAN_POLICIES))}, got {nan_policy!r}.")
     if not isinstance(stability, (bool, np.bool_)):
         raise ValueError("stability must be True or False.")
-    if not _is_number(n_draws) or int(n_draws) != n_draws or n_draws < 1:
+    try:
+        n_float = _to_float(n_draws) if is_real_number(n_draws) else None
+        n_ok = (n_float is not None and np.isfinite(n_float)
+                and int(n_draws) == n_draws and n_draws >= 1)
+    except (TypeError, ValueError, OverflowError, ArithmeticError):
+        n_ok = False
+    if not n_ok:
         raise ValueError("n_draws must be an integer of at least 1.")
-    if not _is_number(p) or np.isnan(p) or p < 1:
+    p_float = _to_float(p) if is_real_number(p) else None
+    if p_float is None or math.isnan(p_float) or p_float < 1:
         raise ValueError("p must be a number of at least 1 (np.inf is allowed).")
+    # Decimal and Fraction become float; NumPy and plain numbers keep their own type.
+    return p if isinstance(p, (int, float, np.number)) else p_float
 
 
 def _split_name(name: str) -> Tuple[str, Optional[int]]:
@@ -504,9 +516,10 @@ def _check_weights(weights, metrics) -> np.ndarray:
     w = []
     for m in metrics:
         value = weights[m]
-        if not _is_number(value) or not np.isfinite(value) or value < 0:
+        number = _finite_float(value)
+        if number is None or number < 0:
             raise ValueError(f"The weight of {m!r} must be a finite number of 0 or more, got {value!r}.")
-        w.append(float(value))
+        w.append(number)
     w = np.asarray(w)
     if w.sum() <= 0:
         raise ValueError("The weights are all zero.")
@@ -518,12 +531,15 @@ def _check_ideals(ideals, metrics):
         return {}
     if not isinstance(ideals, dict):
         raise ValueError("ideals must be None or a dict {metric: perfect_value}.")
+    checked = {}
     for key, value in ideals.items():
         if key not in metrics:
             raise ValueError(f"ideals has a key {key!r} that is not in metrics.")
-        if not _is_number(value) or not np.isfinite(value):
+        number = _finite_float(value)
+        if number is None:
             raise ValueError(f"The ideal of {key!r} must be a finite number, got {value!r}.")
-    return dict(ideals)
+        checked[key] = number
+    return checked
 
 
 def _check_metric_list(metrics):
@@ -873,7 +889,7 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
     Raises:
         ValueError: any bad argument, fewer than 2 candidates or no metric left.
     """
-    _check_options(method, normalization, nan_policy, stability, n_draws, p)
+    p = _check_options(method, normalization, nan_policy, stability, n_draws, p)
     if not isinstance(scores, dict) or not all(isinstance(v, dict) for v in scores.values()):
         raise ValueError("scores must be a dict of {candidate: {metric: value}}.")
     if len(scores) < 2:
@@ -915,9 +931,12 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
             elif spec.index is not None and key != spec.name:
                 raise ValueError(f"{spec.name!r} names a component but candidate {c!r} has one number "
                                  f"for {spec.base!r}.")
-            if not _is_number(value):
+            if not is_real_number(value):
                 raise ValueError(f"The value of {spec.name!r} for candidate {c!r} is not a number: {value!r}.")
-            value = float(value)
+            as_float = _to_float(value)
+            if as_float is None:
+                raise ValueError(f"The value of {spec.name!r} for candidate {c!r} is not a number: {value!r}.")
+            value = as_float
             raw[i, j] = value
             if not np.isfinite(value):
                 reason[(i, j)] = "not finite"
@@ -1065,7 +1084,7 @@ def rank(observations, candidates, metrics, method="mean_rank", normalization="v
     Returns:
         RankResult.
     """
-    _check_options(method, normalization, nan_policy, stability, n_draws, p)
+    p = _check_options(method, normalization, nan_policy, stability, n_draws, p)
     if not isinstance(candidates, dict):
         raise ValueError("candidates must be a dict of {name: predictions}.")
     if len(candidates) < 2:

@@ -21,6 +21,7 @@
 
 ### Changed
 
+- `rank`, `rank_table` and `error_sources` now accept `Decimal` and `Fraction` numbers (weights, ideals, `p`, scores, `time_step`) like the metrics do. Results match the same numbers given as floats. A weight, ideal, `p` or `n_draws` that is NaN, too large for a float, a string or a bool raises `ValueError`; NaN scores still follow `nan_policy`.
 - Degenerate inputs no longer crash only when `bottleneck` is installed.
   Reductions now go through an internal shim that returns NumPy scalars
   (`np.float64`) in both cases. Previously, with bottleneck installed,

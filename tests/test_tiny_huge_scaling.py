@@ -32,10 +32,10 @@ def test_nse_and_decomposition_match_scale_one(scale):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         nse = em.nash_sutcliffe_efficiency()
-        parts = em.nse_decomposition()
+        components = em.nse_decomposition()
     assert nse == pytest.approx(base.nash_sutcliffe_efficiency(), rel=1e-12)
-    assert parts[0] == pytest.approx(nse, rel=1e-12)
-    assert parts == pytest.approx(base.nse_decomposition(), rel=1e-12)
+    assert components[0] == pytest.approx(nse, rel=1e-12)
+    assert components == pytest.approx(base.nse_decomposition(), rel=1e-12)
 
 
 @pytest.mark.parametrize("scale", [1e-170, 1e150, 1e300])

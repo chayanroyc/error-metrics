@@ -64,7 +64,7 @@ Each metric now computes its published formula. Example values are old -> new.
 
 - `PinballLoss` (`pinball_loss(alpha=None)`): mean pinball (quantile) loss, mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)). Under-prediction costs `alpha` per unit and over-prediction costs `1 - alpha`. `alpha` is required and must be a finite real number strictly between 0 and 1. `alpha = 0.5` gives `MAE / 2`, and `PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE`. Values agree with scikit-learn `mean_pinball_loss`. Sources: Koenker and Bassett (1978), doi 10.2307/1913643; Gneiting and Raftery (2007), doi 10.1198/016214506000001437; Gneiting (2011), doi 10.1198/jasa.2011.r10138.
 - `EventScores` (`event_scores(threshold=None, inclusive=True)`) and `contingency_table(threshold, inclusive=True)`: binary event scores from a 2x2 table of hits (a), false alarms (b), misses (c) and correct negatives (d). An event is a value >= `threshold` (> when `inclusive=False`) in both series, after non-finite pairs are dropped. `threshold` is required.
-  - `event_scores` returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI). Only the parts with a zero denominator are NaN. SEDI is also NaN when the hit rate or the false alarm rate is 0 or 1.
+  - `event_scores` returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI). Only the components with a zero denominator are NaN. SEDI is also NaN when the hit rate or the false alarm rate is 0 or 1.
   - `contingency_table` returns (a, b, c, d) as ints and is not registered.
   - PSS is not the library's `TSS` (Taylor Skill Score).
   - In `rank`, `FBI` is scored by |FBI - 1|, because FBI is 0 when no event is predicted.
@@ -73,7 +73,7 @@ Each metric now computes its published formula. Example values are old -> new.
   - `weights` is None (equal weights) or an array of non-negative point weights such as cos(latitude). It is given for the original inputs and cut to the kept pairs. Every mean becomes a weighted mean (Eq. A1-A12).
   - `climatology` is None, a number or an array. An array is given for the original inputs and cut to the kept pairs after non-finite pairs are dropped.
   - `subtract_mean=False` gives the uncentred form and needs a climatology. With no climatology, FI is the least-squares slope of the predictions on the observations.
-  - IE^2 equals the `amplitude` part of `error_sources`. NE^2 equals its `nonlinearity` plus `random` parts at lag 0.
+  - IE^2 equals the `amplitude` component of `error_sources`. NE^2 equals its `nonlinearity` plus `random` components at lag 0.
   - In `rank`, an array climatology or weights is cut to the pairs kept for all candidates, and the activity ratio is ranked as a ratio.
 - `WASPAEF` (`wasserstein_spatial_efficiency()`): Wasserstein Spatial Efficiency, a distance (0 is best) from the Pearson correlation, the SD ratio and an order-2 Wasserstein term between the two series, each centred and scaled to SD 1, plus the mean gap in units of the observation SD. It returns (WASPAEF, r, c, phi). Source: Gómez, Barboza, Hidalgo and Alfaro (2024), Sect. 2.1.3-2.1.4.
   - The library sorts each series and averages the squared differences. The paper prints an unsorted sum without 1/n.
@@ -84,10 +84,10 @@ Each metric now computes its published formula. Example values are old -> new.
 - `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in [1 - tolerance, 1 + tolerance]. The tolerance must satisfy 0 < tolerance < 1. `A20` is `AIndex` with tolerance 0.20. Obs 100, pred 85: ratio 1.176, a hit for `AIndex` and `A20`, a miss for `A10`.
 - Error decompositions:
   - `BVdecomposition` (`bias_variance_decomposition()`): MSE split into squared bias and error variance. Returns (MSE, Bias^2, Var(e)). Hodson, Over and Foks (2021), eq 13.
-  - `BDSdecomposition` (`bias_distribution_sequence_decomposition()`): MSE split into squared bias, a distribution part (wrong values) and a sequence part (wrong order). Returns (MSE, Bias^2, Distribution, Sequence). Hodson et al. (2021), eq 23-31.
+  - `BDSdecomposition` (`bias_distribution_sequence_decomposition()`): MSE split into squared bias, a distribution component (wrong values) and a sequence component (wrong order). Returns (MSE, Bias^2, Distribution, Sequence). Hodson et al. (2021), eq 23-31.
   - `QuantileDecomposition` (`quantile_decomposition(n_bins=4)`): MSE split by observation quantile bins. Returns (MSE, share_1, ..., share_k). Hodson et al. (2021), eq 32-35.
-  - `MAEdecomposition` (`mae_decomposition()`): MAE shared among bias, proportionality and unsystematic parts. Returns (MAE, MAE_b, MAE_p, MAE_u). Robeson and Willmott (2023), eq 8-17.
-  - `MSEsystematic` (`mse_systematic_unsystematic()`): MSE split into systematic and unsystematic parts from the OLS fit of predictions on observations. Returns (MSE, MSE_s, MSE_u). Willmott (1981); Robeson and Willmott (2023), eq 4-6.
+  - `MAEdecomposition` (`mae_decomposition()`): MAE shared among bias, proportionality and unsystematic components. Returns (MAE, MAE_b, MAE_p, MAE_u). Robeson and Willmott (2023), eq 8-17.
+  - `MSEsystematic` (`mse_systematic_unsystematic()`): MSE split into systematic and unsystematic components from the OLS fit of predictions on observations. Returns (MSE, MSE_s, MSE_u). Willmott (1981); Robeson and Willmott (2023), eq 4-6.
   - `KSdecomposition` (`kobayashi_salam_decomposition()`): MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD. Returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). Kobayashi and Salam (2000), eq 13-24.
   - `NSEdecomposition` (`nse_decomposition()`): skill score against the observation mean (NSE) as correlation strength minus conditional bias minus unconditional bias. Returns (SS, A, B, C). Murphy (1988), eq 11-12.
 
@@ -95,9 +95,9 @@ Each metric now computes its published formula. Example values are old -> new.
 
 - `rank`, `rank_table` and `RankResult` (`error_metrics/ranking.py`): rank candidate predictions on several metrics. Each metric value becomes its distance from the perfect value. Ratio metrics such as `GMB`, `MBF` and the SD and mean ratios inside `KGE` use `|ln value|`. Then `"mean_rank"` (default), `"topsis"` (Hwang and Yoon 1981) or `"distance_to_perfect"` (weighted L-p distance) combine the distances. Options: weights, three normalizations, NaN policies, tuple components by index (`"KGE[2]"`), custom perfect values (`ideals`), an always-on dominance check, and an opt-in `stability=True` report (weight sweep or random weights, method agreement, leave-one-metric-out, leave-one-candidate-out). Ranking over repeats is not included. See `docs/ranking.md`.
 - `RankResult.rank_grid()` and `plot_ranks(result, ax=None, cmap="Blues_r", annotate=True)`: a grid of each candidate's rank on every metric and under mean rank, TOPSIS and distance to perfect, and a heatmap of it (idea from Figure 8 of Gómez et al. 2024, doi 10.1002/joc.8619). `RankResult.method_ranks` holds the full overall ranks of all three methods on every result. matplotlib is optional (`pip install "error-metrics[plot]"`).
-- `error_sources(observations, predictions, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None)` and `ErrorSourcesResult` (`error_metrics/diagnose.py`): splits the MSE of one prediction series into timing (displacement), bias, amplitude, non-linearity and random parts that add up to it. The result has a plain-language printout, the MSE-versus-lag curve, a shape note and an RMSE/MAE outlier indicator. It is not a registered metric. See `docs/error-sources.md` and `experiments/error_sources/`.
+- `error_sources(observations, predictions, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None)` and `ErrorSourcesResult` (`error_metrics/diagnose.py`): splits the MSE of one prediction series into timing (displacement), bias, amplitude, non-linearity and random components that add up to it. The result has a plain-language printout, the MSE-versus-lag curve, a shape note and an RMSE/MAE outlier indicator. It is not a registered metric. See `docs/error-sources.md` and `experiments/error_sources/`.
   - Timing follows Ebert and McBride (2000), Sect. 2.3. The lag is chosen on the mean-removed MSE. The lag is used only if it cuts that MSE by 5% and its 90% moving-block-bootstrap range (Künsch 1989) excludes 0. A best shift at the search edge is reported (`lag_at_edge`, `best_lag`) and not used.
-  - Amplitude follows Hoffman et al. (1995). Bias plus amplitude and the linear residual equal the two parts of `MSEsystematic` (Willmott 1981).
+  - Amplitude follows Hoffman et al. (1995). Bias plus amplitude and the linear residual equal the two components of `MSEsystematic` (Willmott 1981).
   - The non-linearity step (a cross-validated isotonic curve against a straight line) and the outlier indicator are this library's own methods.
   - Validation: 119 of 120 checks pass on 60-day synthetic hourly series.
 - `CORE_SET = ("KGEdp", "KendallTau")`: a default starting pair chosen by a known-truth simulation experiment (`experiments/metric_selection/`, `docs/metric-selection.md`). The result is partial. The page lists what the set does not recover.
@@ -144,7 +144,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - `PHI` and `SUSE` accept NumPy integers for `n_bins`, as `MASE` already does for `m`. `phi(n_bins=np.int64(10))` raised `ValueError` before.
 - `NSE` (with `EC`, `SS` and `NNSE`), `NSEdecomposition` and `KSdecomposition` scale both series by the largest absolute value first, so tiny or huge values no longer give NaN or an all-zero result. Pred 1, 2, 4 and obs 1, 2, 3 times 1e-170: `NSE` NaN -> 0.5, and `KSdecomposition` all zeros -> shares as at scale 1.
   - When the true `NSE` is below about -1e308 (observations that vary far less than the errors), the warning says so instead of "divides by 0 or overflows".
-  - `KSdecomposition` returns NaN with a warning for each squared-unit part that still overflows or underflows to 0 when the scale is undone.
+  - `KSdecomposition` returns NaN with a warning for each squared-unit component that still overflows or underflows to 0 when the scale is undone.
 - `statsmodels` is no longer a dependency. `KSI`, `OVER` and `CPI` compute the empirical CDF with NumPy, using the same arithmetic as the statsmodels `ECDF`. An old-versus-new check of all 90 metrics on 1019 inputs found no difference in any value or warning.
 
 ### Fixed

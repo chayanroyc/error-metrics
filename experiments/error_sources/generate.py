@@ -11,7 +11,7 @@ import numpy as np
 N_HOURLY = 24 * 60  # 60 days
 MAX_LAG = 8
 N_SEEDS = 20
-PARTS = ("displacement", "bias", "amplitude", "nonlinearity", "random")
+COMPONENTS = ("displacement", "bias", "amplitude", "nonlinearity", "random")
 
 
 def diurnal_phase_of(seed: int) -> float:
@@ -21,7 +21,7 @@ def diurnal_phase_of(seed: int) -> float:
 
 def make_observations(seed: int, n: int = N_HOURLY, diurnal_phase=None) -> np.ndarray:
     """Hourly series. ``diurnal_phase`` overrides the random diurnal phase (the draw is still made,
-    so the synoptic and AR(1) parts depend on ``seed`` only)."""
+    so the synoptic and AR(1) components depend on ``seed`` only)."""
     rng = np.random.default_rng(seed)
     t = np.arange(n)
     phase = rng.uniform(0, 2 * np.pi)
@@ -68,7 +68,7 @@ def t_noise(rng, n, scale, df=2.5):
     return scale * rng.standard_t(df, n)
 
 
-# Each case: kind, expected parts, injected lag (or None), build(o, rng, sd) -> predictions, extras.
+# Each case: kind, expected components, injected lag (or None), build(o, rng, sd) -> predictions, extras.
 def _cases():
     cases = {}
 
@@ -121,7 +121,7 @@ def _cases():
     add("trap_lag_changes_sign", "trap", ["displacement"], lag_flip, trap="lag_flip")
     # unrelated predictions
     # Unrelated smooth predictions: same diurnal cycle as the observations (same phase and amplitude);
-    # synoptic and AR(1) parts are independent draws.
+    # synoptic and AR(1) components are independent draws.
     add("trap_unrelated_smooth", "trap", [], lambda o, r, s, seed: make_observations(
         int(r.integers(1, 10**9)), o.size, diurnal_phase=diurnal_phase_of(seed)), trap="unrelated", needs_seed=True)
     # Same cycle in a random phase: a diurnal phase error of up to 12 h.

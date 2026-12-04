@@ -101,7 +101,7 @@ Find the question that matches your goal. Then check the third column against yo
 | Does the model get the direction of change or the time of peaks right? | `PCD`, `PeakTiming` | `PCD` counts only whether each step goes up or down, not by how much. `PeakTiming` measures only the time offset at observed peaks. Its defaults, a window of 3 steps and at least 100 steps between peaks, come from daily streamflow. Both need values in time order. |
 | Do I catch the events above a threshold? | `EventScores` | `threshold` is required. An event is a value at or above the threshold. The result is a tuple of nine scores. A score is `NaN` when its denominator is zero, for example `POD` when the observations hold no event. |
 | Is my quantile forecast good? | `PinballLoss` | `alpha` is required and must be strictly between 0 and 1. Lower is better. With `alpha=0.5`, the loss is `MAE / 2`. |
-| Where does the error come from (timing, bias, amplitude)? | `error_sources`, `INE` | `error_sources` is a function. It splits the mean squared error of one series into five parts. See [Where does the error come from?](#where-does-the-error-come-from). `INE` splits the error into an information error along the observed anomaly and a noise error at right angles to it. It is undefined when the observed anomaly is 0 or negligible. |
+| Where does the error come from (timing, bias, amplitude)? | `error_sources`, `INE` | `error_sources` is a function. It splits the mean squared error of one series into five components. See [Where does the error come from?](#where-does-the-error-come-from). `INE` splits the error into an information error along the observed anomaly and a noise error at right angles to it. It is undefined when the observed anomaly is 0 or negligible. |
 | Which of several models is best? | `rank` | `rank` is a function. It needs at least 2 candidates. See [Ranking candidates](#ranking-candidates). |
 
 ### Check your data first
@@ -431,7 +431,7 @@ The `method` argument takes `"mean_rank"` (default), `"topsis"`, or `"distance_t
 
 ## Where does the error come from?
 
-`error_sources` splits the mean squared error (MSE) of one prediction series into five parts that add up to the MSE. The parts are timing, bias, amplitude, non-linearity, and random. It also reports whether a few large errors dominate. To test for a time shift, give `max_lag`, the largest shift to test in time steps. For data without a time order, leave `max_lag` out.
+`error_sources` splits the mean squared error (MSE) of one prediction series into five components that add up to the MSE. The components are timing, bias, amplitude, non-linearity, and random. It also reports whether a few large errors dominate. To test for a time shift, give `max_lag`, the largest shift to test in time steps. For data without a time order, leave `max_lag` out.
 
 The example builds 60 days of hourly values with a daily cycle, similar to surface ozone in ppb. The model is 2 hours late, varies 20 percent too little, and has random noise.
 
@@ -453,24 +453,24 @@ ErrorSourcesResult(MSE 42.7 in squared data units, 1428 points)
   amplitude:     slope 0.80 (model too flat, varies too little); 11%
   non-linearity: 0%
   random:        9%
-  outliers:      RMSE/MAE 1.25 (normal noise gives 1.25): errors look like ordinary noise (indicator, not part of the sum)
+  outliers:      RMSE/MAE 1.25 (normal noise gives 1.25): errors look like ordinary noise (indicator, not a component of the sum)
   3 note(s): see .notes
 ```
 
-To read the printout, note that each part line ends with its share of the MSE. The shares are rounded to whole percent, so their sum can be 99 or 101 percent.
+To read the printout, note that each component line ends with its share of the MSE. The shares are rounded to whole percent, so their sum can be 99 or 101 percent.
 
 - `timing` gives the shift that fits best. Here the model is 2 hours late, and shifting it back by 2 hours removes 72 percent of the MSE. The bootstrap range shows how sure the shift is. If the range includes 0, the line says "can't tell if there is a timing shift", and the split uses no shift.
 - `bias` is the mean prediction minus the mean observation, after the shift. Here the model is 1.94 ppb too low on average.
 - `amplitude` is the slope of a straight line fitted to the predictions against the observations. A slope of 0.80 means that when the observations rise by 10 ppb, the predictions rise by 8 ppb.
-- `non-linearity` is the part that a curve explains better than a straight line. The model is linear here, so the part is 0 percent. `random` is the rest.
-- `outliers` compares the RMSE with the MAE of the error that is left. For normally distributed errors this ratio is 1.25. A larger ratio means that a few large errors dominate. This line is not part of the sum.
+- `non-linearity` is the component that a curve explains better than a straight line. The model is linear here, so the component is 0 percent. `random` is the rest.
+- `outliers` compares the RMSE with the MAE of the error that is left. For normally distributed errors this ratio is 1.25. A larger ratio means that a few large errors dominate. This line is not a component of the sum.
 - The first and last 6 points serve only as partners for the shifted series, so 1428 of the 1440 points remain.
 
 `error_sources` assumes equal time steps and observations that are much more accurate than the model. The options `n_boot` (default 500), `block_length`, and `seed` control the bootstrap, and `n_boot=0` skips it. The timing, bias, and amplitude steps follow published methods. The non-linearity step and the outlier line have no published method. They are defined here. [docs/error-sources.md](docs/error-sources.md) gives the formulas, the rule for accepting a shift, the sources, and the validation.
 
 ## Metric families
 
-The table groups the 100 metrics by what they measure. A decomposition splits one total error, such as the MSE, into parts that add up to it.
+The table groups the 100 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
 
 | Family | Relevant abbreviations |
 | --- | --- |
@@ -581,12 +581,12 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `PCD` | Prediction of Change in Direction | `prediction_of_change_in_direction` | Prediction of Change in Direction | [0, 1] | `1` |
 | `AIndex` | A-Index | `a_index` | Share of points with observation/prediction within 1 +/- tolerance (default 0.20, 0 < tolerance < 1) | [0, 1] | `1` |
 | `A20` | A20 Index | `a20_index` | A20 Index | [0, 1] | `1` |
-| `BVdecomposition` | Bias-Variance Decomposition | `bias_variance_decomposition` | MSE split into squared bias and error variance (Hodson et al. 2021); returns (MSE, Bias^2, Var(e)) | Each part [0, ∞) | `(0, 0, 0)` |
-| `BDSdecomposition` | Bias-Distribution-Sequence Decomposition | `bias_distribution_sequence_decomposition` | MSE split into bias, distribution and sequence parts (Hodson et al. 2021); returns (MSE, Bias^2, Distribution, Sequence) | Each part [0, ∞) | `(0, 0, 0, 0)` |
-| `QuantileDecomposition` | Quantile Decomposition | `quantile_decomposition` | MSE split by observation quantile bins (Hodson et al. 2021); integer `n_bins >= 1`, default 4; returns (MSE, share_1, ..., share_k) | Each part [0, ∞) | All zeros (length `n_bins + 1`) |
-| `MAEdecomposition` | MAE Decomposition | `mae_decomposition` | MAE shared among bias, proportionality and unsystematic parts (Robeson and Willmott 2023); returns (MAE, MAE_b, MAE_p, MAE_u) | Each part [0, ∞) | `(0, 0, 0, 0)` |
-| `MSEsystematic` | Systematic and Unsystematic MSE | `mse_systematic_unsystematic` | MSE split into systematic and unsystematic parts from the OLS fit of predictions on observations (Willmott 1981); returns (MSE, MSE_s, MSE_u) | Each part [0, ∞) | `(0, 0, 0)` |
-| `KSdecomposition` | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD (Kobayashi and Salam 2000); returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD) | Parts [0, ∞); shares [0, 1] | `(0, 0, 0, 0, 0, 0, 0)` |
+| `BVdecomposition` | Bias-Variance Decomposition | `bias_variance_decomposition` | MSE split into squared bias and error variance (Hodson et al. 2021); returns (MSE, Bias^2, Var(e)) | Each component [0, ∞) | `(0, 0, 0)` |
+| `BDSdecomposition` | Bias-Distribution-Sequence Decomposition | `bias_distribution_sequence_decomposition` | MSE split into bias, distribution and sequence components (Hodson et al. 2021); returns (MSE, Bias^2, Distribution, Sequence) | Each component [0, ∞) | `(0, 0, 0, 0)` |
+| `QuantileDecomposition` | Quantile Decomposition | `quantile_decomposition` | MSE split by observation quantile bins (Hodson et al. 2021); integer `n_bins >= 1`, default 4; returns (MSE, share_1, ..., share_k) | Each component [0, ∞) | All zeros (length `n_bins + 1`) |
+| `MAEdecomposition` | MAE Decomposition | `mae_decomposition` | MAE shared among bias, proportionality and unsystematic components (Robeson and Willmott 2023); returns (MAE, MAE_b, MAE_p, MAE_u) | Each component [0, ∞) | `(0, 0, 0, 0)` |
+| `MSEsystematic` | Systematic and Unsystematic MSE | `mse_systematic_unsystematic` | MSE split into systematic and unsystematic components from the OLS fit of predictions on observations (Willmott 1981); returns (MSE, MSE_s, MSE_u) | Each component [0, ∞) | `(0, 0, 0)` |
+| `KSdecomposition` | Kobayashi-Salam MSD Decomposition | `kobayashi_salam_decomposition` | MSD split into squared bias, squared difference of standard deviations and lack of correlation, plus each share of the MSD (Kobayashi and Salam 2000); returns (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD) | Components [0, ∞); shares [0, 1] | `(0, 0, 0, 0, 0, 0, 0)` |
 | `NSEdecomposition` | Murphy NSE Decomposition | `nse_decomposition` | Skill score against the observation mean (NSE) as correlation strength minus conditional bias minus unconditional bias (Murphy 1988); returns (SS, A, B, C) | SS (-∞, 1]; A [0, 1]; B, C [0, ∞) | `(1, 1, 0, 0)` |
 | `PeakTiming` | Peak Timing Error | `peak_timing` | Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021); integer `window >= 1` (default 3), integer `distance >= 1` (default 100), `prominence` None or >= 0; returns (mean abs offset, peaks used) | mean abs offset [0, window] | `0` and the peak count |
 | `MSPAEF` | Modified Spatial Efficiency | `modified_spatial_efficiency` | One minus a distance built from correlation, IQR-scaled RMSE, IQR-scaled mean bias and a symmetric standard deviation ratio term, for maps passed flattened (Karpasitis et al. 2026, Eq. 7-9); returns (MSPAEF, r, NRMSE, G, D) | MSPAEF (-∞, 1]; r [-1, 1]; NRMSE, G, D [0, ∞) | `(1, 1, 0, 0, 0)` |

@@ -9,9 +9,9 @@ This page is generated from the `taxonomy` object of each record in `audit/metri
   - `paired_point` forms point-by-point errors (section 4.2).
   - `paired_pattern` compares how the two series vary together over the whole series, such as correlation (section 4.3).
   - `sequential` uses time order.
-  - `mixed` combines parts with different coupling.
+  - `mixed` combines components with different coupling.
   - `univariate` reads one series and does not compare.
-- **aspect**: the part of the mismatch the metric measures. The values are accuracy, bias, spread, association, distribution shape, timing, composite (one score built from several parts), decomposed (a result returned in parts), and summary (a plain statistic of one series). Murphy (1988) and Gupta et al. (2009) discuss these aspects.
+- **aspect**: the part of the mismatch the metric measures. The values are accuracy, bias, spread, association, distribution shape, timing, composite (one score built from several components), decomposed (a result returned in components), and summary (a plain statistic of one series). Murphy (1988) and Gupta et al. (2009) discuss these aspects.
 - **error_form**: the form of the discrepancy. The values are signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, and moments (means, standard deviations and correlation). Botchkarev (2019) lists the point distances as D1 to D5. Bennett et al. (2013), Table 3, lists the hit rates.
 - **scaling**: what the error is divided by or compared with. The values are nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in `NSE`), a persistence baseline (a forecast that repeats the previous observation, as in `MASE`), and dimensionless by construction. Botchkarev (2019) lists the scalings as N1 to N5. Hyndman and Koehler (2006) define the baselines.
 - **scaling_order**: for a scaled metric, when the scaling happens.

@@ -161,7 +161,7 @@ TAXONOMY = {'A10': {'coupling': 'paired_point',
                        'output_shape': 'scalar'},
         'shares_engine_with': [],
         'note': 'Product R * WIA. mixed: R is paired_pattern, WIA is paired_point. error_form: '
-                'parts are moments (R) and squared (WIA), so no single form.'},
+                'components are moments (R) and squared (WIA), so no single form.'},
  'CPI': {'coupling': 'mixed',
          'aspect': 'composite',
          'error_form': 'not_applicable',
@@ -613,8 +613,8 @@ TAXONOMY = {'A10': {'coupling': 'paired_point',
                                     'units': 'mixed',
                                     'output_shape': 'tuple'},
                      'shares_engine_with': [],
-                     'note': 'First four parts add up; last three are shares. mixed: SB and SDSD '
-                             'use means and SDs only; LCS uses the paired covariance.'},
+                     'note': 'First four components add up; last three are shares. mixed: SB and '
+                             'SDSD use means and SDs only; LCS uses the paired covariance.'},
  'KendallTau': {'coupling': 'paired_pattern',
                 'aspect': 'association',
                 'error_form': 'rank',
@@ -786,8 +786,8 @@ TAXONOMY = {'A10': {'coupling': 'paired_point',
                                      'units': 'data',
                                      'output_shape': 'additive_tuple'},
                       'shares_engine_with': [],
-                      'note': 'mixed: bias part uses only the two means; proportionality and '
-                              'unsystematic parts use the paired OLS fit.'},
+                      'note': 'mixed: bias component uses only the two means; proportionality and '
+                              'unsystematic components use the paired OLS fit.'},
  'MAGE': {'coupling': 'paired_point',
           'aspect': 'accuracy',
           'error_form': 'absolute',
@@ -1095,7 +1095,7 @@ TAXONOMY = {'A10': {'coupling': 'paired_point',
                                   'units': 'squared_data',
                                   'output_shape': 'additive_tuple'},
                    'shares_engine_with': [],
-                   'note': 'mixed: OLS-fit parts combine mean and SD terms with the paired '
+                   'note': 'mixed: OLS-fit components combine mean and SD terms with the paired '
                            'covariance.'},
  'MSLE': {'coupling': 'paired_point',
           'aspect': 'accuracy',
@@ -1136,7 +1136,7 @@ TAXONOMY = {'A10': {'coupling': 'paired_point',
                            'output_shape': 'tuple'},
             'shares_engine_with': [],
             'note': 'Errors scaled by the obs IQR; the std term uses a symmetric ratio. mixed: '
-                    'correlation, error and spread parts.'},
+                    'correlation, error and spread components.'},
  'MedAE': {'coupling': 'paired_point',
            'aspect': 'accuracy',
            'error_form': 'absolute',
@@ -1622,8 +1622,8 @@ TAXONOMY = {'A10': {'coupling': 'paired_point',
                                      'units': 'mixed',
                                      'output_shape': 'tuple'},
                       'shares_engine_with': [],
-                      'note': 'Tuple mixes slope, intercept, MSE parts and percents. mixed: MLA '
-                              'uses means and SDs only; MLP uses the correlation. error_form: '
+                      'note': 'Tuple mixes slope, intercept, MSE components and percents. mixed: '
+                              'MLA uses means and SDs only; MLP uses the correlation. error_form: '
                               'splits MSE into MLA and MLP.'},
  'SPAEF': {'coupling': 'mixed',
            'aspect': 'composite',

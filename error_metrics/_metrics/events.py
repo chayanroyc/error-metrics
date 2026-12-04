@@ -69,7 +69,7 @@ class _EventMetrics:
     def information_noise(self, climatology=None, subtract_mean: bool = True, weights=None) -> Tuple[float, float, float, float, float, float]:
         """Information and Noise Error (INE).
 
-        Splits the error of a forecast into the part along the observed anomaly (information error, IE) and the part at right angles to it (noise error, NE). An anomaly is the departure from a climatology, a reference state such as the long-term mean. IE grows when the forecast anomaly is too small or too large. NE grows with forecast variability that is unrelated to the observed anomaly. Optional point weights give the area-weighted form of the paper.
+        Splits the error of a forecast into the component along the observed anomaly (information error, IE) and the component at right angles to it (noise error, NE). An anomaly is the departure from a climatology, a reference state such as the long-term mean. IE grows when the forecast anomaly is too small or too large. NE grows with forecast variability that is unrelated to the observed anomaly. Optional point weights give the area-weighted form of the paper.
 
         Formula: let x_f = pred, x_t = obs and x_c = climatology (0 when None). Then d_f = x_f - x_c and d_t = x_t - x_c, each minus its own mean when subtract_mean=True.
             SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f * d_t)
@@ -87,7 +87,7 @@ class _EventMetrics:
         Undefined (NaN with a MetricWarning) when: the observed anomaly is 0 or negligible, which includes a single point and constant observations. All six values are NaN. Negligible means SDAV is at or below 1e-12 times max(1, C), where the data are divided by their largest absolute value and C is the largest absolute climatology on that scale (after its mean is removed when subtract_mean=True). ACC alone is NaN when SDAF is at or below the same bound. If the predictions equal the observations, the result is the best value.
         Names: this is the Bonavita and Geer (2026) convention. Their forecast information (FI) is the signed square root of the FI of Feng et al. (2024). Their NE differs from the forecast noise FN of Feng et al., which is FN = r.r / a_t^2.
         Notes: Weights are area weights such as cos(latitude) per grid point in the paper. Only the ratios matter, because the weights are scaled to sum 1. FI is then the weighted least-squares slope. A point with weight 0 does not count. Flattening a 2-D field gives one pooled score, not the paper's average of per-forecast scores (Eq. A13-A18). These weights belong to INE per point and are unrelated to rank(weights=...), which weights metrics.
-            With equal weights, climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' part of error_sources. NE^2 equals its 'nonlinearity' plus 'random' parts at lag 0 (error_metrics/diagnose.py). This equivalence holds only for equal weights.
+            With equal weights, climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' component of error_sources. NE^2 equals its 'nonlinearity' plus 'random' components at lag 0 (error_metrics/diagnose.py). This equivalence holds only for equal weights.
             Adding the same constant to pred, obs and climatology leaves the six values unchanged. Multiplying all three by a positive factor multiplies total, IE and NE by it and leaves FI, ACC and the ratio unchanged.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.0198, 0.4276, 0.9258, 0.7143, 0.7559, 0.9449).
 
@@ -219,7 +219,7 @@ class _EventMetrics:
         Range: FBI is 0 and above, where 1 means as many predicted events as observed ones. POD, FAR, POFD and CSI are 0 to 1. ETS is -1/3 to 1. HSS, PSS and SEDI are -1 to 1, where 0 means no skill. Best value: (1, 1, 0, 0, 1, 1, 1, 1, 1). Units: none.
         Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. Any other value raises ValueError.
         Needs: threshold, which has no default.
-        Undefined (NaN with a MetricWarning, only the affected parts) when: a + c = 0 (no observed event), which gives NaN for FBI, POD, PSS and SEDI. b + d = 0 (every observation is an event) gives NaN for POFD, PSS and SEDI. a + b = 0 (no predicted event) gives NaN for FAR. a + b + c = 0 (no event in either series) gives NaN for CSI, ETS and HSS. A zero denominator of ETS or HSS gives NaN for that score, which happens when every pair is a hit or every pair is a correct negative. SEDI is also NaN when H or F is 0 or 1, because a logarithm of 0 appears. The other parts are returned.
+        Undefined (NaN with a MetricWarning, only the affected components) when: a + c = 0 (no observed event), which gives NaN for FBI, POD, PSS and SEDI. b + d = 0 (every observation is an event) gives NaN for POFD, PSS and SEDI. a + b = 0 (no predicted event) gives NaN for FAR. a + b + c = 0 (no event in either series) gives NaN for CSI, ETS and HSS. A zero denominator of ETS or HSS gives NaN for that score, which happens when every pair is a hit or every pair is a correct negative. SEDI is also NaN when H or F is 0 or 1, because a logarithm of 0 appears. The other components are returned.
             A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning always accompanies it, because b = c = 0 makes F = 0 and H = 1 or leaves a ratio empty, so the formulas alone give NaN for SEDI.
         Names: CSI is also called the threat score. ETS is also called the Gilbert skill score. PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score. HSS equals Cohen's kappa for a 2x2 table.
         Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips EventScores unless params has an "EventScores" entry that supplies the threshold, for example params={"EventScores": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d). When both series hold only 0 and 1 and the threshold is above 0 and at most 1, CSI equals FoM / 100.
@@ -268,7 +268,7 @@ class _EventMetrics:
             causes.append("every pair is a hit (b = c = d = 0), so ETS and HSS have a zero denominator")
         if a + c and b + d and not (a and b and c and d):
             causes.append("the hit rate or the false alarm rate is 0 or 1 (a, b, c or d is 0), so SEDI needs the logarithm of 0")
-        raise _Undefined("some parts have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
+        raise _Undefined("some components have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
             c[0].upper() + c[1:] for c in causes), value=value)
 
     @MetricRegistry.register(

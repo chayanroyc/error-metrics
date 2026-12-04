@@ -5376,16 +5376,16 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: The MSE splits into squared bias, a distribution part (wrong values regardless of timing, from sorted pairing) and a sequence part (wrong order or timing).
+- Canonical or reference definition: The MSE splits into squared bias, a distribution component (wrong values regardless of timing, from sorted pairing) and a sequence component (wrong order or timing).
 - References:
-  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681), Hodson, Over and Foks (2021), primary. Supports: Eq 23-31 define the bias, distribution and sequence parts. The paper also calls the decomposition bias-distribution-phase once.
+  - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681), Hodson, Over and Foks (2021), primary. Supports: Eq 23-31 define the bias, distribution and sequence components. The paper also calls the decomposition bias-distribution-phase once.
 - Known variants:
   - Sequence is never negative because sorted pairing minimizes the sum of squared differences (rearrangement inequality).
 
 #### Characterization and tests
 
 - Ordinary case: Observations [1,2,3,4] and predictions [6,4,3,5] give (7.5, 4, 0, 3.5).
-- Edge case: Observations [1,2,3] and predictions [3,2,1] give (8/3, 0, 0, 8/3); reordering both series together leaves every part unchanged.
+- Edge case: Observations [1,2,3] and predictions [3,2,1] give (8/3, 0, 0, 8/3); reordering both series together leaves every component unchanged.
 - Existing tests:
   - None
 - Characterization tests:
@@ -5436,7 +5436,7 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: The MSE is split into the parts contributed by the pairs in each quantile bin of the observations.
+- Canonical or reference definition: The MSE is split into the components contributed by the pairs in each quantile bin of the observations.
 - References:
   - [Mean Squared Error, Deconstructed](https://doi.org/10.1029/2021MS002681), Hodson, Over and Foks (2021), primary. Supports: Eq 32-35 split the MSE by observation quartiles, each share divided by the total N (Sec 3.1).
 - Known variants:
@@ -5497,16 +5497,16 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: Each point's absolute error is shared among the bias, the proportionality error and the unsystematic scatter in proportion to their per-point sizes; the shares average to the MAE parts.
+- Canonical or reference definition: Each point's absolute error is shared among the bias, the proportionality error and the unsystematic scatter in proportion to their per-point sizes; the shares average to the MAE components.
 - References:
-  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774), Robeson and Willmott (2023), primary. Supports: Eq 8-17 define the per-point bias, proportional and unsystematic weights and the MAE parts.
+  - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774), Robeson and Willmott (2023), primary. Supports: Eq 8-17 define the per-point bias, proportional and unsystematic weights and the MAE components.
   - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components, S1 File (R and Matlab functions)](https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0279774.s001), Robeson and Willmott (2023), primary. Supports: Reference code mae_decomp. It does not exclude points with b + p + u = 0 and returns NaN there.
 - Known variants:
   - MSEsystematic is the squared-error counterpart.
 
 #### Characterization and tests
 
-- Ordinary case: Observations [-3,-2,2,3,4,5] and predictions [0,-4,0,1,4,2] give MAE 2 and parts 0.670, 0.633, 0.697 (Table 1).
+- Ordinary case: Observations [-3,-2,2,3,4,5] and predictions [0,-4,0,1,4,2] give MAE 2 and components 0.670, 0.633, 0.697 (Table 1).
 - Edge case: Constant observations give NaN with a warning; exact agreement returns (0, 0, 0, 0) without a warning.
 - Existing tests:
   - None
@@ -5558,7 +5558,7 @@ No public parameters.
 
 - Canonical or reference definition: The MSE equals the mean squared distance of the OLS line from the observations plus the mean squared scatter of the predictions around the line.
 - References:
-  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213), Willmott (1981), primary. Supports: Splits the MSE into systematic and unsystematic parts by regressing predictions on observations.
+  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213), Willmott (1981), primary. Supports: Splits the MSE into systematic and unsystematic components by regressing predictions on observations.
   - [Decomposition of the mean absolute error (MAE) into systematic and unsystematic components](https://doi.org/10.1371/journal.pone.0279774), Robeson and Willmott (2023), primary. Supports: Eq 4-6 restate the systematic and unsystematic MSE.
 - Known variants:
   - MSDdecomposition (Gauch et al. 2003) regresses observations on predictions and splits into bias, nonunity slope and lack of correlation.
@@ -5608,7 +5608,7 @@ No public parameters.
 - NaN and infinity: Nonfinite pairs are removed. Both series are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow. The shares are unchanged. MSD, SB, SDSD and LCS are multiplied by the squared scale afterwards. Each one that overflows, or underflows to 0 while above 0 before the scale is undone, is NaN with a MetricWarning that says it is too large or too small to store as a float. The other values stay defined.
 - Zero inputs or denominators: MSD = 0 gives shares 0, as SMAdecomposition does for PLA and PLP. Exact agreement returns the ideal by rule.
 - Negative inputs: Accepted.
-- Constant series: Defined. LCS is computed from the covariance, so it is 0 when either SD is 0 and all seven values stay defined; the parts still add up to MSD.
+- Constant series: Defined. LCS is computed from the covariance, so it is 0 when either SD is 0 and all seven values stay defined; the components still add up to MSD.
 - No data after preprocessing: Construction raises ValueError. One point is defined (SB = MSD).
 
 #### Scientific basis
@@ -5616,7 +5616,7 @@ No public parameters.
 - Canonical or reference definition: The MSD between simulated and measured values is the sum of the squared bias, the squared difference between the standard deviations and the lack of positive correlation weighted by the standard deviations.
 - References:
   - [Comparing simulated and measured values using mean squared deviation and its components](https://doi.org/10.2134/agronj2000.922345x), Kobayashi and Salam (2000), primary. Supports: Eq 13, 15, 17-19, 21, 22 and 24 define MSD, SB, SD, r, SDSD, LCS and their sum.
-  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003), Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 5-6 give the same three parts as shares of the MSD. The same shares are Theil's U^M, U^S and U^C in econometrics; Theil (1966) was not checked.
+  - [Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling](https://doi.org/10.1016/j.jhydrol.2009.08.003), Gupta, Kling, Yilmaz and Martinez (2009), primary. Supports: Eq 5-6 give the same three components as shares of the MSD. The same shares are Theil's U^M, U^S and U^C in econometrics; Theil (1966) was not checked.
 - Known variants:
   - SB + SDSD equals the MLA and LCS equals the MLP of SMAdecomposition (Correndo et al. 2021).
   - MSDdecomposition (Gauch et al. 2003) uses a different split (bias, nonunity slope, lack of correlation).
@@ -5641,7 +5641,7 @@ No public parameters.
 
 - `consistent`
   - Evidence: The docstring gives the formulas, the share definitions with the Gupta and Theil naming, the link to SMAdecomposition and the constant-series behavior.
-  - Impact: Callers can read how the parts relate to SMAdecomposition and when the result is defined.
+  - Impact: Callers can read how the components relate to SMAdecomposition and when the result is defined.
   - Recommended future action: None.
 
 <a id="metric-nsedecomposition"></a>
@@ -5702,7 +5702,7 @@ No public parameters.
 
 - `consistent`
   - Evidence: The docstring names Murphy's terms, the equivalent alpha and beta_n form, the equality with NSE and the partial-NaN case.
-  - Impact: Callers can read how SS relates to NSE and which parts stay defined for constant predictions.
+  - Impact: Callers can read how SS relates to NSE and which components stay defined for constant predictions.
   - Recommended future action: None.
 
 <a id="metric-peaktiming"></a>
@@ -6124,7 +6124,7 @@ No public parameters.
   - Convert both inputs to float arrays and require equal shapes.
   - Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.
   - Classify each kept observation and prediction as event or non-event against the threshold. No rescaling is applied, because the threshold is in data units.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple, with a MetricWarning when the formulas give NaN, which they always do for SEDI; otherwise an undefined part is NaN with one MetricWarning and the defined parts are returned.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple, with a MetricWarning when the formulas give NaN, which they always do for SEDI; otherwise an undefined component is NaN with one MetricWarning and the defined components are returned.
 - Dependencies:
   - NumPy
   - math
@@ -6139,9 +6139,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before the events are counted.
-- Zero inputs or denominators: a+c = 0 gives NaN for FBI, POD, PSS and SEDI. b+d = 0 gives NaN for POFD, PSS and SEDI. a+b = 0 gives NaN for FAR. a+b+c = 0 gives NaN for CSI and ETS. A zero ETS or HSS denominator (every pair a hit, or every pair a correct negative) gives NaN for that score. SEDI is NaN when H or F is 0 or 1. The other parts are returned.
+- Zero inputs or denominators: a+c = 0 gives NaN for FBI, POD, PSS and SEDI. b+d = 0 gives NaN for POFD, PSS and SEDI. a+b = 0 gives NaN for FAR. a+b+c = 0 gives NaN for CSI and ETS. A zero ETS or HSS denominator (every pair a hit, or every pair a correct negative) gives NaN for that score. SEDI is NaN when H or F is 0 or 1. The other components are returned.
 - Negative inputs: Accepted. The threshold may be negative.
-- Constant series: A constant series is all events or all non-events, so several parts are NaN.
+- Constant series: A constant series is all events or all non-events, so several components are NaN.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -6161,7 +6161,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: For a = 50, b = 20, c = 10, d = 120: FBI = 7/6, POD = 5/6, FAR = 2/7, POFD = 1/7, CSI = 5/8, ETS = 29/59, HSS = 29/44, PSS = 29/42, SEDI = 0.8348. The values agree with the scores package (version 2.7.0) to 3e-16 on 600 random tables.
-- Edge case: With no observed event, FBI, POD, PSS and SEDI are NaN with a MetricWarning and the other parts are returned. Identical series return the ideal tuple by rule.
+- Edge case: With no observed event, FBI, POD, PSS and SEDI are NaN with a MetricWarning and the other components are returned. Identical series return the ideal tuple by rule.
 - Existing tests:
   - tests/test_event_scores.py::test_hand_computed_table
 - Characterization tests:

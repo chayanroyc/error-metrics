@@ -1,7 +1,7 @@
 """Where does the mismatch between a prediction series and an observation series come from?
 
 ``error_sources`` splits the mean squared error (MSE) of one prediction series
-against one observation series into five parts that add up to it exactly:
+against one observation series into five components that add up to it exactly:
 
 * timing (displacement): the series are shifted in time, for example "the model
   is two steps late";
@@ -12,7 +12,7 @@ against one observation series into five parts that add up to it exactly:
   observations (this library's own step);
 * random: what is left.
 
-A separate indicator, not part of the sum, compares RMSE with MAE of the final
+A separate indicator, not a component of the sum, compares RMSE with MAE of the final
 residual to show whether a few large errors dominate (also this library's own).
 See docs/error-sources.md for the formulas, assumptions and validation.
 
@@ -202,10 +202,10 @@ class ErrorSourcesResult:
 
     Attributes:
         mse: mean squared error of the unshifted series on the common window
-            (data units squared). The five parts add up to it.
-        parts: {"displacement", "bias", "amplitude", "nonlinearity", "random"}:
-            each part in data units squared. NaN where undefined.
-        shares: the same keys, each part divided by ``mse`` (they add up to 1).
+            (data units squared). The five components add up to it.
+        components: {"displacement", "bias", "amplitude", "nonlinearity", "random"}:
+            each component in data units squared. NaN where undefined.
+        shares: the same keys, each component divided by ``mse`` (they add up to 1).
         bias: signed bias after the shift, mean(prediction) - mean(observation), data units.
         slope: slope b of the straight-line fit of the shifted predictions on the observations.
         intercept: intercept of that line.
@@ -221,7 +221,7 @@ class ErrorSourcesResult:
         shape: None, or a mapping with ``thirds`` (mean of curve minus line in the low, middle and
             high third of the observations, data units) and ``text`` (plain phrase or None).
         outlier_ratio: RMSE / MAE of the centred final residual (normal errors give 1.2533).
-        outlier_text: that ratio in words. An indicator only, not part of the sum.
+        outlier_text: that ratio in words. An indicator only, not a component of the sum.
         notes: plain-English remarks about choices made and data dropped.
         lag_range: None, or (low, high): the 5th to 95th percentile of the best lag over the block-bootstrap
             resamples (a 90% range, in steps). A non-zero lag is accepted only if the range excludes 0.
@@ -237,7 +237,7 @@ class ErrorSourcesResult:
     """
 
     mse: float
-    parts: Mapping[str, float]
+    components: Mapping[str, float]
     shares: Mapping[str, float]
     bias: float
     slope: float
@@ -324,7 +324,7 @@ def _render_error_sources(result) -> str:
             text += "; " + result.shape["text"]
         rows.append(("non-linearity:", text))
     rows.append(("random:", "undefined (the observations are constant)" if math.isnan(sh["random"]) else _pct(sh["random"])))
-    rows.append(("outliers:", result.outlier_text + " (indicator, not part of the sum)"))
+    rows.append(("outliers:", result.outlier_text + " (indicator, not a component of the sum)"))
     width = max(len(label) for label, _ in rows)
     lines = [f"ErrorSourcesResult(MSE {_g(result.mse)} in squared data units, {result.n_used} points)"]
     lines.extend(f"  {label:<{width}} {text}" for label, text in rows)
@@ -411,12 +411,12 @@ def _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes):
 def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
     """Steps 2-5 on the (shifted, scaled) series: bias, amplitude, non-linearity, random and the outlier ratio.
 
-    Returns ``(bias, slope, intercept, parts, nonlinearity_estimated, shape, outlier_ratio)``, all scaled.
+    Returns ``(bias, slope, intercept, components, nonlinearity_estimated, shape, outlier_ratio)``, all scaled.
     Appends its remarks to ``notes``.
     """
     N = int(o.size)
     nan = float("nan")
-    # Steps 2-3: bias, amplitude, linear residual (Willmott's systematic and unsystematic parts).
+    # Steps 2-3: bias, amplitude, linear residual (Willmott's systematic and unsystematic components).
     mo, mp = float(np.mean(o)), float(np.mean(pk))
     bias_s = mp - mo
     var_o = float(np.mean((o - mo) ** 2))
@@ -429,7 +429,7 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
     nb_cv = min(n_blocks, N // _MIN_CV_BLOCK)
     nonlin, estimated = 0.0, False
     if nb_cv < 2:
-        notes.append(f"Non-linearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random part includes it.")
+        notes.append(f"Non-linearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random component includes it.")
     else:
         estimated = True
         sse_lin = sse_iso = 0.0
@@ -465,13 +465,13 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
     mae = float(np.mean(np.abs(resid)))
     ratio = float(np.sqrt(np.mean(resid ** 2)) / mae) if mae > 0 else nan
 
-    parts = {"displacement": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
-    return bias_s, slope, intercept, parts, estimated, shape, ratio
+    components = {"displacement": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
+    return bias_s, slope, intercept, components, estimated, shape, ratio
 
 
 def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_,
                  lag_extra=None, lag_ran=True, outlier_override=None):
-    """Turn scaled quantities into the result; shares come from the scaled parts.
+    """Turn scaled quantities into the result; shares come from the scaled components.
 
     Call it directly from ``error_sources``: the warning's ``stacklevel=3`` points at the caller of ``error_sources``.
     """
@@ -509,7 +509,7 @@ def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope,
             a.setflags(write=False)
         curve = MappingProxyType(arrays)
     return ErrorSourcesResult(
-        mse=mse_r, parts=_freeze(restored), shares=_freeze(shares), bias=float(bias_s * scale),
+        mse=mse_r, components=_freeze(restored), shares=_freeze(shares), bias=float(bias_s * scale),
         slope=float(slope), intercept=float(intercept * scale), lag=int(lag), lag_label=label,
         max_lag=(L if (test_lags and lag_ran) else None), lag_curve=curve, lag_gain=float(lag_gain), n_used=N, n_input=n,
         nonlinearity_estimated=bool(nl_est), shape=shape, outlier_ratio=float(ratio),
@@ -518,7 +518,7 @@ def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope,
 
 def error_sources(observations, predictions, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5,
                   n_boot: int = 500, seed=None, block_length: Optional[int] = None) -> ErrorSourcesResult:
-    """Split the MSE of a prediction series into timing, bias, amplitude, non-linearity and random parts.
+    """Split the MSE of a prediction series into timing, bias, amplitude, non-linearity and random components.
 
     Args:
         observations: 1-D observed series in time order, equally spaced.
@@ -548,15 +548,15 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
             points, or for a bad ``max_lag``, ``time_step``, ``n_blocks``, ``n_boot`` or ``block_length``.
 
     Emits a ``MetricWarning`` when the observations are constant on the window (the amplitude,
-    non-linearity and random parts are then NaN) or a part cannot be stored as a float.
+    non-linearity and random components are then NaN) or a component cannot be stored as a float.
 
-    The five parts add up to the MSE of the unshifted series on the window. Shift: the lag
+    The five components add up to the MSE of the unshifted series on the window. Shift: the lag
     is chosen on the mean-removed MSE over k in [-max_lag, max_lag] (positive k: the model is late, so
     prediction[i + k] is compared with observation[i]), and accepted only if it cuts that MSE by
     at least 5% and the 90% range of the best lag over a moving block bootstrap (Kuensch 1989)
     excludes 0; otherwise the lag is 0 and a note says so. A best shift at the edge of the
     search (+-max_lag) is not accepted: ``lag_at_edge`` is set and the lag is 0. Bias, amplitude and the linear residual are
-    the systematic and unsystematic parts of ``MSEsystematic`` (Willmott 1981) on the shifted
+    the systematic and unsystematic components of ``MSEsystematic`` (Willmott 1981) on the shifted
     series. Non-linearity is the gain in time-blocked cross-validated squared error of an isotonic
     curve over a straight line, and random is the linear residual minus it. The non-linearity
     and outlier steps are this library's own methods.
@@ -612,7 +612,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         notes.append(f"{in_window - N} of {in_window} points on the comparison window were dropped because of missing or non-finite values"
                      + (" (an index is dropped if any value needed at any tested shift is missing)." if test_lags else "."))
     if test_lags:
-        notes.append(f"The first and last {L} points are used only as shift partners; the parts are computed on the other {N}.")
+        notes.append(f"The first and last {L} points are used only as shift partners; the components are computed on the other {N}.")
     elif max_lag is None:
         notes.append("Timing step skipped (max_lag not given).")
     else:
@@ -632,7 +632,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     p0 = p_all[idx]
     mse0 = float(np.mean((p0 - o) ** 2))
     if mse0 == 0:
-        notes.append("The predictions equal the observations on the window; every part is 0.")
+        notes.append("The predictions equal the observations on the window; every component is 0.")
         zero = _empty_shares(0.0)
         notes[:] = [n for n in notes if "shift partners" not in n]
         if test_lags:
@@ -647,11 +647,11 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
                 "observations) is undefined; amplitude, non-linearity and random are NaN. Timing is not tested either.")
         warnings.warn(text, MetricWarning, stacklevel=2)
         notes.append(text)
-        parts = {"displacement": 0.0, "bias": bias_s ** 2, "amplitude": nan, "nonlinearity": nan, "random": nan}
+        components = {"displacement": 0.0, "bias": bias_s ** 2, "amplitude": nan, "nonlinearity": nan, "random": nan}
         notes[:] = [n for n in notes if "shift partners" not in n]
         if test_lags:
             notes.append(f"The first and last {L} points are left out of the window (it is the one the timing step would use).")
-        return _make_result(scale, step, test_lags, L, N, n, parts, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes, lag_ran=False,
+        return _make_result(scale, step, test_lags, L, N, n, components, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes, lag_ran=False,
                      outlier_override="not computed (the observations are constant)")
 
     # Step 1: timing.
@@ -661,5 +661,5 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     displacement = mse0 - mse_k if lag != 0 else 0.0
     pk = p_all[idx + lag]
 
-    bias_s, slope, intercept, parts, estimated, shape, ratio = _mse_split(o, pk, mse0, displacement, n_blocks, notes)
-    return _make_result(scale, step, test_lags, L, N, n, parts, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes, lag_extra=lag_extra)
+    bias_s, slope, intercept, components, estimated, shape, ratio = _mse_split(o, pk, mse0, displacement, n_blocks, notes)
+    return _make_result(scale, step, test_lags, L, N, n, components, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes, lag_extra=lag_extra)

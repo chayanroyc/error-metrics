@@ -21,7 +21,7 @@ Sizes are in standard deviations (SD) of the observations.
 - Single sources, three sizes each: lag 1, 2, 4 steps; bias 0.25, 0.5, 1.0 SD; slope 0.6, 0.8, 1.2; saturation at the 60th, 45th, 30th percentile (clipped, then matched to the observed mean and SD); heavy-tailed errors; plain noise.
 - Pairs: lag + bias, slope + saturation, spikes + noise.
 - True lag of 2 steps plus white noise at 0.25, 0.5 and 1.0 SD.
-- Unrelated predictions: white noise; a smooth series with the observations' diurnal cycle and independent synoptic and AR(1) parts.
+- Unrelated predictions: white noise; a smooth series with the observations' diurnal cycle and independent synoptic and AR(1) components.
 - Diurnal phase error: predictions with the observations' cycle in a random phase (offset up to 12 h).
 - Traps: pure autocorrelated noise, noise growing with level, trend + lag, lag flipping sign halfway (+2 then -2), 100 points.
 

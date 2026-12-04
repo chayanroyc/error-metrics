@@ -75,8 +75,8 @@ def test_matches_error_sources_at_lag_zero():
     pred = 0.7 * obs + 1 + 0.3 * obs ** 2 / 10 + rng.normal(0, 0.5, 100)
     result = error_sources(obs, pred, max_lag=0)
     _, ie, ne, fi, _, _ = ine(pred, obs)
-    assert ie ** 2 == pytest.approx(result.parts["amplitude"], rel=1e-9)
-    assert ne ** 2 == pytest.approx(result.parts["nonlinearity"] + result.parts["random"], rel=1e-9)
+    assert ie ** 2 == pytest.approx(result.components["amplitude"], rel=1e-9)
+    assert ne ** 2 == pytest.approx(result.components["nonlinearity"] + result.components["random"], rel=1e-9)
     assert fi == pytest.approx(result.slope, rel=1e-9)
     # A constant climatology gives the same numbers.
     assert ine(pred, obs, climatology=7.5) == pytest.approx(ine(pred, obs), rel=1e-9)

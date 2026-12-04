@@ -1,4 +1,4 @@
-"""Decompositions that split a total error into parts."""
+"""Decompositions that split a total error into components."""
 
 import numpy as np
 from typing import Tuple
@@ -10,7 +10,7 @@ from .._registry import MetricRegistry, _few_points_note
 
 
 class _DecompositionMetrics:
-    """Decompositions that split a total error into parts."""
+    """Decompositions that split a total error into components."""
 
     def msd(self) -> float:
         """Calculate Mean Square Deviation. Available through msd_decomposition()."""
@@ -38,7 +38,7 @@ class _DecompositionMetrics:
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
         """MSD Decomposition (MSDdecomposition).
 
-        Splits the mean square deviation (MSD) between predictions and observations into three additive parts, the Gauch et al. (2003) split. The parts are the squared bias, the non-unity slope and the lack of correlation.
+        Splits the mean square deviation (MSD) between predictions and observations into three additive components, the Gauch et al. (2003) split. The components are the squared bias, the non-unity slope and the lack of correlation.
 
         Formula: MSD = SB + NU + LC, with
             MSD = mean((pred - obs)^2)
@@ -47,7 +47,7 @@ class _DecompositionMetrics:
             LC = (1 - r2) * Var(obs), where r2 is the R-squared of that regression
         Var is the population variance (divides by N).
         Returns: the tuple (MSD, SB, NU, LC).
-        Range: each part is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
+        Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
         Undefined (NaN with a MetricWarning) when: there are fewer than 2 points (NU and LC are NaN), the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). MSD and SB stay defined. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
         Notes: MSEsystematic regresses the predictions on the observations instead, and gives a different split.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.36, 0.08, 0.96).
@@ -126,11 +126,11 @@ class _DecompositionMetrics:
     def bias_variance_decomposition(self) -> Tuple[float, float, float]:
         """Bias-Variance Decomposition (BVdecomposition).
 
-        Splits the mean squared error (MSE) into the squared mean error (bias) and the variance of the errors. The two parts add up to the MSE.
+        Splits the mean squared error (MSE) into the squared mean error (bias) and the variance of the errors. The two components add up to the MSE.
 
         Formula: MSE = Bias^2 + Var(e), with e = pred - obs, Bias = mean(e), MSE = mean(e^2) and Var(e) = mean((e - Bias)^2). Var is the population variance (divides by N).
         Returns: the tuple (MSE, Bias^2, Var(e)).
-        Range: each part is 0 and above. Best value: (0, 0, 0). Units: squared data units.
+        Range: each component is 0 and above. Best value: (0, 0, 0). Units: squared data units.
         Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
         Example: obs [1, 3], pred [1, 2] gives (0.5, 0.25, 0.25).
 
@@ -145,21 +145,21 @@ class _DecompositionMetrics:
         return mse, bias ** 2, variance
 
     @MetricRegistry.register(
-        "Bias-Distribution-Sequence Decomposition", "BDSdecomposition", "Mean squared error split into bias, distribution and sequence parts (Hodson et al. 2021)",
+        "Bias-Distribution-Sequence Decomposition", "BDSdecomposition", "Mean squared error split into bias, distribution and sequence components (Hodson et al. 2021)",
         best=(0.0, 0.0, 0.0, 0.0),
         overall_first=True,
     )
     def bias_distribution_sequence_decomposition(self) -> Tuple[float, float, float, float]:
         """Bias-Distribution-Sequence Decomposition (BDSdecomposition).
 
-        Splits the mean squared error (MSE) into three additive parts. Bias^2 is the squared bias. Distribution is the error in the set of values, regardless of timing. Sequence is the error in the order or timing of the values.
+        Splits the mean squared error (MSE) into three additive components. Bias^2 is the squared bias. Distribution is the error in the set of values, regardless of timing. Sequence is the error in the order or timing of the values.
 
         Formula: MSE = Bias^2 + Distribution + Sequence, with e = pred - obs and Bias = mean(e).
             Distribution = Var(w), where w = sort(pred) - sort(obs), both sorted ascending.
             Sequence = Var(e) - Var(w).
         Var is the population variance (divides by N).
         Returns: the tuple (MSE, Bias^2, Distribution, Sequence).
-        Range: each part is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
+        Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
         Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
         Names: Hodson et al. (2021) also call it the bias-distribution-phase decomposition, once.
         Notes: Distribution is the error left when each prediction is matched to the observation of the same rank. Sequence is the extra error from the actual pairing. Sequence is never negative, because pairing the sorted series minimizes the sum of squared differences (rearrangement inequality). A tiny negative value from rounding is set to 0.
@@ -189,11 +189,11 @@ class _DecompositionMetrics:
     def quantile_decomposition(self, n_bins: int = 4) -> Tuple[float, ...]:
         """Quantile Decomposition (QuantileDecomposition).
 
-        Splits the mean squared error (MSE) by the size of the observation. The pairs are sorted by observation and cut into n_bins groups of nearly equal size, from the lowest observations to the highest. Each share is the part of the MSE that comes from one group.
+        Splits the mean squared error (MSE) by the size of the observation. The pairs are sorted by observation and cut into n_bins groups of nearly equal size, from the lowest observations to the highest. Each share is the component of the MSE that comes from one group.
 
         Formula: MSE = share_1 + ... + share_k, with k = n_bins, e = pred - obs, MSE = mean(e^2) and share_j = sum of e^2 over group j / N. Every share divides by the total N, so the shares add up to the MSE.
         Returns: the tuple (MSE, share_1, ..., share_k), of length n_bins + 1.
-        Range: each part is 0 and above. Best value: all zeros, (0, ..., 0) with n_bins + 1 entries. Units: squared data units.
+        Range: each component is 0 and above. Best value: all zeros, (0, ..., 0) with n_bins + 1 entries. Units: squared data units.
         Arguments: n_bins is the number of groups, an integer >= 1 (default 4). NumPy integers are accepted. Other values raise ValueError.
         Needs: a choice of n_bins. The value depends on n_bins, so compare values only when they use the same n_bins.
         Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
@@ -230,21 +230,21 @@ class _DecompositionMetrics:
         return intercept + slope * obs
 
     @MetricRegistry.register(
-        "MAE Decomposition", "MAEdecomposition", "Mean absolute error split into bias, proportionality and unsystematic parts (Robeson and Willmott 2023)",
+        "MAE Decomposition", "MAEdecomposition", "Mean absolute error split into bias, proportionality and unsystematic components (Robeson and Willmott 2023)",
         best=(0.0, 0.0, 0.0, 0.0),
         overall_first=True,
     )
     def mae_decomposition(self) -> Tuple[float, float, float, float]:
         """MAE Decomposition (MAEdecomposition).
 
-        Splits the mean absolute error (MAE) into three parts: the overall bias, the proportionality error (the slope of the predictions on the observations is not 1) and the unsystematic scatter around the regression line. Each point's absolute error is shared among the three sources in proportion to the size of each source at that point. The three parts add up to the MAE. It is the absolute-error counterpart of MSEsystematic.
+        Splits the mean absolute error (MAE) into three components: the overall bias, the proportionality error (the slope of the predictions on the observations is not 1) and the unsystematic scatter around the regression line. Each point's absolute error is shared among the three sources in proportion to the size of each source at that point. The three components add up to the MAE. It is the absolute-error counterpart of MSEsystematic.
 
         Formula: MAE = MAE_b + MAE_p + MAE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MBE = mean(P) - mean(O), and per point
             b = |MBE|, p_i = |P_hat_i - MBE - O_i|, u_i = |P_i - P_hat_i|
             MAE_x = (1 / N) * sum_i [w_i / (b + p_i + u_i)] * |P_i - O_i|, with w = b, p_i, u_i for x = b, p, u.
         N is the total number of pairs. A point with b + p_i + u_i = 0 has error 0 and is left out of the sums, as the paper states.
         Returns: the tuple (MAE, MAE_b, MAE_p, MAE_u).
-        Range: each part is 0 and above. Best value: (0, 0, 0, 0). Units: data units.
+        Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: data units.
         Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All four values are NaN. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
         Notes: The authors' S1 File R and Matlab code does not leave out a point with b + p_i + u_i = 0 and returns NaN in that case.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.0, 0.3521, 0.2172, 0.4307).
@@ -268,18 +268,18 @@ class _DecompositionMetrics:
                 float(np.mean(proportional * scaled)), float(np.mean(unsystematic * scaled)))
 
     @MetricRegistry.register(
-        "Systematic and Unsystematic MSE", "MSEsystematic", "Mean squared error split into systematic and unsystematic parts (Willmott 1981)",
+        "Systematic and Unsystematic MSE", "MSEsystematic", "Mean squared error split into systematic and unsystematic components (Willmott 1981)",
         best=(0.0, 0.0, 0.0),
         overall_first=True,
     )
     def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
         """Systematic and Unsystematic MSE (MSEsystematic).
 
-        Splits the mean squared error (MSE) into a systematic part, the error of the regression line against the observations, and an unsystematic part, the scatter of the predictions around that line. The two parts add up to the MSE.
+        Splits the mean squared error (MSE) into a systematic component, the error of the regression line against the observations, and an unsystematic component, the scatter of the predictions around that line. The two components add up to the MSE.
 
         Formula: MSE = MSE_s + MSE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MSE = mean((P - O)^2), MSE_s = mean((P_hat - O)^2) and MSE_u = mean((P - P_hat)^2). The sum rule holds exactly because the fit residuals are uncorrelated with O and P_hat.
         Returns: the tuple (MSE, MSE_s, MSE_u).
-        Range: each part is 0 and above. Best value: (0, 0, 0). Units: squared data units.
+        Range: each component is 0 and above. Best value: (0, 0, 0). Units: squared data units.
         Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All three values are NaN. If the predictions equal the observations, the result is (0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
         Notes: MSDdecomposition (Gauch et al. 2003) regresses the observations on the predictions and splits into bias, non-unity slope and lack of correlation. It gives a different split.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.5429, 0.8571).
@@ -301,7 +301,7 @@ class _DecompositionMetrics:
     def kobayashi_salam_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """Kobayashi-Salam MSD Decomposition (KSdecomposition).
 
-        Splits the mean squared deviation (MSD) between predictions and observations into three additive parts. The parts are the squared bias (SB), the squared difference between the standard deviations (SDSD) and the lack of positive correlation weighted by the standard deviations (LCS). The tuple also gives each part's share of the MSD.
+        Splits the mean squared deviation (MSD) between predictions and observations into three additive components. The components are the squared bias (SB), the squared difference between the standard deviations (SDSD) and the lack of positive correlation weighted by the standard deviations (LCS). The tuple also gives each component's share of the MSD.
 
         Formula: MSD = SB + SDSD + LCS, with s = predictions, m = observations (eq 24) and
             MSD = mean((s - m)^2)
@@ -309,10 +309,10 @@ class _DecompositionMetrics:
             SDSD = (SD_s - SD_m)^2
             LCS = 2 * SD_s * SD_m * (1 - r) = 2 * (SD_s * SD_m - cov(s, m))
         SD and cov are population values (divide by N), as the paper defines them (eq 17-19), and r = cov / (SD_s * SD_m). LCS is computed from the covariance. This equals the paper's form whenever r is defined, and it stays defined when a series is constant.
-        Returns: the tuple (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). The last three are each part's share of the MSD, as in Gupta et al. (2009) eq 6. The three shares add up to 1, and are all 0 when the MSD is 0.
+        Returns: the tuple (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). The last three are each component's share of the MSD, as in Gupta et al. (2009) eq 6. The three shares add up to 1, and are all 0 when the MSD is 0.
         Range: MSD, SB, SDSD and LCS are 0 and above. Each share is 0 to 1. Best value: (0, 0, 0, 0, 0, 0, 0). Units: squared data units for the first four, none for the shares.
         Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant series and a single point are defined. Extreme values give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
-        Notes: LCS is 0 whenever either standard deviation is 0, so the correlation itself is not needed. SB + SDSD equals the MLA of SMAdecomposition and LCS equals its MLP. This method gives SB and SDSD separately. Values are scaled by the largest absolute value first, so the three shares stay exact at any scale, while the four squared-unit parts are NaN for extreme values.
+        Notes: LCS is 0 whenever either standard deviation is 0, so the correlation itself is not needed. SB + SDSD equals the MLA of SMAdecomposition and LCS equals its MLP. This method gives SB and SDSD separately. Values are scaled by the largest absolute value first, so the three shares stay exact at any scale, while the four squared-unit components are NaN for extreme values.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.36, 0.0068, 1.0332, 0.2571, 0.0049, 0.738).
 
         References:
@@ -335,19 +335,19 @@ class _DecompositionMetrics:
             shares = (0.0, 0.0, 0.0)
         else:
             shares = (sb / msd, sdsd / msd, lcs / msd)
-        # Scaled parts are in units of scale^2. Multiply back one factor at a time.
-        parts, too_small, too_large = [], [], []
-        for name, part in zip(("MSD", "SB", "SDSD", "LCS"), (msd, sb, sdsd, lcs)):
+        # Scaled components are in units of scale^2. Multiply back one factor at a time.
+        components, too_small, too_large = [], [], []
+        for name, component in zip(("MSD", "SB", "SDSD", "LCS"), (msd, sb, sdsd, lcs)):
             with np.errstate(all="ignore"):
-                restored = float(part * scale * scale)
+                restored = float(component * scale * scale)
             if not np.isfinite(restored):
                 too_large.append(name)
                 restored = np.nan
-            elif restored == 0 and part > 0:
+            elif restored == 0 and component > 0:
                 too_small.append(name)
                 restored = np.nan
-            parts.append(restored)
-        result = (*parts, *(float(x) for x in shares))
+            components.append(restored)
+        result = (*components, *(float(x) for x in shares))
         if too_small or too_large:
             clauses = [f"{_name_list(names)} {'is' if len(names) == 1 else 'are'} too {size} to store as a float"
                        for names, size in ((too_large, "large"), (too_small, "small")) if names]
@@ -398,7 +398,7 @@ class _DecompositionMetrics:
         a_term = np.nan if pred_constant else float(r ** 2)
         if not np.isfinite(skill):
             # Observations vary, but far less than the errors: SS is below -1e308.
-            parts = (np.nan, a_term, float(b_term) if np.isfinite(b_term) else np.nan,
+            components = (np.nan, a_term, float(b_term) if np.isfinite(b_term) else np.nan,
                      float(c_term) if np.isfinite(c_term) else np.nan)
-            raise _Undefined(_SKILL_TOO_NEGATIVE, value=parts)
+            raise _Undefined(_SKILL_TOO_NEGATIVE, value=components)
         return (float(skill), a_term, float(b_term), float(c_term))

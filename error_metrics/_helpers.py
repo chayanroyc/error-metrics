@@ -65,7 +65,7 @@ class _Undefined(Exception):
     def __init__(self, reason: str, value=None):
         super().__init__(reason)
         self.reason = reason
-        # A tuple result with NaN in the undefined parts; the edge-case rule returns it.
+        # A tuple result with NaN in the undefined components; the edge-case rule returns it.
         self.value = value
 
 

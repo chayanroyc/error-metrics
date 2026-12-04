@@ -15,13 +15,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parents[2]))
-from generate import CASES, MAX_LAG, N_SEEDS, PARTS, make_observations, phase_offset_steps  # noqa: E402
+from generate import CASES, MAX_LAG, N_SEEDS, COMPONENTS, make_observations, phase_offset_steps  # noqa: E402
 from error_metrics import error_sources  # noqa: E402
 
 # ---- Pass rules -------------------------------------------------
-RIGHT_MIN = 0.80        # single or pair: expected parts together take >= 80% of the MSE (mean over seeds)
-EACH_RIGHT_MIN = 0.10   # pair: each expected part takes >= 10% (mean over seeds), unless only one is expected
-LEAK_MAX = 0.10         # every part that is not expected takes <= 10% (mean over seeds)
+RIGHT_MIN = 0.80        # single or pair: expected components together take >= 80% of the MSE (mean over seeds)
+EACH_RIGHT_MIN = 0.10   # pair: each expected component takes >= 10% (mean over seeds), unless only one is expected
+LEAK_MAX = 0.10         # every component that is not expected takes <= 10% (mean over seeds)
 LAG_SEEDS_MIN = 19      # of 20 seeds: accepted lag equals the injected lag (0 where none injected)
 HEAVY_RATIO_MIN = 1.6   # median RMSE/MAE for heavy-tailed errors
 MIXED_RATIO_MIN = 1.4   # median RMSE/MAE for spikes plus noise
@@ -35,7 +35,7 @@ UNRELATED_NONZERO_MAX = 1           # unrelated predictions (smooth series with 
 NOISY_LAG_SEEDS_MIN = 16               # true 2-step lag plus white noise at 0.25 and 0.5 SD: lag 2 accepted in >= 16 of 20 seeds; 1.0 SD is report only
 PHASE_ERROR_IN_RANGE_SHARE = 0.80     # diurnal phase error with |offset| < max_lag: accepted lag within +-1 step of the offset in >= 80% of those seeds
                                                                            # |offset| >= max_lag: the search-edge flag must be present in ALL such seeds
-SUM_TOL = 1e-9                     # parts add up to MSE (relative)
+SUM_TOL = 1e-9                     # components add up to MSE (relative)
 # -----------------------------------------------------------------------------------------
 
 
@@ -50,22 +50,22 @@ def run_case(name, spec):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
             r = error_sources(o, p, max_lag=MAX_LAG if spec["n"] > 100 else 4, seed=seed)
-        total = sum(r.parts.values())
+        total = sum(r.components.values())
         rows.append(dict(case=name, seed=seed, lag=r.lag, best_lag=r.best_lag, at_edge=int(r.lag_at_edge), offset=phase_offset_steps(seed) if spec.get("trap") == "phase_error" else float("nan"), lag_gain=r.lag_gain, mse=r.mse,
                          sum_error=abs(total - r.mse) / r.mse if r.mse > 0 else 0.0,
                          ratio=r.outlier_ratio, slope=r.slope, bias=r.bias,
-                         **{f"share_{k}": r.shares[k] for k in PARTS}))
+                         **{f"share_{k}": r.shares[k] for k in COMPONENTS}))
     return rows
 
 
 def check(name, spec, rows):
     """Return a list of (rule, passed, detail)."""
-    mean = {k: float(np.mean([r[f"share_{k}"] for r in rows])) for k in PARTS}
+    mean = {k: float(np.mean([r[f"share_{k}"] for r in rows])) for k in COMPONENTS}
     lags = [r["lag"] for r in rows]
     ratios = [r["ratio"] for r in rows]
     med_ratio = float(np.median(ratios))
     out = []
-    out.append(("parts sum to MSE", max(r["sum_error"] for r in rows) <= SUM_TOL, f"max relative error {max(r['sum_error'] for r in rows):.2e}"))
+    out.append(("components sum to MSE", max(r["sum_error"] for r in rows) <= SUM_TOL, f"max relative error {max(r['sum_error'] for r in rows):.2e}"))
     expect = spec["expect"]
     kind, trap = spec["kind"], spec.get("trap")
     injected = spec["lag"] if spec["lag"] is not None else 0
@@ -73,13 +73,13 @@ def check(name, spec, rows):
 
     if kind in ("single", "pair"):
         right = sum(mean[k] for k in expect)
-        out.append(("expected parts >= 80%", right >= RIGHT_MIN, f"{right:.3f}"))
+        out.append(("expected components >= 80%", right >= RIGHT_MIN, f"{right:.3f}"))
         if len(expect) > 1:
             low = min(mean[k] for k in expect)
-            out.append(("each expected part >= 10%", low >= EACH_RIGHT_MIN, f"smallest {low:.3f}"))
-        wrong = {k: mean[k] for k in PARTS if k not in expect}
+            out.append(("each expected component >= 10%", low >= EACH_RIGHT_MIN, f"smallest {low:.3f}"))
+        wrong = {k: mean[k] for k in COMPONENTS if k not in expect}
         worst = max(wrong, key=wrong.get)
-        out.append(("each wrong part <= 10%", wrong[worst] <= LEAK_MAX, f"worst {worst} {wrong[worst]:.3f}"))
+        out.append(("each wrong component <= 10%", wrong[worst] <= LEAK_MAX, f"worst {worst} {wrong[worst]:.3f}"))
         out.append((f"lag == {injected} in >= {LAG_SEEDS_MIN} of {N_SEEDS} seeds", n_ok >= LAG_SEEDS_MIN, f"{n_ok} of {N_SEEDS}"))
         kind_out = spec.get("outlier")
         if kind_out == "heavy":

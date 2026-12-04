@@ -6048,7 +6048,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: d_f = pred - clim and d_t = obs - clim (clim = 0 when None), minus their means when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f d_t), ACC = p/(SDAF SDAV), FI = p/SDAV^2, IE = |1-FI| SDAV, NE = sqrt(mean((d_f - FI d_t)^2)), total = sqrt(mean((e - mean e)^2)) (STDE) or sqrt(mean(e^2)) (RMSE) for e = pred - obs. total^2 = IE^2 + NE^2.
+- Formula: d_f = pred - clim and d_t = obs - clim (clim = 0 when None), minus their means when subtract_mean=True. With weights, every mean is sum(w_i x_i) with w normalised to sum 1; weights=None keeps equal weights. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f d_t), ACC = p/(SDAF SDAV), FI = p/SDAV^2, IE = |1-FI| SDAV, NE = sqrt(mean((d_f - FI d_t)^2)), total = sqrt(mean((e - mean e)^2)) (STDE) or sqrt(mean(e^2)) (RMSE) for e = pred - obs. total^2 = IE^2 + NE^2.
 - Preprocessing:
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity; keep the keep-mask so an array climatology is indexed to the kept points.
@@ -6065,10 +6065,11 @@ No public parameters.
 | --- | --- | --- | --- | --- |
 | `climatology` | `None` | None, real number, array of numbers with the input shape, 1-D array with the flattened input size | Must be finite at every kept point. Complex values are rejected. | Raises ValueError for a wrong length or shape, or a non-finite value at a kept point. |
 | `subtract_mean` | `True` | bool | True or False. False needs a climatology. | Raises ValueError for a non-bool, or for False with climatology=None. |
+| `weights` | `None` | None (equal weights), real array with the input shape, 1-D real array with the flattened input size | Finite and non-negative at every kept point, with a positive sum there. Cut to the kept pairs, divided by the maximum, then normalised to sum 1. Boolean, complex, string and object arrays and single numbers are rejected. | Raises ValueError for a single number, a boolean, complex, string or object array, a wrong length or shape, a NaN, infinity or negative value at a kept point, or a zero sum. |
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed; a climatology value at a removed pair is ignored.
+- NaN and infinity: Nonfinite pairs are removed; a climatology or weights value at a removed pair is ignored.
 - Zero inputs or denominators: SDAV = 0 gives NaN for every element with a MetricWarning. SDAF = 0 gives NaN for ACC only.
 - Negative inputs: Accepted. FI is negative when ACC is negative.
 - Constant series: A constant observation series has SDAV = 0 when means are subtracted, so the result is NaN; exact equality of prediction and observation returns the ideal tuple by rule.
@@ -6081,7 +6082,7 @@ No public parameters.
   - [Forecast verification using information and noise](https://doi.org/10.1002/qj.70109) — Bonavita and Geer (2026), primary. Supports: Eq. 1-15 (RMSE form) and Appendix A (mean-subtracted form, ECMWF practice), Appendix B (edge cases of FI and IE).
 - Known variants:
   - Feng et al. (2024) define FI as the square of the FI used here and the forecast noise FN = r.r / a_t^2, which differs from NE.
-  - Bonavita and Geer apply area weights; this library uses equal weights.
+  - Bonavita and Geer apply area weights (Eq. A1-A12); weights=None gives equal weights. A flattened 2-D field gives one pooled score, not the average of per-forecast scores of Eq. A13-A18.
 
 #### Characterization and tests
 
@@ -6092,11 +6093,15 @@ No public parameters.
 - Characterization tests:
   - tests/test_information_noise.py::test_matches_error_sources_at_lag_zero
   - tests/test_information_noise.py::test_pythagoras_identity
+  - tests/test_information_noise.py::test_weights_match_independent_reference
+  - tests/test_information_noise.py::test_integer_weights_equal_repeated_pairs
+  - tests/test_information_noise.py::test_weights_validation
+  - tests/test_information_noise.py::test_rank_cuts_weights_to_kept_pairs
 
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: tests/test_information_noise.py checks hand-worked values, the identity total^2 = IE^2 + NE^2, agreement with error_sources at lag 0, shift and scale behaviour, and the argument checks.
+  - Evidence: tests/test_information_noise.py checks hand-worked values, the identity total^2 = IE^2 + NE^2, agreement with error_sources at lag 0, shift and scale behaviour, the weights against an independent implementation of Eq. A1-A12, and the argument checks.
   - Impact: The tuple can be read against the paper and against error_sources.
   - Recommended future action: None.
 

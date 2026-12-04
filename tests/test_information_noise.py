@@ -235,3 +235,148 @@ def test_constant_climatology_far_from_data_matches_no_climatology():
     plain = ErrorMetrics(pred, obs).information_noise()
     far = ErrorMetrics(pred, obs).information_noise(climatology=300.0)
     np.testing.assert_allclose(far, plain, rtol=1e-12)
+
+
+# ---- weights ----
+
+def _reference_ine(pred, obs, clim, w, subtract_mean):
+    """Plain weighted implementation of Eq. A1-A12 with weights normalised to sum 1."""
+    pred, obs, clim, w = (np.asarray(a, float) for a in (pred, obs, clim, w))
+    w = w / w.sum()
+    wm = lambda x: float(np.sum(w * x))
+    d_f, d_t = pred - clim, obs - clim
+    e = pred - obs
+    if subtract_mean:
+        d_f, d_t = d_f - wm(d_f), d_t - wm(d_t)
+        e = e - wm(e)
+    sdaf, sdav = math.sqrt(wm(d_f ** 2)), math.sqrt(wm(d_t ** 2))
+    p = wm(d_f * d_t)
+    fi = p / sdav ** 2
+    return (math.sqrt(wm(e ** 2)), abs(1 - fi) * sdav, math.sqrt(wm((d_f - fi * d_t) ** 2)),
+            fi, p / (sdaf * sdav), sdaf / sdav)
+
+
+@pytest.mark.parametrize("subtract_mean", [True, False])
+@pytest.mark.parametrize("value", [1, 5])
+def test_constant_weights_equal_none(subtract_mean, value):
+    pred, obs, clim = _random_case(21)
+    expected = ine(pred, obs, climatology=clim, subtract_mean=subtract_mean)
+    got = ine(pred, obs, climatology=clim, subtract_mean=subtract_mean, weights=np.full(80, value))
+    assert got == pytest.approx(expected, rel=1e-12)
+
+
+@pytest.mark.parametrize("factor", [1e-200, 1e200])
+def test_weights_scale_invariance(factor):
+    pred, obs, clim = _random_case(22)
+    w = np.random.default_rng(3).uniform(0.1, 2, 80)
+    assert ine(pred, obs, climatology=clim, weights=w * factor) == pytest.approx(
+        ine(pred, obs, climatology=clim, weights=w), rel=1e-10)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2, 3])
+@pytest.mark.parametrize("subtract_mean", [True, False])
+def test_integer_weights_equal_repeated_pairs(seed, subtract_mean):
+    pred, obs, clim = _random_case(30 + seed, n=25)
+    w = np.random.default_rng(seed).integers(1, 5, 25)
+    got = ine(pred, obs, climatology=clim, subtract_mean=subtract_mean, weights=w)
+    expected = ine(np.repeat(pred, w), np.repeat(obs, w), climatology=np.repeat(clim, w), subtract_mean=subtract_mean)
+    assert got == pytest.approx(expected, rel=1e-10)
+
+
+def test_zero_weight_approximately_drops_the_point():
+    pred, obs, clim = _random_case(40, n=30)
+    w = np.ones(30)
+    w[7] = 0.0
+    keep = w > 0
+    got = ine(pred, obs, climatology=clim, weights=w)
+    assert got == pytest.approx(ine(pred[keep], obs[keep], climatology=clim[keep]), rel=1e-9)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_weighted_identity_and_fi_slope(seed):
+    pred, obs, _ = _random_case(50 + seed)
+    w = np.random.default_rng(seed).uniform(0.01, 3, 80)
+    total, ie, ne, fi, _, _ = ine(pred, obs, weights=w)
+    assert total ** 2 == pytest.approx(ie ** 2 + ne ** 2, rel=1e-10)
+    wn = w / w.sum()
+    mo, mp = np.sum(wn * obs), np.sum(wn * pred)
+    slope = np.sum(wn * (obs - mo) * (pred - mp)) / np.sum(wn * (obs - mo) ** 2)
+    assert fi == pytest.approx(slope, rel=1e-10)
+
+
+@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize("subtract_mean", [True, False])
+def test_weights_match_independent_reference(seed, subtract_mean):
+    pred, obs, clim = _random_case(60 + seed)
+    w = np.random.default_rng(seed).uniform(0, 4, 80)
+    got = ine(pred, obs, climatology=clim, subtract_mean=subtract_mean, weights=w)
+    assert got == pytest.approx(_reference_ine(pred, obs, clim, w, subtract_mean), rel=1e-9)
+
+
+def test_weights_two_dimensional():
+    pred, obs, clim = _random_case(70, n=24)
+    w = np.random.default_rng(4).uniform(0.1, 2, 24)
+    flat = ine(pred, obs, climatology=clim, weights=w)
+    assert ine(pred.reshape(4, 6), obs.reshape(4, 6), climatology=clim.reshape(4, 6),
+               weights=w.reshape(4, 6)) == pytest.approx(flat, rel=1e-12)
+    assert ine(pred.reshape(4, 6), obs.reshape(4, 6), weights=w) == pytest.approx(ine(pred, obs, weights=w), rel=1e-12)
+
+
+def test_weights_with_nan_pairs():
+    pred, obs, clim = _random_case(71, n=30)
+    w = np.random.default_rng(5).uniform(0.1, 2, 30)
+    pred_n, obs_n, w_n = pred.copy(), obs.copy(), w.copy()
+    pred_n[3] = np.nan
+    obs_n[10] = np.inf
+    w_n[3] = np.nan  # not usable, but its pair is dropped
+    keep = np.ones(30, bool)
+    keep[[3, 10]] = False
+    expected = ine(pred[keep], obs[keep], climatology=clim[keep], weights=w[keep])
+    assert ine(pred_n, obs_n, climatology=clim, weights=w_n) == pytest.approx(expected, rel=1e-12)
+
+
+def test_weights_validation():
+    pred, obs, _ = _random_case(72, n=20)
+    ok = np.ones(20)
+    with pytest.raises(ValueError, match="same as weights=None"):
+        ine(pred, obs, weights=2.0)
+    with pytest.raises(ValueError, match="weights"):
+        ine(pred, obs, weights=np.ones(20, bool))
+    with pytest.raises(ValueError, match="weights"):
+        ine(pred, obs, weights=ok + 0j)
+    with pytest.raises(ValueError, match="weights"):
+        ine(pred, obs, weights=["a"] * 20)
+    with pytest.raises(ValueError, match="weights has shape"):
+        ine(pred, obs, weights=ok[:10])
+    for bad_value in (np.nan, np.inf, -1.0):
+        bad = ok.copy()
+        bad[4] = bad_value
+        with pytest.raises(ValueError, match="weights"):
+            ine(pred, obs, weights=bad)
+    with pytest.raises(ValueError, match="sum to 0"):
+        ine(pred, obs, weights=np.zeros(20))
+    # weights are positive only at points whose pair is dropped
+    pred_n = pred.copy()
+    pred_n[:5] = np.nan
+    only_dropped = np.zeros(20)
+    only_dropped[:5] = 1.0
+    with pytest.raises(ValueError, match="sum to 0"):
+        ine(pred_n, obs, weights=only_dropped)
+
+
+def test_rank_cuts_weights_to_kept_pairs():
+    pred, obs, clim = _random_case(80, n=40)
+    good, worse = pred.copy(), pred + 3 * np.random.default_rng(2).normal(size=40)
+    good[5] = np.nan
+    w = np.random.default_rng(6).uniform(0.1, 2, 40)
+    keep = np.ones(40, bool)
+    keep[5] = False
+    params = {"INE": {"climatology": clim, "weights": w}}
+    result = rank(obs, {"a": good, "b": worse}, ["INE", "RMSE"], metric_params=params)
+    direct = ErrorMetrics(good[keep], obs[keep]).get_metrics(
+        ["INE"], params={"INE": {"climatology": clim[keep], "weights": w[keep]}})
+    assert result.raw["a"]["INE"] == pytest.approx(direct["INE"][0])
+    with pytest.raises(ValueError, match="weights"):
+        rank(obs, {"a": good, "b": worse}, ["INE"], metric_params={"INE": {"weights": w[:10]}})
+    with pytest.raises(ValueError):
+        rank(obs, {"a": good, "b": worse}, ["INE"], metric_params={"INE": {"weights": w + 0j}})

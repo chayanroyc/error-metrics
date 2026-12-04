@@ -3484,6 +3484,20 @@ class ErrorMetrics:
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, r, c, phi))
         return score, r, c, phi
 
+    def _array_at_kept(self, values: np.ndarray, name: str) -> np.ndarray:
+        """Float array (a scalar is broadcast) aligned with the kept points, after non-finite pairs were dropped."""
+        if values.ndim == 0:
+            values = np.full(self._keep_mask.size, float(values))
+        elif values.shape == self._input_shape or (values.ndim == 1 and values.size == self._keep_mask.size):
+            values = values.ravel()
+        else:
+            raise _ArgumentError(
+                f"{name} has shape {values.shape}, but the inputs have shape {self._input_shape} "
+                f"({self._keep_mask.size} values). Pass a number, an array of that shape, or a 1-D array "
+                f"with {self._keep_mask.size} values."
+            )
+        return values[self._keep_mask]
+
     def _climatology_at_kept(self, climatology) -> np.ndarray:
         """Climatology as a float array aligned with the kept points (after non-finite pairs were dropped)."""
         _reject_complex(climatology, "climatology")
@@ -3491,38 +3505,49 @@ class ErrorMetrics:
             clim = np.asarray(climatology, dtype=float)
         except (TypeError, ValueError):
             raise _ArgumentError("climatology must be None, a number or an array of numbers.") from None
-        if clim.ndim == 0:
-            clim = np.full(self._keep_mask.size, float(clim))
-        elif clim.shape == self._input_shape or (clim.ndim == 1 and clim.size == self._keep_mask.size):
-            clim = clim.ravel()
-        else:
-            raise _ArgumentError(
-                f"climatology has shape {clim.shape}, but the inputs have shape {self._input_shape} "
-                f"({self._keep_mask.size} values). Pass a number, an array of that shape, or a 1-D array "
-                f"with {self._keep_mask.size} values."
-            )
-        clim = clim[self._keep_mask]
+        clim = self._array_at_kept(clim, "climatology")
         if not np.all(np.isfinite(clim)):
             raise _ArgumentError("climatology is not finite at some points that have a finite prediction and observation.")
         return clim
 
+    def _weights_at_kept(self, weights) -> np.ndarray:
+        """INE weights aligned with the kept points, divided by their maximum and normalised to sum 1."""
+        message = "weights must be an array of finite, non-negative real numbers"
+        try:
+            raw = np.asarray(weights)
+        except (TypeError, ValueError):
+            raise _ArgumentError(message + ".") from None
+        if raw.ndim == 0:
+            raise _ArgumentError("weights is a single number. A constant weight is the same as weights=None, pass None.")
+        if raw.dtype.kind not in "iuf":
+            raise _ArgumentError(message + f"; {raw.dtype} values are not accepted.")
+        w = self._array_at_kept(raw.astype(float), "weights")
+        if not np.all(np.isfinite(w)) or np.any(w < 0):
+            raise _ArgumentError(message + " at every point that has a finite prediction and observation.")
+        top = w.max() if w.size else 0.0
+        if not top > 0:
+            raise _ArgumentError("weights sum to 0 at the kept points.")
+        w = w / top
+        return w / w.sum()
+
     @MetricRegistry.register("Information and Noise Error", "INE", "Information error and noise error (Bonavita and Geer 2026)")
-    def information_noise(self, climatology=None, subtract_mean: bool = True) -> Tuple[float, float, float, float, float, float]:
+    def information_noise(self, climatology=None, subtract_mean: bool = True, weights=None) -> Tuple[float, float, float, float, float, float]:
         """Information and noise decomposition of the forecast error (INE).
 
-        Splits the error of a forecast into the part along the observed anomaly (information error, IE) and the part at right angles to it (noise error, NE). An anomaly is the departure from a climatology. IE grows when the forecast anomaly is too small or too large. NE grows with forecast variability that is unrelated to the observed anomaly. This is the Bonavita and Geer (2026) convention. Their forecast information (FI) is the signed square root of the FI of Feng et al. (2024). Their NE differs from the forecast noise FN of Feng et al., which is FN = r.r / a_t^2. This version uses no area weights.
+        Splits the error of a forecast into the part along the observed anomaly (information error, IE) and the part at right angles to it (noise error, NE). An anomaly is the departure from a climatology. IE grows when the forecast anomaly is too small or too large. NE grows with forecast variability that is unrelated to the observed anomaly. This is the Bonavita and Geer (2026) convention. Their forecast information (FI) is the signed square root of the FI of Feng et al. (2024). Their NE differs from the forecast noise FN of Feng et al., which is FN = r.r / a_t^2. Optional point weights give the area-weighted form of the paper.
 
-        Formula: let x_f = pred, x_t = obs and x_c = climatology (0 when None). Then d_f = x_f - x_c and d_t = x_t - x_c, each minus its own mean when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f * d_t), ACC = p / (SDAF * SDAV) and FI = p / SDAV^2 = ACC * SDAF / SDAV. IE = |1 - FI| * SDAV and NE = sqrt(mean((d_f - FI * d_t)^2)). The total is STDE = sqrt(mean((e - mean(e))^2)) with e = pred - obs, or the RMSE = sqrt(mean(e^2)) when subtract_mean=False. All means have equal weights 1/n and no Bessel correction.
+        Formula: let x_f = pred, x_t = obs and x_c = climatology (0 when None). Then d_f = x_f - x_c and d_t = x_t - x_c, each minus its own mean when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f * d_t), ACC = p / (SDAF * SDAV) and FI = p / SDAV^2 = ACC * SDAF / SDAV. IE = |1 - FI| * SDAV and NE = sqrt(mean((d_f - FI * d_t)^2)). The total is STDE = sqrt(mean((e - mean(e))^2)) with e = pred - obs, or the RMSE = sqrt(mean(e^2)) when subtract_mean=False. All means have equal weights 1/n and no Bessel correction. With weights, every mean is sum(w_i x_i) with w_i normalised to sum 1 (Eq. A1-A12), including the means removed when subtract_mean=True. The total is then sqrt(sum w_i (e_i - m)^2), with m = sum(w_i e_i), or sqrt(sum w_i e_i^2). The paper's Eq. A36 prints the STDE without the square inside the sum; the squared form keeps total^2 = IE^2 + NE^2.
         Identity: total^2 = IE^2 + NE^2. NE comes from the rejection vector d_f - FI * d_t, not from this identity.
         Returns: the tuple (total, IE, NE, FI, ACC, SDAF / SDAV). With subtract_mean=False, ACC is the uncentred cosine (RACC in the paper) and the total is the RMSE.
         Range: total, IE and NE [0, inf). ACC [-1, 1]. FI is any real number: it is negative when ACC is negative and above 1 when the forecast anomaly is too large and well aligned. SDAF / SDAV [0, inf). Best value: (0, 0, 0, 1, 1, 1). Units: total, IE and NE have the units of the data. FI, ACC and the ratio have none.
-        Arguments: climatology is None, a number, or an array. The array has the shape of the inputs or the same number of values flattened. It is given for the original inputs, before non-finite pairs are dropped, and must be finite at every kept point. subtract_mean=True (default) removes the mean of each anomaly, as in Appendix A of the paper (ECMWF practice). subtract_mean=False needs a climatology and raises ValueError without one, because uncentred values depend on the zero point of the unit.
-        With climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' part of error_sources. NE^2 equals its 'nonlinearity' plus 'random' parts at lag 0 (error_metrics/diagnose.py).
+        Arguments: climatology is None, a number, or an array. The array has the shape of the inputs or the same number of values flattened. It is given for the original inputs, before non-finite pairs are dropped, and must be finite at every kept point. subtract_mean=True (default) removes the mean of each anomaly, as in Appendix A of the paper (ECMWF practice). subtract_mean=False needs a climatology and raises ValueError without one, because uncentred values depend on the zero point of the unit. weights is None (equal weights) or an array of finite, non-negative real numbers with the shape of the inputs or the same number of values flattened. It is given for the original inputs and cut to the kept pairs. A single number, a boolean, complex or string array, a wrong size, a NaN, infinity or negative value at a kept point, and weights that sum to 0 at the kept points raise ValueError.
+        Weights: area weights such as cos(latitude) per grid point are the case of the paper. Only the ratios matter, because the weights are scaled to sum 1. FI is then the weighted least-squares slope. A point with weight 0 does not count. Flattening a 2-D field gives one pooled score, not the paper's average of per-forecast scores (Eq. A13-A18). These weights belong to INE per point and are unrelated to rank(weights=...), which weights metrics.
+        With equal weights, climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' part of error_sources. NE^2 equals its 'nonlinearity' plus 'random' parts at lag 0 (error_metrics/diagnose.py). This equivalence holds only for equal weights.
         Adding the same constant to pred, obs and climatology leaves the six values unchanged. Multiplying all three by a positive factor multiplies total, IE and NE by it and leaves FI, ACC and the ratio unchanged.
         Undefined (NaN with a warning) when the observed anomaly is 0 or negligible. Negligible means SDAV is at or below 1e-12 times max(1, C), where the data are divided by their largest absolute value and C is the largest absolute climatology on that scale (after its mean is removed when subtract_mean=True). ACC alone is NaN when SDAF is at or below the same bound.
 
         References:
-            Bonavita and Geer (2026). Forecast verification using information and noise. Quarterly Journal of the Royal Meteorological Society 152:e70109, Eq. 1-15 and Appendix A. https://doi.org/10.1002/qj.70109
+            Bonavita and Geer (2026). Forecast verification using information and noise. Quarterly Journal of the Royal Meteorological Society 152:e70109, Eq. 1-15 and Appendix A (A1-A12 for the weights). https://doi.org/10.1002/qj.70109
             Feng, Toth, Zhang and Pena (2024). Ensemble forecasting: a foray of dynamics into the realm of statistics. Quarterly Journal of the Royal Meteorological Society 150(762):2537-2560. Bonavita and Geer revise its forecast information and forecast noise scores. https://doi.org/10.1002/qj.4745
         """
         if not isinstance(subtract_mean, (bool, np.bool_)):
@@ -3535,6 +3560,13 @@ class ErrorMetrics:
             clim = 0.0
         else:
             clim = self._climatology_at_kept(climatology)
+        if weights is None:
+            mean = _mean
+        else:
+            w = self._weights_at_kept(weights)
+
+            def mean(x):
+                return x[0] if x.min() == x.max() else float(np.sum(w * x))
         scale = self._common_scale or 1.0
         pred = self.predictions / scale
         obs = self.observations / scale
@@ -3542,25 +3574,26 @@ class ErrorMetrics:
         if subtract_mean:
             # Centre each series before taking differences. This equals removing the mean of each
             # anomaly, and it avoids losing digits when the climatology is far from the data.
-            pred = pred - _mean(pred)
-            obs = obs - _mean(obs)
-            clim = clim - _mean(clim)
+            pred = pred - mean(pred)
+            obs = obs - mean(obs)
+            clim = clim - mean(clim)
         d_f, d_t, err = pred - clim, obs - clim, pred - obs
-        var_f = _mean(d_f ** 2)
-        var_t = _mean(d_t ** 2)
+        var_f = mean(d_f ** 2)
+        var_t = mean(d_t ** 2)
         # After rescaling, pred and obs are at most 1 in size. An anomaly spread at or below 1e-12 of
         # max(1, largest |climatology| after the same centring and rescaling) is rounding noise, and
         # dividing by it gives a meaningless FI. Data scaled by 1e-6 or 1e-12 is unaffected, because
         # the rescaling removes the data's unit.
-        floor = 1e-12 * max(1.0, float(np.max(np.abs(clim))))
+        clim_max = np.abs(clim) if weights is None else np.abs(clim)[w > 0]
+        floor = 1e-12 * max(1.0, float(np.max(clim_max)))
         sd_f, sd_t = np.sqrt(var_f), np.sqrt(var_t)
         if sd_t <= floor:
             raise _Undefined("the observed anomaly is 0 or below the rounding bound")
-        p = _mean(d_f * d_t)
+        p = mean(d_f * d_t)
         fi = p / var_t + 0.0
-        total = np.sqrt(_mean(err ** 2))
+        total = np.sqrt(mean(err ** 2))
         ie = abs(1 - fi) * sd_t
-        ne = np.sqrt(_mean((d_f - fi * d_t) ** 2))
+        ne = np.sqrt(mean((d_f - fi * d_t) ** 2))
         ratio = sd_f / sd_t
         if sd_f <= floor:
             raise _Undefined("the forecast anomaly is 0 or below the rounding bound",

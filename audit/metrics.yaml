@@ -2848,7 +2848,7 @@
         "ideal_value": "(0, 0, 0, 1, 1, 1)"
       },
       "implemented_behavior": {
-        "formula": "d_f = pred - clim and d_t = obs - clim (clim = 0 when None), minus their means when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f d_t), ACC = p/(SDAF SDAV), FI = p/SDAV^2, IE = |1-FI| SDAV, NE = sqrt(mean((d_f - FI d_t)^2)), total = sqrt(mean((e - mean e)^2)) (STDE) or sqrt(mean(e^2)) (RMSE) for e = pred - obs. total^2 = IE^2 + NE^2.",
+        "formula": "d_f = pred - clim and d_t = obs - clim (clim = 0 when None), minus their means when subtract_mean=True. With weights, every mean is sum(w_i x_i) with w normalised to sum 1; weights=None keeps equal weights. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f d_t), ACC = p/(SDAF SDAV), FI = p/SDAV^2, IE = |1-FI| SDAV, NE = sqrt(mean((d_f - FI d_t)^2)), total = sqrt(mean((e - mean e)^2)) (STDE) or sqrt(mean(e^2)) (RMSE) for e = pred - obs. total^2 = IE^2 + NE^2.",
         "preprocessing": [
           "Convert both inputs to float arrays and require equal shapes.",
           "Flatten inputs and drop every pair containing NaN or infinity; keep the keep-mask so an array climatology is indexed to the kept points.",
@@ -2882,10 +2882,21 @@
           ],
           "validation": "True or False. False needs a climatology.",
           "invalid_behavior": "Raises ValueError for a non-bool, or for False with climatology=None."
+        },
+        {
+          "name": "weights",
+          "default": null,
+          "accepted_types": [
+            "None (equal weights)",
+            "real array with the input shape",
+            "1-D real array with the flattened input size"
+          ],
+          "validation": "Finite and non-negative at every kept point, with a positive sum there. Cut to the kept pairs, divided by the maximum, then normalised to sum 1. Boolean, complex, string and object arrays and single numbers are rejected.",
+          "invalid_behavior": "Raises ValueError for a single number, a boolean, complex, string or object array, a wrong length or shape, a NaN, infinity or negative value at a kept point, or a zero sum."
         }
       ],
       "edge_cases": {
-        "nan_and_infinity": "Nonfinite pairs are removed; a climatology value at a removed pair is ignored.",
+        "nan_and_infinity": "Nonfinite pairs are removed; a climatology or weights value at a removed pair is ignored.",
         "zero_inputs_or_denominators": "SDAV = 0 gives NaN for every element with a MetricWarning. SDAF = 0 gives NaN for ACC only.",
         "negative_inputs": "Accepted. FI is negative when ACC is negative.",
         "constant_series": "A constant observation series has SDAV = 0 when means are subtracted, so the result is NaN; exact equality of prediction and observation returns the ideal tuple by rule.",
@@ -2905,19 +2916,19 @@
         ],
         "known_variants": [
           "Feng et al. (2024) define FI as the square of the FI used here and the forecast noise FN = r.r / a_t^2, which differs from NE.",
-          "Bonavita and Geer apply area weights; this library uses equal weights."
+          "Bonavita and Geer apply area weights (Eq. A1-A12); weights=None gives equal weights. A flattened 2-D field gives one pooled score, not the average of per-forecast scores of Eq. A13-A18."
         ]
       },
       "verification": {
         "existing_tests": ["tests/test_information_noise.py::test_hand_worked_example_centred"],
-        "characterization_tests": ["tests/test_information_noise.py::test_matches_error_sources_at_lag_zero", "tests/test_information_noise.py::test_pythagoras_identity"],
+        "characterization_tests": ["tests/test_information_noise.py::test_matches_error_sources_at_lag_zero", "tests/test_information_noise.py::test_pythagoras_identity", "tests/test_information_noise.py::test_weights_match_independent_reference", "tests/test_information_noise.py::test_integer_weights_equal_repeated_pairs", "tests/test_information_noise.py::test_weights_validation", "tests/test_information_noise.py::test_rank_cuts_weights_to_kept_pairs"],
         "ordinary_case": "For prediction [2,2,5,1] and observation [1,2,4,3] with means subtracted and no climatology, FI = 0.8, IE = 0.2*sqrt(1.25), NE = sqrt(1.45), total = sqrt(1.5), ACC = 1/(1.5*sqrt(1.25)).",
         "edge_case": "A constant observation series returns NaN with a MetricWarning; identical series return (0, 0, 0, 1, 1, 1) by rule."
       },
       "findings": [
         {
           "type": "consistent",
-          "evidence": "tests/test_information_noise.py checks hand-worked values, the identity total^2 = IE^2 + NE^2, agreement with error_sources at lag 0, shift and scale behaviour, and the argument checks.",
+          "evidence": "tests/test_information_noise.py checks hand-worked values, the identity total^2 = IE^2 + NE^2, agreement with error_sources at lag 0, shift and scale behaviour, the weights against an independent implementation of Eq. A1-A12, and the argument checks.",
           "impact": "The tuple can be read against the paper and against error_sources.",
           "recommended_future_action": "None."
         }

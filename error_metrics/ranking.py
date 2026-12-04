@@ -37,21 +37,27 @@ from .core import (
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
-def _align_climatology(metric_params, mask, bases):
-    """Slice an array climatology of INE to the pairs kept by rank, so it stays aligned with them."""
+def _align_ine_arrays(metric_params, mask, bases):
+    """Slice the array climatology and weights of INE to the pairs kept by rank, so they stay aligned with them."""
     if "INE" not in bases:
         return metric_params
     entry = (metric_params or {}).get("INE")
-    clim = None if not isinstance(entry, dict) else entry.get("climatology")
-    if clim is None or np.ndim(clim) == 0:
+    if not isinstance(entry, dict):
         return metric_params
-    clim = np.asarray(clim, dtype=float)
-    if clim.size != mask.size:
-        raise ValueError(
-            f"INE climatology has {clim.size} values but there are {mask.size} observations; "
-            "pass one climatology value per observation."
-        )
-    return {**metric_params, "INE": {**entry, "climatology": clim.ravel()[mask]}}
+    new_entry = dict(entry)
+    for key in ("climatology", "weights"):
+        value = entry.get(key)
+        if value is None or np.ndim(value) == 0:
+            continue
+        # No dtype here: complex, boolean and string weights must reach the core validation unchanged.
+        arr = np.asarray(value)
+        if arr.size != mask.size:
+            raise ValueError(
+                f"INE {key} has {arr.size} values but there are {mask.size} observations; "
+                f"pass one {key} value per observation."
+            )
+        new_entry[key] = arr.ravel()[mask]
+    return {**metric_params, "INE": new_entry}
 
 
 _METHODS = ("mean_rank", "topsis", "distance_to_perfect")
@@ -1116,7 +1122,7 @@ def rank(observations, candidates, metrics, method="mean_rank", normalization="v
     if not mask.all():
         extra.append(f"{int((~mask).sum())} of {obs.size} pairs were removed because the observation or a "
                      f"candidate was not finite, so every candidate is scored on the same pairs.")
-    metric_params = _align_climatology(metric_params, mask, bases)
+    metric_params = _align_ine_arrays(metric_params, mask, bases)
     table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=metric_params)
              for name, arr in preds.items()}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,

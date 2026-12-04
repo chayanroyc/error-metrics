@@ -2852,7 +2852,7 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before all calculations.
-- Zero inputs or denominators: Observations of 0 or less are dropped before the FDCs are built (eq 3 of the paper covers perennial flow only and has no zero-flow rule); fewer than two positive observations returns NaN components except r.
+- Zero inputs or denominators: Observations of 0 or less are dropped before the FDCs are built, with a MetricWarning that gives the count (eq 3 of the paper covers perennial flow only and has no zero-flow rule); fewer than two positive observations returns NaN components except r.
 - Negative inputs: Negative observations are excluded from FDC components but remain in timing correlation.
 - Constant series: A constant input makes r NaN and therefore the score NaN with a MetricWarning; exact constant agreement returns (0, 1, 0, 0) by rule.
 - No data after preprocessing: Construction raises ValueError.

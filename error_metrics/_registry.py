@@ -166,6 +166,14 @@ def _skipped_zero_note(self, value, args, kwargs, abbr):
     return None
 
 
+def _nonpositive_obs_note(self, value, args, kwargs, abbr):
+    """Domain check for DE: observations of 0 or below are left out of the flow duration parts."""
+    dropped = int((self.observations <= 0).sum())
+    if 0 < dropped < self.N:
+        return f"{abbr} left out {_points(dropped)} with an observation of 0 or below from the bias parts."
+    return None
+
+
 def _few_points_note(self, value, args, kwargs, abbr):
     """Domain check for SUSE, PHI and QuantileDecomposition: fewer points than bins."""
     n_bins = kwargs.get("n_bins", args[0] if args else _spec(abbr).per_bin_default or 10)

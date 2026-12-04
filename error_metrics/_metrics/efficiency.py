@@ -4,7 +4,7 @@ import numpy as np
 from typing import Tuple
 
 from .._helpers import _safe_divide, bn
-from .._registry import MetricRegistry
+from .._registry import MetricRegistry, _nonpositive_obs_note
 
 
 class _EfficiencyMetrics:
@@ -207,6 +207,7 @@ class _EfficiencyMetrics:
         "Diagnostic Efficiency", "DE", "Diagnostic Efficiency (Schwemmle et al. 2021)",
         best=(0.0, 1.0, 0.0, 0.0),
         overall_first=True,
+        domain_note=_nonpositive_obs_note,
     )
     def diagnostic_efficiency(self) -> Tuple[float, float, float, float]:
         """Diagnostic Efficiency (DE).
@@ -216,7 +217,7 @@ class _EfficiencyMetrics:
         Formula: sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2), with B_rel = (pred_fdc - obs_fdc) / obs_fdc, B_rel_mean = mean(B_rel), B_area = trapezoid integral over 0 to 1 of |B_rel - B_rel_mean|, and r the Pearson correlation.
         Returns: the tuple (DE, r, B_area, B_rel_mean). DE is the score, r the Pearson correlation (timing), B_area the dynamic bias, B_rel_mean the constant bias.
         Range: 0 and above. Best value: 0 for the score, (0, 1, 0, 0) for the tuple. Units: none.
-        Needs: observations above 0, at least 2 pairs. A pair with obs <= 0 is dropped before the FDCs are built, without a warning. It still counts in r.
+        Needs: observations above 0, at least 2 pairs. A pair with obs <= 0 is left out of the FDCs, so it does not count in either bias. It still counts in r. A MetricWarning says how many pairs were left out.
         Undefined (NaN with a MetricWarning) when: either series is constant or fewer than 2 pairs have obs > 0. If pred equals obs exactly, the result is (0, 1, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.1981, 0.8315, 0.0833, 0.0625).
 

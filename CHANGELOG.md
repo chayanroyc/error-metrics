@@ -118,6 +118,7 @@ Each metric now computes its published formula. Example values are old -> new.
   - Opposite-sign means: `NMSE`.
   - A negative observation mean: `RMSD`, `MAD`, `SD`.
   - Skipped zero observations: `MAPE`, `RE`, `MNAE`, `MPE`, `MNB`.
+  - Observations of 0 or below left out of the bias parts: `DE` (the correlation still uses every pair).
   - Fewer points than bins: `SUSE`, `PHI`.
 
 #### Experiment

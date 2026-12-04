@@ -41,7 +41,7 @@ def _only(messages, text):
 
 
 def test_table_names_exactly_the_approved_metrics():
-    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", "PHI", "QuantileDecomposition", *SKIP_ABBRS}
+    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", "PHI", "QuantileDecomposition", "DE", *SKIP_ABBRS}
 
 
 # Negative values: FB, FAE, FAC2, FoM, KLD.
@@ -269,3 +269,19 @@ def test_composites_do_not_emit_any_domain_text():
             if text.startswith(abbr + " "):
                 continue
             assert not any(d in text for d in domain), (abbr, text)
+
+
+def test_de_warns_when_it_leaves_out_nonpositive_observations():
+    em = ErrorMetrics([5, 5, 2, 4, 6, 8], [0, 0, 2, 4, 6, 8])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = em.diagnostic_efficiency()
+    messages = [str(w.message) for w in caught if issubclass(w.category, MetricWarning)]
+    assert messages == ["DE left out 2 points with an observation of 0 or below from the bias parts."]
+    assert result[2] == 0.0 and result[3] == 0.0  # the left-out pairs do not enter the bias parts
+
+
+def test_de_gives_no_warning_when_every_observation_is_positive():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ErrorMetrics([1, 2, 3, 5], [1, 3, 2, 4]).diagnostic_efficiency()

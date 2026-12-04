@@ -421,7 +421,7 @@ The `method` argument takes `"mean_rank"` (default), `"topsis"`, or `"distance_t
 
 `error_sources` splits the mean squared error (MSE) of one prediction series into five components that add up to the MSE. The components are timing, bias, amplitude, non-linearity, and random. It also reports whether a few large errors dominate. To test for a time shift, give `max_lag`, the largest shift to test in time steps. For data without a time order, leave `max_lag` out.
 
-The example builds 60 days of hourly values with a daily cycle, similar to surface ozone in ppb. The model is 2 hours late, varies 20 percent too little, and has random noise.
+The example builds 60 days of hourly values with a daily cycle, similar to surface ozone in ppb, and a fake model with four known errors: it is 2 hours late, its daily range is 24 ppb instead of the observed 30 ppb, its mean is 2 ppb too low, and random noise is added. The printout below shows that `error_sources` finds each one.
 
 ```python
 import numpy as np

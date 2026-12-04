@@ -2832,7 +2832,7 @@ No public parameters.
 - Category: efficiency and environmental evaluation
 - Return shape: 4-tuple (score, correlation, dynamic FDC bias, mean FDC bias)
 - Implemented range: [0, infinity) score, or NaN
-- Ideal value: 0
+- Ideal value: (0, 1, 0, 0)
 
 #### Implemented behavior
 

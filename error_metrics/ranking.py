@@ -110,9 +110,11 @@ _OVERALL_FIRST = frozenset({
     "KSdecomposition",           # element 0 is the total MSD
     "INE",                       # element 0 is the total error (STDE or RMSE)
 })
-# Not in the list: SMAdecomposition (element 0 is a slope, not a score) and
-# PeakTiming (mean offset is not a total; its last element is a count and is
-# never rankable).
+# Tuple metrics with no overall score: they must be named with an index.
+# SMAdecomposition (element 0 is a slope, not a score), PeakTiming (mean offset
+# is not a total; its last element is a count and is never rankable) and
+# EventScores (nine independent scores of a 2x2 table).
+_NO_OVERALL = frozenset({"SMAdecomposition", "PeakTiming", "EventScores"})
 
 _INDEXED = re.compile(r"(.+)\[(\d+)\]")
 _TIE_REL = 1e-15

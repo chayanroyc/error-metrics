@@ -7,3 +7,10 @@ ALL_METRICS = frozenset(MetricRegistry.get_all_metrics())
 EXEMPT = frozenset(a for a in ALL_METRICS if _spec(a).best is NO_IDEAL)
 # Metrics that cannot run without an argument (requires=... on the registration).
 NEEDS_ARGUMENT = frozenset(a for a in ALL_METRICS if _spec(a).requires)
+
+# Deliberate pins, kept in this one place. They guard against a wrong
+# best=NO_IDEAL or requires=... on a registration, which the registry-derived
+# sets above cannot catch on their own. Edit them only when a metric truly
+# gains or loses a fixed ideal or a required argument.
+EXPECTED_EXEMPT = frozenset({"IQR", "STD", "MEAN", "MEDIAN", "Gini"})
+EXPECTED_NEEDS_ARGUMENT = frozenset({"EventScores", "PinballLoss"})

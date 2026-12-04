@@ -277,8 +277,8 @@ def test_de_warns_when_it_leaves_out_nonpositive_observations():
         warnings.simplefilter("always")
         result = em.diagnostic_efficiency()
     messages = [str(w.message) for w in caught if issubclass(w.category, MetricWarning)]
-    assert messages == ["DE left out 2 points with an observation of 0 or below from the bias parts."]
-    assert result[2] == 0.0 and result[3] == 0.0  # the left-out pairs do not enter the bias parts
+    assert messages == ["DE left out 2 points with an observation of 0 or below from its bias components. The correlation component still uses them."]
+    assert result[2] == 0.0 and result[3] == 0.0  # the left-out pairs do not enter the bias components
 
 
 def test_de_gives_no_warning_when_every_observation_is_positive():

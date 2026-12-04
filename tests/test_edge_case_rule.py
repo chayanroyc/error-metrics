@@ -49,7 +49,7 @@ _SKIP = "{} skipped 1 point where the observation is 0."
 # Defined results that carry exactly one domain warning (see _DOMAIN_NOTES in core.py).
 DOMAIN_WARNINGS = {
     ("FAC2", "zero_mean_obs"): "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
-    ("DE", "zero_mean_obs"): "DE left out 11 points with an observation of 0 or below from the bias parts.",
+    ("DE", "zero_mean_obs"): "DE left out 11 points with an observation of 0 or below from its bias components. The correlation component still uses them.",
     ("FAC2", "negative"): "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
     ("FAE", "zero_mean_obs"): "FAE got negative values. FAE is meant for values of 0 or more, where it lies in [0, 2].",
     ("FB", "zero_mean_obs"): "FB got negative values. FB is meant for values of 0 or more, where it lies in [-2, 2].",

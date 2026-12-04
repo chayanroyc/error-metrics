@@ -167,10 +167,10 @@ def _skipped_zero_note(self, value, args, kwargs, abbr):
 
 
 def _nonpositive_obs_note(self, value, args, kwargs, abbr):
-    """Domain check for DE: observations of 0 or below are left out of the flow duration parts."""
+    """Domain check for DE: observations of 0 or below are left out of the flow duration components."""
     dropped = int((self.observations <= 0).sum())
     if 0 < dropped < self.N:
-        return f"{abbr} left out {_points(dropped)} with an observation of 0 or below from the bias parts."
+        return f"{abbr} left out {_points(dropped)} with an observation of 0 or below from its bias components. The correlation component still uses them."
     return None
 
 

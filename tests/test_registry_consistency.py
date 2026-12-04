@@ -1,4 +1,4 @@
-"""Consistency between the metric tables in core.py, ranking.py and audit/metrics.yaml."""
+"""Consistency between the metric tables in error_metrics/_metrics/, core.py (`_ORDER`), ranking.py and audit/metrics.yaml."""
 import inspect
 import json
 from pathlib import Path

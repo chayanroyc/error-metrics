@@ -1,0 +1,446 @@
+"""The metric registry, the per-metric facts and the edge-case rule that wraps every metric."""
+
+import copy
+import inspect
+import numpy as np
+import threading
+import warnings
+from dataclasses import dataclass
+from functools import wraps
+from typing import Any, Dict, List, Tuple, Callable, Optional
+
+from ._helpers import MetricWarning, _ArgumentError, _REMOVED_METRICS, _Undefined, _because_of, _fmt, _points
+from ._taxonomy import TAXONOMY as _TAXONOMY
+from ._taxonomy_vocab import TAXONOMY_AXES as _TAXONOMY_AXES
+
+
+@dataclass
+class MetricInfo:
+    """Information about a metric including its name, function, and description."""
+    name: str
+    function: Callable
+    description: str
+    abbreviation: str
+# Report the public classes under their historical module path.
+MetricInfo.__module__ = "error_metrics.core"
+
+
+class _NoIdeal:
+    """Type of NO_IDEAL: the best value of a metric that has no fixed ideal."""
+    __slots__ = ()
+
+    def __repr__(self):
+        return "NO_IDEAL"
+
+
+# IQR, STD, MEAN, MEDIAN and Gini have no fixed ideal (audit/metrics.yaml, output.ideal_value).
+NO_IDEAL = _NoIdeal()
+
+
+@dataclass(frozen=True)
+class _MetricFacts:
+    """Facts about one metric, declared on its MetricRegistry.register decorator.
+
+    best: the perfect value (a float, or a tuple of floats for tuple metrics), or NO_IDEAL.
+        None means undeclared; only custom metrics registered without facts have it.
+    per_bin_default: for a metric whose best value is all zeros with one more entry than its
+        n_bins argument (the total plus one share per bin), the default n_bins. best holds the
+        default form and _best_value_for gives the form for the n_bins of the call.
+    trailing_count: the result has one more entry after the ideal ones, a count with no ideal
+        (PeakTiming returns (mean |offset|, mean offset, peaks used)). A perfect forecast keeps
+        the count of the formula, or 0 when the formula is undefined.
+    nan_length: length of the all-NaN tuple of a tuple metric with no fixed ideal.
+    requires: keyword names the metric cannot run without. all_metrics() skips the metric
+        unless params has an entry for it.
+    overall_first: for a tuple metric, True when element 0 is the overall score (it may be named
+        without an index when ranking), False when it must be named with an index. None for
+        other metrics.
+    ratio: for a scalar metric, True when it is a true ratio with perfect value 1 (scored by
+        |ln value| when ranking). For a tuple metric, the frozenset of indices of such components.
+    domain_note: check (self, value, args, kwargs, abbr) -> warning text or None for data
+        outside the intended domain of the metric. The value is never changed.
+    per_point: names of the array arguments with one value per observation (INE). Ranking
+        cuts them to the kept pairs.
+    """
+    best: Any = None
+    per_bin_default: Optional[int] = None
+    trailing_count: bool = False
+    nan_length: Optional[int] = None
+    requires: Tuple[str, ...] = ()
+    overall_first: Optional[bool] = None
+    ratio: Any = False
+    domain_note: Optional[Callable] = None
+    per_point: Tuple[str, ...] = ()
+
+    @property
+    def ideal(self):
+        """The best value, or None when the metric has no fixed ideal."""
+        return None if self.best is None or self.best is NO_IDEAL else self.best
+
+    def is_ratio(self, index=None) -> bool:
+        """True when the scalar (index None) or the component at index is a true ratio."""
+        if isinstance(self.ratio, frozenset):
+            return index in self.ratio
+        return bool(self.ratio) and index is None
+
+
+_NO_FACTS = _MetricFacts()
+
+
+def _spec(abbr: str) -> _MetricFacts:
+    """Facts of one metric. A metric registered without facts gets empty facts (no fixed ideal)."""
+    return MetricRegistry._facts.get(abbr, _NO_FACTS)
+
+
+_state = threading.local()
+
+
+def _is_finite(value) -> bool:
+    try:
+        return bool(np.isfinite(value))
+    except TypeError:
+        return True
+
+
+def _is_undefined_value(value) -> bool:
+    if isinstance(value, tuple):
+        return any(not _is_finite(v) for v in value)
+    return not _is_finite(value)
+
+
+def _without_infinities(value):
+    if isinstance(value, tuple):
+        return tuple(np.nan if np.isinf(v) else v for v in value)
+    return np.nan if np.isinf(value) else value
+
+
+def _matches_best(value, best) -> bool:
+    if isinstance(best, tuple):
+        if not isinstance(value, tuple) or len(value) != len(best):
+            return False
+        return bool(np.allclose(value, best, rtol=1e-9, atol=1e-9))
+    if isinstance(value, tuple):
+        return False
+    return bool(np.isclose(value, best, rtol=1e-9, atol=1e-9))
+
+
+def _best_value_for(abbr, args, kwargs):
+    """Best value of one call. Its length follows n_bins for per-bin metrics."""
+    facts = _spec(abbr)
+    default_bins = facts.per_bin_default
+    if default_bins is None:
+        return facts.ideal
+    return (0.0,) * (int(kwargs.get("n_bins", args[0] if args else default_bins)) + 1)
+
+
+def _best_output(best):
+    if isinstance(best, tuple):
+        return tuple(b if type(b) is int else float(b) for b in best)
+    return float(best)
+
+
+def _negative_values_note(text):
+    """Domain check for metrics meant for values of 0 or more."""
+    def check(self, value, args, kwargs, abbr):
+        if (self.predictions < 0).any() or (self.observations < 0).any():
+            return f"{abbr} got negative values. {text}"
+        return None
+    return check
+
+
+def _negative_value_note(self, value, args, kwargs, abbr):
+    """Domain check for metrics that must not be negative (RMSD, MAD, SD, NMSE)."""
+    if value < 0:
+        if abbr == "NMSE":
+            return (f"{abbr} is negative because the prediction and observation "
+                    "means have opposite signs.")
+        return f"{abbr} is negative because the observation mean is negative."
+    return None
+
+
+def _skipped_zero_note(self, value, args, kwargs, abbr):
+    """Domain check for the percentage metrics that skip observations of 0."""
+    zeros = int((self.observations == 0).sum())
+    if 0 < zeros < self.N:
+        return f"{abbr} skipped {_points(zeros)} where the observation is 0."
+    return None
+
+
+def _few_points_note(self, value, args, kwargs, abbr):
+    """Domain check for SUSE, PHI and QuantileDecomposition: fewer points than bins."""
+    n_bins = kwargs.get("n_bins", args[0] if args else _spec(abbr).per_bin_default or 10)
+    n_bins = int(n_bins)
+    if self.N < n_bins:
+        empty = n_bins - self.N
+        bins = "1 bin is" if empty == 1 else f"{empty} bins are"
+        return (f"{abbr} has {_points(self.N)} but {n_bins} bins, "
+                f"so at least {bins} empty.")
+    return None
+
+
+def _apply_edge_case_rule(self, abbr, func, args, kwargs):
+    """Compute one metric and apply the edge-case rule to its result."""
+    undefined_reason = None
+    undefined = False
+    value = None
+    with warnings.catch_warnings(record=True) as caught, np.errstate(all="ignore"):
+        warnings.simplefilter("always")
+        try:
+            value = func(self, *args, **kwargs)
+        except _ArgumentError:
+            raise
+        except _Undefined as exc:
+            undefined, undefined_reason = True, exc.reason
+            if exc.value is not None:
+                value = exc.value
+        except ArithmeticError as exc:
+            undefined = True
+            undefined_reason = _because_of(exc)
+        if not undefined and _is_undefined_value(value):
+            undefined = True
+
+    # Pass through our own and non-RuntimeWarning warnings; drop NumPy/SciPy noise.
+    for item in caught:
+        category = item.category
+        if issubclass(category, RuntimeWarning) and not issubclass(category, MetricWarning):
+            continue
+        warnings.warn(item.message, stacklevel=3)
+
+    facts = _spec(abbr)
+    best = _best_value_for(abbr, args, kwargs)
+    if facts.trailing_count:
+        counted = (isinstance(value, tuple) and len(value) == len(best) + 1
+                   and bool(np.isfinite(value[-1])))
+        best = best + (int(value[-1]) if counted else 0,)
+    if best is not None and self._is_perfect:
+        if not undefined and _matches_best(value, best):
+            return _best_output(best)
+        if undefined:
+            formula = "NaN"
+        else:
+            formula = _fmt(value)
+        warnings.warn(
+            f"{abbr} is set to {_fmt(_best_output(best))} because the predictions equal the observations. "
+            f"The formula alone gives {formula}.",
+            MetricWarning,
+            stacklevel=3,
+        )
+        return _best_output(best)
+
+    if undefined:
+        if undefined_reason:
+            text = f"{abbr} is NaN because {undefined_reason}."
+        else:
+            text = f"{abbr} is NaN. {self._undefined_causes_text()}"
+        warnings.warn(text, MetricWarning, stacklevel=3)
+        if isinstance(value, tuple):
+            return _without_infinities(value)
+        length = (len(best) if isinstance(best, tuple)
+                  else facts.nan_length)
+        return (np.nan,) * length if length else np.nan
+    check = facts.domain_note
+    if check is not None:
+        note = check(self, value, args, kwargs, abbr)
+        if note:
+            warnings.warn(note, MetricWarning, stacklevel=3)
+    return value
+
+
+def _validate_facts(facts_by_abbr, registry=None) -> None:
+    """Raise ValueError when the facts of a metric contradict each other or its signature.
+
+    registry maps abbreviation to MetricInfo and is used to read the keyword names and the
+    n_bins default of each function. It defaults to the metrics registered so far.
+    """
+    registry = MetricRegistry._metrics if registry is None else registry
+    for abbr, facts in facts_by_abbr.items():
+        def bad(reason, abbr=abbr):
+            raise ValueError(f"Facts of metric {abbr}: {reason}.")
+
+        best = facts.best
+        info = registry.get(abbr)
+        params = inspect.signature(info.function).parameters if info is not None else None
+        if best is None:
+            bad("best is not declared (use NO_IDEAL for a metric with no fixed ideal)")
+        is_tuple = isinstance(best, tuple)
+        if is_tuple and not best:
+            bad("best is an empty tuple")
+        if not (best is NO_IDEAL or is_tuple or isinstance(best, (int, float))):
+            bad(f"best must be a number, a tuple of numbers or NO_IDEAL, got {best!r}")
+        if is_tuple and not all(isinstance(b, (int, float)) for b in best):
+            bad(f"best must hold numbers only, got {best!r}")
+        if facts.nan_length is not None and best is not NO_IDEAL:
+            bad("nan_length only applies to NO_IDEAL metrics")
+        if is_tuple != (facts.overall_first is not None):
+            bad("overall_first must be True or False for a tuple metric and None otherwise")
+        if facts.trailing_count and not is_tuple:
+            bad("trailing_count needs a tuple best")
+        if facts.per_bin_default is not None:
+            n = facts.per_bin_default
+            if not is_tuple or best != (0.0,) * (n + 1):
+                bad(f"per_bin_default={n} needs best to be {n + 1} zeros")
+            if params is not None:
+                declared = params["n_bins"].default if "n_bins" in params else None
+                if declared != n:
+                    bad(f"per_bin_default={n} but the n_bins default of the method is {declared!r}")
+        ratio = facts.ratio
+        if isinstance(ratio, frozenset):
+            if not is_tuple:
+                bad("ratio indices need a tuple best")
+            for i in ratio:
+                if not isinstance(i, int) or not 0 <= i < len(best):
+                    bad(f"ratio index {i!r} is outside 0..{len(best) - 1}")
+                if best[i] != 1.0:
+                    bad(f"ratio index {i} has best {best[i]}, not 1.0")
+        elif ratio is True:
+            if is_tuple or best != 1.0:
+                bad("ratio=True needs a scalar best of 1.0")
+        elif ratio is not False:
+            bad("ratio must be a bool or a frozenset of indices")
+        if not (isinstance(facts.requires, tuple) and all(isinstance(r, str) for r in facts.requires)):
+            bad("requires must be a tuple of names")
+        if not (isinstance(facts.per_point, tuple) and all(isinstance(r, str) for r in facts.per_point)):
+            bad("per_point must be a tuple of names")
+        if facts.domain_note is not None and not callable(facts.domain_note):
+            bad("domain_note must be callable")
+        if params is not None:
+            for name in (*facts.requires, *facts.per_point):
+                if name not in params:
+                    bad(f"{name!r} is not an argument of the metric function")
+
+
+class _FunctionInfo:
+    """Minimal stand-in for MetricInfo while a metric is being registered."""
+    def __init__(self, function):
+        self.function = function
+
+
+class MetricRegistry:
+    """Registry for error metrics to make the system extensible."""
+    _metrics: Dict[str, MetricInfo] = {}
+    _removed: Dict[str, str] = _REMOVED_METRICS
+    _facts: Dict[str, _MetricFacts] = {}
+
+    @classmethod
+    def register(cls, name: str, abbreviation: str, description: str = "", **facts):
+        """Decorator to register a new metric.
+
+        Keyword-only facts (best, per_bin_default, trailing_count, nan_length, requires,
+        overall_first, ratio, domain_note, per_point) are described in _MetricFacts. A
+        custom metric needs none of them.
+
+        The registered function is wrapped so that the edge-case rule (perfect
+        forecast value, NaN plus one MetricWarning when undefined, never inf)
+        is applied once, by the outermost metric call.
+        """
+        metric_facts = _MetricFacts(**facts)
+
+        def decorator(func):
+            if abbreviation in cls._metrics:
+                existing = cls._metrics[abbreviation]
+                if existing.function.__qualname__ != func.__qualname__:
+                    raise ValueError(
+                        f"Metric abbreviation '{abbreviation}' is already registered to "
+                        f"'{existing.name}' ({existing.function.__qualname__}); cannot also "
+                        f"register '{name}' ({func.__qualname__}) under the same abbreviation."
+                    )
+
+            @wraps(func)
+            def wrapper(self, *args, **kwargs):
+                if getattr(_state, "depth", 0):
+                    return func(self, *args, **kwargs)
+                _state.depth = 1
+                try:
+                    return _apply_edge_case_rule(self, abbreviation, func, args, kwargs)
+                finally:
+                    _state.depth = 0
+
+            if facts:
+                _validate_facts({abbreviation: metric_facts}, {abbreviation: _FunctionInfo(wrapper)})
+            cls._facts[abbreviation] = metric_facts
+            cls._metrics[abbreviation] = MetricInfo(
+                name=name,
+                function=wrapper,
+                description=description,
+                abbreviation=abbreviation
+            )
+            return wrapper
+        return decorator
+
+    @classmethod
+    def _unregister(cls, abbreviation: str) -> None:
+        """Remove a metric and its facts (used by tests that register temporary metrics)."""
+        cls._metrics.pop(abbreviation, None)
+        cls._facts.pop(abbreviation, None)
+
+    @classmethod
+    def get_metric(cls, abbreviation: str) -> MetricInfo:
+        """Get metric information by abbreviation."""
+        if abbreviation in cls._removed:
+            raise ValueError(cls._removed[abbreviation])
+        if abbreviation not in cls._metrics:
+            raise KeyError(f"Metric {abbreviation} not found in registry")
+        return cls._metrics[abbreviation]
+
+    @classmethod
+    def get_all_metrics(cls) -> Dict[str, MetricInfo]:
+        """Get all registered metrics."""
+        return cls._metrics.copy()
+
+    @classmethod
+    def taxonomy(cls, abbreviation: str) -> Dict[str, Any]:
+        """Return a copy of the taxonomy labels of one metric.
+
+        Keys: coupling, aspect, error_form, scaling, scaling_order, aggregation,
+        swap_invariant, penalty_symmetric, properties, shares_engine_with, note.
+        See docs/metric-taxonomy.md for the meaning of each label.
+
+        Raises:
+            ValueError: the abbreviation was removed from the library.
+            KeyError: the abbreviation is not registered.
+        """
+        cls.get_metric(abbreviation)
+        return copy.deepcopy(_TAXONOMY[abbreviation])
+
+    @classmethod
+    def filter(cls, **criteria: Any) -> List[str]:
+        """Return the sorted abbreviations whose taxonomy matches every criterion.
+
+        A criterion is a top-level axis (``coupling``, ``aspect``, ``error_form``,
+        ``scaling``, ``scaling_order``, ``aggregation``, ``swap_invariant``,
+        ``penalty_symmetric``) or a property name (``requires_nonnegative``,
+        ``requires_positive``, ``requires_nonzero_obs``, ``requires_nonzero_mean``,
+        ``requires_time_order``, ``min_n``, ``outlier_sensitivity``, ``units``,
+        ``output_shape``). Values are compared by equality. With no criteria,
+        every metric is returned.
+
+        Example: ``MetricRegistry.filter(aspect="bias", requires_positive=False)``.
+
+        Raises:
+            ValueError: unknown key or a value no metric carries; the message
+                lists the allowed ones.
+        """
+        records = {a: _TAXONOMY[a] for a in cls._metrics if a in _TAXONOMY}
+        props = sorted({k for r in records.values() for k in r["properties"]})
+        for key, value in criteria.items():
+            if key in _TAXONOMY_AXES:
+                seen = {r[key] for r in records.values()}
+            elif key in props:
+                seen = {r["properties"][key] for r in records.values()}
+            else:
+                raise ValueError(
+                    f"Unknown taxonomy key {key!r}. Allowed: "
+                    f"{', '.join(list(_TAXONOMY_AXES) + props)}.")
+            if not any(type(v) is type(value) and v == value for v in seen):
+                allowed = ", ".join(repr(v) for v in sorted(seen, key=repr))
+                raise ValueError(f"No metric has {key}={value!r}. Allowed values: {allowed}.")
+
+        def matches(record):
+            for key, value in criteria.items():
+                have = record[key] if key in _TAXONOMY_AXES else record["properties"][key]
+                if have != value or type(have) is not type(value):
+                    return False
+            return True
+
+        return sorted(a for a, r in records.items() if matches(r))
+MetricRegistry.__module__ = "error_metrics.core"

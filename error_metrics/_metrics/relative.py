@@ -1,0 +1,431 @@
+"""Normalized, relative and percentage error metrics."""
+
+import numpy as np
+import warnings
+
+from .._checks import is_real_number as _is_real_number, to_float as _to_float
+from .._helpers import (
+    MetricWarning, _ArgumentError, _Undefined, _points, _reject_complex, _safe_divide, _steps, bn,
+)
+from .._registry import MetricRegistry, _negative_value_note, _negative_values_note, _skipped_zero_note
+
+
+class _RelativeMetrics:
+    """Normalized, relative and percentage error metrics."""
+
+    @MetricRegistry.register(
+        "Normalized Mean Square Error", "NMSE", "Normalized mean square error",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
+    def nmse(self) -> float:
+        """Normalized Mean Square Error (NMSE).
+
+        Mean squared error divided by the product of the prediction mean and the observation mean. This is the air-quality form. Other fields normalize by variance, energy, or range.
+
+        Formula: mean((pred - obs)^2) / (mean(pred) * mean(obs))
+        Range: [0, +inf) when the two means have the same sign. Negative when the signs differ, with a warning. Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: the prediction mean or the observation mean is 0.
+
+        References:
+            Poli, A. A. and Cirillo, M. C. (1993). On the use of the normalized mean square error in evaluating dispersion model performance. https://doi.org/10.1016/0960-1686(93)90410-Z
+            Chang, J. C. and Hanna, S. R. (2004). Air quality model performance evaluation. https://doi.org/10.1007/s00703-003-0070-7
+        """
+        if self._obs_mean_is_zero or self._pred_mean_is_zero:
+            return np.nan
+        return _safe_divide(bn.nanmean(self.diff**2), self.pred_mean * self.obs_mean)
+
+    @MetricRegistry.register(
+        "Relative Error", "RE", "Relative Error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
+    def relative_error(self) -> float:
+        """Relative Error (RE).
+
+        Average absolute error as a fraction of the observation.
+
+        Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
+        Range: [0, +inf). Best value: 0. Units: fraction.
+        Undefined (NaN with a warning) when: every observation is 0.
+        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
+        Shares its engine with MAPE and MNAE (same formula; differs from MAPE only in scale, 1 versus 100, and from MNAE only in name).
+
+        References:
+            scikit-learn maintainers (undated). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MRE.html (same formula; permetrics calls it MRE).
+        """
+        return self._mean_absolute_percentage_error(scale=1)
+
+    @MetricRegistry.register("Mean Absolute Scaled Error", "MASE", "Mean Absolute Scaled Error", best=0.0)
+    def mean_absolute_scaled_error(self, m: int = 1) -> float:
+        """Mean Absolute Scaled Error (MASE).
+
+        Mean absolute error divided by the mean absolute change of the observations over a lag of m steps.
+
+        Formula: mean(|obs_t - pred_t|) / mean(|obs_t - obs_{t-m}|), where the scale averages over t = m+1..N of the evaluation series itself, not a training series.
+        Range: [0, +inf). Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: N <= m, or every observation equals the observation m steps before.
+        Pairs with NaN or infinity are dropped with a warning. Inner gaps make the time steps uneven.
+
+        Args:
+            m: Seasonal lag, an integer >= 1 (default 1 for non-seasonal data). Other values raise ValueError.
+
+        References:
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. Int. J. Forecast. 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MASE.html (same formula and scaling with the evaluation series).
+        """
+        _reject_complex(m, "m")
+        if isinstance(m, (bool, np.bool_)) or not isinstance(m, (int, np.integer)) or m < 1:
+            raise _ArgumentError("m must be an integer >= 1")
+        m = int(m)
+        if self._n_dropped:
+            warnings.warn(
+                f"MASE skipped {_points(self._n_dropped)} with NaN or infinite values."
+                + self._gap_sentence(),
+                MetricWarning,
+                stacklevel=2,
+            )
+        if self.N <= m:
+            verb = "is" if self.N == 1 else "are"
+            raise _Undefined(f"{_points(self.N)} {verb} too few for m = {m}")
+
+        mae = bn.nanmean(np.abs(self.diff))
+        scale = bn.nanmean(np.abs(self.observations[m:] - self.observations[:-m]))
+        if scale == 0:
+            raise _Undefined(f"each observation equals the observation {_steps(m)} before")
+        return _safe_divide(mae, scale)
+
+    @MetricRegistry.register(
+        "Mean Arctangent Absolute Percentage Error", "MAAPE", "Mean Arctangent Absolute Percentage Error",
+        best=0.0,
+    )
+    def mean_arctangent_absolute_percentage_error(self) -> float:
+        """Mean Arctangent Absolute Percentage Error (MAAPE).
+
+        Average of the arctangent of the absolute percentage error. The arctangent keeps each term finite when an observation is 0 or small.
+
+        Formula: mean(arctan(|pred - obs| / |obs|)). A pair with obs = 0 and pred != 0 contributes pi / 2. A (0, 0) pair contributes 0.
+        Range: [0, pi / 2]. Best value: 0. Units: radians.
+        Undefined (NaN with a warning) when: no case for finite data.
+
+        References:
+            Kim and Kim (2016). A new metric of absolute percentage error for intermittent demand forecasts. https://doi.org/10.1016/j.ijforecast.2015.12.003
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAAPE.html (same formula; this library follows the permetrics code).
+        """
+        absolute_error = np.abs(self.diff)
+        zero_observation = self.observations == 0
+        contributions = np.empty_like(absolute_error)
+
+        nonzero_observation = ~zero_observation
+        contributions[nonzero_observation] = np.arctan(
+            absolute_error[nonzero_observation]
+            / np.abs(self.observations[nonzero_observation])
+        )
+        contributions[zero_observation] = np.where(
+            absolute_error[zero_observation] == 0,
+            0.0,
+            np.pi / 2,
+        )
+
+        return float(bn.nanmean(contributions))
+
+    def _ratio_share(self, lo: float, hi: float) -> float:
+        """Share of points with observation / prediction in [lo, hi].
+
+        A (0, 0) pair is a hit. A pair with exactly one zero is a miss. A ratio
+        that is not finite is a miss. The denominator is N.
+        """
+        obs, pred = self.observations, self.predictions
+        both_nonzero = (obs != 0) & (pred != 0)
+        ratio = np.divide(obs, pred, out=np.zeros_like(obs), where=both_nonzero)
+        hit = both_nonzero & np.isfinite(ratio) & (ratio >= lo) & (ratio <= hi)
+        hit = hit | ((obs == 0) & (pred == 0))
+        return float(np.mean(hit))
+
+    @MetricRegistry.register(
+        "Mean Normalized Absolute Error", "MNAE", "Mean Normalized Absolute Error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
+    def mean_normalized_absolute_error(self) -> float:
+        """Mean Normalized Absolute Error (MNAE).
+
+        Average absolute error divided by each observation.
+
+        Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
+        Range: [0, +inf). Best value: 0. Units: fraction.
+        Undefined (NaN with a warning) when: every observation is 0.
+        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
+        Shares its engine with RE (same value) and MAPE (100 times it).
+        Not the same as MAGE, which is mean(|pred - obs|) in data units.
+        Variant: before 0.2.0 this library divided by the signed observation, so a negative observation gave a negative term. Yu et al. (2006) Table I give that form for positive concentrations, where the two agree.
+
+        References:
+            scikit-learn maintainers (2026). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html (nearby comparison only.)
+            Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, Table I. https://doi.org/10.1002/asl.125
+            Zheng, Helian, Lane, Sun and Donald (2026). Learning to count small and clustered objects with application to bacterial colonies. arXiv:2604.20030, section 4.1.1. https://doi.org/10.48550/arXiv.2604.20030
+        """
+        return self._mean_absolute_percentage_error(scale=1)
+
+    @MetricRegistry.register(
+        "Fractional Absolute Error", "FAE", "Measure of relative absolute error",
+        best=0.0,
+        domain_note=_negative_values_note(
+        "FAE is meant for values of 0 or more, where it lies in [0, 2]."),
+    )
+    def fae(self) -> float:
+        """Fractional Absolute Error (FAE).
+
+        Average of the per-point absolute fractional difference.
+
+        Formula: 2 * mean(|pred - obs| / (pred + obs)). A (0, 0) pair is dropped from the mean.
+        Range: [0, 2] for nonnegative inputs. Negative inputs can give negative terms and a warning. Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0).
+        Shares its engine with MFE (same formula; differs only in zero handling and negative values: FAE skips a (0, 0) pair and accepts negative values).
+        Other names: FE, fractional gross error. NAE (removed in 0.2.0) was the same formula.
+
+        References:
+            Boylan and Russell (2006). PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models. https://doi.org/10.1016/j.atmosenv.2005.09.087
+        """
+        return self._mean_fractional_absolute_error("allow", "skip")
+
+    @MetricRegistry.register(
+        "Factor of Observations 2", "FAC2", "Factor of Observations 2",
+        best=1.0,
+        domain_note=_negative_values_note("FAC2 is meant for values of 0 or more."),
+    )
+    def factor_of_observations2(self) -> float:
+        """Factor of Observations 2 (FAC2).
+
+        Share of points whose observation-to-prediction ratio lies between 0.5 and 2.
+
+        Formula: FAC2 = (1 / N) * count(0.5 <= obs / pred <= 2)
+        Chang and Hanna (2004) eq 6 use pred / obs in [0.5, 2]. That band is closed under inversion, so obs / pred gives the same count. A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss. Negative values give a warning.
+        Range: [0, 1]. Best value: 1. Units: fraction. Before 0.2.0 the value was multiplied by 100 and a (0, 0) pair was a miss.
+        Undefined (NaN with a warning) when: no case for finite data.
+
+        References:
+            Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196. https://doi.org/10.1007/s00703-003-0070-7
+            International Atomic Energy Agency (2014). Atmospheric Dispersion in Nuclear Power Plant Siting and Emergency Planning. https://www-pub.iaea.org/MTCD/Publications/PDF/TE-1738_web.pdf
+        """
+        return self._ratio_share(0.5, 2.0)
+
+    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0)
+    def relative_absolute_error(self) -> float:
+        """Relative Absolute Error (RAE).
+
+        Total absolute error divided by the total absolute error of always predicting the observation mean. A value of 1 means no better than the observation mean.
+
+        Formula: sum(|pred - obs|) / sum(|obs - mean(obs)|)
+        Range: [0, +inf). Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: the observations are constant.
+        Equals 1 - LCE.
+
+        References:
+            mlr3measures maintainers (2026). Relative Absolute Error. https://mlr3measures.mlr-org.com/reference/rae.html
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/RAE.html (differs: permetrics uses sqrt(sum(d^2)) / sqrt(sum(obs^2)), and this library did too before 0.2.0).
+        """
+        numerator = bn.nansum(np.abs(self.diff))
+        denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
+        return _safe_divide(numerator, denominator)
+
+    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0)
+    def red(self) -> float:
+        """Relative Euclidean Distance (RED).
+
+        Distance from a perfect match in relative mean, relative spread and correlation.
+
+        Formula: sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), with r the Pearson correlation and std the population standard deviation.
+        Equals 1 - KGE.
+        Range: [0, +inf). Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. Exact agreement returns 0.
+        Solar Forecast Arbiter sets the mean term to 0 when both means are 0. Here that case is NaN, because 0 / 0 is undefined.
+        Shares its engine with KGE (same formula; differs: RED is the distance, KGE is 1 minus it).
+
+        References:
+            Wu, Liu and Betts (2012). Observationally based evaluation of NWP reanalyses in modeling cloud properties over the Southern Great Plains. J. Geophys. Res. Atmos. 117, D12202. https://doi.org/10.1029/2011JD016971
+            Liu, Liu and Endo (2013). Evaluation of Surface Flux Parameterizations with Long-Term ARM Observations. Mon. Wea. Rev. 141:773-797. https://doi.org/10.1175/MWR-D-12-00095.1
+            Electric Power Research Institute (2026). Solar Forecast Arbiter metric documentation. https://forecastarbiter.epri.com/metrics/
+            Solar Forecast Arbiter core 1.0.1 (2020, MIT license), solarforecastarbiter/metrics/deterministic.py, relative_euclidean_distance. https://solarforecastarbiter-core.readthedocs.io/en/1.0.1/_modules/solarforecastarbiter/metrics/deterministic.html
+        """
+        return self._kge_distance()[0]
+
+    @MetricRegistry.register(
+        "Mean Percentage Error", "MPE", "Mean percentage error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
+    def mean_percentage_error(self) -> float:
+        """Mean Percentage Error (MPE).
+
+        Average signed error as a percent of the observation. It shows whether predictions run high or low.
+
+        Formula: 100 * mean((pred - obs) / obs), over the pairs with obs != 0.
+        Range: (-inf, +inf). Best value: 0. Units: percent.
+        Sign: positive means predictions are higher than observations. Hyndman and Koehler (2006) take actual minus forecast, so their sign is opposite. permetrics also uses obs - pred.
+        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped with a warning, unless every observation is 0.
+        Shares its engine with MNB (same formula; differs only in scale, 100 versus 1).
+
+        References:
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MPE.html (opposite sign).
+        """
+        return self._mean_percentage_error(scale=100)
+
+    @MetricRegistry.register(
+        "Mean Absolute Percentage Error", "MAPE", "Mean absolute percentage error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
+    def mean_absolute_percentage_error(self) -> float:
+        """Mean Absolute Percentage Error (MAPE).
+
+        Average size of the error as a percent of the observation.
+
+        Formula: 100 * mean(|pred - obs| / |obs|), over the pairs with obs != 0.
+        Range: [0, +inf). Best value: 0. Units: percent.
+        It is asymmetric: an overestimate has no upper limit, an underestimate stops at 100 percent for nonnegative predictions.
+        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped with a warning, unless every observation is 0.
+        Shares its engine with RE and MNAE (same formula; differs only in scale, 100 versus 1).
+
+        References:
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAPE.html (same formula; this library follows its docs page and reports percent).
+        """
+        return self._mean_absolute_percentage_error(scale=100)
+
+    @MetricRegistry.register(
+        "Symmetric Mean Absolute Percentage Error", "sMAPE", "Symmetric mean absolute percentage error",
+        best=0.0,
+    )
+    def symmetric_mean_absolute_percentage_error(self) -> float:
+        """Symmetric Mean Absolute Percentage Error (sMAPE).
+
+        Average size of the error as a percent of the mean magnitude of the observation and the prediction.
+
+        Formula: 100 * mean(|pred - obs| / ((|obs| + |pred|) / 2)), over the pairs where obs and pred are not both 0.
+        Range: [0, 200]. Best value: 0. Units: percent.
+        Undefined (NaN with a warning) when: every pair is (0, 0). Exact all-zero agreement returns 0.
+
+        References:
+            Makridakis and Hibon (2000). The M3-Competition: results, conclusions and implications. International Journal of Forecasting 16:451-476. https://doi.org/10.1016/S0169-2070(00)00057-1
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/SMAPE.html (same formula; this library follows its docs page and reports percent).
+        """
+        denom = (np.abs(self.observations) + np.abs(self.predictions)) / 2
+        safe_denom = np.where(denom == 0, np.nan, denom)
+        return 100 * bn.nanmean(np.abs(self.predictions - self.observations) / safe_denom)
+
+    @MetricRegistry.register(
+        "Theil's Inequality Coefficient", "U2", "Theil's U2: error relative to a no-change forecast",
+        best=0.0,
+    )
+    def theils_u2(self) -> float:
+        """Theil's Inequality Coefficient (U2).
+
+        Forecast error divided by the error of a no-change forecast, which predicts each point as the previous observation. The data must be in time order and evenly spaced.
+
+        Formula: sqrt(sum((pred_t - obs_t)^2)) / sqrt(sum((obs_t - obs_(t-1))^2)), for t = 2 to N.
+        This is Theil's ratio on predicted and observed changes. The predicted change is pred_t - obs_(t-1), the observed change is obs_t - obs_(t-1), and their difference is pred_t - obs_t. The first point has no previous observation, so it is not used.
+        Range: [0, +inf). Best value: 0. A forecast that repeats the previous observation scores 1. Below 1 beats that forecast. Above 1 is worse. Units: none.
+        Points with NaN or infinite values are removed first, which can make distant points neighbors. A warning reports the removal.
+        Undefined (NaN with a warning) when: fewer than 2 points remain, every observed change is 0, or a difference overflows. Exact agreement returns 0.
+        Variants: Kyriakidis et al. (2015, eq. 3) apply the same ratio to raw values, which was the formula here before 0.2.0. A no-change forecast does not score 1 there. Obs 10, 11, 12 with pred 10, 10, 11 gives 0.074 there and 1 here. The R forecast package divides each change by the previous observation. A no-change forecast also scores 1 there, but other values differ.
+
+        References:
+            Theil (1966). Applied Economic Forecasting. https://archive.org/details/appliedeconomicf0000thei
+            DescTools, TheilU help page. https://search.r-project.org/CRAN/refmans/DescTools/html/TheilU.html
+            Bliemel (1973). Theil's Forecast Accuracy Coefficient: A Clarification. Journal of Marketing Research 10(4):444-446. https://doi.org/10.1177/002224377301000413 (paywalled; not read).
+            Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015). New Statistical Indices for Evaluating Model Forecasting Performance. Conference paper, Skiathos Island, Greece, pp. 105-118. https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance
+        """
+        if self._n_dropped:
+            warnings.warn(
+                f"U2 skipped {_points(self._n_dropped)} with NaN or infinite values."
+                + self._gap_sentence(),
+                MetricWarning,
+                stacklevel=2,
+            )
+        if self.N < 2:
+            raise _Undefined("there are fewer than 2 points")
+        with np.errstate(all="ignore"):
+            error = self.predictions[1:] - self.observations[1:]
+            change = self.observations[1:] - self.observations[:-1]
+        if not (np.all(np.isfinite(error)) and np.all(np.isfinite(change))):
+            raise _Undefined("a difference overflows")
+        if not np.any(change):
+            raise _Undefined("the observations are constant")
+        # Scale each norm on its own so squares neither underflow nor overflow.
+        err_scale = np.max(np.abs(error))
+        if err_scale == 0:
+            return 0.0
+        chg_scale = np.max(np.abs(change))
+        num = np.sqrt(np.sum((error / err_scale) ** 2))
+        den = np.sqrt(np.sum((change / chg_scale) ** 2))
+        with np.errstate(all="ignore"):
+            value = (err_scale / chg_scale) * (num / den)
+        if not np.isfinite(value):
+            raise _Undefined("the result overflows")
+        return float(value)
+
+    @MetricRegistry.register(
+        "Inter-Quartile RMSE", "iqRMSE", "Inter-Quartile Root Mean Squared Error",
+        best=0.0,
+    )
+    def interquartile_rmse(self) -> float:
+        """Inter-Quartile RMSE (iqRMSE).
+
+        RMSE divided by the inter-quartile range (IQR) of the observations.
+
+        Formula: RMSE / (Q75(obs) - Q25(obs)), with linearly interpolated percentiles.
+        Range: [0, +inf). Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: the IQR of the observations is 0. Exact agreement returns 0.
+
+        References:
+            No paper read here defines iqRMSE.
+            metrica R package vignette, which defines iqRMSE as RMSE normalized by the interquartile range length (between percentiles 25th and 75th) and cites no paper for it. https://cran.r-project.org/web/packages/metrica/vignettes/available_metrics_regression.html
+            Correndo, metrica R package. https://adriancorrendo.github.io/metrica/
+            HydroErr nrmse_iqr, same formula RMSE / (Q3 - Q1). https://hydroerr.readthedocs.io/en/stable/api/HydroErr.HydroErr.nrmse_iqr.html
+            Pontius, Thontteh and Chen (2008). Components of information for multiple resolution comparison between maps that share a real variable. Environmental and Ecological Statistics 15:111-142. https://doi.org/10.1007/s10651-007-0043-y (cited by HydroErr; full text not read).
+            Correndo and coauthors (2021). Revisiting linear regression to test agreement in continuous predicted-observed datasets. Agricultural Systems 192:103194. https://doi.org/10.1016/j.agsy.2021.103194 (closed access; full text not read; the metrica vignette does not cite it for iqRMSE).
+        """
+        rmse = self.root_mean_squared_error()
+        q75 = np.percentile(self.observations, 75)
+        q25 = np.percentile(self.observations, 25)
+        iqr = q75 - q25
+        if iqr == 0:
+            raise _Undefined("the IQR of the observations is 0")
+        return rmse / iqr
+
+    @MetricRegistry.register(
+        "Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation",
+        best=0.0,
+    )
+    def nmaep(self, p: float = 1.0) -> float:
+        """Normalized Mean Absolute p-Error (NMAEp).
+
+        The p-norm average of the absolute errors, divided by the absolute mean of the observations. With p = 1 it is MAE / |mean(obs)|.
+
+        Formula: mean(|pred - obs|^p)^(1 / p) / |mean(obs)|
+        Range: [0, +inf). Best value: 0. Units: fraction.
+        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding). Exact agreement returns 0.
+        Wu et al. (2026) eq 4 define it this way.
+
+        Args:
+            p: Order of the norm, a finite number above 0 (default 1.0). Other values raise ValueError.
+
+        References:
+            Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026). Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation. Hydrology and Earth System Sciences 30:2651-2666, eq 4. https://doi.org/10.5194/hess-30-2651-2026
+            NumPy developers (2026). numpy.linalg.norm (vector p-norm convention behind the p-th root). https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html
+        """
+        _reject_complex(p, "p")
+        if p is None or isinstance(p, str) or not np.isscalar(p):
+            raise _ArgumentError("p must be a positive number")
+        as_float = _to_float(p) if _is_real_number(p) else None
+        if as_float is None or not np.isfinite(as_float) or as_float <= 0:
+            raise _ArgumentError("p must be finite and > 0")
+        if not isinstance(p, (int, float, np.number)):
+            p = as_float  # Decimal, Fraction; NumPy and plain numbers keep their own type
+        if self._obs_mean_is_zero:
+            raise _Undefined("the observation mean is 0")
+        lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
+        return float(lp_norm / np.abs(self.obs_mean))

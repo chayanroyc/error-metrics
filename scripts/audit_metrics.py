@@ -851,7 +851,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
             "",
             "## Gaps named in the literature",
             "",
-            "The library has no metric for these. Each absence was checked in `error_metrics/core.py`.",
+            "The library has no metric for these. Each absence was checked in `error_metrics/_metrics/`.",
             "",
             "- Time shift or lag: no cross-correlation function or lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for a no-change baseline.",
             "- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak-error metric: it scores the time offset at observed peaks, not peak magnitude.",

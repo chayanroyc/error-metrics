@@ -1,0 +1,228 @@
+"""Shared numeric helpers, errors and the optional Bottleneck shim used by every metric module."""
+
+import numpy as np
+
+
+try:
+    import bottleneck as _bottleneck
+    _HAS_BOTTLENECK = True
+except ImportError:
+    _bottleneck = None
+    _HAS_BOTTLENECK = False
+
+
+def _make_nan_reducer(name):
+    """Wrap a nan-reduction so results do not depend on bottleneck.
+
+    bottleneck returns Python scalars for 0-d results while NumPy returns
+    NumPy scalars. Python floats raise on division by zero or overflow, so
+    0-d results are normalized to NumPy scalars; array results are unchanged.
+    """
+    backend = _bottleneck if _HAS_BOTTLENECK else np
+    func = getattr(backend, name)
+
+    def reducer(a, *args, **kwargs):
+        result = func(a, *args, **kwargs)
+        if np.ndim(result) == 0 and not isinstance(result, np.generic):
+            result = np.asarray(result)[()]
+        return result
+
+    reducer.__name__ = name
+    reducer.__qualname__ = name
+    return reducer
+
+
+class _NanReductions:
+    """Internal shim exposing the nan-reductions used by this module."""
+    nanmean = staticmethod(_make_nan_reducer("nanmean"))
+    nansum = staticmethod(_make_nan_reducer("nansum"))
+    nanstd = staticmethod(_make_nan_reducer("nanstd"))
+    nanmedian = staticmethod(_make_nan_reducer("nanmedian"))
+    nanmax = staticmethod(_make_nan_reducer("nanmax"))
+    nanvar = staticmethod(_make_nan_reducer("nanvar"))
+
+
+bn = _NanReductions()
+
+
+_EPS = float(np.finfo(float).eps)
+_LARGE_VALUE = 1e150  # squares of larger values overflow double precision
+
+
+class MetricWarning(RuntimeWarning):
+    """Warning about a metric value that is undefined or set by rule."""
+
+# Report the public class under its historical module path.
+MetricWarning.__module__ = "error_metrics.core"
+
+
+class _Undefined(Exception):
+    """Raised inside a metric when its result is undefined for the inputs.
+
+    The reason is a short clause that completes "X is NaN because ...".
+    """
+
+    def __init__(self, reason: str, value=None):
+        super().__init__(reason)
+        self.reason = reason
+        # A tuple result with NaN in the undefined parts; the edge-case rule returns it.
+        self.value = value
+
+
+def _fmt(value) -> str:
+    """Format a float or a tuple of floats without NumPy type names."""
+    if isinstance(value, tuple):
+        return "(" + ", ".join(_fmt(v) for v in value) + ")"
+    if isinstance(value, (int, np.integer)) and not isinstance(value, bool):
+        return str(int(value))
+    try:
+        return repr(float(value))
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _name_list(names) -> str:
+    """Join names as "A", "A and B" or "A, B and C"."""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _points(n: int) -> str:
+    return f"{n} point" if n == 1 else f"{n} points"
+
+
+def _steps(n: int) -> str:
+    return f"{n} step" if n == 1 else f"{n} steps"
+
+
+def _because_of(exc: BaseException) -> str:
+    """Clause "of a {Type}: {text}" for an exception, with no double period."""
+    kind = type(exc).__name__
+    article = "an" if kind[:1].upper() in "AEIOU" else "a"
+    text = str(exc).strip().rstrip(".")
+    return f"of {article} {kind}: {text}" if text else f"of {article} {kind}"
+
+
+class _ArgumentError(ValueError):
+    """Raised for invalid metric arguments; never converted to NaN."""
+
+
+_REMOVED_METRICS = {
+    "NAE": "NAE was removed in 0.2.0. Use FAE, which computes the same formula.",
+    "MSDdec": "MSDdec was renamed in 0.2.0. Use MSDdecomposition.",
+    "SMA": "SMA was renamed in 0.2.0. Use SMAdecomposition.",
+}
+
+
+def _reject_complex(value, name: str) -> None:
+    """Raise _ArgumentError when a numeric argument is a complex number."""
+    if isinstance(value, (complex, np.complexfloating)):
+        raise _ArgumentError(f"{name} must be a real number, not a complex number")
+
+
+_SPATIAL_TOO_EXTREME = ("the ratio of the standard deviations (or of the coefficients of variation) is too extreme "
+                     "to store the score as a float")
+_SKILL_TOO_NEGATIVE = "the skill score is below about -1e308, too large to store as a float"
+
+
+def _safe_divide(numerator: float, denominator: float) -> float:
+    """Return numerator divided by denominator, or NaN for a zero denominator."""
+    if denominator == 0:
+        return np.nan
+    return numerator / denominator
+
+
+def _sum_is_zero(values) -> bool:
+    """True when the sum of signed data is zero up to rounding error (4*sqrt(n)*eps*sum|x|)."""
+    values = np.asarray(values, dtype=float)
+    if values.size == 0:
+        return True
+    total = np.sum(values)
+    scale = np.sum(np.abs(values))
+    return bool(abs(total) <= 4 * np.sqrt(values.size) * _EPS * scale)
+
+
+def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:
+    """Histogram bin edges; undefined when the data range cannot be binned."""
+    try:
+        with np.errstate(over="ignore", invalid="ignore"):
+            edges = np.histogram_bin_edges(data, bins=n_bins)
+    except ValueError as exc:
+        raise _Undefined(
+            f"the values are too large for histogram bins. NumPy says: {str(exc).rstrip('.')}"
+        ) from exc
+    # NumPy 1.x returns nonfinite edges here instead of raising, as NumPy 2 does.
+    if not np.all(np.isfinite(edges)):
+        raise _Undefined("the values are too large for histogram bins")
+    return edges
+
+
+def _ecdf(sample: np.ndarray, x: np.ndarray) -> np.ndarray:
+    """Empirical CDF of sample at x: the share of sample values <= x.
+
+    Uses the same arithmetic as statsmodels ECDF (side="right"), so the
+    values match it exactly.
+    """
+    ordered = np.sort(sample)
+    n = len(ordered)
+    steps = np.r_[0.0, np.linspace(1.0 / n, 1, n)]
+    return steps[np.searchsorted(ordered, x, side="right")]
+
+
+def _ad_ksamp(samples, midrank: bool = True) -> float:
+    """Unstandardized k-sample Anderson-Darling statistic (Scholz and Stephens 1987).
+
+    midrank=True returns A2akN (eq 7, the midrank ECDF, the average of the left
+    and right limits). midrank=False returns A2kN (eq 6, the right-continuous
+    ECDF). Ties are handled exactly as in scipy.stats._morestats
+    (_anderson_ksamp_midrank and _anderson_ksamp_right, BSD-3-Clause); this is
+    an independent NumPy implementation of the same equations.
+    """
+    samples = [np.sort(np.asarray(s, dtype=float).ravel()) for s in samples]
+    k = len(samples)
+    n = np.array([s.size for s in samples], dtype=float)
+    if k < 2 or np.any(n == 0):
+        raise _Undefined("a sample has no values")
+    z = np.sort(np.concatenate(samples))
+    big_n = float(z.size)
+    zstar = np.unique(z)
+    if zstar.size < 2:
+        raise _Undefined("all values are equal, so the ranks carry no information")
+
+    left = z.searchsorted(zstar, "left")
+    right = z.searchsorted(zstar, "right")
+    if midrank:
+        lj = (right - left).astype(float)
+        bj = left + lj / 2.0
+        denominator = bj * (big_n - bj) - big_n * lj / 4.0
+        keep = slice(None)
+    else:
+        keep = slice(None, -1)  # the largest value has B_j = N and no term
+        lj = (right - left)[keep].astype(float)
+        bj = np.cumsum(right - left)[keep].astype(float)
+        denominator = bj * (big_n - bj)
+
+    total = 0.0
+    for sample, n_i in zip(samples, n):
+        s_right = sample.searchsorted(zstar[keep], "right").astype(float)
+        if midrank:
+            s_left = sample.searchsorted(zstar[keep], "left")
+            m_ij = s_right - (s_right - s_left) / 2.0
+        else:
+            m_ij = s_right
+        inner = lj / big_n * (big_n * m_ij - bj * n_i) ** 2 / denominator
+        total += inner.sum() / n_i
+    if midrank:
+        total *= (big_n - 1.0) / big_n
+    return float(total)
+
+
+def _mean(x: np.ndarray) -> float:
+    """Mean that is exactly the common value for a constant array."""
+    if x.size and x.min() == x.max():
+        return x[0]
+    return bn.nanmean(x)
+
+
+def _std(x: np.ndarray, mean: float) -> float:
+    """Population standard deviation by the two-pass formula."""
+    return np.sqrt(bn.nanmean((x - mean) ** 2))

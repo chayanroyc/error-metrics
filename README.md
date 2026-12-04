@@ -570,9 +570,15 @@ def test_mean_signed_cubic_error_registry_mapping():
     assert metric.description == "Mean cubed residual"
 ```
 
+A metric that ships in the library goes into the matching family module
+`error_metrics/_metrics/<family>.py`, as a method of its mixin class, with its
+facts (`best=` and so on) on the `register` decorator. Then add its abbreviation
+to `_ORDER` in `error_metrics/core.py` (the import fails without it), add its
+record to the audit YAML, and run `python scripts/audit_metrics.py render --write`.
+
 Before you open a pull request, do these steps.
 
-- [ ] Add the method to `ErrorMetrics`.
+- [ ] Add the method to a family mixin in `error_metrics/_metrics/`, and its abbreviation to `_ORDER`.
 - [ ] Register a unique name, abbreviation, and description.
 - [ ] Check the inputs, the denominators, and the options.
 - [ ] Add tests for the value, for bad inputs, and for the registry entry.

@@ -1,0 +1,267 @@
+"""Core error metrics: absolute, squared and spread-of-residual errors."""
+
+import numpy as np
+
+from .._helpers import _ArgumentError, _Undefined, _points, _reject_complex, bn
+from .._registry import MetricRegistry, _negative_value_note
+
+
+class _ErrorMetrics:
+    """Core error metrics: absolute, squared and spread-of-residual errors."""
+
+    @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error", best=0.0)
+    def mean_absolute_error(self) -> float:
+        """Mean Absolute Error (MAE).
+
+        Average size of the difference between predictions and observations, ignoring direction.
+
+        Formula: mean(|pred - obs|)
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Undefined (NaN with a warning) when: no case for finite data.
+        Shares its engine with MAGE and CRPS (same formula; differs only in name).
+
+        References:
+            scikit-learn maintainers (undated). Metrics and scoring: Mean absolute error. https://scikit-learn.org/stable/modules/model_evaluation.html#mean-absolute-error
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAE.html (same formula).
+        """
+        return self._mean_absolute_error_value()
+
+    @MetricRegistry.register("Median Absolute Error", "MedAE", "Median Absolute Error", best=0.0)
+    def median_absolute_error(self) -> float:
+        """Median Absolute Error (MedAE).
+
+        Middle value of the absolute differences. A few large errors move it less than they move MAE.
+
+        Formula: median(|pred - obs|). For an even number of points, the median is the mean of the two middle values.
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Undefined (NaN with a warning) when: no case for finite data.
+
+        References:
+            scikit-learn maintainers (undated). median_absolute_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.median_absolute_error.html
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MedAE.html (same formula).
+        """
+        return bn.nanmedian(np.abs(self.diff))
+
+    @MetricRegistry.register("Root Mean Squared Error", "RMSE", "Root Mean Squared Error", best=0.0)
+    def root_mean_squared_error(self) -> float:
+        """Root Mean Squared Error (RMSE).
+
+        Square root of the average squared difference. Large errors count more than in MAE.
+
+        Formula: sqrt(mean((pred - obs)^2))
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Undefined (NaN with a warning) when: a residual is too large to square without overflow.
+
+        References:
+            scikit-learn maintainers (undated). root_mean_squared_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.root_mean_squared_error.html
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/RMSE.html (same formula).
+        """
+        return np.sqrt(bn.nanmean(self.diff ** 2))
+
+    @MetricRegistry.register("Max Error", "ME", "Max Error", best=0.0)
+    def max_error(self) -> float:
+        """Max Error (ME).
+
+        Largest absolute difference between a prediction and its observation.
+
+        Formula: max(|pred - obs|)
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Undefined (NaN with a warning) when: no case for finite data.
+
+        References:
+            scikit-learn maintainers (undated). max_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.max_error.html
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/ME.html (same formula).
+        """
+        # Calculate absolute differences
+        abs_diff = np.abs(self.diff)
+        
+        # Return maximum error
+        return bn.nanmax(abs_diff)
+
+    @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error", best=0.0)
+    def mean_absolute_gross_error(self) -> float:
+        """Mean Absolute Gross Error (MAGE).
+
+        Average absolute difference, in data units.
+
+        Formula: mean(|pred - obs|). It has the same value as MAE.
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Undefined (NaN with a warning) when: no case for finite data.
+        Shares its engine with MAE (same formula; differs only in name).
+        Normalized gross-error metrics divide by the observation. See MNAE.
+
+        References:
+            Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, Table I. https://doi.org/10.1002/asl.125
+            U.S. EPA (2002). Meteorological Model Evaluation Protocol. https://www.epa.gov/sites/default/files/2020-10/documents/tesche_2002_evaluation_protocol.pdf
+        """
+        return self._mean_absolute_error_value()
+
+    @MetricRegistry.register(
+        "Root Mean Square Difference", "RMSD", "Root Mean Square Difference",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
+    def root_mean_square_difference(self) -> float:
+        """Root Mean Square Difference (RMSD).
+
+        Root mean square error as a percentage of the observation mean. The literature often reports RMSD in data units. This one is relative.
+
+        Formula: 100 * sqrt(mean((pred - obs)^2)) / mean(obs)
+        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative, with a warning. Best value: 0. Units: percent of the observation mean.
+        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
+        The denominator is the signed mean, not its absolute value.
+
+        References:
+            Riihelä and coauthors (2018). Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India. Remote Sensing 10:392. https://doi.org/10.3390/rs10030392
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 2. https://doi.org/10.1016/j.rser.2014.07.117
+        """
+        return 100 * self._over_obs_mean(np.sqrt(bn.nanmean(self.diff ** 2)))
+
+    @MetricRegistry.register(
+        "Mean Absolute Difference", "MAD", "Mean Absolute Difference",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
+    def mean_absolute_difference(self) -> float:
+        """Mean Absolute Difference (MAD).
+
+        Mean absolute error as a percentage of the observation mean. The literature often reports MAD in data units. This one is relative.
+
+        Formula: 100 * mean(|pred - obs|) / mean(obs)
+        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative, with a warning. Best value: 0. Units: percent of the observation mean.
+        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
+        The denominator is the signed mean, not its absolute value.
+        Other names: MAD also abbreviates median absolute deviation, which this is not.
+        Gueymard (2014) eq 3 prints no 1/N, which looks like a typo in the paper. This library uses the mean.
+
+        References:
+            NIST/SEMATECH (2012). Motivation: How do we Construct a Goodness-of-fit Metric for a Model? https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 3. https://doi.org/10.1016/j.rser.2014.07.117
+        """
+        return 100 * self._over_obs_mean(bn.nanmean(np.abs(self.diff)))
+
+    @MetricRegistry.register(
+        "Standard Deviation of Residual", "SD", "Standard Deviation of Residual",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
+    def standard_deviation_of_residual(self) -> float:
+        """Standard Deviation of Residual (SD).
+
+        Spread of the errors (pred - obs) around their own mean, as a percentage of the observation mean. A constant offset in the predictions does not change it.
+
+        Formula: 100 * std(pred - obs) / mean(obs), with the population standard deviation (divisor N).
+        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative and the residuals vary, with a warning. Best value: 0. Units: percent of the observation mean.
+        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
+        The regression residual SD in the NIST handbook divides by the degrees of freedom. This one does not.
+
+        References:
+            NumPy maintainers (2026). numpy.std. https://numpy.org/doc/stable/reference/generated/numpy.std.html
+            NIST/SEMATECH (2012). Cumulative residual standard deviation plot. https://www.itl.nist.gov/div898/handbook/pri/section5/pri599.htm
+            Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 4. https://doi.org/10.1016/j.rser.2014.07.117
+        """
+        return 100 * self._over_obs_mean(self._residual_std)
+
+    @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error", best=0.0)
+    def residual_standard_error(self, p: int = 1) -> float:
+        """Residual Standard Error (RSE).
+
+        Typical size of an error after correcting for the number of fitted predictors.
+
+        Formula: sqrt(sum((pred - obs)^2) / (N - p - 1))
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Undefined (NaN with a warning) when: N - p - 1 <= 0.
+        The predictions should come from the fitted model with p predictors, so that the degrees of freedom are right.
+
+        Args:
+            p: Number of predictors, an integer >= 0 (default 1). The intercept is not counted in p, because the formula already subtracts 1 for it. Other values raise ValueError.
+
+        References:
+            NIST/SEMATECH (2012). Residual standard deviation. https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/RSE.html (differs: the permetrics default is p = N / 2, here p = 1).
+        """
+        _reject_complex(p, "p")
+        if isinstance(p, (bool, np.bool_)) or not isinstance(p, (int, np.integer)) or p < 0:
+            raise _ArgumentError("p must be an integer >= 0")
+        # Calculate sum of squared residuals
+        ss_res = bn.nansum(self.diff ** 2)
+        
+        # Calculate degrees of freedom (n - p - 1)
+        df = self.N - p - 1
+        if df <= 0:
+            verb = "is" if self.N == 1 else "are"
+            raise _Undefined(f"{_points(self.N)} {verb} too few for p = {int(p)}")
+        
+        # Calculate RSE
+        return np.sqrt(ss_res / df)
+
+    @MetricRegistry.register(
+        "Continuous Ranked Probability Score", "CRPS", "Continuous ranked probability score",
+        best=0.0,
+    )
+    def continuous_ranked_probability_score(self) -> float:
+        """Continuous Ranked Probability Score (CRPS).
+
+        Score for a probabilistic forecast. For a single-valued forecast it reduces to the mean absolute error, and this library computes only that case.
+
+        Formula: mean(|pred - obs|)
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Undefined (NaN with a warning) when: no case for finite data.
+        Shares its engine with MAE and MAGE (same formula; differs only in name).
+
+        References:
+            Gneiting and Raftery (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American Statistical Association 102:359-378. https://doi.org/10.1198/016214506000001437
+        """
+        return self._mean_absolute_error_value()
+
+    @MetricRegistry.register(
+        "Centered Root Mean Square", "CRMSE", "Centered root mean square error",
+        best=0.0,
+    )
+    def centered_root_mean_square(self) -> float:
+        """Centered Root Mean Square (CRMSE).
+
+        RMSE after each series has its own mean removed. A constant offset between the series has no effect.
+
+        Formula: sqrt(mean(((pred - mean(pred)) - (obs - mean(obs)))^2))
+        Range: [0, +inf). Best value: 0. Units: same as data.
+        Any two constant series return 0, even when their levels differ.
+        Undefined (NaN with a warning) when: no case for finite data.
+        Pair it with a bias score such as MB, because CRMSE ignores a constant offset. RMSE^2 = CRMSE^2 + MB^2 (Taylor 2001).
+
+        References:
+            Taylor (2001). Summarizing multiple aspects of model performance in a single diagram. Journal of Geophysical Research: Atmospheres 106:7183-7192 (centered RMS difference). https://doi.org/10.1029/2000JD900719
+        """
+        return np.sqrt(
+            np.mean(
+                (
+                    (self.predictions - self.pred_mean)
+                    - (self.observations - self.obs_mean)
+                )
+                ** 2
+            )
+        )
+
+    @MetricRegistry.register(
+        "Mean Squared Logarithmic Error", "MSLE", "Mean squared logarithmic error",
+        best=0.0,
+    )
+    def mean_squared_logarithmic_error(self) -> float:
+        """Mean Squared Logarithmic Error (MSLE).
+
+        Mean squared difference of the log(1 + x) values. A prediction that is too low costs more than one that is too high by the same amount (obs = 100: pred 50 gives 0.47, pred 150 gives 0.16).
+
+        Formula: mean((ln(1 + pred) - ln(1 + obs))^2)
+        Range: [0, +inf). Best value: 0. Units: none.
+        Undefined (NaN with a warning) when: any retained value is negative. Equal negative constants are exact agreement and return 0 with a warning.
+
+        References:
+            scikit-learn developers (2026). mean_squared_log_error (the log(1 + x) squared-error definition; it rejects negative values). https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_squared_log_error.html
+            Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MSLE.html (same formula; permetrics drops zero rows by default).
+        """
+        if np.any(self.predictions < 0) or np.any(self.observations < 0):
+            raise _Undefined("some values are negative")
+        # Add 1 to avoid log(0)
+        log_pred = np.log1p(self.predictions)
+        log_obs = np.log1p(self.observations)
+        return bn.nanmean((log_pred - log_obs) ** 2)

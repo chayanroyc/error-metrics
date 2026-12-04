@@ -63,7 +63,7 @@ _NORMALIZATIONS = ("vector", "max", "minmax")
 _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
 
 # Ratio, overall-first and no-overall facts are declared on each metric's decorator in
-# core.py (ratio=, overall_first=). The module constants below are snapshot views of
+# the family modules under error_metrics/_metrics/ (ratio=, overall_first=). The module constants below are snapshot views of
 # them, kept for code that reads one fact for all metrics.
 #
 # Scalar metrics that are true ratios with a perfect value of 1 (GMB, MBF): a ratio of 2

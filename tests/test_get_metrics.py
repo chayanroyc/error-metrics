@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
+from error_metrics.core import _spec
 
 PRED = [1.2, 1.8, 3.2, 3.9, 5.1]
 OBS = [1.0, 2.0, 3.0, 4.0, 5.0]
@@ -110,8 +111,10 @@ def test_all_metrics_accepts_params_and_round_factor(em):
         with pytest.warns(MetricWarning, match=re.escape(SUSE_NOTE)):
             result = em.all_metrics(round_factor=2, params={"NMAEp": {"p": 2.0}})
     assert result["NMAEp"] == round(em.nmaep(p=2.0), 2)
-    # Metrics in REQUIRED_PARAMS need an argument, so all_metrics() skips them without an entry.
-    assert set(result) == set(MetricRegistry.get_all_metrics()) - {"EventScores", "PinballLoss"}
+    # Metrics that declare requires need an argument, so all_metrics() skips them without an entry.
+    needs_argument = {a for a in MetricRegistry.get_all_metrics() if _spec(a).requires}
+    assert needs_argument == {"EventScores", "PinballLoss"}
+    assert set(result) == set(MetricRegistry.get_all_metrics()) - needs_argument
 
 
 def test_bad_params_raise(em):
@@ -155,7 +158,7 @@ def test_unexpected_exceptions_propagate(em):
         with pytest.raises(KeyError):
             em.get_metrics([name])
     finally:
-        MetricRegistry._metrics.pop(name, None)
+        MetricRegistry._unregister(name)
 
 
 def test_data_problems_still_give_nan_and_warning():

@@ -26,13 +26,11 @@ import numpy as np
 from scipy.stats import rankdata
 
 from .core import (
-    _BEST_THEN_COUNT,
-    _BEST_VALUES,
-    _BEST_ZEROS_PER_BIN,
     ErrorMetrics,
     MetricRegistry,
     MetricWarning,
     _best_value_for,
+    _spec,
 )
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
@@ -64,57 +62,30 @@ _METHODS = ("mean_rank", "topsis", "distance_to_perfect")
 _NORMALIZATIONS = ("vector", "max", "minmax")
 _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
 
-# Scalar metrics that are true ratios with a perfect value of 1. A ratio of 2 is
-# as far from perfect as a ratio of 0.5, so these are scored by |ln(value)|.
-_RATIO_SCALARS = frozenset({
-    "GMB",  # geometric mean of prediction / observation, always positive
-    "MBF",  # mean(prediction) / mean(observation), both means required positive
-})
+# Ratio, overall-first and no-overall facts are declared on each metric's decorator in
+# core.py (ratio=, overall_first=). The module constants below are snapshot views of
+# them, kept for code that reads one fact for all metrics.
+#
+# Scalar metrics that are true ratios with a perfect value of 1 (GMB, MBF): a ratio of 2
+# is as far from perfect as a ratio of 0.5, so these are scored by |ln(value)|.
 # Not ratios, although their best value is 1 (scored by |value - 1|):
 #   SBF: a regression slope. It can be zero or negative, and the sign matters,
 #        so ln is undefined and the plain distance is the honest choice.
 #   EventScores[0] (FBI): 0 when no event is predicted, a defined worst case,
 #        so ln is undefined there and the plain distance is used.
 #   R, NSE, KGE (overall), WIA, FAC2, A10, ...: bounded or skill scores.
-
+_RATIO_SCALARS = frozenset(a for a, f in MetricRegistry._facts.items() if f.ratio is True)
 # Ratio components of tuple metrics, by index (ideal 1, positive when defined).
-_RATIO_COMPONENTS = {
-    "KGE": frozenset({2, 3}),      # alpha = SD ratio, beta = mean ratio
-    "KGE2012": frozenset({2, 3}),  # gamma = CV ratio, beta = mean ratio
-    "KGEdp": frozenset({2}),       # alpha = SD ratio; [3] is a normalized bias with ideal 0
-    "LME": frozenset({2, 3}),      # alpha, beta; [4] = r * alpha is a signed slope
-    "LCEf": frozenset({2, 3}),     # alpha, beta; [4] and [5] are signed slopes
-    "RNP": frozenset({3}),         # beta = mean ratio; [2] is a flow-duration overlap in [0, 1]
-    "SPAEF": frozenset({2}),       # b = CV ratio (negative when the means differ in sign)
-    "Esp": frozenset({2}),         # g = CV ratio
-    "WASPAEF": frozenset({2}),     # c = SD ratio
-    "INE": frozenset({5}),         # SDAF / SDAV activity ratio; [3] FI is signed (negative when ACC is)
-}
-
-# Tuple metrics that may be named without an index. For each, element 0 is the
-# overall score (or the total that the other elements add up to).
-_OVERALL_FIRST = frozenset({
-    "KGE", "KGE2012", "KGEdp",   # overall KGE score
-    "RNP",                       # overall non-parametric KGE
-    "LME", "LCEf",               # overall efficiency
-    "DE",                        # overall diagnostic efficiency (a distance, 0 is best)
-    "SPAEF", "Esp", "MSPAEF",    # overall spatial score
-    "WASPAEF",                   # overall spatial distance (0 is best)
-    "NSEdecomposition",          # element 0 is the NSE skill score
-    "MSDdecomposition",          # element 0 is the total mean square deviation
-    "BVdecomposition",           # element 0 is the total MSE
-    "BDSdecomposition",          # element 0 is the total MSE
-    "QuantileDecomposition",     # element 0 is the total MSE
-    "MAEdecomposition",          # element 0 is the total MAE
-    "MSEsystematic",             # element 0 is the total MSE
-    "KSdecomposition",           # element 0 is the total MSD
-    "INE",                       # element 0 is the total error (STDE or RMSE)
-})
+_RATIO_COMPONENTS = MappingProxyType({a: f.ratio for a, f in MetricRegistry._facts.items()
+                                      if isinstance(f.ratio, frozenset)})
+# Tuple metrics that may be named without an index: element 0 is the overall score (or
+# the total that the other elements add up to).
+_OVERALL_FIRST = frozenset(a for a, f in MetricRegistry._facts.items() if f.overall_first is True)
 # Tuple metrics with no overall score: they must be named with an index.
 # SMAdecomposition (element 0 is a slope, not a score), PeakTiming (mean offset
 # is not a total; its last element is a count and is never rankable) and
 # EventScores (nine independent scores of a 2x2 table).
-_NO_OVERALL = frozenset({"SMAdecomposition", "PeakTiming", "EventScores"})
+_NO_OVERALL = frozenset(a for a, f in MetricRegistry._facts.items() if f.overall_first is False)
 
 _INDEXED = re.compile(r"(.+)\[(\d+)\]")
 _TIE_REL = 1e-15
@@ -485,7 +456,8 @@ def _resolve_metric(name, ideals, params=None) -> _Spec:
         base, index = _split_name(name)
         return _Spec(name, base, index, float(ideals[name]), False)
     base, index = _split_name(name)
-    best = _BEST_VALUES.get(base)
+    facts = _spec(base)
+    best = facts.ideal
     if best is None:
         if base in MetricRegistry.get_all_metrics():
             raise ValueError(
@@ -496,18 +468,18 @@ def _resolve_metric(name, ideals, params=None) -> _Spec:
     if not isinstance(best, tuple):
         if index is not None:
             raise ValueError(f"{base} returns one number, so {name!r} is not a valid component name.")
-        return _Spec(name, base, None, float(best), base in _RATIO_SCALARS)
+        return _Spec(name, base, None, float(best), facts.is_ratio())
     # Tuple metric.
-    if index is not None and base in _BEST_THEN_COUNT and index >= len(best):
+    if index is not None and facts.trailing_count and index >= len(best):
         raise ValueError(f"{name!r} is a count, not a score, so it cannot be ranked.")
-    per_bin = base in _BEST_ZEROS_PER_BIN
+    per_bin = facts.per_bin_default is not None
     if params is None:
         full, n = best, (None if per_bin else len(best))  # per-bin length is checked on the data
     else:
         full = _best_value_for(base, (), params.get(base, {}))
         n = len(full)
     if index is None:
-        if base not in _OVERALL_FIRST:
+        if not facts.overall_first:
             comps = ", ".join(f"{base}[{i}]" for i in range(len(best)))
             raise ValueError(
                 f"{base} returns several values and none is an overall score. "
@@ -516,7 +488,7 @@ def _resolve_metric(name, ideals, params=None) -> _Spec:
     if n is not None and index >= n:
         raise ValueError(f"{name!r}: {base} has components 0 to {n - 1} for this call.")
     ideal = 0.0 if per_bin else float(full[index])
-    return _Spec(name, base, index, ideal, index in _RATIO_COMPONENTS.get(base, ()))
+    return _Spec(name, base, index, ideal, facts.is_ratio(index))
 
 
 def _check_weights(weights, metrics) -> np.ndarray:
@@ -931,7 +903,7 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
             seq = _to_sequence(value)
             if seq is not None:
                 if spec.index is None:
-                    if spec.base not in _OVERALL_FIRST:
+                    if not _spec(spec.base).overall_first:
                         comps = ", ".join(f"{spec.base}[{q}]" for q in range(len(seq)))
                         raise ValueError(f"{spec.base} returned several values for candidate {c!r}. "
                                          f"Name one component: {comps}.")
@@ -939,7 +911,7 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
                 else:
                     if spec.index >= len(seq):
                         raise ValueError(f"{spec.name!r}: candidate {c!r} has only {len(seq)} values.")
-                    if spec.base in _BEST_THEN_COUNT and spec.index >= len(_BEST_VALUES[spec.base]):
+                    if _spec(spec.base).trailing_count and spec.index >= len(_spec(spec.base).best):
                         raise ValueError(f"{spec.name!r} is a count, not a score, so it cannot be ranked.")
                     value = seq[spec.index]
             elif spec.index is not None and key != spec.name:

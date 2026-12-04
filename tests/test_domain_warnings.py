@@ -5,6 +5,7 @@ import warnings
 import numpy as np
 import pytest
 
+from _metric_probe_kwargs import required_kwargs
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 from error_metrics.core import _DOMAIN_NOTES
 
@@ -262,7 +263,7 @@ def test_composites_do_not_emit_any_domain_text():
             continue
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            MetricRegistry.get_metric(abbr).function(em, **{"EventScores": {"threshold": 1.0}, "PinballLoss": {"alpha": 0.9}}.get(abbr, {}))
+            MetricRegistry.get_metric(abbr).function(em, **required_kwargs(abbr))
         for w in caught:
             text = str(w.message)
             if text.startswith(abbr + " "):

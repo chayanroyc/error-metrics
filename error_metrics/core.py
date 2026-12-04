@@ -51,6 +51,7 @@ from typing import Any, Dict, List, Tuple, Union, Callable, Optional
 from dataclasses import dataclass
 from functools import cached_property, wraps
 import threading
+from types import MappingProxyType
 import warnings
 from scipy.spatial.distance import pdist, squareform
 
@@ -125,11 +126,6 @@ def _reject_complex(value, name: str) -> None:
     """Raise _ArgumentError when a numeric argument is a complex number."""
     if isinstance(value, (complex, np.complexfloating)):
         raise _ArgumentError(f"{name} must be a real number, not a complex number")
-
-
-# Metrics that cannot run without an argument: abbreviation -> required keyword names.
-# all_metrics() skips them unless params has an entry for them.
-REQUIRED_PARAMS = {"EventScores": ("threshold",), "PinballLoss": ("alpha",)}
 
 
 _SPATIAL_TOO_EXTREME = ("the ratio of the standard deviations (or of the coefficients of variation) is too extreme "
@@ -250,49 +246,72 @@ class MetricInfo:
     abbreviation: str
 
 
-# Best value of every metric that has a fixed ideal (source: output.ideal_value in
-# audit/metrics.yaml). IQR, STD, MEAN, MEDIAN and Gini have no fixed ideal and are exempt.
-_BEST_VALUES = {
-    "MB": 0.0, "MAE": 0.0, "MedAE": 0.0, "RMSE": 0.0,
-    "R": 1.0, "SpearmanR": 1.0, "KendallTau": 1.0, "LCCC": 1.0, "EV": 1.0,
-    "NMSE": 0.0, "CRM": 0.0, "RE": 0.0, "EC": 1.0, "MASE": 0.0, "MAAPE": 0.0,
-    "A10": 1.0, "AIndex": 1.0, "A20": 1.0, "CI": 1.0, "ME": 0.0, "R2": 1.0, "MNB": 0.0, "MNAE": 0.0,
-    "FB": 0.0, "FAE": 0.0, "MFB": 0.0, "MFE": 0.0, "MAGE": 0.0, "GMB": 1.0,
-    "FAC2": 1.0, "MBD": 0.0, "RMSD": 0.0, "MAD": 0.0, "SD": 0.0, "SBF": 1.0,
-    "U95": 0.0, "TS": 0.0, "NSE": 1.0, "NNSE": 1.0, "RAE": 0.0, "VAF": 100.0,
-    "RSE": 0.0,
-    "KGE": (1.0, 1.0, 1.0, 1.0), "KGE2012": (1.0, 1.0, 1.0, 1.0),
-    "KGEdp": (1.0, 1.0, 1.0, 0.0), "DE": (0.0, 1.0, 0.0, 0.0),
-    "LME": (1.0,) * 5, "LCEf": (1.0,) * 6,
-    "WIA": 1.0, "WIAr": 1.0, "LCE": 1.0, "KSI": 0.0, "PHI": 1.0, "SUSE": 0.0,
-    "OVER": 0.0, "MBF": 1.0,
-    "NMBF": 0.0, "CPI": 0.0, "RED": 0.0, "FoM": 100.0,
-    "MSDdecomposition": (0.0, 0.0, 0.0, 0.0), "SS": 1.0, "AD": 0.0, "KLD": 0.0,
-    "MPE": 0.0, "MAPE": 0.0, "sMAPE": 0.0, "CRPS": 0.0, "U2": 0.0,
-    "BM": 1.0, "dCor": 1.0, "lambda": 1.0, "iqRMSE": 0.0,
-    "SMAdecomposition": (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0), "RNP": (1.0, 1.0, 1.0, 1.0),
-    "TSS": 1.0, "CRMSE": 0.0, "MSLE": 0.0, "NMAEp": 0.0, "PCD": 1.0,
-    "BVdecomposition": (0.0, 0.0, 0.0), "BDSdecomposition": (0.0, 0.0, 0.0, 0.0),
-    "QuantileDecomposition": (0.0,) * 5,
-    "MAEdecomposition": (0.0, 0.0, 0.0, 0.0), "MSEsystematic": (0.0, 0.0, 0.0),
-    "KSdecomposition": (0.0,) * 7, "NSEdecomposition": (1.0, 1.0, 0.0, 0.0),
-    "PeakTiming": (0.0, 0.0),
-    "MSPAEF": (1.0, 1.0, 0.0, 0.0, 0.0), "SPAEF": (1.0,) * 4, "Esp": (1.0,) * 4,
-    "WASPAEF": (0.0, 1.0, 1.0, 0.0),
-    "INE": (0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
-    "EventScores": (1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0),
-    "PinballLoss": 0.0,
-}
-# Metrics whose best value is all zeros with one more entry than their n_bins
-# argument (the total plus one share per bin). _BEST_VALUES holds the default
-# n_bins (4) form. _best_value_for gives the form for the n_bins of the call.
-_BEST_ZEROS_PER_BIN = {"QuantileDecomposition": 4}
-# Metrics whose result has one more entry after the ideal ones: a count that has no
-# ideal (PeakTiming returns (mean |offset|, mean offset, peaks used)). A perfect
-# forecast keeps the count of the formula, or 0 when the formula is undefined.
-_BEST_THEN_COUNT = {"PeakTiming"}
-# Length of tuple results of exempt metrics (needed to build all-NaN tuples).
-_EXEMPT_TUPLE_LENGTHS = {"MEAN": 2, "MEDIAN": 2}
+class _NoIdeal:
+    """Type of NO_IDEAL: the best value of a metric that has no fixed ideal."""
+    __slots__ = ()
+
+    def __repr__(self):
+        return "NO_IDEAL"
+
+
+# IQR, STD, MEAN, MEDIAN and Gini have no fixed ideal (audit/metrics.yaml, output.ideal_value).
+NO_IDEAL = _NoIdeal()
+
+
+@dataclass(frozen=True)
+class _MetricFacts:
+    """Facts about one metric, declared on its MetricRegistry.register decorator.
+
+    best: the perfect value (a float, or a tuple of floats for tuple metrics), or NO_IDEAL.
+        None means undeclared; only custom metrics registered without facts have it.
+    per_bin_default: for a metric whose best value is all zeros with one more entry than its
+        n_bins argument (the total plus one share per bin), the default n_bins. best holds the
+        default form and _best_value_for gives the form for the n_bins of the call.
+    trailing_count: the result has one more entry after the ideal ones, a count with no ideal
+        (PeakTiming returns (mean |offset|, mean offset, peaks used)). A perfect forecast keeps
+        the count of the formula, or 0 when the formula is undefined.
+    nan_length: length of the all-NaN tuple of a tuple metric with no fixed ideal.
+    requires: keyword names the metric cannot run without. all_metrics() skips the metric
+        unless params has an entry for it.
+    overall_first: for a tuple metric, True when element 0 is the overall score (it may be named
+        without an index when ranking), False when it must be named with an index. None for
+        other metrics.
+    ratio: for a scalar metric, True when it is a true ratio with perfect value 1 (scored by
+        |ln value| when ranking). For a tuple metric, the frozenset of indices of such components.
+    domain_note: check (self, value, args, kwargs, abbr) -> warning text or None for data
+        outside the intended domain of the metric. The value is never changed.
+    per_point: names of the array arguments with one value per observation (INE). Ranking
+        cuts them to the kept pairs.
+    """
+    best: Any = None
+    per_bin_default: Optional[int] = None
+    trailing_count: bool = False
+    nan_length: Optional[int] = None
+    requires: Tuple[str, ...] = ()
+    overall_first: Optional[bool] = None
+    ratio: Any = False
+    domain_note: Optional[Callable] = None
+    per_point: Tuple[str, ...] = ()
+
+    @property
+    def ideal(self):
+        """The best value, or None when the metric has no fixed ideal."""
+        return None if self.best is None or self.best is NO_IDEAL else self.best
+
+    def is_ratio(self, index=None) -> bool:
+        """True when the scalar (index None) or the component at index is a true ratio."""
+        if isinstance(self.ratio, frozenset):
+            return index in self.ratio
+        return bool(self.ratio) and index is None
+
+
+_NO_FACTS = _MetricFacts()
+
+
+def _spec(abbr: str) -> _MetricFacts:
+    """Facts of one metric. A metric registered without facts gets empty facts (no fixed ideal)."""
+    return MetricRegistry._facts.get(abbr, _NO_FACTS)
+
 
 _state = threading.local()
 
@@ -328,9 +347,10 @@ def _matches_best(value, best) -> bool:
 
 def _best_value_for(abbr, args, kwargs):
     """Best value of one call. Its length follows n_bins for per-bin metrics."""
-    default_bins = _BEST_ZEROS_PER_BIN.get(abbr)
+    facts = _spec(abbr)
+    default_bins = facts.per_bin_default
     if default_bins is None:
-        return _BEST_VALUES.get(abbr)
+        return facts.ideal
     return (0.0,) * (int(kwargs.get("n_bins", args[0] if args else default_bins)) + 1)
 
 
@@ -369,7 +389,7 @@ def _skipped_zero_note(self, value, args, kwargs, abbr):
 
 def _few_points_note(self, value, args, kwargs, abbr):
     """Domain check for SUSE, PHI and QuantileDecomposition: fewer points than bins."""
-    n_bins = kwargs.get("n_bins", args[0] if args else _BEST_ZEROS_PER_BIN.get(abbr, 10))
+    n_bins = kwargs.get("n_bins", args[0] if args else _spec(abbr).per_bin_default or 10)
     n_bins = int(n_bins)
     if self.N < n_bins:
         empty = n_bins - self.N
@@ -377,34 +397,6 @@ def _few_points_note(self, value, args, kwargs, abbr):
         return (f"{abbr} has {_points(self.N)} but {n_bins} bins, "
                 f"so at least {bins} empty.")
     return None
-
-
-# Metrics that return the formula's number for data outside their intended domain,
-# plus a MetricWarning. Each entry maps an abbreviation to a check that returns
-# the warning text or None. The value is never changed.
-_DOMAIN_NOTES = {
-    "FB": _negative_values_note(
-        "FB is meant for values of 0 or more, where it lies in [-2, 2]."),
-    "FAE": _negative_values_note(
-        "FAE is meant for values of 0 or more, where it lies in [0, 2]."),
-    "FAC2": _negative_values_note("FAC2 is meant for values of 0 or more."),
-    "FoM": _negative_values_note(
-        "FoM is meant for values of 0 or more, where it lies in [0, 100]."),
-    "KLD": _negative_values_note(
-        "KLD uses their absolute values, so the signs are lost."),
-    "NMSE": _negative_value_note,
-    "RMSD": _negative_value_note,
-    "MAD": _negative_value_note,
-    "SD": _negative_value_note,
-    "MAPE": _skipped_zero_note,
-    "RE": _skipped_zero_note,
-    "MNAE": _skipped_zero_note,
-    "MPE": _skipped_zero_note,
-    "MNB": _skipped_zero_note,
-    "SUSE": _few_points_note,
-    "PHI": _few_points_note,
-    "QuantileDecomposition": _few_points_note,
-}
 
 
 def _apply_edge_case_rule(self, abbr, func, args, kwargs):
@@ -435,8 +427,9 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
             continue
         warnings.warn(item.message, stacklevel=3)
 
+    facts = _spec(abbr)
     best = _best_value_for(abbr, args, kwargs)
-    if abbr in _BEST_THEN_COUNT:
+    if facts.trailing_count:
         counted = (isinstance(value, tuple) and len(value) == len(best) + 1
                    and bool(np.isfinite(value[-1])))
         best = best + (int(value[-1]) if counted else 0,)
@@ -464,9 +457,9 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         if isinstance(value, tuple):
             return _without_infinities(value)
         length = (len(best) if isinstance(best, tuple)
-                  else _EXEMPT_TUPLE_LENGTHS.get(abbr))
+                  else facts.nan_length)
         return (np.nan,) * length if length else np.nan
-    check = _DOMAIN_NOTES.get(abbr)
+    check = facts.domain_note
     if check is not None:
         note = check(self, value, args, kwargs, abbr)
         if note:
@@ -492,19 +485,95 @@ and limits: ``docs/metric-selection.md``. Use as
 """
 
 
+def _validate_facts(facts_by_abbr, registry=None) -> None:
+    """Raise ValueError when the facts of a metric contradict each other or its signature.
+
+    registry maps abbreviation to MetricInfo and is used to read the keyword names and the
+    n_bins default of each function. It defaults to the metrics registered so far.
+    """
+    registry = MetricRegistry._metrics if registry is None else registry
+    for abbr, facts in facts_by_abbr.items():
+        def bad(reason, abbr=abbr):
+            raise ValueError(f"Facts of metric {abbr}: {reason}.")
+
+        best = facts.best
+        info = registry.get(abbr)
+        params = inspect.signature(info.function).parameters if info is not None else None
+        if best is None:
+            bad("best is not declared (use NO_IDEAL for a metric with no fixed ideal)")
+        is_tuple = isinstance(best, tuple)
+        if is_tuple and not best:
+            bad("best is an empty tuple")
+        if not (best is NO_IDEAL or is_tuple or isinstance(best, (int, float))):
+            bad(f"best must be a number, a tuple of numbers or NO_IDEAL, got {best!r}")
+        if is_tuple and not all(isinstance(b, (int, float)) for b in best):
+            bad(f"best must hold numbers only, got {best!r}")
+        if facts.nan_length is not None and best is not NO_IDEAL:
+            bad("nan_length only applies to NO_IDEAL metrics")
+        if is_tuple != (facts.overall_first is not None):
+            bad("overall_first must be True or False for a tuple metric and None otherwise")
+        if facts.trailing_count and not is_tuple:
+            bad("trailing_count needs a tuple best")
+        if facts.per_bin_default is not None:
+            n = facts.per_bin_default
+            if not is_tuple or best != (0.0,) * (n + 1):
+                bad(f"per_bin_default={n} needs best to be {n + 1} zeros")
+            if params is not None:
+                declared = params["n_bins"].default if "n_bins" in params else None
+                if declared != n:
+                    bad(f"per_bin_default={n} but the n_bins default of the method is {declared!r}")
+        ratio = facts.ratio
+        if isinstance(ratio, frozenset):
+            if not is_tuple:
+                bad("ratio indices need a tuple best")
+            for i in ratio:
+                if not isinstance(i, int) or not 0 <= i < len(best):
+                    bad(f"ratio index {i!r} is outside 0..{len(best) - 1}")
+                if best[i] != 1.0:
+                    bad(f"ratio index {i} has best {best[i]}, not 1.0")
+        elif ratio is True:
+            if is_tuple or best != 1.0:
+                bad("ratio=True needs a scalar best of 1.0")
+        elif ratio is not False:
+            bad("ratio must be a bool or a frozenset of indices")
+        if not (isinstance(facts.requires, tuple) and all(isinstance(r, str) for r in facts.requires)):
+            bad("requires must be a tuple of names")
+        if not (isinstance(facts.per_point, tuple) and all(isinstance(r, str) for r in facts.per_point)):
+            bad("per_point must be a tuple of names")
+        if facts.domain_note is not None and not callable(facts.domain_note):
+            bad("domain_note must be callable")
+        if params is not None:
+            for name in (*facts.requires, *facts.per_point):
+                if name not in params:
+                    bad(f"{name!r} is not an argument of the metric function")
+
+
+class _FunctionInfo:
+    """Minimal stand-in for MetricInfo while a metric is being registered."""
+    def __init__(self, function):
+        self.function = function
+
+
 class MetricRegistry:
     """Registry for error metrics to make the system extensible."""
     _metrics: Dict[str, MetricInfo] = {}
     _removed: Dict[str, str] = _REMOVED_METRICS
+    _facts: Dict[str, _MetricFacts] = {}
 
     @classmethod
-    def register(cls, name: str, abbreviation: str, description: str = ""):
+    def register(cls, name: str, abbreviation: str, description: str = "", **facts):
         """Decorator to register a new metric.
+
+        Keyword-only facts (best, per_bin_default, trailing_count, nan_length, requires,
+        overall_first, ratio, domain_note, per_point) are described in _MetricFacts. A
+        custom metric needs none of them.
 
         The registered function is wrapped so that the edge-case rule (perfect
         forecast value, NaN plus one MetricWarning when undefined, never inf)
         is applied once, by the outermost metric call.
         """
+        metric_facts = _MetricFacts(**facts)
+
         def decorator(func):
             if abbreviation in cls._metrics:
                 existing = cls._metrics[abbreviation]
@@ -525,6 +594,9 @@ class MetricRegistry:
                 finally:
                     _state.depth = 0
 
+            if facts:
+                _validate_facts({abbreviation: metric_facts}, {abbreviation: _FunctionInfo(wrapper)})
+            cls._facts[abbreviation] = metric_facts
             cls._metrics[abbreviation] = MetricInfo(
                 name=name,
                 function=wrapper,
@@ -533,6 +605,12 @@ class MetricRegistry:
             )
             return wrapper
         return decorator
+
+    @classmethod
+    def _unregister(cls, abbreviation: str) -> None:
+        """Remove a metric and its facts (used by tests that register temporary metrics)."""
+        cls._metrics.pop(abbreviation, None)
+        cls._facts.pop(abbreviation, None)
 
     @classmethod
     def get_metric(cls, abbreviation: str) -> MetricInfo:
@@ -866,7 +944,7 @@ class ErrorMetrics:
             return 1 - (bn.nanmean(self.diff ** 2) / denominator)
         return _safe_divide(2 * covariance, denominator)
 
-    @MetricRegistry.register("Mean Bias", "MB", "Mean Bias")
+    @MetricRegistry.register("Mean Bias", "MB", "Mean Bias", best=0.0)
     def mean_bias(self) -> float:
         """Mean Bias (MB).
 
@@ -883,7 +961,7 @@ class ErrorMetrics:
         """
         return self.pred_mean - self.obs_mean
 
-    @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error")
+    @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error", best=0.0)
     def mean_absolute_error(self) -> float:
         """Mean Absolute Error (MAE).
 
@@ -900,7 +978,7 @@ class ErrorMetrics:
         """
         return self._mean_absolute_error_value()
 
-    @MetricRegistry.register("Median Absolute Error", "MedAE", "Median Absolute Error")
+    @MetricRegistry.register("Median Absolute Error", "MedAE", "Median Absolute Error", best=0.0)
     def median_absolute_error(self) -> float:
         """Median Absolute Error (MedAE).
 
@@ -916,7 +994,7 @@ class ErrorMetrics:
         """
         return bn.nanmedian(np.abs(self.diff))
 
-    @MetricRegistry.register("Root Mean Squared Error", "RMSE", "Root Mean Squared Error")
+    @MetricRegistry.register("Root Mean Squared Error", "RMSE", "Root Mean Squared Error", best=0.0)
     def root_mean_squared_error(self) -> float:
         """Root Mean Squared Error (RMSE).
 
@@ -932,7 +1010,7 @@ class ErrorMetrics:
         """
         return np.sqrt(bn.nanmean(self.diff ** 2))
 
-    @MetricRegistry.register("Correlation Coefficient", "R", "Pearson correlation coefficient")
+    @MetricRegistry.register("Correlation Coefficient", "R", "Pearson correlation coefficient", best=1.0)
     def correlation_coefficient(self) -> float:
         """Pearson Correlation Coefficient (R).
 
@@ -949,7 +1027,10 @@ class ErrorMetrics:
         """
         return self._pearson_r
 
-    @MetricRegistry.register("Spearman Rank Correlation", "SpearmanR", "Spearman rank correlation coefficient")
+    @MetricRegistry.register(
+        "Spearman Rank Correlation", "SpearmanR", "Spearman rank correlation coefficient",
+        best=1.0,
+    )
     def spearman_r(self) -> float:
         """Spearman Rank Correlation (SpearmanR).
 
@@ -966,7 +1047,10 @@ class ErrorMetrics:
         from scipy import stats
         return stats.spearmanr(self.predictions, self.observations)[0]
 
-    @MetricRegistry.register("Kendall Tau Correlation", "KendallTau", "Kendall's tau rank correlation coefficient")
+    @MetricRegistry.register(
+        "Kendall Tau Correlation", "KendallTau", "Kendall's tau rank correlation coefficient",
+        best=1.0,
+    )
     def kendall_tau(self) -> float:
         """Kendall Tau Correlation (KendallTau).
 
@@ -985,7 +1069,7 @@ class ErrorMetrics:
         correlation, _ = kendalltau(self.observations, self.predictions, nan_policy='omit')
         return correlation
 
-    @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement")
+    @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement", best=1.0)
     def lccc(self) -> float:
         """Lin's Concordance Correlation Coefficient (LCCC).
 
@@ -1005,7 +1089,7 @@ class ErrorMetrics:
         """Return 1 - Var(obs - pred) / Var(obs); shared by EV and VAF."""
         return 1 - _safe_divide(bn.nanvar(self.diff), self._obs_var)
 
-    @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained")
+    @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained", best=1.0)
     def ev(self) -> float:
         """Explained Variance (EV).
 
@@ -1022,7 +1106,11 @@ class ErrorMetrics:
         """
         return self._explained_variance_ratio()
 
-    @MetricRegistry.register("Normalized Mean Square Error", "NMSE", "Normalized mean square error")
+    @MetricRegistry.register(
+        "Normalized Mean Square Error", "NMSE", "Normalized mean square error",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
     def nmse(self) -> float:
         """Normalized Mean Square Error (NMSE).
 
@@ -1040,7 +1128,7 @@ class ErrorMetrics:
             return np.nan
         return _safe_divide(bn.nanmean(self.diff**2), self.pred_mean * self.obs_mean)
 
-    @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass")
+    @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass", best=0.0)
     def coefficient_of_residual_mass(self) -> float:
         """Coefficient of Residual Mass (CRM).
 
@@ -1060,7 +1148,11 @@ class ErrorMetrics:
         """
         return self._bias_over_obs_mean(scale=1, same_sign_means=True)
 
-    @MetricRegistry.register("Relative Error", "RE", "Relative Error")
+    @MetricRegistry.register(
+        "Relative Error", "RE", "Relative Error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
     def relative_error(self) -> float:
         """Relative Error (RE).
 
@@ -1078,7 +1170,7 @@ class ErrorMetrics:
         """
         return self._mean_absolute_percentage_error(scale=1)
 
-    @MetricRegistry.register("Efficiency Coefficient", "EC", "Efficiency Coefficient")
+    @MetricRegistry.register("Efficiency Coefficient", "EC", "Efficiency Coefficient", best=1.0)
     def efficiency_coefficient(self) -> float:
         """Efficiency Coefficient (EC).
 
@@ -1096,7 +1188,7 @@ class ErrorMetrics:
         """
         return self._skill_vs_mean_baseline()
 
-    @MetricRegistry.register("Mean Absolute Scaled Error", "MASE", "Mean Absolute Scaled Error")
+    @MetricRegistry.register("Mean Absolute Scaled Error", "MASE", "Mean Absolute Scaled Error", best=0.0)
     def mean_absolute_scaled_error(self, m: int = 1) -> float:
         """Mean Absolute Scaled Error (MASE).
 
@@ -1135,7 +1227,10 @@ class ErrorMetrics:
             raise _Undefined(f"each observation equals the observation {_steps(m)} before")
         return _safe_divide(mae, scale)
 
-    @MetricRegistry.register("Mean Arctangent Absolute Percentage Error", "MAAPE", "Mean Arctangent Absolute Percentage Error")
+    @MetricRegistry.register(
+        "Mean Arctangent Absolute Percentage Error", "MAAPE", "Mean Arctangent Absolute Percentage Error",
+        best=0.0,
+    )
     def mean_arctangent_absolute_percentage_error(self) -> float:
         """Mean Arctangent Absolute Percentage Error (MAAPE).
 
@@ -1183,7 +1278,7 @@ class ErrorMetrics:
         """Share of points with obs / pred in [1 - tolerance, 1 + tolerance]."""
         return self._ratio_share(1 - tolerance, 1 + tolerance)
 
-    @MetricRegistry.register("A10 Index", "A10", "A10 Index")
+    @MetricRegistry.register("A10 Index", "A10", "A10 Index", best=1.0)
     def a10_index(self) -> float:
         """A10 Index (A10).
 
@@ -1202,7 +1297,7 @@ class ErrorMetrics:
         """
         return self._a_index(0.10)
 
-    @MetricRegistry.register("Confidence Index", "CI", "Confidence Index")
+    @MetricRegistry.register("Confidence Index", "CI", "Confidence Index", best=1.0)
     def confidence_index(self) -> float:
         """Confidence Index (CI).
 
@@ -1227,7 +1322,7 @@ class ErrorMetrics:
         # Calculate Confidence Index
         return r * wi
 
-    @MetricRegistry.register("Max Error", "ME", "Max Error")
+    @MetricRegistry.register("Max Error", "ME", "Max Error", best=0.0)
     def max_error(self) -> float:
         """Max Error (ME).
 
@@ -1247,7 +1342,7 @@ class ErrorMetrics:
         # Return maximum error
         return bn.nanmax(abs_diff)
 
-    @MetricRegistry.register("Coefficient of Determination", "R2", "R-squared")
+    @MetricRegistry.register("Coefficient of Determination", "R2", "R-squared", best=1.0)
     def coefficient_of_determination(self) -> float:
         """Coefficient of Determination (R2).
 
@@ -1265,7 +1360,11 @@ class ErrorMetrics:
         """
         return float(self._pearson_r ** 2)
 
-    @MetricRegistry.register("Mean Normalized Bias", "MNB", "Mean Normalized Bias")
+    @MetricRegistry.register(
+        "Mean Normalized Bias", "MNB", "Mean Normalized Bias",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
     def mean_normalized_bias(self) -> float:
         """Mean Normalized Bias (MNB).
 
@@ -1283,7 +1382,11 @@ class ErrorMetrics:
         """
         return self._mean_percentage_error(scale=1)
 
-    @MetricRegistry.register("Mean Normalized Absolute Error", "MNAE", "Mean Normalized Absolute Error")
+    @MetricRegistry.register(
+        "Mean Normalized Absolute Error", "MNAE", "Mean Normalized Absolute Error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
     def mean_normalized_absolute_error(self) -> float:
         """Mean Normalized Absolute Error (MNAE).
 
@@ -1304,7 +1407,12 @@ class ErrorMetrics:
         """
         return self._mean_absolute_percentage_error(scale=1)
 
-    @MetricRegistry.register("Fractional Bias", "FB", "Measure of relative bias")
+    @MetricRegistry.register(
+        "Fractional Bias", "FB", "Measure of relative bias",
+        best=0.0,
+        domain_note=_negative_values_note(
+        "FB is meant for values of 0 or more, where it lies in [-2, 2]."),
+    )
     def fb(self) -> float:
         """Fractional Bias (FB).
 
@@ -1322,7 +1430,12 @@ class ErrorMetrics:
         """
         return 2 * bn.nanmean(self.diff / self.sum_)
 
-    @MetricRegistry.register("Fractional Absolute Error", "FAE", "Measure of relative absolute error")
+    @MetricRegistry.register(
+        "Fractional Absolute Error", "FAE", "Measure of relative absolute error",
+        best=0.0,
+        domain_note=_negative_values_note(
+        "FAE is meant for values of 0 or more, where it lies in [0, 2]."),
+    )
     def fae(self) -> float:
         """Fractional Absolute Error (FAE).
 
@@ -1339,7 +1452,7 @@ class ErrorMetrics:
         """
         return self._mean_fractional_absolute_error("allow", "skip")
 
-    @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias")
+    @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias", best=0.0)
     def mean_fractional_bias(self) -> float:
         """Mean Fractional Bias (MFB).
 
@@ -1359,7 +1472,10 @@ class ErrorMetrics:
         ratio = np.divide(2.0 * self.diff, denominator, out=np.zeros_like(self.diff), where=denominator != 0)
         return float(bn.nanmean(ratio))
 
-    @MetricRegistry.register("Mean Fractional Error", "MFE", "Pointwise mean fractional absolute error")
+    @MetricRegistry.register(
+        "Mean Fractional Error", "MFE", "Pointwise mean fractional absolute error",
+        best=0.0,
+    )
     def mean_fractional_error(self) -> float:
         """Mean Fractional Error (MFE).
 
@@ -1376,7 +1492,7 @@ class ErrorMetrics:
         """
         return self._mean_fractional_absolute_error("reject", "as_zero")
 
-    @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error")
+    @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error", best=0.0)
     def mean_absolute_gross_error(self) -> float:
         """Mean Absolute Gross Error (MAGE).
 
@@ -1394,7 +1510,11 @@ class ErrorMetrics:
         """
         return self._mean_absolute_error_value()
 
-    @MetricRegistry.register("Geometric Mean Bias", "GMB", "Geometric Mean Bias")
+    @MetricRegistry.register(
+        "Geometric Mean Bias", "GMB", "Geometric Mean Bias",
+        best=1.0,
+        ratio=True,
+    )
     def geometric_mean_bias(self) -> float:
         """Geometric Mean Bias (GMB).
 
@@ -1427,7 +1547,11 @@ class ErrorMetrics:
         log_ratio = np.log(ratio)
         return np.exp(bn.nanmean(log_ratio))
 
-    @MetricRegistry.register("Factor of Observations 2", "FAC2", "Factor of Observations 2")
+    @MetricRegistry.register(
+        "Factor of Observations 2", "FAC2", "Factor of Observations 2",
+        best=1.0,
+        domain_note=_negative_values_note("FAC2 is meant for values of 0 or more."),
+    )
     def factor_of_observations2(self) -> float:
         """Factor of Observations 2 (FAC2).
 
@@ -1444,7 +1568,7 @@ class ErrorMetrics:
         """
         return self._ratio_share(0.5, 2.0)
 
-    @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference")
+    @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference", best=0.0)
     def mean_bias_difference(self) -> float:
         """Mean Bias Difference (MBD).
 
@@ -1463,7 +1587,11 @@ class ErrorMetrics:
         """
         return self._bias_over_obs_mean(scale=100, same_sign_means=False)
 
-    @MetricRegistry.register("Root Mean Square Difference", "RMSD", "Root Mean Square Difference")
+    @MetricRegistry.register(
+        "Root Mean Square Difference", "RMSD", "Root Mean Square Difference",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
     def root_mean_square_difference(self) -> float:
         """Root Mean Square Difference (RMSD).
 
@@ -1480,7 +1608,11 @@ class ErrorMetrics:
         """
         return 100 * self._over_obs_mean(np.sqrt(bn.nanmean(self.diff ** 2)))
 
-    @MetricRegistry.register("Mean Absolute Difference", "MAD", "Mean Absolute Difference")
+    @MetricRegistry.register(
+        "Mean Absolute Difference", "MAD", "Mean Absolute Difference",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
     def mean_absolute_difference(self) -> float:
         """Mean Absolute Difference (MAD).
 
@@ -1499,7 +1631,11 @@ class ErrorMetrics:
         """
         return 100 * self._over_obs_mean(bn.nanmean(np.abs(self.diff)))
 
-    @MetricRegistry.register("Standard Deviation of Residual", "SD", "Standard Deviation of Residual")
+    @MetricRegistry.register(
+        "Standard Deviation of Residual", "SD", "Standard Deviation of Residual",
+        best=0.0,
+        domain_note=_negative_value_note,
+    )
     def standard_deviation_of_residual(self) -> float:
         """Standard Deviation of Residual (SD).
 
@@ -1517,7 +1653,7 @@ class ErrorMetrics:
         """
         return 100 * self._over_obs_mean(self._residual_std)
 
-    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line")
+    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line", best=1.0)
     def slope_of_best_fit_line(self) -> float:
         """Slope of Best-Fit Line (SBF).
 
@@ -1537,7 +1673,7 @@ class ErrorMetrics:
         denominator = bn.nansum((self.observations - self.obs_mean) ** 2)
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%")
+    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0)
     def uncertainty_95(self) -> float:
         """Uncertainty at 95% (U95).
 
@@ -1557,7 +1693,7 @@ class ErrorMetrics:
         rmsd = self.root_mean_square_difference()
         return 1.96 * np.sqrt(sd ** 2 + rmsd ** 2)
 
-    @MetricRegistry.register("t-Statistic", "TS", "t-Statistic")
+    @MetricRegistry.register("t-Statistic", "TS", "t-Statistic", best=0.0)
     def t_statistic(self) -> float:
         """t-Statistic (TS).
 
@@ -1582,7 +1718,7 @@ class ErrorMetrics:
             raise _Undefined("all prediction errors are equal")
         return _safe_divide(np.sqrt(self.N - 1) * abs(mbd), abs(sd))
 
-    @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency")
+    @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency", best=1.0)
     def nash_sutcliffe_efficiency(self) -> float:
         """Nash-Sutcliffe Efficiency (NSE).
 
@@ -1600,7 +1736,7 @@ class ErrorMetrics:
         """
         return self._skill_vs_mean_baseline()
 
-    @MetricRegistry.register("Normalized NSE", "NNSE", "Normalized Nash-Sutcliffe Efficiency")
+    @MetricRegistry.register("Normalized NSE", "NNSE", "Normalized Nash-Sutcliffe Efficiency", best=1.0)
     def normalized_nse(self) -> float:
         """Normalized Nash-Sutcliffe Efficiency (NNSE).
 
@@ -1618,7 +1754,7 @@ class ErrorMetrics:
         nse = self._skill_vs_mean_baseline()
         return _safe_divide(1, 2 - nse)
 
-    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error")
+    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0)
     def relative_absolute_error(self) -> float:
         """Relative Absolute Error (RAE).
 
@@ -1637,7 +1773,7 @@ class ErrorMetrics:
         denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Variance Accounted For", "VAF", "Variance Accounted For")
+    @MetricRegistry.register("Variance Accounted For", "VAF", "Variance Accounted For", best=100.0)
     def variance_accounted_for(self) -> float:
         """Variance Accounted For (VAF).
 
@@ -1654,7 +1790,7 @@ class ErrorMetrics:
         """
         return 100 * self._explained_variance_ratio()
 
-    @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error")
+    @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error", best=0.0)
     def residual_standard_error(self, p: int = 1) -> float:
         """Residual Standard Error (RSE).
 
@@ -1697,7 +1833,12 @@ class ErrorMetrics:
         distance = np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + (beta - 1) ** 2)
         return distance, r, alpha, beta
 
-    @MetricRegistry.register("Kling-Gupta Efficiency", "KGE", "Kling-Gupta Efficiency (2009 version)")
+    @MetricRegistry.register(
+        "Kling-Gupta Efficiency", "KGE", "Kling-Gupta Efficiency (2009 version)",
+        best=(1.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([2, 3]),
+    )
     def kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency, 2009 form (KGE).
 
@@ -1717,7 +1858,12 @@ class ErrorMetrics:
         distance, r, alpha, beta = self._kge_distance()
         return 1 - distance, r, alpha, beta
 
-    @MetricRegistry.register("Modified Kling-Gupta Efficiency", "KGE2012", "Kling-Gupta Efficiency (2012 version)")
+    @MetricRegistry.register(
+        "Modified Kling-Gupta Efficiency", "KGE2012", "Kling-Gupta Efficiency (2012 version)",
+        best=(1.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([2, 3]),
+    )
     def modified_kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Modified Kling-Gupta Efficiency, 2012 form (KGE2012).
 
@@ -1743,7 +1889,12 @@ class ErrorMetrics:
         kge = 1 - np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + (beta - 1) ** 2)
         return kge, r, alpha, beta
 
-    @MetricRegistry.register("Kling-Gupta Efficiency Double Prime", "KGEdp", "Kling-Gupta Efficiency (Tang et al. 2021)")
+    @MetricRegistry.register(
+        "Kling-Gupta Efficiency Double Prime", "KGEdp", "Kling-Gupta Efficiency (Tang et al. 2021)",
+        best=(1.0, 1.0, 1.0, 0.0),
+        overall_first=True,
+        ratio=frozenset([2]),
+    )
     def kling_gupta_efficiency_double_prime(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency Double Prime (KGEdp).
 
@@ -1767,7 +1918,11 @@ class ErrorMetrics:
         kge_dp = 1 - np.sqrt((r - 1) ** 2 + (alpha - 1) ** 2 + beta_n ** 2)
         return kge_dp, r, alpha, beta_n
 
-    @MetricRegistry.register("Diagnostic Efficiency", "DE", "Diagnostic Efficiency (Schwemmle et al. 2021)")
+    @MetricRegistry.register(
+        "Diagnostic Efficiency", "DE", "Diagnostic Efficiency (Schwemmle et al. 2021)",
+        best=(0.0, 1.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def diagnostic_efficiency(self) -> Tuple[float, float, float, float]:
         """Diagnostic Efficiency (DE).
 
@@ -1824,7 +1979,12 @@ class ErrorMetrics:
         
         return de, r, b_area, b_rel_mean
 
-    @MetricRegistry.register("Liu Model Efficiency", "LME", "Liu Model Efficiency (Liu 2020)")
+    @MetricRegistry.register(
+        "Liu Model Efficiency", "LME", "Liu Model Efficiency (Liu 2020)",
+        best=(1.0, 1.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([2, 3]),
+    )
     def liu_model_efficiency(self) -> Tuple[float, float, float, float, float]:
         """Liu Model Efficiency (LME).
 
@@ -1856,7 +2016,12 @@ class ErrorMetrics:
         
         return lme, r, alpha, beta, slope_term
 
-    @MetricRegistry.register("Least-squares Combined Efficiency", "LCEf", "Least-squares Combined Efficiency (Lee & Choi 2022)")
+    @MetricRegistry.register(
+        "Least-squares Combined Efficiency", "LCEf", "Least-squares Combined Efficiency (Lee & Choi 2022)",
+        best=(1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([2, 3]),
+    )
     def least_squares_combined_efficiency(self) -> Tuple[float, float, float, float, float, float]:
         """Least-squares Combined Efficiency (LCEf).
 
@@ -1891,7 +2056,10 @@ class ErrorMetrics:
         
         return lcef, r, alpha, beta, slope_1, slope_2
 
-    @MetricRegistry.register("Willmott's Index of Agreement", "WIA", "Willmott's Index of Agreement")
+    @MetricRegistry.register(
+        "Willmott's Index of Agreement", "WIA", "Willmott's Index of Agreement",
+        best=1.0,
+    )
     def willmotts_index_of_agreement(self) -> float:
         """Willmott's Index of Agreement (WIA).
 
@@ -1910,7 +2078,10 @@ class ErrorMetrics:
                                np.abs(self.observations - self.obs_mean)) ** 2)
         return 1 - _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Refined Index of Agreement", "WIAr", "Refined Index of Agreement (Willmott et al. 2012)")
+    @MetricRegistry.register(
+        "Refined Index of Agreement", "WIAr", "Refined Index of Agreement (Willmott et al. 2012)",
+        best=1.0,
+    )
     def refined_index_of_agreement(self) -> float:
         """Refined Index of Agreement (WIAr).
 
@@ -1941,7 +2112,10 @@ class ErrorMetrics:
         
         return dr
 
-    @MetricRegistry.register("Legates Coefficient of Efficiency", "LCE", "Legates Coefficient of Efficiency")
+    @MetricRegistry.register(
+        "Legates Coefficient of Efficiency", "LCE", "Legates Coefficient of Efficiency",
+        best=1.0,
+    )
     def legates_coefficient_of_efficiency(self) -> float:
         """Legates Coefficient of Efficiency (LCE).
 
@@ -1960,7 +2134,10 @@ class ErrorMetrics:
         denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
         return 1 - _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Kolmogorov-Smirnov Test Integral", "KSI", "Measure of distribution similarity")
+    @MetricRegistry.register(
+        "Kolmogorov-Smirnov Test Integral", "KSI", "Measure of distribution similarity",
+        best=0.0,
+    )
     def ksi(self, normed: bool = True) -> float:
         """Kolmogorov-Smirnov Test Integral (KSI).
 
@@ -1999,7 +2176,11 @@ class ErrorMetrics:
             return 100 * _safe_divide(ksi, a_critical)
         return ksi
 
-    @MetricRegistry.register("Percentage of Histogram Intersection", "PHI", "Histogram-overlap distribution similarity")
+    @MetricRegistry.register(
+        "Percentage of Histogram Intersection", "PHI", "Histogram-overlap distribution similarity",
+        best=1.0,
+        domain_note=_few_points_note,
+    )
     def phi(self, n_bins: int = 10) -> float:
         """Percentage of Histogram Intersection (PHI).
 
@@ -2036,7 +2217,11 @@ class ErrorMetrics:
         probabilities = probabilities[probabilities > 0]
         return float(-np.sum(probabilities * np.log(probabilities)))
 
-    @MetricRegistry.register("Scaled and Unscaled Shannon Entropy Difference", "SUSE", "Entropy-based variability similarity")
+    @MetricRegistry.register(
+        "Scaled and Unscaled Shannon Entropy Difference", "SUSE", "Entropy-based variability similarity",
+        best=0.0,
+        domain_note=_few_points_note,
+    )
     def suse(self, n_bins: int = 10) -> float:
         """Scaled and Unscaled Shannon Entropy Difference (SUSE).
 
@@ -2069,7 +2254,7 @@ class ErrorMetrics:
         unscaled = abs(self._shannon_entropy(self.predictions, pred_edges) - self._shannon_entropy(self.observations, obs_edges))
         return float(max(scaled, unscaled))
 
-    @MetricRegistry.register("OVER Statistic", "OVER", "KSI area above the critical value")
+    @MetricRegistry.register("OVER Statistic", "OVER", "KSI area above the critical value", best=0.0)
     def over_metric(self, normed: bool = True) -> float:
         """OVER Statistic (OVER).
 
@@ -2107,7 +2292,7 @@ class ErrorMetrics:
             return 100 * over / a_critical
         return over
 
-    @MetricRegistry.register("Interquartile Range", "IQR", "Measure of statistical dispersion")
+    @MetricRegistry.register("Interquartile Range", "IQR", "Measure of statistical dispersion", best=NO_IDEAL)
     def IQR(self) -> float:
         """Interquartile Range (IQR).
 
@@ -2123,7 +2308,7 @@ class ErrorMetrics:
         """
         return np.percentile(self.observations, 75) - np.percentile(self.observations, 25)
 
-    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread")
+    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread", best=NO_IDEAL)
     def STD(self) -> float:
         """Standard Deviation (STD).
 
@@ -2147,7 +2332,11 @@ class ErrorMetrics:
         """Calculate Systematic Bias. Available through msd_decomposition()."""
         return bn.nanmean(self.diff) ** 2
 
-    @MetricRegistry.register("Mean Bias Factor", "MBF", "Ratio of mean prediction to mean observation")
+    @MetricRegistry.register(
+        "Mean Bias Factor", "MBF", "Ratio of mean prediction to mean observation",
+        best=1.0,
+        ratio=True,
+    )
     def mean_bias_factor(self) -> float:
         """Mean Bias Factor (MBF).
 
@@ -2177,7 +2366,7 @@ class ErrorMetrics:
             return abs(m) / abs(o) - 1
         return 1 - abs(o) / abs(m)
 
-    @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor")
+    @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor", best=0.0)
     def nmbf(self) -> float:
         """Normalized Mean Bias Factor (NMBF).
 
@@ -2195,7 +2384,7 @@ class ErrorMetrics:
         """
         return self._nmbf_value()
 
-    @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure")
+    @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure", best=0.0)
     def cpi(self) -> float:
         """Combined Performance Index (CPI).
 
@@ -2216,7 +2405,7 @@ class ErrorMetrics:
         rmse_val = self.root_mean_squared_error()
         return (ksi_val + over_val + 2 * rmse_val) / 4
 
-    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance")
+    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0)
     def red(self) -> float:
         """Relative Euclidean Distance (RED).
 
@@ -2237,7 +2426,12 @@ class ErrorMetrics:
         """
         return self._kge_distance()[0]
 
-    @MetricRegistry.register("Figure of Merit", "FoM", "Measure of model performance")
+    @MetricRegistry.register(
+        "Figure of Merit", "FoM", "Measure of model performance",
+        best=100.0,
+        domain_note=_negative_values_note(
+        "FoM is meant for values of 0 or more, where it lies in [0, 100]."),
+    )
     def figure_of_merit(self) -> float:
         """Figure of Merit (FoM).
 
@@ -2270,7 +2464,11 @@ class ErrorMetrics:
         _, r2 = self.linear_regression()
         return (1 - r2) * self._obs_var
 
-    @MetricRegistry.register("MSD Decomposition", "MSDdecomposition", "Mean Square Deviation decomposition (Gauch, Hwang and Fick 2003)")
+    @MetricRegistry.register(
+        "MSD Decomposition", "MSDdecomposition", "Mean Square Deviation decomposition (Gauch, Hwang and Fick 2003)",
+        best=(0.0, 0.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
         """MSD Decomposition (MSDdecomposition).
 
@@ -2295,7 +2493,7 @@ class ErrorMetrics:
         lc_component = self.lc()
         return total_msd, sb_component, nu_component, lc_component
 
-    @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology")
+    @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology", best=1.0)
     def skill_score_against_climatology(self) -> float:
         """Skill Score vs Climatology (SS).
 
@@ -2312,7 +2510,10 @@ class ErrorMetrics:
         """
         return self._skill_vs_mean_baseline()
 
-    @MetricRegistry.register("Anderson-Darling Distance", "AD", "Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987)")
+    @MetricRegistry.register(
+        "Anderson-Darling Distance", "AD", "Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987)",
+        best=0.0,
+    )
     def anderson_darling_distance(self) -> float:
         """Anderson-Darling Distance (AD).
 
@@ -2331,7 +2532,12 @@ class ErrorMetrics:
         """
         return _ad_ksamp([self.observations, self.predictions], midrank=True)
 
-    @MetricRegistry.register("Kullback-Leibler Divergence", "KLD", "Kullback-Leibler divergence")
+    @MetricRegistry.register(
+        "Kullback-Leibler Divergence", "KLD", "Kullback-Leibler divergence",
+        best=0.0,
+        domain_note=_negative_values_note(
+        "KLD uses their absolute values, so the signs are lost."),
+    )
     def kullback_leibler_divergence(self) -> float:
         """Kullback-Leibler Divergence (KLD).
 
@@ -2365,7 +2571,11 @@ class ErrorMetrics:
     
         return bn.nansum(rel_entr(np.abs(obs), pred))
 
-    @MetricRegistry.register("Mean Percentage Error", "MPE", "Mean percentage error")
+    @MetricRegistry.register(
+        "Mean Percentage Error", "MPE", "Mean percentage error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
     def mean_percentage_error(self) -> float:
         """Mean Percentage Error (MPE).
 
@@ -2383,7 +2593,11 @@ class ErrorMetrics:
         """
         return self._mean_percentage_error(scale=100)
 
-    @MetricRegistry.register("Mean Absolute Percentage Error", "MAPE", "Mean absolute percentage error")
+    @MetricRegistry.register(
+        "Mean Absolute Percentage Error", "MAPE", "Mean absolute percentage error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
     def mean_absolute_percentage_error(self) -> float:
         """Mean Absolute Percentage Error (MAPE).
 
@@ -2401,7 +2615,10 @@ class ErrorMetrics:
         """
         return self._mean_absolute_percentage_error(scale=100)
 
-    @MetricRegistry.register("Symmetric Mean Absolute Percentage Error", "sMAPE", "Symmetric mean absolute percentage error")
+    @MetricRegistry.register(
+        "Symmetric Mean Absolute Percentage Error", "sMAPE", "Symmetric mean absolute percentage error",
+        best=0.0,
+    )
     def symmetric_mean_absolute_percentage_error(self) -> float:
         """Symmetric Mean Absolute Percentage Error (sMAPE).
 
@@ -2419,7 +2636,10 @@ class ErrorMetrics:
         safe_denom = np.where(denom == 0, np.nan, denom)
         return 100 * bn.nanmean(np.abs(self.predictions - self.observations) / safe_denom)
 
-    @MetricRegistry.register("Continuous Ranked Probability Score", "CRPS", "Continuous ranked probability score")
+    @MetricRegistry.register(
+        "Continuous Ranked Probability Score", "CRPS", "Continuous ranked probability score",
+        best=0.0,
+    )
     def continuous_ranked_probability_score(self) -> float:
         """Continuous Ranked Probability Score (CRPS).
 
@@ -2435,7 +2655,10 @@ class ErrorMetrics:
         """
         return self._mean_absolute_error_value()
 
-    @MetricRegistry.register("Theil's Inequality Coefficient", "U2", "Theil's U2: error relative to a no-change forecast")
+    @MetricRegistry.register(
+        "Theil's Inequality Coefficient", "U2", "Theil's U2: error relative to a no-change forecast",
+        best=0.0,
+    )
     def theils_u2(self) -> float:
         """Theil's Inequality Coefficient (U2).
 
@@ -2483,7 +2706,7 @@ class ErrorMetrics:
             raise _Undefined("the result overflows")
         return float(value)
 
-    @MetricRegistry.register("Berry-Mielke Index", "BM", "Berry & Mielke's agreement score")
+    @MetricRegistry.register("Berry-Mielke Index", "BM", "Berry & Mielke's agreement score", best=1.0)
     def berry_mielke_score(self) -> float:
         """Berry-Mielke Index (BM).
 
@@ -2511,7 +2734,10 @@ class ErrorMetrics:
             raise _Undefined("every value is the same number")
         return float(1 - delta / mu)
 
-    @MetricRegistry.register("Distance Correlation", "dCor", "Distance correlation (Székely et al. 2007)")
+    @MetricRegistry.register(
+        "Distance Correlation", "dCor", "Distance correlation (Székely et al. 2007)",
+        best=1.0,
+    )
     def distance_correlation(self) -> float:
         """Distance Correlation (dCor).
 
@@ -2558,7 +2784,10 @@ class ErrorMetrics:
 
         return dcov_xy / np.sqrt(dcov_xx * dcov_yy)
 
-    @MetricRegistry.register("Duveiller Agreement Coefficient", "lambda", "Symmetric agreement coefficient (Duveiller et al. 2016)")
+    @MetricRegistry.register(
+        "Duveiller Agreement Coefficient", "lambda", "Symmetric agreement coefficient (Duveiller et al. 2016)",
+        best=1.0,
+    )
     def duveiller_agreement_coefficient(self) -> float:
         """Duveiller Agreement Coefficient (lambda).
 
@@ -2577,7 +2806,10 @@ class ErrorMetrics:
         """
         return self._concordance(kappa=True)
 
-    @MetricRegistry.register("Inter-Quartile RMSE", "iqRMSE", "Inter-Quartile Root Mean Squared Error")
+    @MetricRegistry.register(
+        "Inter-Quartile RMSE", "iqRMSE", "Inter-Quartile Root Mean Squared Error",
+        best=0.0,
+    )
     def interquartile_rmse(self) -> float:
         """Inter-Quartile RMSE (iqRMSE).
 
@@ -2603,7 +2835,11 @@ class ErrorMetrics:
             raise _Undefined("the IQR of the observations is 0")
         return rmse / iqr
 
-    @MetricRegistry.register("SMA Decomposition", "SMAdecomposition", "SMA regression and error decomposition (Correndo et al. 2021)")
+    @MetricRegistry.register(
+        "SMA Decomposition", "SMAdecomposition", "SMA regression and error decomposition (Correndo et al. 2021)",
+        best=(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        overall_first=False,
+    )
     def sma_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """SMA Decomposition (SMAdecomposition).
 
@@ -2653,7 +2889,12 @@ class ErrorMetrics:
         """Perform linear regression of observations on predictions."""
         return self._linreg
 
-    @MetricRegistry.register("Non-parametric KGE", "RNP", "Non-parametric Kling-Gupta efficiency")
+    @MetricRegistry.register(
+        "Non-parametric KGE", "RNP", "Non-parametric Kling-Gupta efficiency",
+        best=(1.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([3]),
+    )
     def rnp(self) -> Tuple[float, float, float, float]:
         """Non-parametric Kling-Gupta Efficiency (RNP).
 
@@ -2695,7 +2936,7 @@ class ErrorMetrics:
         
         return rnp, rnp_r, rnp_alpha, rnp_beta
 
-    @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score")
+    @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score", best=1.0)
     def taylor_skill_score(self) -> float:
         """Taylor Skill Score (TSS).
 
@@ -2716,7 +2957,11 @@ class ErrorMetrics:
             (_safe_divide(1, std_ratio) + std_ratio)**2 * (1 + 1)**4,
         )
 
-    @MetricRegistry.register("Mean Values", "MEAN", "Mean values of observations and predictions")
+    @MetricRegistry.register(
+        "Mean Values", "MEAN", "Mean values of observations and predictions",
+        best=NO_IDEAL,
+        nan_length=2,
+    )
     def meann(self) -> Tuple[float, float]:
         """Mean Values (MEAN).
 
@@ -2731,7 +2976,11 @@ class ErrorMetrics:
         """
         return self.obs_mean, self.pred_mean
 
-    @MetricRegistry.register("Median Values", "MEDIAN", "Median values of observations and predictions")
+    @MetricRegistry.register(
+        "Median Values", "MEDIAN", "Median values of observations and predictions",
+        best=NO_IDEAL,
+        nan_length=2,
+    )
     def mediann(self) -> Tuple[float, float]:
         """Median Values (MEDIAN).
 
@@ -2774,7 +3023,10 @@ class ErrorMetrics:
             divisor = abs(bn.nansum(self.predictions))
         return nmbf, _safe_divide(sum_abs_error, divisor)
 
-    @MetricRegistry.register("Centered Root Mean Square", "CRMSE", "Centered root mean square error")
+    @MetricRegistry.register(
+        "Centered Root Mean Square", "CRMSE", "Centered root mean square error",
+        best=0.0,
+    )
     def centered_root_mean_square(self) -> float:
         """Centered Root Mean Square (CRMSE).
 
@@ -2799,7 +3051,10 @@ class ErrorMetrics:
             )
         )
 
-    @MetricRegistry.register("Mean Squared Logarithmic Error", "MSLE", "Mean squared logarithmic error")
+    @MetricRegistry.register(
+        "Mean Squared Logarithmic Error", "MSLE", "Mean squared logarithmic error",
+        best=0.0,
+    )
     def mean_squared_logarithmic_error(self) -> float:
         """Mean Squared Logarithmic Error (MSLE).
 
@@ -2820,7 +3075,10 @@ class ErrorMetrics:
         log_obs = np.log1p(self.observations)
         return bn.nanmean((log_pred - log_obs) ** 2)
 
-    @MetricRegistry.register("Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation")
+    @MetricRegistry.register(
+        "Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation",
+        best=0.0,
+    )
     def nmaep(self, p: float = 1.0) -> float:
         """Normalized Mean Absolute p-Error (NMAEp).
 
@@ -2848,7 +3106,10 @@ class ErrorMetrics:
         lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
         return float(lp_norm / np.abs(self.obs_mean))
 
-    @MetricRegistry.register("Gini Coefficient", "Gini", "Gini coefficient for ranking evaluation")
+    @MetricRegistry.register(
+        "Gini Coefficient", "Gini", "Gini coefficient for ranking evaluation",
+        best=NO_IDEAL,
+    )
     def gini_coefficient(self) -> float:
         """Gini Coefficient (Gini).
 
@@ -2891,7 +3152,10 @@ class ErrorMetrics:
             
         return score / self.N
 
-    @MetricRegistry.register("Prediction of Change in Direction", "PCD", "Prediction of Change in Direction")
+    @MetricRegistry.register(
+        "Prediction of Change in Direction", "PCD", "Prediction of Change in Direction",
+        best=1.0,
+    )
     def prediction_of_change_in_direction(self) -> float:
         """Prediction of Change in Direction (PCD).
 
@@ -2942,7 +3206,10 @@ class ErrorMetrics:
             raise _ArgumentError(message)
         return value
 
-    @MetricRegistry.register("A-Index", "AIndex", "Share of points with observation/prediction within 1 +/- tolerance")
+    @MetricRegistry.register(
+        "A-Index", "AIndex", "Share of points with observation/prediction within 1 +/- tolerance",
+        best=1.0,
+    )
     def a_index(self, tolerance: float = 0.20) -> float:
         """A-Index (AIndex).
 
@@ -2964,7 +3231,7 @@ class ErrorMetrics:
         """
         return self._a_index(self._a_index_tolerance(tolerance))
 
-    @MetricRegistry.register("A20 Index", "A20", "A20 Index")
+    @MetricRegistry.register("A20 Index", "A20", "A20 Index", best=1.0)
     def a20_index(self) -> float:
         """A20 Index (A20).
 
@@ -2983,7 +3250,11 @@ class ErrorMetrics:
         """
         return self._a_index(0.20)
 
-    @MetricRegistry.register("Bias-Variance Decomposition", "BVdecomposition", "Mean squared error split into squared bias and error variance (Hodson et al. 2021)")
+    @MetricRegistry.register(
+        "Bias-Variance Decomposition", "BVdecomposition", "Mean squared error split into squared bias and error variance (Hodson et al. 2021)",
+        best=(0.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def bias_variance_decomposition(self) -> Tuple[float, float, float]:
         """Bias-Variance Decomposition (BVdecomposition).
 
@@ -3004,7 +3275,11 @@ class ErrorMetrics:
         variance = float(np.mean((errors - bias) ** 2))
         return mse, bias ** 2, variance
 
-    @MetricRegistry.register("Bias-Distribution-Sequence Decomposition", "BDSdecomposition", "Mean squared error split into bias, distribution and sequence parts (Hodson et al. 2021)")
+    @MetricRegistry.register(
+        "Bias-Distribution-Sequence Decomposition", "BDSdecomposition", "Mean squared error split into bias, distribution and sequence parts (Hodson et al. 2021)",
+        best=(0.0, 0.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def bias_distribution_sequence_decomposition(self) -> Tuple[float, float, float, float]:
         """Bias-Distribution-Sequence Decomposition (BDSdecomposition).
 
@@ -3034,7 +3309,13 @@ class ErrorMetrics:
             sequence = 0.0
         return mse, bias ** 2, distribution, sequence
 
-    @MetricRegistry.register("Quantile Decomposition", "QuantileDecomposition", "Mean squared error split by observation quantile bins (Hodson et al. 2021)")
+    @MetricRegistry.register(
+        "Quantile Decomposition", "QuantileDecomposition", "Mean squared error split by observation quantile bins (Hodson et al. 2021)",
+        best=(0.0, 0.0, 0.0, 0.0, 0.0),
+        per_bin_default=4,
+        overall_first=True,
+        domain_note=_few_points_note,
+    )
     def quantile_decomposition(self, n_bins: int = 4) -> Tuple[float, ...]:
         """Quantile Decomposition (QuantileDecomposition).
 
@@ -3080,7 +3361,11 @@ class ErrorMetrics:
         intercept = np.mean(pred) - slope * np.mean(obs)
         return intercept + slope * obs
 
-    @MetricRegistry.register("MAE Decomposition", "MAEdecomposition", "Mean absolute error split into bias, proportionality and unsystematic parts (Robeson and Willmott 2023)")
+    @MetricRegistry.register(
+        "MAE Decomposition", "MAEdecomposition", "Mean absolute error split into bias, proportionality and unsystematic parts (Robeson and Willmott 2023)",
+        best=(0.0, 0.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def mae_decomposition(self) -> Tuple[float, float, float, float]:
         """MAE Decomposition (MAEdecomposition).
 
@@ -3112,7 +3397,11 @@ class ErrorMetrics:
         return (float(np.mean(abs_error)), float(np.mean(bias * scaled)),
                 float(np.mean(proportional * scaled)), float(np.mean(unsystematic * scaled)))
 
-    @MetricRegistry.register("Systematic and Unsystematic MSE", "MSEsystematic", "Mean squared error split into systematic and unsystematic parts (Willmott 1981)")
+    @MetricRegistry.register(
+        "Systematic and Unsystematic MSE", "MSEsystematic", "Mean squared error split into systematic and unsystematic parts (Willmott 1981)",
+        best=(0.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
         """Systematic and Unsystematic MSE (MSEsystematic).
 
@@ -3133,7 +3422,11 @@ class ErrorMetrics:
         return (float(np.mean((pred - obs) ** 2)), float(np.mean((fitted - obs) ** 2)),
                 float(np.mean((pred - fitted) ** 2)))
 
-    @MetricRegistry.register("Kobayashi-Salam MSD Decomposition", "KSdecomposition", "Mean squared deviation split into squared bias, squared difference between standard deviations and lack of correlation (Kobayashi and Salam 2000)")
+    @MetricRegistry.register(
+        "Kobayashi-Salam MSD Decomposition", "KSdecomposition", "Mean squared deviation split into squared bias, squared difference between standard deviations and lack of correlation (Kobayashi and Salam 2000)",
+        best=(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def kobayashi_salam_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """Kobayashi-Salam MSD Decomposition (KSdecomposition).
 
@@ -3190,7 +3483,11 @@ class ErrorMetrics:
             raise _Undefined(", and ".join(clauses), value=result)
         return result
 
-    @MetricRegistry.register("Murphy NSE Decomposition", "NSEdecomposition", "Skill score against the observation mean (NSE) split into correlation, conditional bias and unconditional bias terms (Murphy 1988)")
+    @MetricRegistry.register(
+        "Murphy NSE Decomposition", "NSEdecomposition", "Skill score against the observation mean (NSE) split into correlation, conditional bias and unconditional bias terms (Murphy 1988)",
+        best=(1.0, 1.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def nse_decomposition(self) -> Tuple[float, float, float, float]:
         """Murphy NSE Decomposition (NSEdecomposition).
 
@@ -3234,7 +3531,12 @@ class ErrorMetrics:
             raise _Undefined(_SKILL_TOO_NEGATIVE, value=parts)
         return (float(skill), a_term, float(b_term), float(c_term))
 
-    @MetricRegistry.register("Peak Timing Error", "PeakTiming", "Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021)")
+    @MetricRegistry.register(
+        "Peak Timing Error", "PeakTiming", "Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021)",
+        best=(0.0, 0.0),
+        trailing_count=True,
+        overall_first=False,
+    )
     def peak_timing(self, window: int = 3, distance: int = 100,
                     prominence: Optional[float] = None) -> Tuple[float, float, int]:
         """Peak Timing Error (PeakTiming).
@@ -3311,7 +3613,7 @@ class ErrorMetrics:
 
         MSPAEF does not change when both series are multiplied by the same positive constant, so it divides both by the common scale. SPAEF and Esp (own_scale=True) do not change when each series is multiplied by its own positive constant, so each is divided by its own largest absolute value. The division only protects against overflow and underflow. Raises _Undefined (all-NaN tuple) when a series is constant, a mean needed for a coefficient of variation is 0, or there are fewer than 2 points.
         """
-        nothing = (np.nan,) * len(_BEST_VALUES[abbr])
+        nothing = (np.nan,) * len(_spec(abbr).best)
         raw_pred, raw_obs = self.predictions, self.observations
         if self.N < 2:
             raise _Undefined("there are fewer than 2 points", value=nothing)
@@ -3340,7 +3642,11 @@ class ErrorMetrics:
         """Coefficient of variation of the predictions over that of the observations."""
         return (std_pred / mean_pred) / (std_obs / mean_obs)
 
-    @MetricRegistry.register("Modified Spatial Efficiency", "MSPAEF", "Modified Spatial Efficiency (Karpasitis et al. 2026)")
+    @MetricRegistry.register(
+        "Modified Spatial Efficiency", "MSPAEF", "Modified Spatial Efficiency (Karpasitis et al. 2026)",
+        best=(1.0, 1.0, 0.0, 0.0, 0.0),
+        overall_first=True,
+    )
     def modified_spatial_efficiency(self) -> Tuple[float, float, float, float, float]:
         """Modified Spatial Efficiency (MSPAEF).
 
@@ -3375,7 +3681,12 @@ class ErrorMetrics:
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, r, nrmse, g, d))
         return float(score), r, nrmse, float(g), d
 
-    @MetricRegistry.register("Spatial Efficiency", "SPAEF", "Spatial Efficiency (Demirel et al. 2018)")
+    @MetricRegistry.register(
+        "Spatial Efficiency", "SPAEF", "Spatial Efficiency (Demirel et al. 2018)",
+        best=(1.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([2]),
+    )
     def spatial_efficiency(self, n_bins: Optional[int] = None) -> Tuple[float, float, float, float]:
         """Spatial Efficiency (SPAEF).
 
@@ -3416,7 +3727,12 @@ class ErrorMetrics:
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, a, b, g))
         return float(score), a, b, g
 
-    @MetricRegistry.register("Spatial Pattern Efficiency", "Esp", "Spatial Pattern Efficiency (Dembélé et al. 2020)")
+    @MetricRegistry.register(
+        "Spatial Pattern Efficiency", "Esp", "Spatial Pattern Efficiency (Dembélé et al. 2020)",
+        best=(1.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([2]),
+    )
     def spatial_pattern_efficiency(self) -> Tuple[float, float, float, float]:
         """Spatial Pattern Efficiency (Esp).
 
@@ -3443,7 +3759,12 @@ class ErrorMetrics:
             raise _Undefined(_SPATIAL_TOO_EXTREME, value=(np.nan, rs, g, a))
         return float(score), rs, g, a
 
-    @MetricRegistry.register("Wasserstein Spatial Efficiency", "WASPAEF", "Wasserstein Spatial Efficiency (Gomez et al. 2024)")
+    @MetricRegistry.register(
+        "Wasserstein Spatial Efficiency", "WASPAEF", "Wasserstein Spatial Efficiency (Gomez et al. 2024)",
+        best=(0.0, 1.0, 1.0, 0.0),
+        overall_first=True,
+        ratio=frozenset([2]),
+    )
     def wasserstein_spatial_efficiency(self) -> Tuple[float, float, float, float]:
         """Wasserstein Spatial Efficiency (WASPAEF).
 
@@ -3530,7 +3851,13 @@ class ErrorMetrics:
         w = w / top
         return w / w.sum()
 
-    @MetricRegistry.register("Information and Noise Error", "INE", "Information error and noise error (Bonavita and Geer 2026)")
+    @MetricRegistry.register(
+        "Information and Noise Error", "INE", "Information error and noise error (Bonavita and Geer 2026)",
+        best=(0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        overall_first=True,
+        ratio=frozenset([5]),
+        per_point=("climatology", "weights"),
+    )
     def information_noise(self, climatology=None, subtract_mean: bool = True, weights=None) -> Tuple[float, float, float, float, float, float]:
         """Information and noise decomposition of the forecast error (INE).
 
@@ -3657,7 +3984,12 @@ class ErrorMetrics:
         d = int(np.count_nonzero(~obs_event & ~pred_event))
         return a, b, c, d
 
-    @MetricRegistry.register("Event Scores", "EventScores", "Binary event scores from a 2x2 contingency table (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)")
+    @MetricRegistry.register(
+        "Event Scores", "EventScores", "Binary event scores from a 2x2 contingency table (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)",
+        best=(1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+        requires=('threshold',),
+        overall_first=False,
+    )
     def event_scores(self, threshold=None, inclusive: bool = True) -> Tuple[float, float, float, float, float, float, float, float, float]:
         """Binary event scores (EventScores).
 
@@ -3718,7 +4050,11 @@ class ErrorMetrics:
         raise _Undefined("some parts have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
             c[0].upper() + c[1:] for c in causes), value=value)
 
-    @MetricRegistry.register("Pinball Loss", "PinballLoss", "Mean pinball (quantile) loss at quantile level alpha")
+    @MetricRegistry.register(
+        "Pinball Loss", "PinballLoss", "Mean pinball (quantile) loss at quantile level alpha",
+        best=0.0,
+        requires=('alpha',),
+    )
     def pinball_loss(self, alpha=None) -> float:
         """Mean pinball loss (PinballLoss).
 
@@ -3830,7 +4166,7 @@ class ErrorMetrics:
         """
         Calculate all available metrics.
 
-        Metrics in REQUIRED_PARAMS need an argument (EventScores needs a
+        Metrics that declare requires (REQUIRED_PARAMS) need an argument (EventScores needs a
         threshold, PinballLoss needs alpha), so each is skipped unless params has
         an entry for it, for example params={"EventScores": {"threshold": 5},
         "PinballLoss": {"alpha": 0.9}}. An entry without a valid argument raises
@@ -3844,7 +4180,7 @@ class ErrorMetrics:
             Dictionary of all metric abbreviations and their values
         """
         names = list(MetricRegistry.get_all_metrics().keys())
-        names = [n for n in names if n not in REQUIRED_PARAMS or n in (params or {})]
+        names = [n for n in names if not _spec(n).requires or n in (params or {})]
         return self.get_metrics(names, round_factor, params)
 
     def print_abbreviations(self, verbose: bool = False) -> None:
@@ -3859,3 +4195,19 @@ class ErrorMetrics:
                 print(f"{abbr}: {info.name} - {info.description}")
             else:
                 print(f"{abbr}: {info.name}")
+
+
+_validate_facts(MetricRegistry._facts)
+
+# Snapshot views of the facts, for code that reads one fact for all metrics. They hold the
+# metrics registered by this module; a custom metric registered later is not added.
+# They are read-only: write facts with MetricRegistry.register(..., best=..., requires=..., ...).
+REQUIRED_PARAMS = MappingProxyType({a: f.requires for a, f in MetricRegistry._facts.items() if f.requires})
+_BEST_VALUES = MappingProxyType({a: f.best for a, f in MetricRegistry._facts.items() if f.ideal is not None})
+_BEST_ZEROS_PER_BIN = MappingProxyType({a: f.per_bin_default for a, f in MetricRegistry._facts.items()
+                                        if f.per_bin_default is not None})
+_BEST_THEN_COUNT = frozenset(a for a, f in MetricRegistry._facts.items() if f.trailing_count)
+_EXEMPT_TUPLE_LENGTHS = MappingProxyType({a: f.nan_length for a, f in MetricRegistry._facts.items()
+                                          if f.nan_length is not None})
+_DOMAIN_NOTES = MappingProxyType({a: f.domain_note for a, f in MetricRegistry._facts.items()
+                                  if f.domain_note is not None})

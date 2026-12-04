@@ -46,7 +46,7 @@ def test_registry_rejects_different_function_for_existing_abbreviation():
             def second(self):
                 return 2.0
     finally:
-        MetricRegistry._metrics.pop(abbreviation, None)
+        MetricRegistry._unregister(abbreviation)
 
 
 def test_registry_allows_same_qualified_method_to_reregister():
@@ -61,7 +61,7 @@ def test_registry_allows_same_qualified_method_to_reregister():
         MetricRegistry.register("Replacement", abbreviation)(replacement)
         assert MetricRegistry.get_metric(abbreviation).function.__wrapped__ is replacement
     finally:
-        MetricRegistry._metrics.pop(abbreviation, None)
+        MetricRegistry._unregister(abbreviation)
 
 
 def test_pearson_calculation_is_cached(monkeypatch):

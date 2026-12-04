@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from _metric_probe_kwargs import required_kwargs
 from error_metrics import ErrorMetrics, MetricRegistry
 
 INVENTORY = json.loads(
@@ -23,9 +24,6 @@ REGISTRY = MetricRegistry.get_all_metrics()
 # Coupling labels that are not decided by the shuffle and offset probes.
 NOT_PROBED_COUPLING = {"univariate", "mixed", "sequential"}
 SEEDS = range(5)
-# Metrics that need an argument before they can run.
-# alpha is not 0.5, because the probes measure swap_invariant and penalty_symmetric.
-PROBE_KWARGS = {"EventScores": {"threshold": 10.0}, "PinballLoss": {"alpha": 0.9}}
 
 
 def _flatten(value):
@@ -53,7 +51,7 @@ def _value(abbreviation, pred, obs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            return _flatten(getattr(ErrorMetrics(pred, obs), method)(**PROBE_KWARGS.get(abbreviation, {})))
+            return _flatten(getattr(ErrorMetrics(pred, obs), method)(**required_kwargs(abbreviation, "taxonomy_probe")))
         except Exception as error:  # an error is itself a comparable outcome
             return ("error", type(error).__name__)
 

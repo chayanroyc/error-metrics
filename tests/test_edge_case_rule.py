@@ -16,10 +16,12 @@ import pytest
 
 import error_metrics.core as core
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
-from error_metrics.core import _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
+from _metric_probe_kwargs import required_kwargs
+from error_metrics.core import NO_IDEAL, _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
 
 ROOT = Path(__file__).resolve().parents[1]
-EXEMPT = {"IQR", "STD", "MEAN", "MEDIAN", "Gini"}
+# Metrics with no fixed ideal, as declared on the registry.
+EXEMPT = {a for a, f in MetricRegistry._facts.items() if f.best is NO_IDEAL}
 # Metrics whose formula is itself undefined for a perfect varying forecast.
 UNDEFINED_ON_PERFECT_VARYING = {"TS", "EventScores"}  # EventScores: SEDI is NaN when b = c = 0
 
@@ -83,12 +85,8 @@ def _expected(abbr, result):
     return tuple(float(b) for b in best) if isinstance(best, tuple) else (float(best),)
 
 
-# Metrics that cannot run without an argument.
-REQUIRED_KWARGS = {"EventScores": {"threshold": 3.0}, "PinballLoss": {"alpha": 0.9}}
-
-
 def _call(abbr, em):
-    return MetricRegistry.get_metric(abbr).function(em, **REQUIRED_KWARGS.get(abbr, {}))
+    return MetricRegistry.get_metric(abbr).function(em, **required_kwargs(abbr))
 
 
 def _values(result):
@@ -420,7 +418,7 @@ def test_cause_text_prefers_specific_reason_and_gmb_has_one_warning():
         try:
             assert np.isnan(MetricRegistry.get_metric("__boom__").function(ErrorMetrics([1.0, 2.0], [2.0, 1.0])))
         finally:
-            MetricRegistry._metrics.pop("__boom__", None)
+            MetricRegistry._unregister("__boom__")
 
 
 @pytest.mark.parametrize("method", ["ksi", "over_metric"])

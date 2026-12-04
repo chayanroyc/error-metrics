@@ -67,19 +67,29 @@ class _EventMetrics:
         per_point=("climatology", "weights"),
     )
     def information_noise(self, climatology=None, subtract_mean: bool = True, weights=None) -> Tuple[float, float, float, float, float, float]:
-        """Information and noise decomposition of the forecast error (INE).
+        """Information and Noise Error (INE).
 
-        Splits the error of a forecast into the part along the observed anomaly (information error, IE) and the part at right angles to it (noise error, NE). An anomaly is the departure from a climatology. IE grows when the forecast anomaly is too small or too large. NE grows with forecast variability that is unrelated to the observed anomaly. This is the Bonavita and Geer (2026) convention. Their forecast information (FI) is the signed square root of the FI of Feng et al. (2024). Their NE differs from the forecast noise FN of Feng et al., which is FN = r.r / a_t^2. Optional point weights give the area-weighted form of the paper.
+        Splits the error of a forecast into the part along the observed anomaly (information error, IE) and the part at right angles to it (noise error, NE). An anomaly is the departure from a climatology, a reference state such as the long-term mean. IE grows when the forecast anomaly is too small or too large. NE grows with forecast variability that is unrelated to the observed anomaly. Optional point weights give the area-weighted form of the paper.
 
-        Formula: let x_f = pred, x_t = obs and x_c = climatology (0 when None). Then d_f = x_f - x_c and d_t = x_t - x_c, each minus its own mean when subtract_mean=True. SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f * d_t), ACC = p / (SDAF * SDAV) and FI = p / SDAV^2 = ACC * SDAF / SDAV. IE = |1 - FI| * SDAV and NE = sqrt(mean((d_f - FI * d_t)^2)). The total is STDE = sqrt(mean((e - mean(e))^2)) with e = pred - obs, or the RMSE = sqrt(mean(e^2)) when subtract_mean=False. All means have equal weights 1/n and no Bessel correction. With weights, every mean is sum(w_i x_i) with w_i normalised to sum 1 (Eq. A1-A12), including the means removed when subtract_mean=True. The total is then sqrt(sum w_i (e_i - m)^2), with m = sum(w_i e_i), or sqrt(sum w_i e_i^2). The paper's Eq. A36 prints the STDE without the square inside the sum; the squared form keeps total^2 = IE^2 + NE^2.
+        Formula: let x_f = pred, x_t = obs and x_c = climatology (0 when None). Then d_f = x_f - x_c and d_t = x_t - x_c, each minus its own mean when subtract_mean=True.
+            SDAF = sqrt(mean(d_f^2)), SDAV = sqrt(mean(d_t^2)), p = mean(d_f * d_t)
+            ACC = p / (SDAF * SDAV)
+            FI = p / SDAV^2 = ACC * SDAF / SDAV
+            IE = |1 - FI| * SDAV
+            NE = sqrt(mean((d_f - FI * d_t)^2))
+            total = STDE = sqrt(mean((e - mean(e))^2)) with e = pred - obs, or the RMSE = sqrt(mean(e^2)) when subtract_mean=False
+        All means have equal weights 1/n and no Bessel correction. With weights, every mean is sum(w_i x_i) with w_i normalised to sum 1 (Eq. A1-A12), including the means removed when subtract_mean=True. The total is then sqrt(sum w_i (e_i - m)^2) with m = sum(w_i e_i), or sqrt(sum w_i e_i^2). The paper's Eq. A36 prints the STDE without the square inside the sum. The squared form keeps total^2 = IE^2 + NE^2.
         Identity: total^2 = IE^2 + NE^2. NE comes from the rejection vector d_f - FI * d_t, not from this identity.
-        Returns: the tuple (total, IE, NE, FI, ACC, SDAF / SDAV). With subtract_mean=False, ACC is the uncentred cosine (RACC in the paper) and the total is the RMSE.
-        Range: total, IE and NE [0, inf). ACC [-1, 1]. FI is any real number: it is negative when ACC is negative and above 1 when the forecast anomaly is too large and well aligned. SDAF / SDAV [0, inf). Best value: (0, 0, 0, 1, 1, 1). Units: total, IE and NE have the units of the data. FI, ACC and the ratio have none.
-        Arguments: climatology is None, a number, or an array. The array has the shape of the inputs or the same number of values flattened. It is given for the original inputs, before non-finite pairs are dropped, and must be finite at every kept point. subtract_mean=True (default) removes the mean of each anomaly, as in Appendix A of the paper (ECMWF practice). subtract_mean=False needs a climatology and raises ValueError without one, because uncentred values depend on the zero point of the unit. weights is None (equal weights) or an array of finite, non-negative real numbers with the shape of the inputs or the same number of values flattened. It is given for the original inputs and cut to the kept pairs. A single number, a boolean, complex or string array, a wrong size, a NaN, infinity or negative value at a kept point, and weights that sum to 0 at the kept points raise ValueError.
-        Weights: area weights such as cos(latitude) per grid point are the case of the paper. Only the ratios matter, because the weights are scaled to sum 1. FI is then the weighted least-squares slope. A point with weight 0 does not count. Flattening a 2-D field gives one pooled score, not the paper's average of per-forecast scores (Eq. A13-A18). These weights belong to INE per point and are unrelated to rank(weights=...), which weights metrics.
-        With equal weights, climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' part of error_sources. NE^2 equals its 'nonlinearity' plus 'random' parts at lag 0 (error_metrics/diagnose.py). This equivalence holds only for equal weights.
-        Adding the same constant to pred, obs and climatology leaves the six values unchanged. Multiplying all three by a positive factor multiplies total, IE and NE by it and leaves FI, ACC and the ratio unchanged.
-        Undefined (NaN with a warning) when the observed anomaly is 0 or negligible. Negligible means SDAV is at or below 1e-12 times max(1, C), where the data are divided by their largest absolute value and C is the largest absolute climatology on that scale (after its mean is removed when subtract_mean=True). ACC alone is NaN when SDAF is at or below the same bound.
+        Returns: the tuple (total, IE, NE, FI, ACC, SDAF / SDAV). FI is the forecast information and ACC is the anomaly correlation. With subtract_mean=False, ACC is the uncentred cosine (RACC in the paper) and the total is the RMSE.
+        Range: total, IE and NE are 0 and above. ACC is -1 to 1. FI is any real number. It is negative when ACC is negative and above 1 when the forecast anomaly is too large and well aligned. SDAF / SDAV is 0 and above. Best value: (0, 0, 0, 1, 1, 1). Units: total, IE and NE have the units of the data. FI, ACC and the ratio have none.
+        Arguments: climatology is None (default), a number, or an array. The array has the shape of the inputs or the same number of values flattened. It is given for the original inputs, before non-finite pairs are dropped, and must be finite at every kept point. subtract_mean is True (default) or False. True removes the mean of each anomaly, as in Appendix A of the paper (ECMWF practice). weights is None (default, equal weights) or an array of finite, non-negative real numbers with the shape of the inputs or the same number of values flattened. It is given for the original inputs and cut to the kept pairs. A single number, a boolean, complex or string array, a wrong size, a NaN, infinity or negative value at a kept point, and weights that sum to 0 at the kept points raise ValueError.
+        Needs: optional climatology and weights. subtract_mean=False needs a climatology and raises ValueError without one, because uncentred values depend on the zero point of the unit. Pairs with a NaN or an infinity are dropped.
+        Undefined (NaN with a MetricWarning) when: the observed anomaly is 0 or negligible, which includes a single point and constant observations. All six values are NaN. Negligible means SDAV is at or below 1e-12 times max(1, C), where the data are divided by their largest absolute value and C is the largest absolute climatology on that scale (after its mean is removed when subtract_mean=True). ACC alone is NaN when SDAF is at or below the same bound. If the predictions equal the observations, the result is the best value.
+        Names: this is the Bonavita and Geer (2026) convention. Their forecast information (FI) is the signed square root of the FI of Feng et al. (2024). Their NE differs from the forecast noise FN of Feng et al., which is FN = r.r / a_t^2.
+        Notes: Weights are area weights such as cos(latitude) per grid point in the paper. Only the ratios matter, because the weights are scaled to sum 1. FI is then the weighted least-squares slope. A point with weight 0 does not count. Flattening a 2-D field gives one pooled score, not the paper's average of per-forecast scores (Eq. A13-A18). These weights belong to INE per point and are unrelated to rank(weights=...), which weights metrics.
+            With equal weights, climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' part of error_sources. NE^2 equals its 'nonlinearity' plus 'random' parts at lag 0 (error_metrics/diagnose.py). This equivalence holds only for equal weights.
+            Adding the same constant to pred, obs and climatology leaves the six values unchanged. Multiplying all three by a positive factor multiplies total, IE and NE by it and leaves FI, ACC and the ratio unchanged.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.0198, 0.4276, 0.9258, 0.7143, 0.7559, 0.9449).
 
         References:
             Bonavita and Geer (2026). Forecast verification using information and noise. Quarterly Journal of the Royal Meteorological Society 152:e70109, Eq. 1-15 and Appendix A (A1-A12 for the weights). https://doi.org/10.1002/qj.70109
@@ -193,16 +203,27 @@ class _EventMetrics:
     def event_scores(self, threshold=None, inclusive: bool = True) -> Tuple[float, float, float, float, float, float, float, float, float]:
         """Binary event scores (EventScores).
 
-        Turns each pair into an event or a non-event and scores the 2x2 table of hits, false alarms, misses and correct negatives. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions, after pairs with a NaN or an infinity were dropped.
+        Turns each pair into an event or a non-event and scores the 2x2 contingency table, which counts hits, false alarms, misses and correct negatives. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions.
 
-        Counts: a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither), T = a + b + c + d. H = a / (a + c) is the hit rate and F = b / (b + d) is the false alarm rate.
-        Formula: FBI = (a + b) / (a + c). POD = H. FAR = b / (a + b). POFD = F. CSI = a / (a + b + c). ETS = (a - a_r) / (a + b + c - a_r) with a_r = (a + b)(a + c) / T. HSS = 2(ad - bc) / [(a + c)(c + d) + (a + b)(b + d)]. PSS = H - F. SEDI = [ln F - ln H - ln(1 - F) + ln(1 - H)] / [ln F + ln H + ln(1 - F) + ln(1 - H)].
-        Returns: the tuple (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI). Best value: (1, 1, 0, 0, 1, 1, 1, 1, 1). Units: none.
-        Range: FBI [0, inf), where 1 means as many predicted events as observed ones. POD, FAR, POFD and CSI [0, 1]. ETS [-1/3, 1]. HSS, PSS and SEDI [-1, 1], where 0 means no skill.
-        Names: CSI is also called the threat score. ETS is also called the Gilbert skill score. PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score. HSS equals Cohen's kappa for a 2x2 table. When both series hold only 0 and 1 and the threshold is in (0, 1], CSI equals FoM / 100.
-        Undefined (NaN with a warning, only the affected parts): a + c = 0 (no observed event) gives NaN for FBI, POD, PSS and SEDI. b + d = 0 (every observation is an event) gives NaN for POFD, PSS and SEDI. a + b = 0 (no predicted event) gives NaN for FAR. a + b + c = 0 (no event in either series) gives NaN for CSI, ETS and HSS. A zero denominator of ETS or HSS gives NaN for that score; this happens when every pair is a hit or every pair is a correct negative. SEDI is also NaN when H or F is 0 or 1, because a logarithm of 0 appears. The other parts are returned.
-        A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning always accompanies it, because b = c = 0 makes F = 0 and H = 1 or leaves a ratio empty, so the formulas alone give NaN for SEDI.
-        Arguments: threshold is required and is a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive must be True or False. all_metrics() skips EventScores unless params has an "EventScores" entry that supplies the threshold, for example params={"EventScores": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d).
+        Formula: with a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither) and T = a + b + c + d. H = a / (a + c) is the hit rate and F = b / (b + d) is the false alarm rate.
+            FBI = (a + b) / (a + c)
+            POD = H
+            FAR = b / (a + b)
+            POFD = F
+            CSI = a / (a + b + c)
+            ETS = (a - a_r) / (a + b + c - a_r) with a_r = (a + b)(a + c) / T
+            HSS = 2(ad - bc) / [(a + c)(c + d) + (a + b)(b + d)]
+            PSS = H - F
+            SEDI = [ln F - ln H - ln(1 - F) + ln(1 - H)] / [ln F + ln H + ln(1 - F) + ln(1 - H)]
+        Returns: the tuple (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI).
+        Range: FBI is 0 and above, where 1 means as many predicted events as observed ones. POD, FAR, POFD and CSI are 0 to 1. ETS is -1/3 to 1. HSS, PSS and SEDI are -1 to 1, where 0 means no skill. Best value: (1, 1, 0, 0, 1, 1, 1, 1, 1). Units: none.
+        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. Any other value raises ValueError.
+        Needs: threshold, which has no default.
+        Undefined (NaN with a MetricWarning, only the affected parts) when: a + c = 0 (no observed event), which gives NaN for FBI, POD, PSS and SEDI. b + d = 0 (every observation is an event) gives NaN for POFD, PSS and SEDI. a + b = 0 (no predicted event) gives NaN for FAR. a + b + c = 0 (no event in either series) gives NaN for CSI, ETS and HSS. A zero denominator of ETS or HSS gives NaN for that score, which happens when every pair is a hit or every pair is a correct negative. SEDI is also NaN when H or F is 0 or 1, because a logarithm of 0 appears. The other parts are returned.
+            A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning always accompanies it, because b = c = 0 makes F = 0 and H = 1 or leaves a ratio empty, so the formulas alone give NaN for SEDI.
+        Names: CSI is also called the threat score. ETS is also called the Gilbert skill score. PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score. HSS equals Cohen's kappa for a 2x2 table.
+        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips EventScores unless params has an "EventScores" entry that supplies the threshold, for example params={"EventScores": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d). When both series hold only 0 and 1 and the threshold is above 0 and at most 1, CSI equals FoM / 100.
+        Example: obs [5, 5, 5, 0, 0, 0], pred [5, 5, 0, 5, 0, 0] and threshold 2.5 give a = 2, b = 1, c = 1, d = 2 and (1.0, 0.6667, 0.3333, 0.3333, 0.5, 0.2, 0.3333, 0.3333, 0.4608).
 
         References:
             Peirce (1884). The numerical measure of the success of predictions. Science ns-4(93):453-454 (PSS). https://doi.org/10.1126/science.ns-4.93.453.b
@@ -258,14 +279,17 @@ class _EventMetrics:
     def pinball_loss(self, alpha=None) -> float:
         """Mean pinball loss (PinballLoss).
 
-        Weights an under-prediction by alpha and an over-prediction by 1 - alpha, then averages. It is the score of a forecast of the alpha-quantile.
+        Average cost of a forecast of the alpha-quantile. An under-prediction costs alpha per unit and an over-prediction costs 1 - alpha per unit.
 
         Formula: mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)), with o the observation and p the prediction. Under-prediction (p < o) costs alpha per unit and over-prediction (p > o) costs 1 - alpha per unit.
-        Returns: one float. Best value: 0. Units: same as the data.
-        Range: [0, inf).
-        Arguments: alpha is required and is a finite real number strictly between 0 and 1. None, bool, complex, non-finite values, values at or outside 0 and 1, and other types raise ValueError. all_metrics() skips PinballLoss unless params has a "PinballLoss" entry that supplies alpha, for example params={"PinballLoss": {"alpha": 0.9}}.
+        Returns: one float.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Arguments: alpha, the quantile level, is required and must be a finite real number strictly between 0 and 1. None, bool, complex, non-finite values, values at or outside 0 and 1, and other types raise ValueError.
+        Needs: alpha, which has no default.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
         Names: also called quantile loss, check loss and tick loss.
-        Notes: alpha = 0.5 gives MAE / 2. PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE. Swapping predictions and observations gives PinballLoss(1 - alpha). The constant prediction that minimises it is an alpha-quantile of the observations.
+        Notes: all_metrics() skips PinballLoss unless params has a "PinballLoss" entry that supplies alpha, for example params={"PinballLoss": {"alpha": 0.9}}. alpha = 0.5 gives MAE / 2. PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE. Swapping predictions and observations gives PinballLoss(1 - alpha). The constant prediction that minimises it is an alpha-quantile of the observations.
+        Example: obs [2, 2, 5], pred [1, 2, 3] and alpha = 0.9 give 0.9.
 
         References:
             Koenker, R. and Bassett, G. (1978). Regression quantiles. Econometrica 46(1):33-50 (origin of the check loss). https://doi.org/10.2307/1913643

@@ -21,9 +21,10 @@ class _EfficiencyMetrics:
         Share of the observation variance that the predictions explain. A constant offset in the predictions does not lower it.
 
         Formula: 1 - var(pred - obs) / var(obs), using population variances.
-        Range: (-inf, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: the observations are constant. Some libraries return a finite score in that case.
-        Shares its engine with VAF (same formula; differs only in scale, 1 versus 100).
+        Range: 1 or below, with no lower limit. Best value: 1. Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: VAF is the same value times 100. scikit-learn explained_variance_score returns 0 where the observations are constant and the predictions are not equal to them. EV is NaN there.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.45.
 
         References:
             scikit-learn maintainers (undated). Metrics and scoring: Explained variance score. https://scikit-learn.org/stable/modules/model_evaluation.html#explained-variance-score
@@ -35,13 +36,13 @@ class _EfficiencyMetrics:
     def efficiency_coefficient(self) -> float:
         """Efficiency Coefficient (EC).
 
-        Skill of the predictions compared with predicting the observation mean every time.
+        Skill of the predictions compared with predicting the observation mean every time. A value of 0 means no better than the observation mean.
 
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
-        Range: (-inf, 1]. Best value: 1. Units: none.
-        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: the observations are constant. Also NaN when the observations vary far less than the errors, so the score is below about -1e308 and cannot be stored as a float.
-        Shares its engine with NSE and SS (same formula; differs only in name). R2 differs: since 0.2.0 it is the squared Pearson r.
+        Range: 1 or below, with no lower limit. Best value: 1. Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, or the observations vary so little against the errors that the score is below about -1e308 and cannot be stored as a float. If pred equals obs exactly, the result is 1 even for constant series.
+        Notes: NSE and SS give the same value. Both series are divided by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.4.
 
         References:
             Nash, J. E. and Sutcliffe, J. V. (1970). River flow forecasting through conceptual models part I. https://doi.org/10.1016/0022-1694(70)90255-6
@@ -56,10 +57,10 @@ class _EfficiencyMetrics:
         Squared error of the predictions compared with the squared error of always predicting the observation mean. A value of 0 means no better than the observation mean.
 
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
-        Range: (-inf, 1]. Best value: 1. Units: none.
-        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: the observations are constant. Also NaN when the observations vary far less than the errors, so the score is below about -1e308 and cannot be stored as a float.
-        Shares its engine with EC and SS (same formula; differs only in name).
+        Range: 1 or below, with no lower limit. Best value: 1. Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, or the observations vary so little against the errors that the score is below about -1e308 and cannot be stored as a float. If pred equals obs exactly, the result is 1 even for constant series.
+        Notes: EC and SS give the same value. Both series are divided by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.4.
 
         References:
             Nash and Sutcliffe (1970). River flow forecasting through conceptual models part I. https://doi.org/10.1016/0022-1694(70)90255-6
@@ -71,12 +72,13 @@ class _EfficiencyMetrics:
     def normalized_nse(self) -> float:
         """Normalized Nash-Sutcliffe Efficiency (NNSE).
 
-        NSE mapped onto (0, 1]. An NSE of 0 gives 0.5, and an NSE of 1 gives 1.
+        NSE mapped onto the range 0 to 1. An NSE of 0 gives 0.5, and an NSE of 1 gives 1.
 
         Formula: 1 / (2 - NSE)
-        Range: (0, 1]. Best value: 1. Units: none.
-        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: NSE is undefined, which means the observations are constant. Also NaN when the observations vary far less than the errors, so NSE is below about -1e308 and cannot be stored as a float.
+        Range: above 0 and up to 1. Best value: 1. Units: none.
+        Undefined (NaN with a MetricWarning) when: NSE is undefined, which means the observations are constant or the score is below about -1e308. If pred equals obs exactly, the result is 1 even for constant series.
+        Notes: Both series are divided by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.625 (NSE 0.4).
 
         References:
             Smith and coauthors (2020). Hyper Resolution Modeling of Urban Flood Inundation. NOAA Technical Report NWS 56, section 8.2, which defines NNSE. https://doi.org/10.25923/9t55-tn77
@@ -92,9 +94,10 @@ class _EfficiencyMetrics:
         Percentage of the observation variance that the predictions account for. A constant offset in the predictions does not lower it.
 
         Formula: 100 * (1 - var(obs - pred) / var(obs)), using population variances.
-        Range: (-inf, 100]. Best value: 100. Units: percent.
-        Undefined (NaN with a warning) when: the observations are constant, or a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
-        Shares its engine with EV (same formula; differs only in scale, 100 versus 1).
+        Range: 100 or below, with no lower limit. Best value: 100. Units: percent.
+        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 100 even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: EV is the same value divided by 100.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 45.
 
         References:
             permetrics maintainers (2025). permetrics v1.4.3 regression.py (VAF), the code this formula follows. https://github.com/thieu1995/permetrics
@@ -121,14 +124,14 @@ class _EfficiencyMetrics:
     def kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency, 2009 form (KGE).
 
-        Distance from the ideal point (r, alpha, beta) = (1, 1, 1), which combines correlation, variability ratio and bias ratio.
+        Distance from the ideal point (r, alpha, beta) = (1, 1, 1). It combines correlation, variability ratio and bias ratio.
 
         Formula: 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta = mean(pred) / mean(obs).
-        Returns: the tuple (KGE, r, alpha, beta).
-        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0.
-        The 2012 form is KGE2012.
-        Shares its engine with RED (same formula; differs: RED is the distance, KGE is 1 minus it).
+        Returns: the tuple (KGE, r, alpha, beta). KGE is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta the ratio of means.
+        Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1) even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: RED is 1 - KGE. KGE2012 is the 2012 form.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.6223, 0.8315, 1.3229, 1.1).
 
         References:
             Gupta, Kling, Yilmaz and Martinez (2009). Decomposition of the mean squared error and NSE performance criteria: Implications for improving hydrological modelling. https://doi.org/10.1016/j.jhydrol.2009.08.003
@@ -146,12 +149,14 @@ class _EfficiencyMetrics:
     def modified_kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Modified Kling-Gupta Efficiency, 2012 form (KGE2012).
 
-        Like KGE, but the variability term compares coefficients of variation instead of standard deviations, so it does not depend on the bias ratio.
+        Like KGE, but the variability term compares coefficients of variation (std / mean) instead of standard deviations, so it does not depend on the bias ratio.
 
         Formula: 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = (std(pred) / mean(pred)) / (std(obs) / mean(obs)), beta = mean(pred) / mean(obs).
-        Returns: the tuple (KGE2012, r, alpha, beta). The paper calls alpha gamma.
-        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or either mean is 0.
+        Returns: the tuple (KGE2012, r, alpha, beta). KGE2012 is the score, r the Pearson correlation, alpha the ratio of coefficients of variation, beta the ratio of means.
+        Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or either mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1) even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: The paper calls alpha gamma.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.7182, 0.8315, 1.2026, 1.1).
 
         References:
             Kling, Fuchs and Paulin (2012). Runoff conditions in the upper Danube basin under an ensemble of climate change scenarios. https://doi.org/10.1016/j.jhydrol.2012.01.011
@@ -180,9 +185,10 @@ class _EfficiencyMetrics:
         Like KGE, but the bias term is the mean difference divided by the observation standard deviation. It stays defined when the observation mean is 0.
 
         Formula: 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + beta_n^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta_n = (mean(pred) - mean(obs)) / std(obs).
-        Returns: the tuple (KGEdp, r, alpha, beta_n). beta_n is squared directly because its ideal value is 0.
-        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 0) for the tuple. Units: none.
-        Undefined (NaN with a warning) when: there are fewer than 2 points, or either series is constant.
+        Returns: the tuple (KGEdp, r, alpha, beta_n). KGEdp is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta_n the normalized bias. beta_n enters the distance as beta_n^2 because its ideal value is 0.
+        Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 0) for the tuple. Units: none.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is (1, 1, 1, 0) even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.5726, 0.8315, 1.3229, 0.2236).
 
         References:
             Tang, Clark and Papalexiou (2021). SC-Earth: A Station-Based Serially Complete Earth Dataset from 1950 to 2019. https://doi.org/10.1175/JCLI-D-21-0067.1
@@ -205,13 +211,14 @@ class _EfficiencyMetrics:
     def diagnostic_efficiency(self) -> Tuple[float, float, float, float]:
         """Diagnostic Efficiency (DE).
 
-        Combines a constant bias, a dynamic bias and a timing error. The two biases come from flow duration curves (FDC): the observations and the predictions are each sorted in descending order, separately.
+        Combines a constant bias, a dynamic bias and a timing error. The biases come from flow duration curves (FDC). An FDC is the values of one series sorted from largest to smallest. Here the observations and the predictions are sorted separately.
 
-        Formula: sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2), with B_rel = (pred_fdc - obs_fdc) / obs_fdc, B_rel_mean = mean(B_rel), B_area = trapezoid integral over [0, 1] of |B_rel - B_rel_mean|, and r the Pearson correlation.
-        Returns: the tuple (DE, r, B_area, B_rel_mean).
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: either series is constant, or fewer than 2 pairs have obs > 0.
-        Pairs with obs <= 0 are dropped before the FDCs are built, because eq 3 has no rule for zero flow. They still count in r.
+        Formula: sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2), with B_rel = (pred_fdc - obs_fdc) / obs_fdc, B_rel_mean = mean(B_rel), B_area = trapezoid integral over 0 to 1 of |B_rel - B_rel_mean|, and r the Pearson correlation.
+        Returns: the tuple (DE, r, B_area, B_rel_mean). DE is the score, r the Pearson correlation (timing), B_area the dynamic bias, B_rel_mean the constant bias.
+        Range: 0 and above. Best value: 0 for the score, (0, 1, 0, 0) for the tuple. Units: none.
+        Needs: observations above 0, at least 2 pairs. A pair with obs <= 0 is dropped before the FDCs are built, without a warning. It still counts in r.
+        Undefined (NaN with a MetricWarning) when: either series is constant or fewer than 2 pairs have obs > 0. If pred equals obs exactly, the result is (0, 1, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.1981, 0.8315, 0.0833, 0.0625).
 
         References:
             Schwemmle, Demand and Weiler (2021). Technical note: Diagnostic efficiency - specific evaluation of model performance. Hydrol. Earth Syst. Sci. 25:2187-2198, eq 1-6. https://doi.org/10.5194/hess-25-2187-2021
@@ -267,12 +274,13 @@ class _EfficiencyMetrics:
     def liu_model_efficiency(self) -> Tuple[float, float, float, float, float]:
         """Liu Model Efficiency (LME).
 
-        Distance from the ideal point, where the correlation and variability ratio are merged into one slope term r * alpha.
+        Distance from the ideal point, where the correlation and the variability ratio merge into one slope term r * alpha.
 
         Formula: 1 - sqrt((r * alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta = mean(pred) / mean(obs).
-        Returns: the tuple (LME, r, alpha, beta, r * alpha).
-        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0.
+        Returns: the tuple (LME, r, alpha, beta, r * alpha). LME is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta the ratio of means, r * alpha the slope term.
+        Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1, 1) for the tuple. Units: none.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1, 1) even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.8586, 0.8315, 1.3229, 1.1, 1.1).
 
         References:
             Liu (2020). A rational performance criterion for hydrological model. https://doi.org/10.1016/j.jhydrol.2020.125488
@@ -307,10 +315,11 @@ class _EfficiencyMetrics:
         Distance from the ideal point using both the forward slope r * alpha and the reverse slope r / alpha, so over- and underestimated variability count alike.
 
         Formula: 1 - sqrt((r * alpha - 1)^2 + (r / alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta = mean(pred) / mean(obs).
-        Returns: the tuple (LCEf, r, alpha, beta, r * alpha, r / alpha).
-        Range: score (-inf, 1]. Best value: 1 for the score, (1, 1, 1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0.
-        Other names: the paper calls it LCE. The abbreviation LCEf avoids a clash with the Legates metric LCE.
+        Returns: the tuple (LCEf, r, alpha, beta, r * alpha, r / alpha). LCEf is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta the ratio of means, r * alpha the forward slope, r / alpha the reverse slope.
+        Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1, 1, 1) for the tuple. Units: none.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1, 1, 1) even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Names: LCE in the paper. The abbreviation LCEf avoids a clash with the Legates metric LCE.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.6026, 0.8315, 1.3229, 1.1, 1.1, 0.6286).
 
         References:
             Lee and Choi (2022). A rebalanced performance criterion for hydrological model calibration. https://doi.org/10.1016/j.jhydrol.2021.127372
@@ -345,10 +354,11 @@ class _EfficiencyMetrics:
         Absolute-error version of NSE. It compares the total absolute error with that of always predicting the observation mean.
 
         Formula: 1 - sum(|pred - obs|) / sum(|obs - mean(obs)|)
-        Range: (-inf, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: the observations are constant.
-        Equals 1 - RAE.
-        Other names: E1 in the literature. The paper by Lee and Choi also uses LCE for a different metric, which is LCEf here.
+        Range: 1 or below, with no lower limit. Best value: 1. Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Extreme values also give NaN: sums overflow near 1e308.
+        Names: E1.
+        Notes: Equals 1 - RAE. Lee and Choi (2022) use the name LCE for a different metric, which is LCEf here.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.25.
 
         References:
             Legates and McCabe (1999). Evaluating the use of goodness-of-fit measures in hydrologic and hydroclimatic model validation. https://doi.org/10.1029/1998WR900018
@@ -361,13 +371,13 @@ class _EfficiencyMetrics:
     def skill_score_against_climatology(self) -> float:
         """Skill Score vs Climatology (SS).
 
-        Gain over a reference forecast that always predicts the mean of the observations (the climatology).
+        Gain over a reference forecast that always predicts the climatology. The climatology here is the mean of the observations.
 
         Formula: 1 - sum((pred - obs)^2) / sum((obs - mean(obs))^2)
-        Range: (-inf, 1]. Best value: 1. Units: none. A score of 0 matches the climatology. A score below 0 is worse.
-        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Undefined (NaN with a warning) when: the observations are constant (zero denominator). Also NaN when the observations vary far less than the errors, so the score is below about -1e308 and cannot be stored as a float. Exact agreement returns 1.
-        Shares its engine with NSE and EC (same formula; differs only in name).
+        Range: 1 or below, with no lower limit. Best value: 1. Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, or the observations vary so little against the errors that the score is below about -1e308 and cannot be stored as a float. If pred equals obs exactly, the result is 1 even for constant series.
+        Notes: A score of 0 matches the climatology. A score below 0 is worse. The method takes no other climatology. NSE and EC give the same value. Both series are divided by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.4.
 
         References:
             Nash and Sutcliffe (1970). River flow forecasting through conceptual models part I: A discussion of principles. Journal of Hydrology 10:282-290. https://doi.org/10.1016/0022-1694(70)90255-6
@@ -383,15 +393,16 @@ class _EfficiencyMetrics:
     def rnp(self) -> Tuple[float, float, float, float]:
         """Non-parametric Kling-Gupta Efficiency (RNP).
 
-        Distance from a perfect fit, built from a rank correlation, a flow duration curve (FDC) match and a mean ratio.
+        Distance from a perfect fit, built from a rank correlation, a flow duration curve (FDC) match and a mean ratio. An FDC is the values of one series sorted in order.
 
-        Formula: RNP = 1 - sqrt((alpha - 1)^2 + (beta - 1)^2 + (r - 1)^2), with
+        Formula: 1 - sqrt((alpha - 1)^2 + (beta - 1)^2 + (r - 1)^2), with
             r = Spearman rank correlation of pred and obs
-            alpha = 1 - 0.5 * sum(|FDC_pred - FDC_obs|), FDC = sorted(x / (mean(x) * N))
+            alpha = 1 - 0.5 * sum(|FDC_pred - FDC_obs|), FDC(x) = sorted(x / (mean(x) * N))
             beta = mean(pred) / mean(obs)
-        Returns: the tuple (RNP, r, alpha, beta).
-        Range: (-inf, 1]. Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: the observation mean is 0 (alpha and beta are NaN), the prediction mean is 0 (alpha is NaN), or either series is constant (r is NaN). Exact constant agreement returns (1, 1, 1, 1).
+        Returns: the tuple (RNP, r, alpha, beta). RNP is the score, r the rank correlation, alpha the FDC match, beta the ratio of means.
+        Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant (r is NaN), the observation mean is 0 (alpha and beta are NaN), or the prediction mean is 0 (alpha is NaN). If pred equals obs exactly, the result is (1, 1, 1, 1) even for constant series. Extreme values also give NaN: sums overflow near 1e308.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.7698, 0.8, 0.9455, 1.1).
 
         References:
             Pool, Vis, Knight, and Seibert (2018). Evaluating model performance: towards a non-parametric variant of the Kling-Gupta efficiency. Hydrological Sciences Journal 63:1941-1953. https://doi.org/10.1080/02626667.2018.1552002
@@ -427,10 +438,11 @@ class _EfficiencyMetrics:
 
         Skill from the correlation and the ratio of standard deviations, as used with the Taylor diagram.
 
-        Formula: 4 * (1 + r)^4 / ((s + 1 / s)^2 * (1 + R0)^4), with r the Pearson correlation, s = std(pred) / std(obs) and R0 = 1.
-        Range: [0, 1]. Best value: 1 (r = 1 and s = 1). Units: none.
-        Undefined (NaN with a warning) when: either series is constant. Exact agreement returns 1.
-        The standard deviation convention does not matter. s is a ratio of two standard deviations over the same points, so the divisor cancels.
+        Formula: 4 * (1 + r)^4 / ((s + 1 / s)^2 * (1 + R0)^4), with r the Pearson correlation, s = std(pred) / std(obs) and R0 = 1 (the largest attainable correlation).
+        Range: 0 to 1. Best value: 1 (r = 1 and s = 1). Units: none.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: The value is 0 when r = -1. s is a ratio of two standard deviations over the same points, so the divisor (N or N - 1) does not matter.
+        Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.651.
 
         References:
             Taylor (2001). Summarizing multiple aspects of model performance in a single diagram. Journal of Geophysical Research: Atmospheres 106:7183-7192. https://doi.org/10.1029/2000JD900719

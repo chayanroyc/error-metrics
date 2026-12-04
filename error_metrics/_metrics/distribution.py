@@ -19,15 +19,14 @@ class _DistributionMetrics:
     def ksi(self, normed: bool = True) -> float:
         """Kolmogorov-Smirnov Test Integral (KSI).
 
-        Area between the empirical cumulative distribution functions (ECDF) of the observations and the predictions. It compares the two distributions and ignores the pairing of points.
+        Area between the empirical cumulative distribution functions (ECDF) of the observations and the predictions. The ECDF at x is the share of values at or below x. KSI compares the two distributions and ignores which prediction pairs with which observation.
 
-        Formula: sum(D * dx), with D(x) = |F_obs(x) - F_pred(x)| on the pooled grid of all values. With normed=True the result is 100 * KSI / Ac, with Ac = 1.63 / sqrt(N) * (x_max - x_min) (Gueymard 2014, eq 12-14). With normed=False it is the raw area.
-        The integral is a left-rectangle sum: each gap dx between neighbouring pooled values is weighted by D at its left end. N is the number of pairs kept after dropping nonfinite pairs, which is the size of each series, not of the pooled grid.
-        Range: [0, +inf). Best value: 0. Units: percent of the critical area when normed, data units otherwise.
-        Undefined (NaN with a warning) when: normed=True and all values are equal, so the critical area is 0, or normed=True and the pooled value range overflows.
-
-        Args:
-            normed: If True (default), return the normalized KSI in percent. Other values raise ValueError.
+        Formula: sum(D * dx), with D(x) = |F_obs(x) - F_pred(x)| at the sorted values of both series pooled together. Each gap dx between neighbouring pooled values is weighted by D at its left end. With normed=True the result is 100 * KSI / Ac, with Ac = 1.63 / sqrt(N) * (x_max - x_min) (Gueymard 2014, eq 12-14). N is the number of pairs. With normed=False the result is the raw area.
+        Range: 0 and above. Best value: 0. Units: percent of Ac when normed=True, data units when normed=False.
+        Arguments: normed, True or False (default True). Any other value raises ValueError.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. If all values are equal, the predictions equal the observations, and the result is 0 with a MetricWarning. With normed=True, extreme values give NaN: sums overflow near 1e308.
+        Notes: CPI uses the raw form (normed=False).
+        Example: obs [1, 2, 3, 4], pred [1, 2, 3, 10] gives 20.45, and 1.5 with normed=False.
 
         References:
             Espinar and coauthors (2009). Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations. Solar Energy 83:118-125. https://doi.org/10.1016/j.solener.2008.07.009
@@ -62,16 +61,14 @@ class _DistributionMetrics:
     def phi(self, n_bins: int = 10) -> float:
         """Percentage of Histogram Intersection (PHI).
 
-        Overlap of the histograms of the predictions and the observations. It compares the two distributions and ignores the pairing of points.
+        Overlap of the histograms of the predictions and the observations. A histogram splits the value range into equal-width bins and counts the points in each bin. PHI compares the two distributions and ignores which prediction pairs with which observation.
 
-        Formula: sum over bins of min(p_pred, p_obs), where p is the share of points in each of n_bins equal-width bins spanning all values.
-        Range: [0, 1]. Best value: 1. Units: fraction. Despite the name, it is not multiplied by 100.
-        Undefined (NaN with a warning) when: the value range is too large to bin.
-        The value depends on n_bins. Compare PHI values only when they use the same n_bins.
-        Warns when there are fewer points than bins, because some bins must then be empty.
-
-        Args:
-            n_bins: Number of histogram bins, an integer >= 1 (default 10). NumPy integers are accepted. Other values raise ValueError.
+        Formula: sum over bins of min(p_pred, p_obs), where p is the share of a series' points in each of n_bins equal-width bins that span the values of both series.
+        Range: 0 to 1. Best value: 1. Units: fraction (not multiplied by 100, despite the name).
+        Arguments: n_bins, an integer of 1 or more (default 10). NumPy integers are accepted. Any other value, including True, raises ValueError.
+        Needs: the same n_bins for every PHI value you compare, because the value depends on n_bins. At least as many points as bins. With fewer points some bins must be empty, and a MetricWarning says how many.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Example: obs [1, 2, 3, 4], pred [1, 2, 3, 10], n_bins=2 gives 0.75. The bins are 1 to 5.5 and 5.5 to 10. The shares are (1, 0) for the observations and (0.75, 0.25) for the predictions, so the overlap is 0.75.
 
         References:
             Swain and Ballard (1991). Color indexing. https://doi.org/10.1007/BF00130487
@@ -103,17 +100,15 @@ class _DistributionMetrics:
     def suse(self, n_bins: int = 10) -> float:
         """Scaled and Unscaled Shannon Entropy Difference (SUSE).
 
-        Difference between the Shannon entropy of the predictions and the observations, computed on histograms. A large value means the two series spread over the bins differently.
+        Difference between the Shannon entropy of the predictions and of the observations, computed on histograms. The entropy is H = -sum(p * ln(p)) over the histogram bins, where p is the share of points in a bin. H is 0 when all points sit in one bin and is largest when they spread evenly over the bins. A large SUSE means the two series spread over the bins differently.
 
-        Formula: max(scaled, unscaled), where H = -sum(p * ln(p)) over bins. scaled = |H(pred) - H(obs)| on common bins spanning all values. unscaled = |H(pred) - H(obs)| with each series binned over its own range.
-        Range: [0, ln(n_bins)]. Best value: 0. Units: nats (natural log). It is not divided by ln(n_bins).
-        Wu et al. (2026) eq 7-10 define it this way. The paper writes log without a base. The authors' code uses the natural log, as this library does.
-        Undefined (NaN with a warning) when: the value range is too large to bin.
-        Warns when there are fewer points than bins, because some bins must then be empty.
-        Two different constant series both have entropy 0, so SUSE is 0 for them.
-
-        Args:
-            n_bins: Number of histogram bins, an integer >= 1 (default 10). NumPy integers are accepted. Other values raise ValueError.
+        Formula: max(scaled, unscaled). scaled = |H(pred) - H(obs)| with both series on the same n_bins equal-width bins that span the values of both. unscaled = |H(pred) - H(obs)| with each series on n_bins bins that span its own range.
+        Range: 0 to ln(n_bins). Best value: 0. Units: nats (natural log). It is not divided by ln(n_bins).
+        Arguments: n_bins, an integer of 1 or more (default 10). NumPy integers are accepted. Any other value, including True, raises ValueError.
+        Needs: the same n_bins for every SUSE value you compare, because the value depends on n_bins. At least as many points as bins. With fewer points some bins must be empty, and a MetricWarning says how many.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Notes: Wu et al. (2026) eq 7-10 write log without a base. The authors' code (mfm.py in github.com/wuzezhen5577/Model-Fidelity-Metric) uses np.log, the natural log, and so does this library. Two different constant series both have entropy 0, so SUSE is 0 for them.
+        Example: obs [1, 2, 3, 4], pred [1, 2, 3, 10], n_bins=2 gives 0.5623.
 
         References:
             Pechlivanidis and coauthors (2014). Use of an entropy-based metric in multiobjective calibration to improve model performance. https://doi.org/10.1002/2013WR014537
@@ -136,14 +131,14 @@ class _DistributionMetrics:
     def over_metric(self, normed: bool = True) -> float:
         """OVER Statistic (OVER).
 
-        Area where the gap between the observation and prediction ECDFs exceeds the Kolmogorov-Smirnov critical value. It does not measure over-estimation. The gap counts in either direction.
+        Area where the gap between the ECDF of the observations and the ECDF of the predictions exceeds the Kolmogorov-Smirnov critical value. The ECDF at x is the share of values at or below x. OVER does not measure over-estimation, because the gap counts in either direction. It ignores which prediction pairs with which observation.
 
-        Formula: sum(max(D - Vc, 0) * dx), with D(x) = |F_obs(x) - F_pred(x)| on the pooled grid and Vc = 1.63 / sqrt(N). With normed=True the result is 100 * OVER / Ac, with Ac = Vc * (x_max - x_min) (Gueymard 2014, eq 15). With normed=False it is the raw area (the Solar Forecast Arbiter form).
-        Range: [0, +inf). Best value: 0. Units: percent of the critical area when normed, data units otherwise.
-        Undefined (NaN with a warning) when: normed=True and the pooled value range overflows. All values equal means exact agreement, which returns 0.
-
-        Args:
-            normed: If True (default), return the normalized OVER in percent. Other values raise ValueError.
+        Formula: sum(max(D - Vc, 0) * dx), with D(x) = |F_obs(x) - F_pred(x)| at the sorted values of both series pooled together and Vc = 1.63 / sqrt(N). Each gap dx between neighbouring pooled values is weighted at its left end. With normed=True the result is 100 * OVER / Ac, with Ac = Vc * (x_max - x_min) (Gueymard 2014, eq 15). N is the number of pairs. With normed=False the result is the raw area.
+        Range: 0 and above. Best value: 0. Units: percent of Ac when normed=True, data units when normed=False.
+        Arguments: normed, True or False (default True). Any other value raises ValueError.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. If all values are equal, the predictions equal the observations, and the result is 0 with a MetricWarning. With normed=True, extreme values give NaN: sums overflow near 1e308.
+        Notes: CPI uses the raw form (normed=False).
+        Example: obs [1, 2, 3], pred [10, 11, 12] gives 3.984, and 0.4124 with normed=False.
 
         References:
             Espinar and coauthors (2009). Analysis of different comparison parameters applied to solar radiation data from satellite and German radiometric stations. Solar Energy 83:118-125. https://doi.org/10.1016/j.solener.2008.07.009
@@ -174,12 +169,13 @@ class _DistributionMetrics:
     def IQR(self) -> float:
         """Interquartile Range (IQR).
 
-        Spread of the middle half of the observations. Ignores prediction values, but drops observations whose paired prediction is NaN or infinite.
+        Spread of the middle half of the observations, from the 25th to the 75th percentile. It ignores the prediction values, but drops any observation whose paired prediction is NaN or infinite.
 
         Formula: percentile(obs, 75) - percentile(obs, 25), with linear interpolation between ranks.
-        Range: [0, +inf). Best value: none (descriptive statistic). Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Other interpolation methods give different values for small samples.
+        Range: 0 and above. Best value: none (descriptive statistic). Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Notes: Other interpolation methods give different values for small samples.
+        Example: obs [1, 2, 3, 4, 5] gives 2.0 (the quartiles are 2 and 4).
 
         References:
             NumPy developers (2026). numpy.percentile documentation. https://numpy.org/doc/stable/reference/generated/numpy.percentile.html
@@ -190,12 +186,13 @@ class _DistributionMetrics:
     def STD(self) -> float:
         """Standard Deviation (STD).
 
-        Spread of the observations around their mean. Ignores prediction values, but drops observations whose paired prediction is NaN or infinite.
+        Spread of the observations around their mean. It ignores the prediction values, but drops any observation whose paired prediction is NaN or infinite.
 
         Formula: sqrt(mean((obs - mean(obs))^2)), the population form with divisor N.
-        Range: [0, +inf). Best value: none (descriptive statistic). Units: same as data.
-        Undefined (NaN with a warning) when: a value is above about 1e154 in magnitude, where the squares overflow (not every such input gives NaN).
-        The sample form with divisor N - 1 gives a larger value.
+        Range: 0 and above. Best value: none (descriptive statistic). Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Notes: The sample form with divisor N - 1 gives a larger value.
+        Example: obs [2, 4, 4, 4, 5, 5, 7, 9] gives 2.0.
 
         References:
             NumPy developers (2026). numpy.std documentation. https://numpy.org/doc/stable/reference/generated/numpy.std.html
@@ -208,10 +205,11 @@ class _DistributionMetrics:
 
         One score that combines two distribution-gap measures (KSI and OVER) with twice the RMSE.
 
-        Formula: (KSI + OVER + 2 * RMSE) / 4, with KSI and OVER raw (normed=False). All terms are in data units.
-        This is the Solar Forecast Arbiter form. Gueymard (2014) eq 16 is the all-percent version, where every term is a percentage.
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data. The raw KSI and OVER have no normalizing denominator. Identical series return 0.
+        Formula: (KSI + OVER + 2 * RMSE) / 4, with KSI and OVER in their raw form (normed=False). Every term is in data units.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Notes: This is the Solar Forecast Arbiter form. Gueymard (2014) eq 16 is the all-percent version, where every term is a percentage.
+        Example: obs [1, 2, 3, 4], pred [1, 2, 3, 6] gives 0.625. The raw KSI is 0.5, the raw OVER is 0 and the RMSE is 1.
 
         References:
             Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 16. https://doi.org/10.1016/j.rser.2014.07.117
@@ -230,14 +228,14 @@ class _DistributionMetrics:
     def anderson_darling_distance(self) -> float:
         """Anderson-Darling Distance (AD).
 
-        Two-sample Anderson-Darling rank statistic A2akN between the observations and the predictions. It compares the two distributions, not the pairs, so swapping the samples gives the same value.
+        Two-sample Anderson-Darling rank statistic A2akN between the observations and the predictions. It compares the two distributions, not the pairs, so swapping the two series gives the same value.
 
         Formula (Scholz and Stephens 1987, eq 7, midrank form, k = 2 samples): A2 = (N - 1) / N * sum_i (1 / n_i) * sum_j (l_j / N) * (N * M_ij - n_i * B_j)^2 / (B_j * (N - B_j) - N * l_j / 4).
-        N is the pooled count and n_i the size of sample i. The z_j are the distinct pooled values and l_j the count of pooled values equal to z_j. B_j is the count below z_j plus l_j / 2. M_ij is the count of sample i below z_j plus half the count equal to z_j.
-        The result is unstandardized. scipy.stats.anderson_ksamp reports the standardized T = (A2 - (k - 1)) / sigma_N, which can be negative. This method returns A2.
-        Range: [0, +inf). Best value: 0 (identical samples). Units: none.
-        Undefined (NaN with a warning) when: all pooled values are equal. Exact agreement returns 0.
-        The computing form follows scipy.stats.anderson_ksamp (BSD-3-Clause), midrank=True. The pre-0.2.0 formula had no published source.
+        Here N is the pooled count and n_i the size of sample i. The z_j are the distinct pooled values and l_j the count of pooled values equal to z_j. B_j is the count below z_j plus l_j / 2. M_ij is the count of sample i below z_j plus half the count equal to z_j.
+        Range: 0 and above. Best value: 0 (identical samples). Units: none.
+        Undefined (NaN with a MetricWarning) when: never for finite data. If all pooled values are equal, the predictions equal the observations, and the result is 0 with a MetricWarning.
+        Notes: The result is A2, which is unstandardized. scipy.stats.anderson_ksamp reports the standardized T = (A2 - (k - 1)) / sigma_N, which can be negative. The computing form follows scipy.stats.anderson_ksamp with midrank=True.
+        Example: obs [1, 2, 3, 4], pred [1, 2, 3, 10] gives 0.1532.
 
         References:
             Scholz and Stephens (1987). K-Sample Anderson-Darling Tests. Journal of the American Statistical Association 82:918-924, eq 6 and eq 7. https://doi.org/10.1080/01621459.1987.10478517
@@ -254,12 +252,13 @@ class _DistributionMetrics:
     def kullback_leibler_divergence(self) -> float:
         """Kullback-Leibler Divergence (KLD).
 
-        Information lost when the predictions stand in for the observations, after both series are turned into probability distributions.
+        Information lost when the predictions stand in for the observations, after both series are turned into probability distributions. P is the distribution of the observations and Q is the distribution of the predictions. The divergence is the sum of P * ln(P / Q). It is 0 only when the two are equal.
 
-        Formula: sum(p_obs * ln(p_obs / p_pred)), with p = |x| / sum(|x|) for each series.
-        Range: [0, +inf). Best value: 0. Units: none (natural logarithm).
-        It is not symmetric. Signs are discarded, with a warning when any value is negative. Nonzero constant series of any size return 0.
-        Undefined (NaN with a warning) when: either series sums to 0, or observation mass sits where prediction mass is 0 (the infinite value is returned as NaN). Exact all-zero agreement returns 0.
+        Formula: sum(P * ln(P / Q)), with P = |obs| / sum(|obs|) and Q = |pred| / sum(|pred|).
+        Range: 0 and above. Best value: 0. Units: none (natural logarithm, so nats).
+        Undefined (NaN with a MetricWarning) when: all observations are 0, all predictions are 0, or an observation is nonzero where the prediction is 0. If both series are all 0, the predictions equal the observations, and the result is 0 with a MetricWarning. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Notes: It is not symmetric. Signs are discarded, and a MetricWarning says so when any value is negative. When both series are constant and nonzero, the result is 0.
+        Example: obs [1, 3], pred [2, 2] gives 0.1308.
 
         References:
             Kullback and Leibler (1951). On information and sufficiency. Annals of Mathematical Statistics 22:79-86. https://doi.org/10.1214/aoms/1177729694
@@ -295,8 +294,10 @@ class _DistributionMetrics:
         Mean of the observations and mean of the predictions.
 
         Formula: (mean(obs), mean(pred))
-        Range: each value is any finite real number. Best value: equal components. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
+        Returns: a tuple of two numbers. The first is the mean of the observations. The second is the mean of the predictions.
+        Range: any finite real number for each element. Best value: none (descriptive statistic). Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Example: obs [1, 2, 6], pred [2, 2, 2] gives (3.0, 2.0).
 
         References:
             NIST/SEMATECH (2012). e-Handbook of Statistical Methods: Measures of Location (the sample mean). https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm
@@ -311,11 +312,13 @@ class _DistributionMetrics:
     def mediann(self) -> Tuple[float, float]:
         """Median Values (MEDIAN).
 
-        Median of the observations and median of the predictions.
+        Median of the observations and median of the predictions. The median is the middle value of the sorted series. For an even count it is the mean of the two middle values.
 
         Formula: (median(obs), median(pred))
-        Range: each value is any finite real number. Best value: equal components. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
+        Returns: a tuple of two numbers. The first is the median of the observations. The second is the median of the predictions.
+        Range: any finite real number for each element. Best value: none (descriptive statistic). Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Example: obs [1, 2, 6], pred [2, 2, 2] gives (2.0, 2.0).
 
         References:
             NIST/SEMATECH (2012). e-Handbook of Statistical Methods: Measures of Location (the median as a robust measure of location). https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm
@@ -329,14 +332,14 @@ class _DistributionMetrics:
     def gini_coefficient(self) -> float:
         """Gini Coefficient (Gini).
 
-        Ranking score. Sort the pairs by prediction, highest first, and measure how much of the total observation falls early in that order. This is the unnormalized form of Ben Hamner's implementation.
+        Ranking score. Sort the pairs by prediction, highest first, and measure how much of the total observation falls early in that order. It is the unnormalized form of Ben Hamner's implementation.
 
         Formula: (1 / N) * sum_k (L_k - k / N), where L_k is the cumulative share of the observations in the first k pairs of that order.
-        Range: data-dependent, not [0, 1]. For nonnegative observations it lies within +/- (N - 1) / (2N). Units: none.
-        Observations: meant for nonnegative values (losses, counts). Negative observations are accepted when they do not sum to 0. The shares L_k are then relative to a total that can be small or negative, they can leave [0, 1], and the +/- (N - 1) / (2N) bound does not hold.
-        Best value: the largest value reachable with the given observations, which is when the predictions rank the observations from highest to lowest.
-        Tied predictions are ordered by argsort, so the score can depend on input order. There is no perfect-forecast value.
-        Undefined (NaN with a warning) when: the observations sum to 0 (up to rounding) or the sum overflows.
+        Range: not 0 to 1. For nonnegative observations it lies between -(N - 1) / (2N) and +(N - 1) / (2N). Best value: none (no fixed ideal). A higher value means the predictions rank larger observations earlier. For a given set of observations, the highest value comes when the predictions rank the observations from highest to lowest. Units: none.
+        Needs: nonnegative observations, such as losses or counts, that do not sum to 0. Negative observations are accepted when the sum is not 0. The shares L_k are then relative to a total that can be small or negative. They can leave 0 to 1, and the bound above does not hold.
+        Undefined (NaN with a MetricWarning) when: the observations sum to 0 (up to rounding). Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Tied predictions are ordered by the sort, so the score can depend on the input order. pred [1, 1, 1] gives -0.1111 for obs [1, 2, 3] and 0.1111 for obs [3, 2, 1].
+        Example: obs [1, 2, 3], pred [1, 2, 3] gives 0.1111, and pred [3, 2, 1] gives -0.1111.
 
         References:
             Sen (1973). On Economic Inequality. Oxford University Press. https://doi.org/10.1093/0198281935.001.0001

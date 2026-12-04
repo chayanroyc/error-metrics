@@ -62,7 +62,10 @@ class ErrorMetrics(
         _SpatialMetrics,
         _EventMetrics,
 ):
-    """Class for calculating various error metrics between predictions and observations."""
+    """Class for calculating various error metrics between predictions and observations.
+
+    Every metric that has a best value returns that value when the predictions equal the observations. A MetricWarning says so when the formula alone would give something else, including NaN. IQR, STD, MEAN, MEDIAN and Gini have no best value, and this rule does not apply to them.
+    """
     
     def __init__(self, predictions: Union[np.ndarray, List[float]], 
                  observations: Union[np.ndarray, List[float]]):

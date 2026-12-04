@@ -18,9 +18,10 @@ class _BiasMetrics:
         Average signed difference between the predictions and the observations.
 
         Formula: mean(pred - obs), which equals mean(pred) - mean(obs).
-        Range: (-inf, +inf). Best value: 0. Units: same as data.
-        Sign: positive means predictions are higher than observations. Some fields subtract the other way (obs - pred), which flips the sign.
-        Undefined (NaN with a warning) when: no case. Inputs with no finite pair raise ValueError.
+        Range: any real number. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Notes: Positive means predictions are higher than observations. Some fields subtract the other way (obs - pred), which flips the sign.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.5.
 
         References:
             U.S. Environmental Protection Agency (2009). Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report. https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT
@@ -35,10 +36,11 @@ class _BiasMetrics:
         Total prediction error as a fraction of the total observations.
 
         Formula: (sum(pred) - sum(obs)) / sum(obs)
-        Range: [-1, +inf). The means must have the same sign, so sum(pred) / sum(obs) is at least 0. Best value: 0. Units: fraction.
-        Sign: positive means over-prediction. Loague and Green (1991) subtract the other way (obs - pred), so their sign is opposite.
-        Undefined (NaN with a warning) when: the observation mean is 0, or the prediction and observation means have different signs (Gustafson and Yu 2012).
-        Shares its engine with MBD (same formula; differs only in scale, 1 versus 100, and the different-sign rule).
+        Range: -1 and above, because the prediction and observation means must have the same sign. Best value: 0. Units: fraction.
+        Needs: an observation mean that is not 0, and prediction and observation means with the same sign.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0, or the prediction and observation means have different signs (Gustafson and Yu 2012). If the predictions equal the observations, the result is 0, also when every value is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Positive means over-prediction. Loague and Green (1991) subtract the other way (obs - pred), so their sign is opposite. MBD gives this value times 100 when the means have the same sign.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.08.
 
         References:
             Loague, K. and Green, R. E. (1991). Statistical and graphical methods for evaluating solute transport models: Overview and application. J. Contam. Hydrol. 7:51-73. https://doi.org/10.1016/0169-7722(91)90038-3
@@ -58,12 +60,12 @@ class _BiasMetrics:
 
         Average signed error as a fraction of each observation.
 
-        Formula: mean((pred - obs) / obs), skipping pairs where obs = 0.
-        Range: (-inf, +inf). Best value: 0. Units: fraction (multiply by 100 for percent).
-        Sign: positive means predictions are higher than observations.
-        Undefined (NaN with a warning) when: every observation is 0.
-        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
-        Shares its engine with MPE (same formula; differs only in scale, 1 versus 100).
+        Formula: mean((pred - obs) / obs), over the pairs where obs is not 0.
+        Range: any real number. Best value: 0. Units: fraction (multiply by 100 for percent).
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Positive means predictions are higher than observations when the observations are positive. MPE gives this value times 100.
+        Example: obs [0, 2, 4], pred [1, 2, 3] gives -0.125, and the pair with obs = 0 is skipped.
 
         References:
             U.S. EPA (2009). Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report. https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT
@@ -79,13 +81,14 @@ class _BiasMetrics:
     def fb(self) -> float:
         """Fractional Bias (FB).
 
-        Average of the per-point fractional difference, scaled to lie in [-2, 2] for nonnegative data.
+        Average of the per-point fractional difference, scaled to lie from -2 to 2 for values of 0 or more.
 
-        Formula: 2 * mean((pred - obs) / (pred + obs)), a mean over points. A (0, 0) pair is dropped from the mean.
-        Range: [-2, 2] for nonnegative inputs. Unbounded with negative inputs, which also give a warning. Best value: 0. Units: none.
-        Sign: positive means predictions are higher than observations.
-        Undefined (NaN with a warning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0).
-        Variant: Chang and Hanna (2004) eq 1 uses a ratio of means and obs - pred. This function follows Yu et al. (2006) Table I.
+        Formula: 2 * mean((pred - obs) / (pred + obs)), over the pairs that are not (0, 0).
+        Range: -2 to 2 for values of 0 or more. No bound with negative values, which also trigger a MetricWarning. Best value: 0. Units: none.
+        Needs: values of 0 or more.
+        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with a nonzero difference, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Positive means predictions are higher than observations. Chang and Hanna (2004) eq 1 uses a ratio of means and obs - pred. This function follows Yu et al. (2006) Table I.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.103.
 
         References:
             Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196. https://doi.org/10.1007/s00703-003-0070-7
@@ -97,12 +100,14 @@ class _BiasMetrics:
     def mean_fractional_bias(self) -> float:
         """Mean Fractional Bias (MFB).
 
-        Average of the per-point fractional difference for nonnegative data.
+        Average of the per-point fractional difference for values of 0 or more.
 
         Formula: mean(2 * (pred - obs) / (pred + obs)). A (0, 0) pair contributes 0 and stays in the count, unlike FB, which drops it.
-        Range: [-2, 2]. Best value: 0. Units: none.
-        Sign: positive means predictions are higher than observations.
-        Undefined (NaN with a warning) when: any value is negative.
+        Range: -2 to 2. Best value: 0. Units: none.
+        Needs: values of 0 or more.
+        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case.
+        Notes: Positive means predictions are higher than observations.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.103.
 
         References:
             Boylan and Russell (2006). PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models. https://doi.org/10.1016/j.atmosenv.2005.09.087
@@ -120,13 +125,15 @@ class _BiasMetrics:
     def mean_fractional_error(self) -> float:
         """Mean Fractional Error (MFE).
 
-        Average of the per-point absolute fractional difference for nonnegative data.
+        Average of the per-point absolute fractional difference for values of 0 or more.
 
         Formula: mean(2 * |pred - obs| / (pred + obs)). A (0, 0) pair contributes 0 and stays in the count, unlike FAE, which drops it.
-        Range: [0, 2]. Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: any value is negative.
-        Shares its engine with FAE (same formula; differs only in zero handling and negative values: MFE counts a (0, 0) pair as 0 and rejects negative values).
-        Other names: FE. NAE (removed in 0.2.0) was the same formula, apart from the (0, 0) rule.
+        Range: 0 to 2. Best value: 0. Units: none.
+        Needs: values of 0 or more.
+        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case.
+        Names: FE.
+        Notes: FAE uses the same formula, but it drops a (0, 0) pair and accepts negative values.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.273.
 
         References:
             Boylan and Russell (2006). PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models. https://doi.org/10.1016/j.atmosenv.2005.09.087
@@ -143,10 +150,12 @@ class _BiasMetrics:
 
         Typical multiplicative bias, as the geometric mean of the ratio of prediction to observation.
 
-        Formula: exp(mean(ln(pred / obs))), over pairs where both values are above 0.
-        Range: (0, +inf). Best value: 1. Units: none.
-        Sign: above 1 means over-prediction. Below 1 means under-prediction. Some air-dispersion sources reverse the ratio.
-        Undefined (NaN with a warning) when: no pair has both values above 0. Pairs with a value of 0 or less are skipped with a warning.
+        Formula: exp(mean(ln(pred / obs))), over the pairs where both values are above 0.
+        Range: above 0, with no upper limit. Best value: 1. Units: none.
+        Needs: pairs where both values are above 0. A pair with a value of 0 or less is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: no pair has both values above 0, or the ratio of a pair is too large to store. If the predictions equal the observations, the result is 1, also when no pair has both values above 0.
+        Notes: Above 1 means over-prediction. Below 1 means under-prediction. Some air-dispersion sources reverse the ratio.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.9.
 
         References:
             International Atomic Energy Agency (2014). Atmospheric Dispersion in Nuclear Power Plant Siting and Emergency Planning. https://www-pub.iaea.org/MTCD/Publications/PDF/TE-1738_web.pdf
@@ -174,14 +183,14 @@ class _BiasMetrics:
     def mean_bias_difference(self) -> float:
         """Mean Bias Difference (MBD).
 
-        Mean signed error as a percentage of the observation mean. Unqualified MBD in the literature is often in data units. This one is relative.
+        Mean signed error as a percent of the observation mean. Unqualified MBD in the literature is often in data units. This metric is relative.
 
         Formula: 100 * mean(pred - obs) / mean(obs)
-        Range: (-inf, +inf). Best value: 0. Units: percent of the observation mean.
-        Sign: positive means predictions are higher when the observation mean is positive. A negative observation mean reverses it. Some sources use obs - pred.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
-        Shares its engine with CRM (same formula; differs only in scale, 100 versus 1, and the different-sign rule: MBD has none).
-        Gueymard (2014) eq 1 prints no 1/N, which looks like a typo in the paper. This library uses the mean.
+        Range: any real number. Best value: 0. Units: percent of the observation mean.
+        Needs: an observation mean that is not 0.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Positive means predictions are higher when the observation mean is positive. A negative observation mean reverses the sign. Some sources use obs - pred. CRM gives this value divided by 100 when the means have the same sign. Gueymard (2014) eq 1 prints no 1/N. This library uses the mean.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -8.
 
         References:
             Riihelä and coauthors (2018). Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India. Remote Sensing 10:392. https://doi.org/10.3390/rs10030392
@@ -200,9 +209,11 @@ class _BiasMetrics:
         Ratio of the mean prediction to the mean observation.
 
         Formula: mean(pred) / mean(obs)
-        Range: (0, +inf). Best value: 1. Units: none.
-        Sign: above 1 means predictions are higher on average. Chang and Hanna (2004) eq 10 gives the ratio of means. The cited precipitation paper uses the reciprocal, obs / pred.
-        Undefined (NaN with a warning) when: either mean is 0 or negative.
+        Range: above 0, with no upper limit. Best value: 1. Units: none.
+        Needs: prediction and observation means above 0.
+        Undefined (NaN with a MetricWarning) when: either mean is 0 or negative. If the predictions equal the observations, the result is 1, also in those cases. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Above 1 means predictions are higher on average. Chang and Hanna (2004) eq 10 gives the ratio of means. The precipitation paper cited below uses the reciprocal, obs / pred.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.92.
 
         References:
             Bartuska and Beighley (2024). Assessing precipitation event characteristics throughout North Carolina derived from GPM IMERG data products. https://doi.org/10.3389/frwa.2024.1296586
@@ -227,13 +238,14 @@ class _BiasMetrics:
     def nmbf(self) -> float:
         """Normalized Mean Bias Factor (NMBF).
 
-        Bias factor made symmetric: an over-prediction by a factor of 2 and an under-prediction by a factor of 2 give values of equal size and opposite sign.
+        Bias factor made symmetric. An over-prediction by a factor of 2 and an under-prediction by a factor of 2 give values of equal size and opposite sign.
 
-        Formula: with M = mean(pred) and O = mean(obs), NMBF = |M| / |O| - 1 if |M| >= |O|, and 1 - |O| / |M| if |M| < |O| (Gustafson and Yu 2012, eq 4). For positive means this is Yu et al. (2006) eq 3.
-        Related metric: MBF = M / O. For positive means, NMBF = MBF - 1 when MBF >= 1, and 1 - 1 / MBF otherwise.
-        Range: (-inf, +inf). Best value: 0. Units: none.
-        Sign: positive means the mean prediction is larger in magnitude than the mean observation.
-        Undefined (NaN with a warning) when: either mean is 0, or the two means have different signs.
+        Formula: With M = mean(pred) and O = mean(obs), NMBF = |M| / |O| - 1 if |M| >= |O|, and 1 - |O| / |M| if |M| < |O| (Gustafson and Yu 2012, eq 4). For positive means this is Yu et al. (2006) eq 3. For positive means, NMBF = MBF - 1 when MBF >= 1, and 1 - 1 / MBF otherwise, with MBF = M / O.
+        Range: any real number. Best value: 0. Units: none.
+        Needs: prediction and observation means that are not 0 and have the same sign.
+        Undefined (NaN with a MetricWarning) when: either mean is 0 or the two means have different signs. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Positive means the mean prediction is larger in magnitude than the mean observation.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.087.
 
         References:
             Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34. https://doi.org/10.1002/asl.125

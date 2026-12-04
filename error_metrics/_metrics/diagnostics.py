@@ -22,13 +22,14 @@ class _DiagnosticMetrics:
     def a10_index(self) -> float:
         """A10 Index (A10).
 
-        Share of points whose observation-to-prediction ratio lies within 10 percent of 1.
+        Share of points whose observation-to-prediction ratio is within 10 percent of 1.
 
         Formula: (1 / N) * count(0.9 <= obs / pred <= 1.1)
-        A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss.
-        Range: [0, 1]. Best value: 1. Units: fraction.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Le et al. (2022) credit the index to Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
+        Range: 0 to 1. Best value: 1. Units: fraction.
+        Undefined (NaN with a MetricWarning) when: never for finite data.
+        Names: AIndex with tolerance 0.10.
+        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019).
+        Example: obs [10, 10, 10, 10], pred [10, 11, 12, 9] gives 0.5. The ratios are 1, 0.909, 0.833 and 1.111, and the first two are inside 0.9 to 1.1.
 
         References:
             Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
@@ -41,13 +42,14 @@ class _DiagnosticMetrics:
     def slope_of_best_fit_line(self) -> float:
         """Slope of Best-Fit Line (SBF).
 
-        Slope of the least-squares line that regresses predictions on observations (pred = a + b * obs). A value of 1 means the predictions change one for one with the observations.
+        Slope b of the least-squares line that regresses the predictions on the observations (pred = a + b * obs). A value of 1 means the predictions change one for one with the observations.
 
         Formula: sum((pred - mean(pred)) * (obs - mean(obs))) / sum((obs - mean(obs))^2)
-        Range: (-inf, +inf). Best value: 1. Units: none.
-        Undefined (NaN with a warning) when: the observations are constant.
-        Regressing observations on predictions gives a different slope. This function does not.
-        A slope of 1 shows that the predictions change one for one with the observations, not that they agree. The intercept a can be nonzero: pred = obs + 10 gives a slope of 1.
+        Range: any real number. Best value: 1. Units: none.
+        Needs: observations that are not all equal. A single point has no slope.
+        Undefined (NaN with a MetricWarning) when: all observations are equal. If the predictions equal the observations, the result is 1 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: Regressing the observations on the predictions gives a different slope, and this metric does not. A slope of 1 does not show agreement, because the intercept a can be nonzero. pred = obs + 10 gives a slope of 1.
+        Example: obs [1, 2, 3], pred [2, 4, 6] gives 2.0.
 
         References:
             NIST/SEMATECH (2012). Linear Least Squares Regression. https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm
@@ -61,13 +63,14 @@ class _DiagnosticMetrics:
     def uncertainty_95(self) -> float:
         """Uncertainty at 95% (U95).
 
-        Uncertainty score named for the 95 percent level, built from the SD and RMSD metrics with the normal-distribution factor 1.96.
+        Uncertainty score named for the 95 percent level. It combines the SD and RMSD metrics with the normal-distribution factor 1.96.
 
-        Formula: 1.96 * sqrt(SD^2 + RMSD^2), where SD and RMSD are the percent forms in this library.
-        Range: [0, +inf). Best value: 0. Units: percent of the observation mean.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding), which makes SD and RMSD undefined.
-        The components are signed relative values. Squaring removes the sign, so a negative observation mean still gives a nonnegative result.
-        RMSD^2 = SD^2 + MBD^2, so the spread is counted twice. For unbiased normal errors U95 is about 2.77 standard deviations and covers about 99.4 percent of them. It is a summary score for comparing models, not a 95 percent interval.
+        Formula: 1.96 * sqrt(SD^2 + RMSD^2), where SD = 100 * std(pred - obs) / mean(obs) and RMSD = 100 * sqrt(mean((pred - obs)^2)) / mean(obs).
+        Range: 0 and above. Best value: 0. Units: percent of the observation mean.
+        Needs: an observation mean that is not 0.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Notes: SD and RMSD are signed. Squaring removes the sign, so a negative observation mean still gives a nonnegative result. RMSD^2 = SD^2 + MBD^2, so the spread is counted twice. For unbiased normal errors, U95 is about 2.77 standard deviations of the errors, which covers about 99.4 percent of them. It is a summary score for comparing models, not a 95 percent interval.
+        Example: obs [10, 10], pred [11, 9] gives 27.72. SD and RMSD are both 10 percent.
 
         References:
             Haque and coauthors (2025). Machine learning models for mechanical properties prediction of basalt fiber-reinforced concrete incorporating graphical user interface. Scientific Reports 15:37029. https://doi.org/10.1038/s41598-025-20304-2
@@ -83,11 +86,12 @@ class _DiagnosticMetrics:
 
         Size of the mean error relative to the spread of the errors, scaled by the number of points. A large value means the bias is large compared with its scatter.
 
-        Formula: sqrt(N - 1) * |mean(pred - obs)| / std(pred - obs), with the population standard deviation. This equals sqrt((N - 1) * MBE^2 / (RMSE^2 - MBE^2)).
-        Range: [0, +inf). Best value: 0. Units: none.
-        Sign: none. The absolute value discards the direction of the bias.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding), there is one point, or every error is the same nonzero value.
-        It is a score, not a significance test. No p-value or critical value is computed, and the formula assumes nothing beyond the population standard deviation of the errors.
+        Formula: sqrt(N - 1) * |mean(pred - obs)| / std(pred - obs), with the population standard deviation (divisor N). This equals sqrt((N - 1) * MBE^2 / (RMSE^2 - MBE^2)).
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: an observation mean that is not 0, at least 2 points, and errors that are not all equal.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding), there is one point, or every error is the same nonzero value. If the predictions equal the observations, the result is 0 with a MetricWarning. Extreme values also give NaN: squares underflow below about 1e-162 and sums overflow near 1e308.
+        Notes: The absolute value discards the direction of the bias. It is a score, not a significance test. No p-value or critical value is computed.
+        Example: obs [10, 20, 30, 40], pred [11, 19, 32, 43] gives 1.464. The errors are 1, -1, 2 and 3.
 
         References:
             Jacovides and Kontoyiannis (1995). Statistical procedures for the evaluation of evapotranspiration computing models. https://doi.org/10.1016/0378-3774(95)01152-9
@@ -114,8 +118,10 @@ class _DiagnosticMetrics:
         Overlap between the observed and predicted amounts, as a percent of their union. Each value is treated as an area.
 
         Formula: 100 * sum(overlap) / sum(overlap + missed + false), with overlap = min(obs, pred), missed = obs - overlap and false = pred - overlap. This equals 100 * sum(min(obs, pred)) / sum(max(obs, pred)).
-        Range: [0, 100] for nonnegative data. Negative data can leave this range and give a warning. Best value: 100. Units: percent.
-        Undefined (NaN with a warning) when: the union is 0, which means all values are 0. Exact all-zero agreement returns 100.
+        Range: 0 to 100 for nonnegative data. Negative data can give values outside it, and a MetricWarning says so. Best value: 100. Units: percent.
+        Needs: nonnegative values.
+        Undefined (NaN with a MetricWarning) when: sum(max(obs, pred)) is 0. For nonnegative data this means all values are 0, where the predictions equal the observations and the result is 100 with a MetricWarning. Extreme values also give NaN: sums overflow near 1e308.
+        Example: obs [2, 4], pred [4, 2] gives 50.0 (overlap 4 over a union of 8).
 
         References:
             Warner and coauthors (2004). User-Oriented Two-Dimensional Measure of Effectiveness for the Evaluation of Transport and Dispersion Models. J. Appl. Meteorol. 43:58-73. https://doi.org/10.1175/1520-0450(2004)043<0058:UTMOEF>2.0.CO;2 (intersection-over-union Figure of Merit in Space).
@@ -137,13 +143,14 @@ class _DiagnosticMetrics:
     def prediction_of_change_in_direction(self) -> float:
         """Prediction of Change in Direction (PCD).
 
-        Share of steps where the prediction moves in the same direction as the observation. The data must be in time order.
+        Share of steps where the prediction moves in the same direction as the observation.
 
         Formula: (1 / (N - 1)) * count((pred_i - pred_(i-1)) * (obs_i - obs_(i-1)) > 0)
-        A step where either series is flat does not count as correct.
-        Range: [0, 1]. Best value: 1. Units: fraction.
-        Points with NaN or infinite values are removed first, which can make distant points neighbors. A warning reports the removal.
-        Undefined (NaN with a warning) when: fewer than 2 points remain. Exact agreement returns 1.
+        Range: 0 to 1. Best value: 1. Units: fraction.
+        Needs: values in time order. Points with NaN or infinite values are removed first, which can make distant points neighbors. A MetricWarning reports the removal.
+        Undefined (NaN with a MetricWarning) when: fewer than 2 points remain. If the predictions equal the observations, the result is 1 with a MetricWarning when the formula alone gives less.
+        Notes: A step where either series is flat does not count as correct.
+        Example: obs [1, 2, 3, 2], pred [1, 3, 2, 1] gives 0.6667. The first and last steps match and the middle step does not.
 
         References:
             Pesaran and Timmermann (1992). A Simple Nonparametric Test of Predictive Performance. J. Bus. Econ. Stat. 10:461-465. https://doi.org/10.1080/07350015.1992.10509922
@@ -187,17 +194,15 @@ class _DiagnosticMetrics:
     def a_index(self, tolerance: float = 0.20) -> float:
         """A-Index (AIndex).
 
-        Share of points whose observation-to-prediction ratio lies within 1 +/- tolerance.
+        Share of points whose observation-to-prediction ratio is within 1 +/- tolerance.
 
-        Formula: (1 / N) * count(1 - t <= obs / pred <= 1 + t)
-        A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss.
-        Range: [0, 1]. Best value: 1. Units: fraction.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Shares its engine with A10 and A20 (same formula; differs only in tolerance).
-        Le et al. (2022) credit the index to Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
-
-        Args:
-            tolerance: Finite real number with 0 < tolerance < 1 (default 0.20). Other values raise ValueError.
+        Formula: (1 / N) * count(1 - tolerance <= obs / pred <= 1 + tolerance)
+        Range: 0 to 1. Best value: 1. Units: fraction.
+        Arguments: tolerance, a finite real number with 0 < tolerance < 1 (default 0.20). Any other value raises ValueError.
+        Undefined (NaN with a MetricWarning) when: never for finite data.
+        Names: A10 is AIndex with tolerance 0.10. A20 is AIndex with tolerance 0.20.
+        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019).
+        Example: obs [10, 10, 10, 10], pred [10, 11, 12, 9] gives 1.0, and 0.5 with tolerance=0.1.
 
         References:
             Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
@@ -209,14 +214,14 @@ class _DiagnosticMetrics:
     def a20_index(self) -> float:
         """A20 Index (A20).
 
-        Share of points whose observation-to-prediction ratio lies within 20 percent of 1. It is AIndex with tolerance 0.20.
+        Share of points whose observation-to-prediction ratio is within 20 percent of 1.
 
         Formula: (1 / N) * count(0.8 <= obs / pred <= 1.2)
-        A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss.
-        Range: [0, 1]. Best value: 1. Units: fraction.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Shares its engine with A10 and AIndex (same formula; differs only in tolerance).
-        Le et al. (2022) credit the index to Apostolopoulou et al. (2019, 2020) and Asteris and Mokos (2019).
+        Range: 0 to 1. Best value: 1. Units: fraction.
+        Undefined (NaN with a MetricWarning) when: never for finite data.
+        Names: AIndex with tolerance 0.20.
+        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019).
+        Example: obs [10, 10, 10, 10], pred [10, 11, 13, 8] gives 0.5. The ratios are 1, 0.909, 0.769 and 1.25, and the first two are inside 0.8 to 1.2.
 
         References:
             Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. https://doi.org/10.1016/j.mtcomm.2026.115277
@@ -234,20 +239,16 @@ class _DiagnosticMetrics:
                     prominence: Optional[float] = None) -> Tuple[float, float, int]:
         """Peak Timing Error (PeakTiming).
 
-        Finds the peaks of the observations, then measures how many time steps the highest prediction near each peak is away from it. The data must be in time order. The score exists only at observed peaks, so it says nothing about timing elsewhere in the series.
+        For each peak of the observations, the number of time steps between that peak and the highest prediction near it. The score exists only at observed peaks, so it says nothing about timing elsewhere in the series.
 
-        Formula: peaks are the observed peaks from scipy.signal.find_peaks(obs, distance=distance, prominence=prominence), with prominence = std(obs) (population standard deviation) when it is None. Peaks closer than window steps to either end are dropped. For each remaining peak at index i, the predicted peak is index i when pred[i] is larger than both of its neighbours, and otherwise the index of the highest prediction in pred[i - window : i + window + 1] (the first one when values tie). The offset is the predicted peak index minus i.
-        Returns: the tuple (mean |offset|, mean offset, number of peaks used). A positive mean offset means the predictions are late. The signed mean is added by this library; Kratzert et al. report only the mean absolute offset. An offset cannot exceed window in size, so a prediction peak outside the window is counted at the window edge.
-        Defaults: window 3 and distance 100 come from daily streamflow (a window of 3 days, peaks at least 100 days apart). Adapt them to the time step of the data. Units: time steps.
-        NeuralHydrology (BSD-3-Clause), neuralhydrology/evaluation/metrics.py, function mean_peak_timing, is the reference implementation. This method follows its rule for the predicted peak. The paper text takes the highest prediction in the window, which differs only when the predictions have a local maximum at the observed peak and a higher value elsewhere in the window. This method does not copy the date-based gap check of NeuralHydrology.
-        Range: mean |offset| in [0, window], mean offset in [-window, window], count an integer >= 1 when defined (0 when undefined). Best value: (0, 0), with the count of peaks used as third entry. Units: time steps.
-        Points with NaN or infinite values are removed first, which can make distant points neighbors. A warning reports the removal.
-        Undefined (NaN with a warning, count 0) when: no observed peak passes the filters, for example the series is shorter than 2 * window + 1 points, the observations are constant, or the peaks are too close to the ends. Exact agreement returns (0, 0, number of peaks).
-
-        Args:
-            window: Half width in time steps of the search window, an integer >= 1 (default 3). NumPy integers are accepted. Other values raise ValueError.
-            distance: Smallest distance in time steps between two kept observed peaks, an integer >= 1 (default 100). NumPy integers are accepted. Other values raise ValueError.
-            prominence: Smallest prominence of an observed peak, a finite number >= 0, or None (default) for the standard deviation of the observations. Other values raise ValueError.
+        Formula: the observed peaks are scipy.signal.find_peaks(obs, distance=distance, prominence=prominence), with prominence = std(obs) (population form) when it is None. Peaks with fewer than window points before or after them are dropped. For each remaining peak at index i, the predicted peak is index i when pred[i] is larger than both of its neighbours. Otherwise it is the index of the highest prediction in pred[i - window : i + window + 1], the first one when values tie. The offset is the predicted peak index minus i.
+        Returns: the tuple (mean |offset|, mean offset, number of peaks used). A positive mean offset means the predicted peaks come later than the observed peaks.
+        Range: mean |offset| from 0 to window, mean offset from -window to window, and the count is an integer of 1 or more when the result is defined (0 when it is not). Best value: (0, 0). Units: time steps.
+        Arguments: window, the half width of the search window in time steps, an integer of 1 or more (default 3). distance, the smallest distance in time steps between two kept observed peaks, an integer of 1 or more (default 100). prominence, the smallest prominence of an observed peak, a finite number of 0 or more, or None (default) for the standard deviation of the observations. NumPy integers are accepted. Any other value raises ValueError.
+        Needs: values in time order, at least 2 * window + 1 points, and window and distance set for the time step of the data. Points with NaN or infinite values are removed first, which can make distant points neighbors. A MetricWarning reports the removal.
+        Undefined (NaN with a MetricWarning, count 0) when: no observed peak passes the filters. That happens when the series has fewer than 2 * window + 1 points, the observations are constant, or no peak meets the distance, prominence and end rules. If the predictions equal the observations, the result is (0, 0, number of peaks), or (0, 0, 0) when no peak is found. With prominence=None, extreme values also give NaN: squares overflow beyond about 1e154.
+        Notes: Only predictions inside the window are searched, so no offset is larger than window. The offset comes from the highest prediction inside the window, even when a higher prediction lies outside it. If the predictions inside the window only rise or only fall, that value sits at the window edge and the offset is +window or -window. If all predictions inside the window are equal, the first point wins and the offset is -window, whichever side the predicted peak is on. For example obs [0, 5, 0, 0, 0, 0, 0, 0, 0, 0] and pred [0, 0, 0, 0, 0, 0, 9, 0, 0, 0] with window=1 and distance=1 give (1.0, -1.0, 1), a late peak that reads as early. The mean |offset| matches NeuralHydrology, but the signed mean is unreliable when predicted peaks lie outside the window. When pred[i] is a local maximum and a higher value lies elsewhere in the window, the offset is 0. NeuralHydrology uses the same rule, and the paper text takes the highest value in the window instead. The defaults window=3 and distance=100 come from daily streamflow (Kratzert et al. 2021, Appendix B). The paper and NeuralHydrology report only the mean absolute offset, and this library adds the signed mean. NeuralHydrology skips peaks next to date gaps. This library has no dates and does not skip them, and a MetricWarning reports removed points instead.
+        Example: obs [0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0], pred [0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0], distance=1 gives (1.0, 1.0, 1). The predicted peak is one step late.
 
         References:
             Kratzert, Klotz, Hochreiter and Nearing (2021). A note on leveraging synergy in multiple meteorological data sets with deep learning for rainfall-runoff modeling. Hydrology and Earth System Sciences 25:2685-2703, Appendix B. https://doi.org/10.5194/hess-25-2685-2021

@@ -24,8 +24,10 @@ class _RelativeMetrics:
         Mean squared error divided by the product of the prediction mean and the observation mean. This is the air-quality form. Other fields normalize by variance, energy, or range.
 
         Formula: mean((pred - obs)^2) / (mean(pred) * mean(obs))
-        Range: [0, +inf) when the two means have the same sign. Negative when the signs differ, with a warning. Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: the prediction mean or the observation mean is 0.
+        Range: 0 and above when the two means have the same sign. Negative when the signs differ, and a MetricWarning says so. Best value: 0. Units: none.
+        Needs: prediction and observation means that are not 0.
+        Undefined (NaN with a MetricWarning) when: the prediction mean or the observation mean is 0. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.0835.
 
         References:
             Poli, A. A. and Cirillo, M. C. (1993). On the use of the normalized mean square error in evaluating dispersion model performance. https://doi.org/10.1016/0960-1686(93)90410-Z
@@ -45,11 +47,12 @@ class _RelativeMetrics:
 
         Average absolute error as a fraction of the observation.
 
-        Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
-        Range: [0, +inf). Best value: 0. Units: fraction.
-        Undefined (NaN with a warning) when: every observation is 0.
-        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
-        Shares its engine with MAPE and MNAE (same formula; differs from MAPE only in scale, 1 versus 100, and from MNAE only in name).
+        Formula: mean(|pred - obs| / |obs|), over the pairs where obs is not 0.
+        Range: 0 and above. Best value: 0. Units: fraction.
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: MAPE is 100 times this value. MNAE gives the same value.
+        Example: obs [0, 2, 4], pred [1, 2, 3] gives 0.125, and the pair with obs = 0 is skipped.
 
         References:
             scikit-learn maintainers (undated). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html
@@ -63,13 +66,13 @@ class _RelativeMetrics:
 
         Mean absolute error divided by the mean absolute change of the observations over a lag of m steps.
 
-        Formula: mean(|obs_t - pred_t|) / mean(|obs_t - obs_{t-m}|), where the scale averages over t = m+1..N of the evaluation series itself, not a training series.
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: N <= m, or every observation equals the observation m steps before.
-        Pairs with NaN or infinity are dropped with a warning. Inner gaps make the time steps uneven.
-
-        Args:
-            m: Seasonal lag, an integer >= 1 (default 1 for non-seasonal data). Other values raise ValueError.
+        Formula: mean(|obs_t - pred_t|) / mean(|obs_t - obs_(t-m)|), where the scale averages over t = m+1..N of the evaluated series itself, not a training series.
+        Range: 0 and above. Best value: 0. Units: none.
+        Arguments: m, the lag in steps, an integer 1 or more (default 1). Use the season length for seasonal data. Other values raise ValueError.
+        Needs: values in time order and evenly spaced.
+        Undefined (NaN with a MetricWarning) when: N <= m, or every observation equals the observation m steps before. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Pairs with a NaN or infinite value are removed first, and a MetricWarning says so. Inner gaps make the time steps uneven.
+        Example: obs [1, 3, 3, 5], pred [1, 2, 3, 4] with the default m = 1 gives 0.375.
 
         References:
             Hyndman and Koehler (2006). Another look at measures of forecast accuracy. Int. J. Forecast. 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001
@@ -106,8 +109,9 @@ class _RelativeMetrics:
         Average of the arctangent of the absolute percentage error. The arctangent keeps each term finite when an observation is 0 or small.
 
         Formula: mean(arctan(|pred - obs| / |obs|)). A pair with obs = 0 and pred != 0 contributes pi / 2. A (0, 0) pair contributes 0.
-        Range: [0, pi / 2]. Best value: 0. Units: radians.
-        Undefined (NaN with a warning) when: no case for finite data.
+        Range: 0 to pi / 2 (about 1.571). Best value: 0. Units: radians.
+        Undefined (NaN with a MetricWarning) when: never for finite data.
+        Example: obs [0, 2, 4], pred [1, 2, 3] gives 0.605, where the pair with obs = 0 contributes pi / 2.
 
         References:
             Kim and Kim (2016). A new metric of absolute percentage error for intermittent demand forecasts. https://doi.org/10.1016/j.ijforecast.2015.12.003
@@ -153,13 +157,12 @@ class _RelativeMetrics:
 
         Average absolute error divided by each observation.
 
-        Formula: mean(|pred - obs| / |obs|), skipping pairs where obs = 0.
-        Range: [0, +inf). Best value: 0. Units: fraction.
-        Undefined (NaN with a warning) when: every observation is 0.
-        Pairs with obs = 0 are skipped with a warning, unless every observation is 0.
-        Shares its engine with RE (same value) and MAPE (100 times it).
-        Not the same as MAGE, which is mean(|pred - obs|) in data units.
-        Variant: before 0.2.0 this library divided by the signed observation, so a negative observation gave a negative term. Yu et al. (2006) Table I give that form for positive concentrations, where the two agree.
+        Formula: mean(|pred - obs| / |obs|), over the pairs where obs is not 0.
+        Range: 0 and above. Best value: 0. Units: fraction.
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: RE gives the same value, and MAPE is 100 times it. MAGE is a different metric, mean(|pred - obs|) in data units. Yu et al. (2006) Table I divide by the signed observation, which agrees with this formula for positive observations. This library divides by |obs|, so a negative observation does not give a negative term.
+        Example: obs [0, 2, 4], pred [1, 2, 3] gives 0.125, and the pair with obs = 0 is skipped.
 
         References:
             scikit-learn maintainers (2026). mean_absolute_percentage_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_absolute_percentage_error.html (nearby comparison only.)
@@ -179,11 +182,13 @@ class _RelativeMetrics:
 
         Average of the per-point absolute fractional difference.
 
-        Formula: 2 * mean(|pred - obs| / (pred + obs)). A (0, 0) pair is dropped from the mean.
-        Range: [0, 2] for nonnegative inputs. Negative inputs can give negative terms and a warning. Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0).
-        Shares its engine with MFE (same formula; differs only in zero handling and negative values: FAE skips a (0, 0) pair and accepts negative values).
-        Other names: FE, fractional gross error. NAE (removed in 0.2.0) was the same formula.
+        Formula: 2 * mean(|pred - obs| / (pred + obs)), over the pairs that are not (0, 0).
+        Range: 0 to 2 for values of 0 or more. With negative values the result can be negative, and a MetricWarning says so. Best value: 0. Units: none.
+        Needs: values of 0 or more.
+        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Names: FE, fractional gross error.
+        Notes: MFE uses the same formula, but it counts a (0, 0) pair as 0 and rejects negative values.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.273.
 
         References:
             Boylan and Russell (2006). PM and light extinction model performance metrics, goals, and criteria for three-dimensional air quality models. https://doi.org/10.1016/j.atmosenv.2005.09.087
@@ -200,10 +205,12 @@ class _RelativeMetrics:
 
         Share of points whose observation-to-prediction ratio lies between 0.5 and 2.
 
-        Formula: FAC2 = (1 / N) * count(0.5 <= obs / pred <= 2)
-        Chang and Hanna (2004) eq 6 use pred / obs in [0.5, 2]. That band is closed under inversion, so obs / pred gives the same count. A (0, 0) pair is a hit. A zero on one side only is a miss. A negative ratio is a miss. Negative values give a warning.
-        Range: [0, 1]. Best value: 1. Units: fraction. Before 0.2.0 the value was multiplied by 100 and a (0, 0) pair was a miss.
-        Undefined (NaN with a warning) when: no case for finite data.
+        Formula: (1 / N) * count(0.5 <= obs / pred <= 2)
+        Range: 0 to 1. Best value: 1. Units: fraction.
+        Needs: values of 0 or more. A negative value triggers a MetricWarning.
+        Undefined (NaN with a MetricWarning) when: never for finite data.
+        Notes: A (0, 0) pair is a hit. A pair with a zero on one side only is a miss. A pair with a negative ratio is a miss. Chang and Hanna (2004) eq 6 use pred / obs from 0.5 to 2. That band is closed under inversion, so obs / pred gives the same count.
+        Example: obs [1, 2, 4], pred [3, 1, 2] gives 0.667.
 
         References:
             Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196. https://doi.org/10.1007/s00703-003-0070-7
@@ -218,9 +225,11 @@ class _RelativeMetrics:
         Total absolute error divided by the total absolute error of always predicting the observation mean. A value of 1 means no better than the observation mean.
 
         Formula: sum(|pred - obs|) / sum(|obs - mean(obs)|)
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: the observations are constant.
-        Equals 1 - LCE.
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: observations that are not all equal.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: RAE equals 1 - LCE.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.545.
 
         References:
             mlr3measures maintainers (2026). Relative Absolute Error. https://mlr3measures.mlr-org.com/reference/rae.html
@@ -237,11 +246,11 @@ class _RelativeMetrics:
         Distance from a perfect match in relative mean, relative spread and correlation.
 
         Formula: sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), with r the Pearson correlation and std the population standard deviation.
-        Equals 1 - KGE.
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. Exact agreement returns 0.
-        Solar Forecast Arbiter sets the mean term to 0 when both means are 0. Here that case is NaN, because 0 / 0 is undefined.
-        Shares its engine with KGE (same formula; differs: RED is the distance, KGE is 1 minus it).
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: at least 2 points, predictions and observations that are not constant, and an observation mean that is not 0.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: RED equals 1 - KGE. Solar Forecast Arbiter sets the mean term to 0 when both means are 0. This library gives NaN in that case, because 0 / 0 is undefined.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.22.
 
         References:
             Wu, Liu and Betts (2012). Observationally based evaluation of NWP reanalyses in modeling cloud properties over the Southern Great Plains. J. Geophys. Res. Atmos. 117, D12202. https://doi.org/10.1029/2011JD016971
@@ -261,11 +270,12 @@ class _RelativeMetrics:
 
         Average signed error as a percent of the observation. It shows whether predictions run high or low.
 
-        Formula: 100 * mean((pred - obs) / obs), over the pairs with obs != 0.
-        Range: (-inf, +inf). Best value: 0. Units: percent.
-        Sign: positive means predictions are higher than observations. Hyndman and Koehler (2006) take actual minus forecast, so their sign is opposite. permetrics also uses obs - pred.
-        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped with a warning, unless every observation is 0.
-        Shares its engine with MNB (same formula; differs only in scale, 100 versus 1).
+        Formula: 100 * mean((pred - obs) / obs), over the pairs where obs is not 0.
+        Range: any real number. Best value: 0. Units: percent.
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Positive means predictions are higher than observations when the observations are positive. Hyndman and Koehler (2006) take actual minus forecast, so their sign is opposite. permetrics also uses obs - pred. MNB gives this value divided by 100.
+        Example: obs [0, 2, 4], pred [1, 2, 3] gives -12.5, and the pair with obs = 0 is skipped.
 
         References:
             Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001
@@ -281,13 +291,14 @@ class _RelativeMetrics:
     def mean_absolute_percentage_error(self) -> float:
         """Mean Absolute Percentage Error (MAPE).
 
-        Average size of the error as a percent of the observation.
+        Average size of the error as a percent of the observed value.
 
-        Formula: 100 * mean(|pred - obs| / |obs|), over the pairs with obs != 0.
-        Range: [0, +inf). Best value: 0. Units: percent.
-        It is asymmetric: an overestimate has no upper limit, an underestimate stops at 100 percent for nonnegative predictions.
-        Undefined (NaN with a warning) when: every observation is 0. Exact all-zero agreement returns 0. Pairs with obs = 0 are dropped with a warning, unless every observation is 0.
-        Shares its engine with RE and MNAE (same formula; differs only in scale, 100 versus 1).
+        Formula: 100 * mean(|pred - obs| / |obs|), over the pairs where obs is not 0.
+        Range: 0 and above. Best value: 0. Units: percent.
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Over-prediction has no upper limit. Under-prediction of positive values stops at 100 percent. RE and MNAE give the same value divided by 100.
+        Example: obs [0, 2, 4], pred [1, 2, 3] gives 12.5, and the pair with obs = 0 is skipped.
 
         References:
             Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001
@@ -305,8 +316,9 @@ class _RelativeMetrics:
         Average size of the error as a percent of the mean magnitude of the observation and the prediction.
 
         Formula: 100 * mean(|pred - obs| / ((|obs| + |pred|) / 2)), over the pairs where obs and pred are not both 0.
-        Range: [0, 200]. Best value: 0. Units: percent.
-        Undefined (NaN with a warning) when: every pair is (0, 0). Exact all-zero agreement returns 0.
+        Range: 0 to 200. Best value: 0. Units: percent.
+        Undefined (NaN with a MetricWarning) when: every pair is (0, 0), but the predictions then equal the observations, so the result is 0 with a MetricWarning. Extreme values also give NaN: sums overflow near 1e308.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 27.3.
 
         References:
             Makridakis and Hibon (2000). The M3-Competition: results, conclusions and implications. International Journal of Forecasting 16:451-476. https://doi.org/10.1016/S0169-2070(00)00057-1
@@ -323,14 +335,14 @@ class _RelativeMetrics:
     def theils_u2(self) -> float:
         """Theil's Inequality Coefficient (U2).
 
-        Forecast error divided by the error of a no-change forecast, which predicts each point as the previous observation. The data must be in time order and evenly spaced.
+        Forecast error divided by the error of a no-change forecast, which predicts each point as the previous observation.
 
-        Formula: sqrt(sum((pred_t - obs_t)^2)) / sqrt(sum((obs_t - obs_(t-1))^2)), for t = 2 to N.
-        This is Theil's ratio on predicted and observed changes. The predicted change is pred_t - obs_(t-1), the observed change is obs_t - obs_(t-1), and their difference is pred_t - obs_t. The first point has no previous observation, so it is not used.
-        Range: [0, +inf). Best value: 0. A forecast that repeats the previous observation scores 1. Below 1 beats that forecast. Above 1 is worse. Units: none.
-        Points with NaN or infinite values are removed first, which can make distant points neighbors. A warning reports the removal.
-        Undefined (NaN with a warning) when: fewer than 2 points remain, every observed change is 0, or a difference overflows. Exact agreement returns 0.
-        Variants: Kyriakidis et al. (2015, eq. 3) apply the same ratio to raw values, which was the formula here before 0.2.0. A no-change forecast does not score 1 there. Obs 10, 11, 12 with pred 10, 10, 11 gives 0.074 there and 1 here. The R forecast package divides each change by the previous observation. A no-change forecast also scores 1 there, but other values differ.
+        Formula: sqrt(sum((pred_t - obs_t)^2)) / sqrt(sum((obs_t - obs_(t-1))^2)), for t = 2 to N. This is Theil's ratio on predicted and observed changes. The predicted change is pred_t - obs_(t-1), the observed change is obs_t - obs_(t-1), and their difference is pred_t - obs_t. The first point has no previous observation, so it is not used.
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: values in time order and evenly spaced.
+        Undefined (NaN with a MetricWarning) when: fewer than 2 points remain or every observed change is 0. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: A forecast that repeats the previous observation scores 1. Below 1 beats that forecast. Above 1 is worse. Points with a NaN or infinite value are removed first, which can make distant points neighbors, and a MetricWarning reports the removal. Kyriakidis et al. (2015, eq. 3) apply the same ratio to raw values, so a no-change forecast does not score 1 there. Obs 10, 11, 12 with pred 10, 10, 11 gives 0.074 there and 1 here.
+        Example: obs [10, 11, 12], pred [10, 10, 11] gives 1, a no-change forecast.
 
         References:
             Theil (1966). Applied Economic Forecasting. https://archive.org/details/appliedeconomicf0000thei
@@ -377,8 +389,10 @@ class _RelativeMetrics:
         RMSE divided by the inter-quartile range (IQR) of the observations.
 
         Formula: RMSE / (Q75(obs) - Q25(obs)), with linearly interpolated percentiles.
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: the IQR of the observations is 0. Exact agreement returns 0.
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: observations whose IQR is not 0.
+        Undefined (NaN with a MetricWarning) when: the IQR of the observations is 0, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.365.
 
         References:
             No paper read here defines iqRMSE.
@@ -406,12 +420,12 @@ class _RelativeMetrics:
         The p-norm average of the absolute errors, divided by the absolute mean of the observations. With p = 1 it is MAE / |mean(obs)|.
 
         Formula: mean(|pred - obs|^p)^(1 / p) / |mean(obs)|
-        Range: [0, +inf). Best value: 0. Units: fraction.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding). Exact agreement returns 0.
-        Wu et al. (2026) eq 4 define it this way.
-
-        Args:
-            p: Order of the norm, a finite number above 0 (default 1.0). Other values raise ValueError.
+        Range: 0 and above. Best value: 0. Units: fraction.
+        Arguments: p, the order of the norm, a finite number above 0 (default 1.0). Other values raise ValueError.
+        Needs: an observation mean that is not 0.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Wu et al. (2026) eq 4 define it this way.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] with the default p = 1 gives 0.24.
 
         References:
             Wu, Wei, Lu, Wei, Li, Zhang, Yuan, Liu and Dai (2026). Introducing the Model Fidelity Metric (MFM) for robust and diagnostic land surface model evaluation. Hydrology and Earth System Sciences 30:2651-2666, eq 4. https://doi.org/10.5194/hess-30-2651-2026

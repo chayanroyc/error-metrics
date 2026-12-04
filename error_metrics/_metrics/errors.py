@@ -16,9 +16,10 @@ class _ErrorMetrics:
         Average size of the difference between predictions and observations, ignoring direction.
 
         Formula: mean(|pred - obs|)
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Shares its engine with MAGE and CRPS (same formula; differs only in name).
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Notes: MAGE and CRPS use the same formula and give the same value.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.5.
 
         References:
             scikit-learn maintainers (undated). Metrics and scoring: Mean absolute error. https://scikit-learn.org/stable/modules/model_evaluation.html#mean-absolute-error
@@ -33,8 +34,9 @@ class _ErrorMetrics:
         Middle value of the absolute differences. A few large errors move it less than they move MAE.
 
         Formula: median(|pred - obs|). For an even number of points, the median is the mean of the two middle values.
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.
 
         References:
             scikit-learn maintainers (undated). median_absolute_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.median_absolute_error.html
@@ -49,8 +51,9 @@ class _ErrorMetrics:
         Square root of the average squared difference. Large errors count more than in MAE.
 
         Formula: sqrt(mean((pred - obs)^2))
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: a residual is too large to square without overflow.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.73.
 
         References:
             scikit-learn maintainers (undated). root_mean_squared_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.root_mean_squared_error.html
@@ -65,8 +68,9 @@ class _ErrorMetrics:
         Largest absolute difference between a prediction and its observation.
 
         Formula: max(|pred - obs|)
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 3.
 
         References:
             scikit-learn maintainers (undated). max_error. https://scikit-learn.org/stable/modules/generated/sklearn.metrics.max_error.html
@@ -84,11 +88,11 @@ class _ErrorMetrics:
 
         Average absolute difference, in data units.
 
-        Formula: mean(|pred - obs|). It has the same value as MAE.
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Shares its engine with MAE (same formula; differs only in name).
-        Normalized gross-error metrics divide by the observation. See MNAE.
+        Formula: mean(|pred - obs|)
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Notes: MAE and CRPS use the same formula and give the same value. MNAE divides each error by the observation instead.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.5.
 
         References:
             Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, Table I. https://doi.org/10.1002/asl.125
@@ -104,12 +108,14 @@ class _ErrorMetrics:
     def root_mean_square_difference(self) -> float:
         """Root Mean Square Difference (RMSD).
 
-        Root mean square error as a percentage of the observation mean. The literature often reports RMSD in data units. This one is relative.
+        Root mean squared error as a percent of the observation mean. Some papers report RMSD in data units. This metric is relative.
 
         Formula: 100 * sqrt(mean((pred - obs)^2)) / mean(obs)
-        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative, with a warning. Best value: 0. Units: percent of the observation mean.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
-        The denominator is the signed mean, not its absolute value.
+        Range: 0 and above when the observation mean is positive. Negative when the observation mean is negative, and a MetricWarning says so. Best value: 0. Units: percent of the observation mean.
+        Needs: an observation mean that is not 0.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Notes: The denominator is the signed mean, not its absolute value.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 27.7.
 
         References:
             Riihelä and coauthors (2018). Validation of the SARAH-E Satellite-Based Surface Solar Radiation Estimates over India. Remote Sensing 10:392. https://doi.org/10.3390/rs10030392
@@ -125,14 +131,14 @@ class _ErrorMetrics:
     def mean_absolute_difference(self) -> float:
         """Mean Absolute Difference (MAD).
 
-        Mean absolute error as a percentage of the observation mean. The literature often reports MAD in data units. This one is relative.
+        Mean absolute error as a percent of the observation mean. Some papers report MAD in data units. This metric is relative.
 
         Formula: 100 * mean(|pred - obs|) / mean(obs)
-        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative, with a warning. Best value: 0. Units: percent of the observation mean.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
-        The denominator is the signed mean, not its absolute value.
-        Other names: MAD also abbreviates median absolute deviation, which this is not.
-        Gueymard (2014) eq 3 prints no 1/N, which looks like a typo in the paper. This library uses the mean.
+        Range: 0 and above when the observation mean is positive. Negative when the observation mean is negative, and a MetricWarning says so. Best value: 0. Units: percent of the observation mean.
+        Needs: an observation mean that is not 0.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: The denominator is the signed mean, not its absolute value. MAD also abbreviates median absolute deviation, which this metric is not. Gueymard (2014) eq 3 prints no 1/N. This library uses the mean.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 24.
 
         References:
             NIST/SEMATECH (2012). Motivation: How do we Construct a Goodness-of-fit Metric for a Model? https://www.itl.nist.gov/div898/handbook/pri/section5/pri5992.htm
@@ -148,12 +154,14 @@ class _ErrorMetrics:
     def standard_deviation_of_residual(self) -> float:
         """Standard Deviation of Residual (SD).
 
-        Spread of the errors (pred - obs) around their own mean, as a percentage of the observation mean. A constant offset in the predictions does not change it.
+        Spread of the errors (pred - obs) around their own mean, as a percent of the observation mean. A constant offset in the predictions does not change it.
 
         Formula: 100 * std(pred - obs) / mean(obs), with the population standard deviation (divisor N).
-        Range: [0, +inf) when the observation mean is positive. Negative when the observation mean is negative and the residuals vary, with a warning. Best value: 0. Units: percent of the observation mean.
-        Undefined (NaN with a warning) when: the observation mean is 0 (up to rounding).
-        The regression residual SD in the NIST handbook divides by the degrees of freedom. This one does not.
+        Range: 0 and above when the observation mean is positive. Negative when the observation mean is negative and the errors vary, and a MetricWarning says so. Best value: 0. Units: percent of the observation mean.
+        Needs: an observation mean that is not 0.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Notes: The regression residual standard deviation in the NIST handbook divides by the degrees of freedom. This metric divides by N.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 26.5.
 
         References:
             NumPy maintainers (2026). numpy.std. https://numpy.org/doc/stable/reference/generated/numpy.std.html
@@ -169,12 +177,11 @@ class _ErrorMetrics:
         Typical size of an error after correcting for the number of fitted predictors.
 
         Formula: sqrt(sum((pred - obs)^2) / (N - p - 1))
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: N - p - 1 <= 0.
-        The predictions should come from the fitted model with p predictors, so that the degrees of freedom are right.
-
-        Args:
-            p: Number of predictors, an integer >= 0 (default 1). The intercept is not counted in p, because the formula already subtracts 1 for it. Other values raise ValueError.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Arguments: p, the number of predictors in the fitted model, an integer 0 or more (default 1). The intercept is not counted, because the formula already subtracts 1 for it. Other values raise ValueError.
+        Needs: predictions from a fitted model with p predictors, and more than p + 1 points.
+        Undefined (NaN with a MetricWarning) when: N - p - 1 is 0 or less. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] with the default p = 1 gives 2.45.
 
         References:
             NIST/SEMATECH (2012). Residual standard deviation. https://www.itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm
@@ -202,12 +209,13 @@ class _ErrorMetrics:
     def continuous_ranked_probability_score(self) -> float:
         """Continuous Ranked Probability Score (CRPS).
 
-        Score for a probabilistic forecast. For a single-valued forecast it reduces to the mean absolute error, and this library computes only that case.
+        Score for a probabilistic forecast. This library computes only the single-valued case, where the score equals the mean absolute error.
 
         Formula: mean(|pred - obs|)
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Shares its engine with MAE and MAGE (same formula; differs only in name).
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Notes: MAE and MAGE use the same formula and give the same value.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.5.
 
         References:
             Gneiting and Raftery (2007). Strictly proper scoring rules, prediction, and estimation. Journal of the American Statistical Association 102:359-378. https://doi.org/10.1198/016214506000001437
@@ -224,10 +232,10 @@ class _ErrorMetrics:
         RMSE after each series has its own mean removed. A constant offset between the series has no effect.
 
         Formula: sqrt(mean(((pred - mean(pred)) - (obs - mean(obs)))^2))
-        Range: [0, +inf). Best value: 0. Units: same as data.
-        Any two constant series return 0, even when their levels differ.
-        Undefined (NaN with a warning) when: no case for finite data.
-        Pair it with a bias score such as MB, because CRMSE ignores a constant offset. RMSE^2 = CRMSE^2 + MB^2 (Taylor 2001).
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Notes: Any two constant series give 0, even when their levels differ. Pair it with MB, because CRMSE ignores a constant offset: RMSE^2 = CRMSE^2 + MB^2 (Taylor 2001).
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.66.
 
         References:
             Taylor (2001). Summarizing multiple aspects of model performance in a single diagram. Journal of Geophysical Research: Atmospheres 106:7183-7192 (centered RMS difference). https://doi.org/10.1029/2000JD900719
@@ -249,11 +257,14 @@ class _ErrorMetrics:
     def mean_squared_logarithmic_error(self) -> float:
         """Mean Squared Logarithmic Error (MSLE).
 
-        Mean squared difference of the log(1 + x) values. A prediction that is too low costs more than one that is too high by the same amount (obs = 100: pred 50 gives 0.47, pred 150 gives 0.16).
+        Mean squared difference of the log(1 + x) values. A prediction that is too low costs more than one that is too high by the same amount.
 
         Formula: mean((ln(1 + pred) - ln(1 + obs))^2)
-        Range: [0, +inf). Best value: 0. Units: none.
-        Undefined (NaN with a warning) when: any retained value is negative. Equal negative constants are exact agreement and return 0 with a warning.
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: values of 0 or more.
+        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0, also with negative values.
+        Notes: For obs = 100, pred = 50 gives 0.467 and pred = 150 gives 0.162.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.0571.
 
         References:
             scikit-learn developers (2026). mean_squared_log_error (the log(1 + x) squared-error definition; it rejects negative values). https://scikit-learn.org/stable/modules/generated/sklearn.metrics.mean_squared_log_error.html

@@ -38,17 +38,19 @@ class _DecompositionMetrics:
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
         """MSD Decomposition (MSDdecomposition).
 
-        Splits the mean square deviation between predictions and observations into three additive parts.
+        Splits the mean square deviation (MSD) between predictions and observations into three additive parts, the Gauch et al. (2003) split. The parts are the squared bias, the non-unity slope and the lack of correlation.
 
         Formula: MSD = SB + NU + LC, with
             MSD = mean((pred - obs)^2)
             SB = mean(pred - obs)^2, the squared bias
-            NU = (1 - b)^2 * Var(pred), where b is the slope of the regression of obs on pred
+            NU = (1 - b)^2 * Var(pred), where b is the slope of the least-squares regression of obs on pred
             LC = (1 - r2) * Var(obs), where r2 is the R-squared of that regression
-        Var is the population variance (divide by N).
+        Var is the population variance (divides by N).
         Returns: the tuple (MSD, SB, NU, LC).
-        Range: each part is nonnegative. Best value: (0, 0, 0, 0). Units: squared data units.
-        Undefined (NaN with a warning) when: the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). Exact agreement returns (0, 0, 0, 0).
+        Range: each part is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points (NU and LC are NaN), the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). MSD and SB stay defined. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: MSEsystematic regresses the predictions on the observations instead, and gives a different split.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.36, 0.08, 0.96).
 
         References:
             Gauch, Hwang, and Fick (2003). Model evaluation by comparison of model-based predictions and measured values. Agronomy Journal 95(6):1442-1446. https://doi.org/10.2134/agronj2003.1442
@@ -67,18 +69,21 @@ class _DecompositionMetrics:
     def sma_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """SMA Decomposition (SMAdecomposition).
 
-        Standardized major axis (SMA) regression of predictions on observations, plus a split of the MSE into a lack of accuracy (MLA) and a lack of precision (MLP).
+        Fits a standardized major axis (SMA) line of the predictions on the observations. It also splits the mean square error (MSE) into a lack of accuracy (MLA) and a lack of precision (MLP).
 
-        Formulas, with population standard deviations s and Pearson r:
-            slope = sign(r) * s_pred / s_obs;  intercept = mean(pred) - slope * mean(obs)
+        Formula: with population standard deviations s and the Pearson correlation r,
+            slope = sign(r) * s_pred / s_obs
+            intercept = mean(pred) - slope * mean(obs)
             MSE = mean((pred - obs)^2)
             MLA = (mean(pred) - mean(obs))^2 + (s_pred - s_obs)^2
             MLP = 2 * s_pred * s_obs * (1 - r)
-            PLA = 100 * MLA / MSE;  PLP = 100 * MLP / MSE (both 0 when MSE is 0)
+            PLA = 100 * MLA / MSE and PLP = 100 * MLP / MSE (both 0 when MSE is 0)
         Returns: the tuple (slope, intercept, MSE, MLA, MLP, PLA, PLP).
-        Range: slope and intercept are signed. MSE, MLA and MLP are nonnegative. PLA and PLP are percentages. Best value: (1, 0, 0, 0, 0, 0, 0).
+        Range: slope and intercept are any real number. MSE, MLA and MLP are 0 and above. PLA and PLP are 0 to 100. Best value: (1, 0, 0, 0, 0, 0, 0).
         Units: slope is unitless, intercept is in data units, MSE, MLA and MLP are in squared data units, PLA and PLP are percent.
-        Undefined (NaN with a warning) when: r is undefined or the observations are constant (slope, intercept, MLP and PLP are NaN). Exact agreement returns the best value.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or either series is constant. Slope, intercept, MLP and PLP are NaN, and MSE, MLA and PLA stay defined. If the predictions equal the observations, the result is the best value even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: MSE = MLA + MLP, so PLA + PLP = 100.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (0.9449, -0.4017, 1.4, 0.3668, 1.0332, 26.2, 73.8).
 
         References:
             Correndo and coauthors (2021). Revisiting linear regression to test agreement in continuous predicted-observed datasets. Agricultural Systems 192:103194. https://doi.org/10.1016/j.agsy.2021.103194
@@ -121,12 +126,13 @@ class _DecompositionMetrics:
     def bias_variance_decomposition(self) -> Tuple[float, float, float]:
         """Bias-Variance Decomposition (BVdecomposition).
 
-        Splits the mean squared error into the squared mean error (bias) and the variance of the errors. The two parts add up to the MSE.
+        Splits the mean squared error (MSE) into the squared mean error (bias) and the variance of the errors. The two parts add up to the MSE.
 
-        Formula: MSE = Bias^2 + Var(e), with e = pred - obs, Bias = mean(e), MSE = mean(e^2) and Var(e) = mean((e - Bias)^2). Var is the population variance (divide by N).
+        Formula: MSE = Bias^2 + Var(e), with e = pred - obs, Bias = mean(e), MSE = mean(e^2) and Var(e) = mean((e - Bias)^2). Var is the population variance (divides by N).
         Returns: the tuple (MSE, Bias^2, Var(e)).
-        Range: each part is nonnegative. Best value: (0, 0, 0). Units: squared data units.
-        Undefined (NaN with a warning) when: a squared error overflows (values above about 1e154). Exact agreement returns (0, 0, 0).
+        Range: each part is 0 and above. Best value: (0, 0, 0). Units: squared data units.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Example: obs [1, 3], pred [1, 2] gives (0.5, 0.25, 0.25).
 
         References:
             Hodson, Over and Foks (2021). Mean Squared Error, Deconstructed. Journal of Advances in Modeling Earth Systems 13(12):e2021MS002681, eq 13. https://doi.org/10.1029/2021MS002681
@@ -146,17 +152,18 @@ class _DecompositionMetrics:
     def bias_distribution_sequence_decomposition(self) -> Tuple[float, float, float, float]:
         """Bias-Distribution-Sequence Decomposition (BDSdecomposition).
 
-        Splits the mean squared error into three additive parts: the squared bias, a distribution part and a sequence part. Hodson et al. (2021) also call it the bias-distribution-phase decomposition once.
+        Splits the mean squared error (MSE) into three additive parts. Bias^2 is the squared bias. Distribution is the error in the set of values, regardless of timing. Sequence is the error in the order or timing of the values.
 
         Formula: MSE = Bias^2 + Distribution + Sequence, with e = pred - obs and Bias = mean(e).
-        Distribution = Var(w), where w = sort(pred) - sort(obs), both sorted ascending.
-        Sequence = Var(e) - Var(w).
-        Var is the population variance (divide by N).
+            Distribution = Var(w), where w = sort(pred) - sort(obs), both sorted ascending.
+            Sequence = Var(e) - Var(w).
+        Var is the population variance (divides by N).
         Returns: the tuple (MSE, Bias^2, Distribution, Sequence).
-        Distribution measures wrong values, regardless of timing: it is the error left when each prediction is matched to the observation of the same rank. Sequence measures wrong order or timing: it is the extra error from the actual pairing.
-        Sequence is never negative, because pairing the sorted series minimizes the sum of squared differences (rearrangement inequality). A tiny negative value from rounding is set to 0.
-        Range: each part is nonnegative. Best value: (0, 0, 0, 0). Units: squared data units.
-        Undefined (NaN with a warning) when: a squared error overflows (values above about 1e154). Exact agreement returns (0, 0, 0, 0).
+        Range: each part is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Names: Hodson et al. (2021) also call it the bias-distribution-phase decomposition, once.
+        Notes: Distribution is the error left when each prediction is matched to the observation of the same rank. Sequence is the extra error from the actual pairing. Sequence is never negative, because pairing the sorted series minimizes the sum of squared differences (rearrangement inequality). A tiny negative value from rounding is set to 0.
+        Example: obs [1, 2, 3], pred [3, 1, 2] gives (2, 0, 0, 2). Both series hold the same values, so only the order is wrong.
 
         References:
             Hodson, Over and Foks (2021). Mean Squared Error, Deconstructed. Journal of Advances in Modeling Earth Systems 13(12):e2021MS002681, eq 23-31. https://doi.org/10.1029/2021MS002681
@@ -182,18 +189,16 @@ class _DecompositionMetrics:
     def quantile_decomposition(self, n_bins: int = 4) -> Tuple[float, ...]:
         """Quantile Decomposition (QuantileDecomposition).
 
-        Splits the mean squared error by the size of the observation. The pairs are sorted by observation and cut into n_bins groups of nearly equal size, from the lowest observations to the highest. Each share is the part of the MSE that comes from one group.
+        Splits the mean squared error (MSE) by the size of the observation. The pairs are sorted by observation and cut into n_bins groups of nearly equal size, from the lowest observations to the highest. Each share is the part of the MSE that comes from one group.
 
         Formula: MSE = share_1 + ... + share_k, with k = n_bins, e = pred - obs, MSE = mean(e^2) and share_j = sum of e^2 over group j / N. Every share divides by the total N, so the shares add up to the MSE.
         Returns: the tuple (MSE, share_1, ..., share_k), of length n_bins + 1.
-        Groups come from a stable sort by observation and numpy.array_split, so the first groups get one more pair when N is not a multiple of n_bins. Tied observations at a group edge are split by input order.
-        Hodson et al. (2021) use 4 groups (quartiles). The value depends on n_bins. Compare values only when they use the same n_bins.
-        Range: each part is nonnegative. Best value: all zeros, (0, ..., 0) with n_bins + 1 entries. Units: squared data units.
-        Undefined (NaN with a warning) when: a squared error overflows (values above about 1e154). Exact agreement returns all zeros.
-        Warns when there are fewer points than bins. The extra groups are empty and their shares are 0.
-
-        Args:
-            n_bins: Number of groups, an integer >= 1 (default 4). NumPy integers are accepted. Other values raise ValueError.
+        Range: each part is 0 and above. Best value: all zeros, (0, ..., 0) with n_bins + 1 entries. Units: squared data units.
+        Arguments: n_bins is the number of groups, an integer >= 1 (default 4). NumPy integers are accepted. Other values raise ValueError.
+        Needs: a choice of n_bins. The value depends on n_bins, so compare values only when they use the same n_bins.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Notes: Groups come from a stable sort by observation and numpy.array_split, so the first groups get one more pair when N is not a multiple of n_bins. Tied observations at a group edge are split by input order. Hodson et al. (2021) use 4 groups (quartiles). A MetricWarning is raised when there are fewer points than bins. The extra groups are empty and their shares are 0.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.2, 0.2, 0.2, 0.8).
 
         References:
             Hodson, Over and Foks (2021). Mean Squared Error, Deconstructed. Journal of Advances in Modeling Earth Systems 13(12):e2021MS002681, eq 32-35. https://doi.org/10.1029/2021MS002681
@@ -232,15 +237,17 @@ class _DecompositionMetrics:
     def mae_decomposition(self) -> Tuple[float, float, float, float]:
         """MAE Decomposition (MAEdecomposition).
 
-        Shares each point's absolute error among three sources: the overall bias, the proportionality error (the slope of the predictions on the observations is not 1) and the unsystematic scatter around the regression line. The shares are in proportion to the size of each source at that point, and the three parts add up to the MAE. Points with no error add nothing. It is the absolute-error counterpart of MSEsystematic.
+        Splits the mean absolute error (MAE) into three parts: the overall bias, the proportionality error (the slope of the predictions on the observations is not 1) and the unsystematic scatter around the regression line. Each point's absolute error is shared among the three sources in proportion to the size of each source at that point. The three parts add up to the MAE. It is the absolute-error counterpart of MSEsystematic.
 
-        Formula: MAE = MAE_b + MAE_p + MAE_u, with P_hat = a + s * O the OLS fit of the predictions on the observations, MBE = mean(P) - mean(O), and per point
+        Formula: MAE = MAE_b + MAE_p + MAE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MBE = mean(P) - mean(O), and per point
             b = |MBE|, p_i = |P_hat_i - MBE - O_i|, u_i = |P_i - P_hat_i|
             MAE_x = (1 / N) * sum_i [w_i / (b + p_i + u_i)] * |P_i - O_i|, with w = b, p_i, u_i for x = b, p, u.
-        N is the total number of pairs. A point with b + p_i + u_i = 0 has error 0 and is left out of the sums, as the paper states. The authors' S1 File R and Matlab code does not leave it out and returns NaN in that case.
+        N is the total number of pairs. A point with b + p_i + u_i = 0 has error 0 and is left out of the sums, as the paper states.
         Returns: the tuple (MAE, MAE_b, MAE_p, MAE_u).
-        Range: each part is nonnegative. Best value: (0, 0, 0, 0). Units: data units.
-        Undefined (NaN with a warning) when: the observations are constant (the slope of the predictions on the observations is undefined), or there are fewer than 2 points. Exact agreement returns (0, 0, 0, 0).
+        Range: each part is 0 and above. Best value: (0, 0, 0, 0). Units: data units.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All four values are NaN. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: The authors' S1 File R and Matlab code does not leave out a point with b + p_i + u_i = 0 and returns NaN in that case.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.0, 0.3521, 0.2172, 0.4307).
 
         References:
             Robeson and Willmott (2023). Decomposition of the mean absolute error (MAE) into systematic and unsystematic components. PLoS ONE 18(2):e0279774, eq 8-17. https://doi.org/10.1371/journal.pone.0279774
@@ -268,13 +275,14 @@ class _DecompositionMetrics:
     def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
         """Systematic and Unsystematic MSE (MSEsystematic).
 
-        Splits the mean squared error into a systematic part, the error of the regression line against the observations, and an unsystematic part, the scatter of the predictions around that line. The two parts add up to the MSE.
+        Splits the mean squared error (MSE) into a systematic part, the error of the regression line against the observations, and an unsystematic part, the scatter of the predictions around that line. The two parts add up to the MSE.
 
-        Formula: MSE = MSE_s + MSE_u, with P_hat = a + s * O the OLS fit of the predictions on the observations, MSE = mean((P - O)^2), MSE_s = mean((P_hat - O)^2) and MSE_u = mean((P - P_hat)^2). The sum rule holds exactly because the OLS residuals are uncorrelated with O and P_hat.
+        Formula: MSE = MSE_s + MSE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MSE = mean((P - O)^2), MSE_s = mean((P_hat - O)^2) and MSE_u = mean((P - P_hat)^2). The sum rule holds exactly because the fit residuals are uncorrelated with O and P_hat.
         Returns: the tuple (MSE, MSE_s, MSE_u).
-        Range: each part is nonnegative. Best value: (0, 0, 0). Units: squared data units.
-        Differs from MSDdecomposition (Gauch et al. 2003), which regresses the observations on the predictions and splits into bias, nonunity slope and lack of correlation.
-        Undefined (NaN with a warning) when: the observations are constant (the slope of the predictions on the observations is undefined), or there are fewer than 2 points. Exact agreement returns (0, 0, 0).
+        Range: each part is 0 and above. Best value: (0, 0, 0). Units: squared data units.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All three values are NaN. If the predictions equal the observations, the result is (0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: MSDdecomposition (Gauch et al. 2003) regresses the observations on the predictions and splits into bias, non-unity slope and lack of correlation. It gives a different split.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.5429, 0.8571).
 
         References:
             Willmott (1981). On the validation of models. Physical Geography 2(2):184-194. https://doi.org/10.1080/02723646.1981.10642213
@@ -293,19 +301,19 @@ class _DecompositionMetrics:
     def kobayashi_salam_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """Kobayashi-Salam MSD Decomposition (KSdecomposition).
 
-        Splits the mean squared deviation (MSD) between predictions and observations into three additive parts: the squared bias (SB), the squared difference between the standard deviations (SDSD) and the lack of positive correlation weighted by the standard deviations (LCS). The tuple also gives each part's share of the MSD.
+        Splits the mean squared deviation (MSD) between predictions and observations into three additive parts. The parts are the squared bias (SB), the squared difference between the standard deviations (SDSD) and the lack of positive correlation weighted by the standard deviations (LCS). The tuple also gives each part's share of the MSD.
 
         Formula: MSD = SB + SDSD + LCS, with s = predictions, m = observations (eq 24) and
             MSD = mean((s - m)^2)
             SB = (mean(s) - mean(m))^2
             SDSD = (SD_s - SD_m)^2
             LCS = 2 * SD_s * SD_m * (1 - r) = 2 * (SD_s * SD_m - cov(s, m))
-        SD and cov use the population form (divide by N), as the paper defines them (eq 17-19), and r = cov / (SD_s * SD_m). LCS is computed from the covariance, which equals the paper's form whenever r is defined and stays defined when a series is constant.
-        Returns: the tuple (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). The last three are each part's share of the MSD, as in Gupta et al. (2009) eq 6; in econometrics the same shares are known as Theil's bias, variance and covariance proportions (U^M, U^S, U^C). Theil (1966) itself was not checked. The three shares add up to 1, and are all 0 when the MSD is 0.
-        Range: MSD, SB, SDSD and LCS are nonnegative; each share is in [0, 1]. Best value: (0, 0, 0, 0, 0, 0, 0). Units: squared data units for the first four, none for the shares.
-        Relation to SMAdecomposition: SB + SDSD equals its MLA and LCS equals its MLP; this method gives SB and SDSD separately.
-        Constant predictions or observations: LCS is 0 whenever either standard deviation is 0, so all seven values stay defined (the correlation itself is not needed). A single point is also defined. Exact agreement returns (0, 0, 0, 0, 0, 0, 0).
-        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow. The shares stay exact at any scale. A squared-unit part (MSD, SB, SDSD or LCS) that overflows, or underflows to 0 while it is above 0 before the scale is undone, is NaN with a warning, and the other values stay defined.
+        SD and cov are population values (divide by N), as the paper defines them (eq 17-19), and r = cov / (SD_s * SD_m). LCS is computed from the covariance. This equals the paper's form whenever r is defined, and it stays defined when a series is constant.
+        Returns: the tuple (MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD). The last three are each part's share of the MSD, as in Gupta et al. (2009) eq 6. The three shares add up to 1, and are all 0 when the MSD is 0.
+        Range: MSD, SB, SDSD and LCS are 0 and above. Each share is 0 to 1. Best value: (0, 0, 0, 0, 0, 0, 0). Units: squared data units for the first four, none for the shares.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant series and a single point are defined. Extreme values give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Notes: LCS is 0 whenever either standard deviation is 0, so the correlation itself is not needed. SB + SDSD equals the MLA of SMAdecomposition and LCS equals its MLP. This method gives SB and SDSD separately. Values are scaled by the largest absolute value first, so the three shares stay exact at any scale, while the four squared-unit parts are NaN for extreme values.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.36, 0.0068, 1.0332, 0.2571, 0.0049, 0.738).
 
         References:
             Kobayashi and Salam (2000). Comparing simulated and measured values using mean squared deviation and its components. Agronomy Journal 92(2):345-352, eq 13, 15, 17-19, 21, 22 and 24. https://doi.org/10.2134/agronj2000.922345x
@@ -354,18 +362,19 @@ class _DecompositionMetrics:
     def nse_decomposition(self) -> Tuple[float, float, float, float]:
         """Murphy NSE Decomposition (NSEdecomposition).
 
-        Writes the skill score of the predictions against the observation mean, which is the Nash-Sutcliffe efficiency (NSE) in this library, as a correlation term minus two bias terms.
+        Writes the skill score of the predictions against the observation mean as a correlation term minus two bias terms. In this library that skill score is the Nash-Sutcliffe efficiency (NSE).
 
         Formula: SS = A - B - C (Murphy 1988, eq 12), with s_f, s_x the population standard deviations of the predictions and observations, r their Pearson correlation and
             SS = 1 - MSE / s_x^2, MSE = mean((pred - obs)^2)
             A = r^2, the correlation strength
             B = (r - s_f / s_x)^2, the conditional bias (the reliability of the predictions)
             C = ((mean(pred) - mean(obs)) / s_x)^2, the unconditional bias
-        A, B and C are Murphy's terms. Murphy eq 11 and Gupta et al. (2009) eq 4 write the same sum as 2 * alpha * r - alpha^2 - beta_n^2, with alpha = s_f / s_x and beta_n = (mean(pred) - mean(obs)) / s_x.
-        Returns: the tuple (SS, A, B, C). SS equals nash_sutcliffe_efficiency() here.
-        Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
-        Range: SS in (-inf, 1], A in [0, 1], B and C in [0, inf). Best value: (1, 1, 0, 0). Units: none.
-        Undefined (NaN with a warning) when: the observations are constant (all four values are NaN), or there are fewer than 2 points. Also, when the observations vary far less than the errors, SS is below about -1e308 and cannot be stored, so SS is NaN while A, B and C are kept where they can be stored. When only the predictions are constant, r is undefined, so A and B are NaN while SS and C stay defined. Exact agreement returns (1, 1, 0, 0).
+        Murphy eq 11 and Gupta et al. (2009) eq 4 write the same sum as 2 * alpha * r - alpha^2 - beta_n^2, with alpha = s_f / s_x and beta_n = (mean(pred) - mean(obs)) / s_x.
+        Returns: the tuple (SS, A, B, C). SS equals the NSE metric.
+        Range: SS is 1 or below, with no lower limit. A is 0 to 1. B and C are 0 and above. Best value: (1, 1, 0, 0). Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant (all four values are NaN), or there are fewer than 2 points (all four values are NaN). When only the predictions are constant, r is undefined, so A and B are NaN while SS and C stay defined. When the observations vary far less than the errors, SS is below about -1e308 and cannot be stored, so SS is NaN while A, B and C are kept where they can be stored. If the predictions equal the observations, the result is (1, 1, 0, 0).
+        Notes: Values are scaled by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (0.375, 0.5714, 0.0357, 0.1607).
 
         References:
             Murphy (1988). Skill scores based on the mean square error and their relationships to the correlation coefficient. Monthly Weather Review 116:2417-2424, eq 11-12. https://doi.org/10.1175/1520-0493(1988)116<2417:SSBOTM>2.0.CO;2

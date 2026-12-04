@@ -55,6 +55,7 @@ from types import MappingProxyType
 import warnings
 from scipy.spatial.distance import pdist, squareform
 
+from ._pairs import cut_by_mask as _cut_by_mask, finite_mask as _finite_mask
 from ._taxonomy import TAXONOMY as _TAXONOMY
 
 _EPS = float(np.finfo(float).eps)
@@ -810,7 +811,7 @@ class ErrorMetrics:
 
     def _preprocess_data(self):
         """Remove NaNs and infinities from predictions and observations."""
-        mask = np.isfinite(self.predictions) & np.isfinite(self.observations)
+        mask = _finite_mask(self.predictions, self.observations)
         self._keep_mask = mask
         self._n_dropped = int((~mask).sum())
         kept = np.flatnonzero(mask)
@@ -3817,7 +3818,7 @@ class ErrorMetrics:
                 f"({self._keep_mask.size} values). Pass a number, an array of that shape, or a 1-D array "
                 f"with {self._keep_mask.size} values."
             )
-        return values[self._keep_mask]
+        return _cut_by_mask(values, self._keep_mask)
 
     def _climatology_at_kept(self, climatology) -> np.ndarray:
         """Climatology as a float array aligned with the kept points (after non-finite pairs were dropped)."""

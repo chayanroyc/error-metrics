@@ -25,6 +25,7 @@ from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 import numpy as np
 from scipy.stats import rankdata
 
+from ._pairs import cut_by_mask, finite_mask
 from .core import (
     ErrorMetrics,
     MetricRegistry,
@@ -35,27 +36,24 @@ from .core import (
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
-def _align_ine_arrays(metric_params, mask, bases):
-    """Slice the array climatology and weights of INE to the pairs kept by rank, so they stay aligned with them."""
-    if "INE" not in bases:
-        return metric_params
-    entry = (metric_params or {}).get("INE")
-    if not isinstance(entry, dict):
-        return metric_params
-    new_entry = dict(entry)
-    for key in ("climatology", "weights"):
-        value = entry.get(key)
-        if value is None or np.ndim(value) == 0:
+def _align_per_point(metric_params, mask, bases):
+    """Cut the per-point array arguments of the requested metrics to the pairs kept by rank, so they stay aligned with them."""
+    out = metric_params
+    for base in bases:
+        entry = (out or {}).get(base)
+        if not isinstance(entry, dict):
             continue
-        # No dtype here: complex, boolean and string weights must reach the core validation unchanged.
-        arr = np.asarray(value)
-        if arr.size != mask.size:
-            raise ValueError(
-                f"INE {key} has {arr.size} values but there are {mask.size} observations; "
-                f"pass one {key} value per observation."
-            )
-        new_entry[key] = arr.ravel()[mask]
-    return {**metric_params, "INE": new_entry}
+        new_entry = dict(entry)
+        for key in _spec(base).per_point:
+            value = entry.get(key)
+            if value is None or np.ndim(value) == 0:
+                continue
+            # No dtype here: complex, boolean and string weights must reach the core validation unchanged.
+            new_entry[key] = cut_by_mask(value, mask, lambda size, base=base, key=key: ValueError(
+                f"{base} {key} has {size} values but there are {mask.size} observations; "
+                f"pass one {key} value per observation."))
+        out = {**out, base: new_entry}
+    return out
 
 
 _METHODS = ("mean_rank", "topsis", "distance_to_perfect")
@@ -1087,16 +1085,14 @@ def rank(observations, candidates, metrics, method="mean_rank", normalization="v
         if arr.shape != obs.shape:
             raise ValueError(f"Candidate {name!r} has {arr.size} values but there are {obs.size} observations.")
         preds[name] = arr
-    mask = np.isfinite(obs)
-    for arr in preds.values():
-        mask &= np.isfinite(arr)
+    mask = finite_mask(obs, *preds.values())
     if not mask.any():
         raise ValueError("No pair is finite for the observations and every candidate.")
     extra = []
     if not mask.all():
         extra.append(f"{int((~mask).sum())} of {obs.size} pairs were removed because the observation or a "
                      f"candidate was not finite, so every candidate is scored on the same pairs.")
-    metric_params = _align_ine_arrays(metric_params, mask, bases)
+    metric_params = _align_per_point(metric_params, mask, bases)
     table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=metric_params)
              for name, arr in preds.items()}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,

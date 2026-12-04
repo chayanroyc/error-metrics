@@ -27,6 +27,7 @@ from scipy.stats import rankdata
 
 from ._checks import is_real_number, to_float as _to_float
 from ._pairs import cut_by_mask, finite_mask
+from ._text import _freeze, _pct
 from .core import (
     ErrorMetrics,
     MetricRegistry,
@@ -95,14 +96,6 @@ _GRID = 2000
 # Result object
 # ---------------------------------------------------------------------------
 
-def _freeze(value):
-    if isinstance(value, dict):
-        return MappingProxyType({k: _freeze(v) for k, v in value.items()})
-    if isinstance(value, (list, tuple)):
-        return tuple(_freeze(v) for v in value)
-    return value
-
-
 def _q(name) -> str:
     return repr(str(name))
 
@@ -115,16 +108,6 @@ def _list(names, limit=5, word="and"):
     if len(names) < 2:
         return "".join(names)
     return ", ".join(names[:-1]) + f" {word} " + names[-1]
-
-
-def _pct(p: float) -> str:
-    if p <= 0:
-        return "0%"
-    if p < 0.005:
-        return "<1%"
-    if 0.995 <= p < 1:
-        return ">99%"
-    return f"{int(math.floor(100 * p + 0.5))}%"
 
 
 _METHOD_LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_perfect": "distance to perfect"}

@@ -35,7 +35,7 @@ import numpy as np
 
 from ._checks import is_real_number, to_float as _to_float
 from .core import MetricWarning
-from .ranking import _freeze, _pct
+from ._text import _freeze, _pct
 
 __all__ = ["error_sources", "ErrorSourcesResult"]
 
@@ -275,57 +275,62 @@ class ErrorSourcesResult:
         return " step" if steps is not None and abs(steps) == 1 else " steps"
 
     def __repr__(self) -> str:
-        sh, pt = self.shares, self.parts
-        rows = []
-        if self.max_lag is None:
-            rows.append(("timing:", "not tested (max_lag not given)"))
-        elif self.lag_at_edge:
-            rows.append(("timing:", f"lag at the search edge (best shift {self.best_lag:+d} steps, limit +-{self.max_lag}); the true lag may be larger, widen max_lag; lag 0 is used for the split; 0%"))
-        elif self.lag == 0:
-            if self.lag_range is None or self.lag_range == (0, 0):
-                rows.append(("timing:", f"no shift found (tested up to {self.max_lag} steps); 0%"))
-            else:
-                lo, hi = self.lag_range
-                rows.append(("timing:", f"can't tell if there is a timing shift (bootstrap range {self._dur(lo, True)} to {self._dur(hi, True)}{self._unit()} includes 0); lag 0 is used for the split; 0%"))
+        return _render_error_sources(self)
+
+
+def _render_error_sources(result) -> str:
+    """The plain-language text printed for an ``ErrorSourcesResult``."""
+    sh = result.shares
+    rows = []
+    if result.max_lag is None:
+        rows.append(("timing:", "not tested (max_lag not given)"))
+    elif result.lag_at_edge:
+        rows.append(("timing:", f"lag at the search edge (best shift {result.best_lag:+d} steps, limit +-{result.max_lag}); the true lag may be larger, widen max_lag; lag 0 is used for the split; 0%"))
+    elif result.lag == 0:
+        if result.lag_range is None or result.lag_range == (0, 0):
+            rows.append(("timing:", f"no shift found (tested up to {result.max_lag} steps); 0%"))
         else:
-            side = "late" if self.lag > 0 else "early"
-            head = f"model {self._dur(abs(self.lag))}{self._unit(self.lag)} {side}"
-            rng_text = ""
-            if self.lag_range is not None:
-                a, b = sorted(abs(v) for v in self.lag_range)
-                rng_text = (f" (bootstrap range {self._dur(a)}{self._unit(a)})" if a == b
-                            else f" (bootstrap range {self._dur(a)} to {self._dur(b)}{self._unit()})")
-            rows.append(("timing:", f"{head}{rng_text}; removes {_pct(sh['displacement'])} of the error"))
-        if math.isnan(sh["bias"]):
-            rows.append(("bias:", "undefined"))
+            lo, hi = result.lag_range
+            rows.append(("timing:", f"can't tell if there is a timing shift (bootstrap range {result._dur(lo, True)} to {result._dur(hi, True)}{result._unit()} includes 0); lag 0 is used for the split; 0%"))
+    else:
+        side = "late" if result.lag > 0 else "early"
+        head = f"model {result._dur(abs(result.lag))}{result._unit(result.lag)} {side}"
+        rng_text = ""
+        if result.lag_range is not None:
+            a, b = sorted(abs(v) for v in result.lag_range)
+            rng_text = (f" (bootstrap range {result._dur(a)}{result._unit(a)})" if a == b
+                        else f" (bootstrap range {result._dur(a)} to {result._dur(b)}{result._unit()})")
+        rows.append(("timing:", f"{head}{rng_text}; removes {_pct(sh['displacement'])} of the error"))
+    if math.isnan(sh["bias"]):
+        rows.append(("bias:", "undefined"))
+    else:
+        word = "model high" if result.bias > 0 else ("model low" if result.bias < 0 else "none")
+        rows.append(("bias:", f"{_signed(result.bias)} ({word}); {_pct(sh['bias'])}"))
+    if math.isnan(sh["amplitude"]):
+        rows.append(("amplitude:", "undefined (the observations are constant)"))
+    else:
+        if abs(result.slope - 1) < 0.02:
+            word = "close to 1"
         else:
-            word = "model high" if self.bias > 0 else ("model low" if self.bias < 0 else "none")
-            rows.append(("bias:", f"{_signed(self.bias)} ({word}); {_pct(sh['bias'])}"))
-        if math.isnan(sh["amplitude"]):
-            rows.append(("amplitude:", "undefined (the observations are constant)"))
-        else:
-            if abs(self.slope - 1) < 0.02:
-                word = "close to 1"
-            else:
-                word = "model too flat, varies too little" if self.slope < 1 else "model too steep, varies too much"
-            rows.append(("amplitude:", f"slope {self.slope:.2f} ({word}); {_pct(sh['amplitude'])}"))
-        if math.isnan(sh["nonlinearity"]):
-            rows.append(("non-linearity:", "undefined (the observations are constant)"))
-        elif not self.nonlinearity_estimated:
-            rows.append(("non-linearity:", "not estimated (too few points)"))
-        else:
-            text = _pct(sh["nonlinearity"])
-            if self.shape and self.shape["text"]:
-                text += "; " + self.shape["text"]
-            rows.append(("non-linearity:", text))
-        rows.append(("random:", "undefined (the observations are constant)" if math.isnan(sh["random"]) else _pct(sh["random"])))
-        rows.append(("outliers:", self.outlier_text + " (indicator, not part of the sum)"))
-        width = max(len(label) for label, _ in rows)
-        lines = [f"ErrorSourcesResult(MSE {_g(self.mse)} in squared data units, {self.n_used} points)"]
-        lines.extend(f"  {label:<{width}} {text}" for label, text in rows)
-        if self.notes:
-            lines.append(f"  {len(self.notes)} note(s): see .notes")
-        return "\n".join(lines)
+            word = "model too flat, varies too little" if result.slope < 1 else "model too steep, varies too much"
+        rows.append(("amplitude:", f"slope {result.slope:.2f} ({word}); {_pct(sh['amplitude'])}"))
+    if math.isnan(sh["nonlinearity"]):
+        rows.append(("non-linearity:", "undefined (the observations are constant)"))
+    elif not result.nonlinearity_estimated:
+        rows.append(("non-linearity:", "not estimated (too few points)"))
+    else:
+        text = _pct(sh["nonlinearity"])
+        if result.shape and result.shape["text"]:
+            text += "; " + result.shape["text"]
+        rows.append(("non-linearity:", text))
+    rows.append(("random:", "undefined (the observations are constant)" if math.isnan(sh["random"]) else _pct(sh["random"])))
+    rows.append(("outliers:", result.outlier_text + " (indicator, not part of the sum)"))
+    width = max(len(label) for label, _ in rows)
+    lines = [f"ErrorSourcesResult(MSE {_g(result.mse)} in squared data units, {result.n_used} points)"]
+    lines.extend(f"  {label:<{width}} {text}" for label, text in rows)
+    if result.notes:
+        lines.append(f"  {len(result.notes)} note(s): see .notes")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -340,6 +345,175 @@ def _check_int(name, value, minimum):
 
 def _empty_shares(value):
     return {k: value for k in _PARTS}
+
+
+def _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes):
+    """Step 1: search the lag on the mean-removed MSE and apply the acceptance rule.
+
+    Returns ``(lag, lag_curve, lag_gain, lag_extra, raw)``; ``lag`` is 0 unless the best shift passes the
+    gain rule and the bootstrap range excludes 0. Appends its remarks to ``notes``. With ``L == 0`` nothing
+    is tested and ``raw`` is None.
+    """
+    lag, lag_curve, lag_gain, lag_extra, raw = 0, None, 0.0, None, None
+    if L == 0:
+        return lag, lag_curve, lag_gain, lag_extra, raw
+    N = int(idx.size)
+    lags = np.arange(-L, L + 1)
+    centred = np.empty(lags.size)
+    raw = np.empty(lags.size)
+    centred_sq = np.empty((lags.size, N)) if n_boot > 0 else None
+    for j, k in enumerate(lags):
+        d = p_all[idx + k] - o
+        centred[j] = np.var(d)
+        raw[j] = np.mean(d * d)
+        if centred_sq is not None:
+            centred_sq[j] = (d - np.mean(d)) ** 2
+    lag_curve = {"lags": lags, "centred_mse": centred, "mse": raw}
+    j0 = L
+    jbest = _argmin_near_zero(centred, lags)
+    kstar = int(lags[jbest])
+    lag_gain = float(1.0 - centred[jbest] / centred[j0]) if centred[j0] > 0 else 0.0
+    lo_hi, sign_share, blen = None, None, None
+    if centred_sq is not None:
+        blen = block_length if block_length is not None else min(max(2 * L + 1, int(round(N ** (1.0 / 3.0)))), max(N // 2, 1))
+        if blen > N:
+            raise ValueError(f"block_length must be at most the number of points on the window, {N}, got {blen}.")
+        boot = _bootstrap_lags(centred_sq, lags, blen, n_boot, rng)
+        ordered = np.sort(boot)
+        lo_hi = (int(ordered[int(math.floor(_RANGE_LOW * (n_boot - 1)))]), int(ordered[int(math.ceil(_RANGE_HIGH * (n_boot - 1)))]))
+        sign_share = float(np.mean(np.sign(boot) == np.sign(kstar)))
+    lag_extra = dict(lag_range=lo_hi, lag_sign_share=sign_share, block_length=blen, best_lag=kstar)
+    if kstar != 0 and abs(kstar) == L and lag_gain >= _ACCEPT_GAIN:
+        lag_extra["lag_at_edge"] = True
+        notes.append(f"The best shift, {kstar:+d} steps, is at the edge of the tested range (+-{L}); the true lag may be larger, widen max_lag. Lag 0 is used for the split.")
+    elif kstar != 0:
+        why = None
+        if lag_gain < _ACCEPT_GAIN:
+            why = f"it cut the mean-removed MSE by {100 * lag_gain:.1f}% (at least {100 * _ACCEPT_GAIN:.0f}% needed)"
+        elif lo_hi is not None and lo_hi[0] <= 0 <= lo_hi[1]:
+            why = (f"the 90% bootstrap range of the best shift, {lo_hi[0]:+d} to {lo_hi[1]:+d} steps, includes 0 "
+                   f"({100 * sign_share:.0f}% of resamples agree with the sign of {kstar:+d})")
+        else:
+            disp_try = mse0 - float(raw[jbest])
+            if disp_try <= 0:
+                why = "it did not reduce the plain MSE"
+        if why is None:
+            lag = kstar
+        else:
+            notes.append(f"A shift of {kstar:+d} steps was rejected because {why}; lag set to 0.")
+    if n_boot == 0:
+        notes.append("No bootstrap range for the lag (n_boot=0): a shift is accepted on the 5% gain rule alone.")
+    else:
+        notes.append(f"Lag range: 5th to 95th percentile of the best shift over {n_boot} moving-block bootstrap resamples (block length {blen}).")
+    return lag, lag_curve, lag_gain, lag_extra, raw
+
+
+def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
+    """Steps 2-5 on the (shifted, scaled) series: bias, amplitude, non-linearity, random and the outlier ratio.
+
+    Returns ``(bias, slope, intercept, parts, nonlinearity_estimated, shape, outlier_ratio)``, all scaled.
+    Appends its remarks to ``notes``.
+    """
+    N = int(o.size)
+    nan = float("nan")
+    # Steps 2-3: bias, amplitude, linear residual (Willmott's systematic and unsystematic parts).
+    mo, mp = float(np.mean(o)), float(np.mean(pk))
+    bias_s = mp - mo
+    var_o = float(np.mean((o - mo) ** 2))
+    intercept, slope = _line_fit(o, pk)
+    lin_resid = pk - (intercept + slope * o)
+    lin = float(np.mean(lin_resid ** 2))
+    amp = (slope - 1.0) ** 2 * var_o
+
+    # Step 4: non-linearity by the same time-blocked cross-validation for line and curve.
+    nb_cv = min(n_blocks, N // _MIN_CV_BLOCK)
+    nonlin, estimated = 0.0, False
+    if nb_cv < 2:
+        notes.append(f"Non-linearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random part includes it.")
+    else:
+        estimated = True
+        sse_lin = sse_iso = 0.0
+        for blk in np.array_split(np.arange(N), nb_cv):
+            train = np.ones(N, dtype=bool)
+            train[blk] = False
+            a, b = _line_fit(o[train], pk[train])
+            sse_lin += float(np.sum((pk[blk] - (a + b * o[blk])) ** 2))
+            ux, fit = _iso_fit(o[train], pk[train])
+            sse_iso += float(np.sum((pk[blk] - _iso_predict(ux, fit, o[blk])) ** 2))
+        gain = sse_lin / N - sse_iso / N
+        nonlin = min(max(gain, 0.0), lin)
+        if gain > lin:
+            notes.append("Cross-validated non-linearity exceeded the in-sample linear residual and was capped at it.")
+        if nb_cv < n_blocks:
+            notes.append(f"{nb_cv} time blocks were used for the curve step (at least {_MIN_CV_BLOCK} points per block).")
+    random = lin - nonlin
+
+    # Final residual and shape.
+    ux, fit_all = (None, None)
+    shape = None
+    if estimated:
+        ux, fit_all = _iso_fit(o, pk)
+        curve_in = _iso_predict(ux, fit_all, o)
+        if nonlin / mse0 >= _SHAPE_MIN_SHARE:
+            line = intercept + slope * o
+            order = np.argsort(o, kind="stable")
+            thirds = [float(np.mean((curve_in - line)[g])) for g in np.array_split(order, 3)]
+            shape = {"thirds": {"low": thirds[0], "middle": thirds[1], "high": thirds[2]},
+                     "text": _shape_phrase(*thirds)}
+    resid = (pk - curve_in) if estimated else lin_resid
+    resid = resid - np.mean(resid)
+    mae = float(np.mean(np.abs(resid)))
+    ratio = float(np.sqrt(np.mean(resid ** 2)) / mae) if mae > 0 else nan
+
+    parts = {"displacement": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
+    return bias_s, slope, intercept, parts, estimated, shape, ratio
+
+
+def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_,
+                 lag_extra=None, lag_ran=True, outlier_override=None):
+    """Turn scaled quantities into the result; shares come from the scaled parts.
+
+    Call it directly from ``error_sources``: the warning's ``stacklevel=3`` points at the caller of ``error_sources``.
+    """
+    nan = float("nan")
+    shares = {k: (v / mse_s if mse_s > 0 else (0.0 if v == v else nan)) for k, v in parts_s.items()}
+    sq = scale * scale
+    restored, problems = {}, []
+    for k, v in parts_s.items():
+        with np.errstate(all="ignore"):
+            r = 0.0 if v == 0 else float(v * sq)
+        if v == v and (not math.isfinite(r) or (r == 0 and v > 0)):
+            problems.append(k)
+            r = nan
+        restored[k] = r
+    with np.errstate(all="ignore"):
+        mse_r = 0.0 if mse_s == 0 else float(mse_s * sq)
+    if not math.isfinite(mse_r) or (mse_r == 0 and mse_s > 0):
+        problems.append("mse")
+        mse_r = nan
+    notes_ = list(notes_)
+    if problems:
+        text = (f"{', '.join(problems)} cannot be stored as a float at this data scale and is NaN; the shares are still exact.")
+        notes_.append(text)
+        warnings.warn(text, MetricWarning, stacklevel=3)
+    label = None
+    if step is not None and test_lags:
+        val, unit = step
+        label = f"{lag * val:g} {unit if unit else 'time units'}"
+    if shape is not None:
+        shape = _freeze({"thirds": {k: v * scale for k, v in shape["thirds"].items()}, "text": shape["text"]})
+    curve = None
+    if lag_curve is not None:
+        arrays = {"lags": lag_curve["lags"], "centred_mse": lag_curve["centred_mse"] * sq, "mse": lag_curve["mse"] * sq}
+        for a in arrays.values():
+            a.setflags(write=False)
+        curve = MappingProxyType(arrays)
+    return ErrorSourcesResult(
+        mse=mse_r, parts=_freeze(restored), shares=_freeze(shares), bias=float(bias_s * scale),
+        slope=float(slope), intercept=float(intercept * scale), lag=int(lag), lag_label=label,
+        max_lag=(L if (test_lags and lag_ran) else None), lag_curve=curve, lag_gain=float(lag_gain), n_used=N, n_input=n,
+        nonlinearity_estimated=bool(nl_est), shape=shape, outlier_ratio=float(ratio),
+        outlier_text=outlier_override or _outlier_text(ratio), notes=tuple(notes_), step=step, **(lag_extra or {}))
 
 
 def error_sources(observations, predictions, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5,
@@ -455,47 +629,6 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
     o = o_all[idx]
     nan = float("nan")
 
-    def build(parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_, lag_p=None, lag_extra=None, lag_ran=True, outlier_override=None):
-        """Turn scaled quantities into the result; shares come from the scaled parts."""
-        shares = {k: (v / mse_s if mse_s > 0 else (0.0 if v == v else nan)) for k, v in parts_s.items()}
-        sq = scale * scale
-        restored, problems = {}, []
-        for k, v in parts_s.items():
-            with np.errstate(all="ignore"):
-                r = 0.0 if v == 0 else float(v * sq)
-            if v == v and (not math.isfinite(r) or (r == 0 and v > 0)):
-                problems.append(k)
-                r = nan
-            restored[k] = r
-        with np.errstate(all="ignore"):
-            mse_r = 0.0 if mse_s == 0 else float(mse_s * sq)
-        if not math.isfinite(mse_r) or (mse_r == 0 and mse_s > 0):
-            problems.append("mse")
-            mse_r = nan
-        notes_ = list(notes_)
-        if problems:
-            text = (f"{', '.join(problems)} cannot be stored as a float at this data scale and is NaN; the shares are still exact.")
-            notes_.append(text)
-            warnings.warn(text, MetricWarning, stacklevel=3)
-        label = None
-        if step is not None and test_lags:
-            val, unit = step
-            label = f"{lag * val:g} {unit if unit else 'time units'}"
-        if shape is not None:
-            shape = _freeze({"thirds": {k: v * scale for k, v in shape["thirds"].items()}, "text": shape["text"]})
-        curve = None
-        if lag_curve is not None:
-            arrays = {"lags": lag_curve["lags"], "centred_mse": lag_curve["centred_mse"] * sq, "mse": lag_curve["mse"] * sq}
-            for a in arrays.values():
-                a.setflags(write=False)
-            curve = MappingProxyType(arrays)
-        return ErrorSourcesResult(
-            mse=mse_r, parts=_freeze(restored), shares=_freeze(shares), bias=float(bias_s * scale),
-            slope=float(slope), intercept=float(intercept * scale), lag=int(lag), lag_label=label,
-            max_lag=(L if (test_lags and lag_ran) else None), lag_curve=curve, lag_gain=float(lag_gain), n_used=N, n_input=n,
-            nonlinearity_estimated=bool(nl_est), shape=shape, outlier_ratio=float(ratio),
-            outlier_text=outlier_override or _outlier_text(ratio), notes=tuple(notes_), step=step, **(lag_extra or {}))
-
     p0 = p_all[idx]
     mse0 = float(np.mean((p0 - o) ** 2))
     if mse0 == 0:
@@ -504,7 +637,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         notes[:] = [n for n in notes if "shift partners" not in n]
         if test_lags:
             notes.append(f"Timing was not tested (nothing to explain); the first and last {L} points are left out of the window.")
-        return build(zero, 0.0, 0.0, 1.0, 0.0, 0, None, 0.0, True, None, nan, notes, lag_ran=False,
+        return _make_result(scale, step, test_lags, L, N, n, zero, 0.0, 0.0, 1.0, 0.0, 0, None, 0.0, True, None, nan, notes, lag_ran=False,
                      outlier_override="not computed (the predictions equal the observations)")
 
     constant = bool(np.ptp(o) <= 1e-12 * float(np.max(np.abs(o))))
@@ -518,112 +651,15 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         notes[:] = [n for n in notes if "shift partners" not in n]
         if test_lags:
             notes.append(f"The first and last {L} points are left out of the window (it is the one the timing step would use).")
-        return build(parts, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes, lag_ran=False,
+        return _make_result(scale, step, test_lags, L, N, n, parts, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes, lag_ran=False,
                      outlier_override="not computed (the observations are constant)")
 
     # Step 1: timing.
-    lag, lag_curve, lag_gain, lag_extra = 0, None, 0.0, None
-    if test_lags:
-        lags = np.arange(-L, L + 1)
-        centred = np.empty(lags.size)
-        raw = np.empty(lags.size)
-        centred_sq = np.empty((lags.size, N)) if n_boot > 0 else None
-        for j, k in enumerate(lags):
-            d = p_all[idx + k] - o
-            centred[j] = np.var(d)
-            raw[j] = np.mean(d * d)
-            if centred_sq is not None:
-                centred_sq[j] = (d - np.mean(d)) ** 2
-        lag_curve = {"lags": lags, "centred_mse": centred, "mse": raw}
-        j0 = L
-        jbest = _argmin_near_zero(centred, lags)
-        kstar = int(lags[jbest])
-        lag_gain = float(1.0 - centred[jbest] / centred[j0]) if centred[j0] > 0 else 0.0
-        lo_hi, sign_share, blen = None, None, None
-        if centred_sq is not None:
-            blen = block_length if block_length is not None else min(max(2 * L + 1, int(round(N ** (1.0 / 3.0)))), max(N // 2, 1))
-            if blen > N:
-                raise ValueError(f"block_length must be at most the number of points on the window, {N}, got {blen}.")
-            boot = _bootstrap_lags(centred_sq, lags, blen, n_boot, rng)
-            ordered = np.sort(boot)
-            lo_hi = (int(ordered[int(math.floor(_RANGE_LOW * (n_boot - 1)))]), int(ordered[int(math.ceil(_RANGE_HIGH * (n_boot - 1)))]))
-            sign_share = float(np.mean(np.sign(boot) == np.sign(kstar)))
-        lag_extra = dict(lag_range=lo_hi, lag_sign_share=sign_share, block_length=blen, best_lag=kstar)
-        if kstar != 0 and abs(kstar) == L and lag_gain >= _ACCEPT_GAIN:
-            lag_extra["lag_at_edge"] = True
-            notes.append(f"The best shift, {kstar:+d} steps, is at the edge of the tested range (+-{L}); the true lag may be larger, widen max_lag. Lag 0 is used for the split.")
-        elif kstar != 0:
-            why = None
-            if lag_gain < _ACCEPT_GAIN:
-                why = f"it cut the mean-removed MSE by {100 * lag_gain:.1f}% (at least {100 * _ACCEPT_GAIN:.0f}% needed)"
-            elif lo_hi is not None and lo_hi[0] <= 0 <= lo_hi[1]:
-                why = (f"the 90% bootstrap range of the best shift, {lo_hi[0]:+d} to {lo_hi[1]:+d} steps, includes 0 "
-                       f"({100 * sign_share:.0f}% of resamples agree with the sign of {kstar:+d})")
-            else:
-                disp_try = mse0 - float(raw[jbest])
-                if disp_try <= 0:
-                    why = "it did not reduce the plain MSE"
-            if why is None:
-                lag = kstar
-            else:
-                notes.append(f"A shift of {kstar:+d} steps was rejected because {why}; lag set to 0.")
-        if n_boot == 0:
-            notes.append("No bootstrap range for the lag (n_boot=0): a shift is accepted on the 5% gain rule alone.")
-        else:
-            notes.append(f"Lag range: 5th to 95th percentile of the best shift over {n_boot} moving-block bootstrap resamples (block length {blen}).")
+    lag, lag_curve, lag_gain, lag_extra, raw = _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes)
 
     mse_k = float(raw[lag + L]) if test_lags else mse0
     displacement = mse0 - mse_k if lag != 0 else 0.0
     pk = p_all[idx + lag]
 
-    # Steps 2-3: bias, amplitude, linear residual (Willmott's systematic and unsystematic parts).
-    mo, mp = float(np.mean(o)), float(np.mean(pk))
-    bias_s = mp - mo
-    var_o = float(np.mean((o - mo) ** 2))
-    intercept, slope = _line_fit(o, pk)
-    lin_resid = pk - (intercept + slope * o)
-    lin = float(np.mean(lin_resid ** 2))
-    amp = (slope - 1.0) ** 2 * var_o
-
-    # Step 4: non-linearity by the same time-blocked cross-validation for line and curve.
-    nb_cv = min(n_blocks, N // _MIN_CV_BLOCK)
-    nonlin, estimated = 0.0, False
-    if nb_cv < 2:
-        notes.append(f"Non-linearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random part includes it.")
-    else:
-        estimated = True
-        sse_lin = sse_iso = 0.0
-        for blk in np.array_split(np.arange(N), nb_cv):
-            train = np.ones(N, dtype=bool)
-            train[blk] = False
-            a, b = _line_fit(o[train], pk[train])
-            sse_lin += float(np.sum((pk[blk] - (a + b * o[blk])) ** 2))
-            ux, fit = _iso_fit(o[train], pk[train])
-            sse_iso += float(np.sum((pk[blk] - _iso_predict(ux, fit, o[blk])) ** 2))
-        gain = sse_lin / N - sse_iso / N
-        nonlin = min(max(gain, 0.0), lin)
-        if gain > lin:
-            notes.append("Cross-validated non-linearity exceeded the in-sample linear residual and was capped at it.")
-        if nb_cv < n_blocks:
-            notes.append(f"{nb_cv} time blocks were used for the curve step (at least {_MIN_CV_BLOCK} points per block).")
-    random = lin - nonlin
-
-    # Final residual and shape.
-    ux, fit_all = (None, None)
-    shape = None
-    if estimated:
-        ux, fit_all = _iso_fit(o, pk)
-        curve_in = _iso_predict(ux, fit_all, o)
-        if nonlin / mse0 >= _SHAPE_MIN_SHARE:
-            line = intercept + slope * o
-            order = np.argsort(o, kind="stable")
-            thirds = [float(np.mean((curve_in - line)[g])) for g in np.array_split(order, 3)]
-            shape = {"thirds": {"low": thirds[0], "middle": thirds[1], "high": thirds[2]},
-                     "text": _shape_phrase(*thirds)}
-    resid = (pk - curve_in) if estimated else lin_resid
-    resid = resid - np.mean(resid)
-    mae = float(np.mean(np.abs(resid)))
-    ratio = float(np.sqrt(np.mean(resid ** 2)) / mae) if mae > 0 else nan
-
-    parts = {"displacement": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
-    return build(parts, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes, lag_extra=lag_extra)
+    bias_s, slope, intercept, parts, estimated, shape, ratio = _mse_split(o, pk, mse0, displacement, n_blocks, notes)
+    return _make_result(scale, step, test_lags, L, N, n, parts, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes, lag_extra=lag_extra)

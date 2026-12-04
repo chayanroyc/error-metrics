@@ -128,3 +128,11 @@ def test_stored_swap_and_penalty_flags_match_probes(abbreviation):
     _, _, swap, sign = probe(abbreviation)
     assert swap == taxonomy["swap_invariant"]
     assert sign == taxonomy["penalty_symmetric"]
+
+
+def test_core_filter_axes_equal_vocabulary_axes():
+    from error_metrics import _taxonomy_vocab as vocab
+    from error_metrics.core import _TAXONOMY_AXES
+
+    assert tuple(_TAXONOMY_AXES) == vocab.TAXONOMY_AXES
+    assert set(vocab.TAXONOMY_AXES) < set(vocab.TAXONOMY_FIELDS)

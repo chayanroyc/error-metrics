@@ -58,6 +58,7 @@ from scipy.spatial.distance import pdist, squareform
 from ._checks import is_real_number as _is_real_number, to_float as _to_float
 from ._pairs import cut_by_mask as _cut_by_mask, finite_mask as _finite_mask
 from ._taxonomy import TAXONOMY as _TAXONOMY
+from ._taxonomy_vocab import TAXONOMY_AXES
 
 _EPS = float(np.finfo(float).eps)
 _LARGE_VALUE = 1e150  # squares of larger values overflow double precision
@@ -469,10 +470,7 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
     return value
 
 
-_TAXONOMY_AXES = (
-    "coupling", "aspect", "error_form", "scaling", "scaling_order", "aggregation",
-    "swap_invariant", "penalty_symmetric",
-)
+_TAXONOMY_AXES = TAXONOMY_AXES
 
 CORE_SET = ("KGEdp", "KendallTau")
 """Default starting set of metrics: ``KGEdp`` and ``KendallTau``.

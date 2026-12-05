@@ -45,7 +45,7 @@ from scipy.stats import rankdata
 from ._checks import is_real_number, to_float as _to_float
 from ._pairs import as_float, check_labels_aligned, check_same_shape, cut_by_mask, finite_mask
 from ._text import _freeze, _pct
-from ._helpers import split_component
+from ._helpers import _mean, bn, split_component
 from .core import (
     ErrorMetrics,
     MetricRegistry,
@@ -142,6 +142,7 @@ _OVERALL_FIRST = frozenset(a for a, f in MetricRegistry._facts.items() if f.over
 _NO_OVERALL = frozenset(a for a, f in MetricRegistry._facts.items() if f.overall_first is False)
 
 _TIE_REL = 1e-15
+_REVERSAL_BLOCK = 1 << 20  # candidate pairs checked at once in the leave-one-candidate-out check
 _CHALLENGER_SHARE = 0.05  # a candidate first in at least this share of weightings or resamples is named in the verdict
 _GRID = 2000
 
@@ -965,16 +966,26 @@ def _avg_ranks(matrix: np.ndarray) -> np.ndarray:
                             for j in range(matrix.shape[1])])
 
 
+def _close(a: float, b: float) -> bool:
+    """``np.isclose(a, b, rtol=_TIE_REL, atol=0)`` for two Python floats, without the array machinery."""
+    if math.isfinite(a) and math.isfinite(b):
+        return abs(a - b) <= _TIE_REL * abs(b)
+    return a == b
+
+
 def _rank_min(score: np.ndarray, higher: bool) -> np.ndarray:
     """Rank 1 = best; ties share the lower rank."""
-    good = score if higher else -score
+    good = np.asarray(score if higher else -score, dtype=float)
     order = np.argsort(-good, kind="stable")
-    ranks = np.empty(len(score), dtype=int)
-    for pos, i in enumerate(order):
-        if pos and np.isclose(good[i], good[order[pos - 1]], rtol=_TIE_REL, atol=0):
-            ranks[i] = ranks[order[pos - 1]]
+    values = good.tolist()
+    ranks = np.empty(len(values), dtype=int)
+    prev = None
+    for pos, i in enumerate(order.tolist()):
+        if pos and _close(values[i], values[prev]):
+            ranks[i] = ranks[prev]
         else:
             ranks[i] = pos + 1
+        prev = i
     return ranks
 
 
@@ -1048,19 +1059,41 @@ def _vikor_parts(scaled: np.ndarray, w: np.ndarray, v: float):
     return S, R, v * _unit_range(S) + (1.0 - v) * _unit_range(R)
 
 
-def _promethee_preferences(D: np.ndarray, opts):
-    """P[a, b, j]: preference of candidate a over candidate b on metric j (Brans and Vincke 1985).
+_PROMETHEE_CHUNK = 1 << 17  # elements of one candidate-block x candidate array in the threshold path
 
+
+def _promethee_metric_flows(D: np.ndarray, opts):
+    """(plus, minus), each candidates x metrics: the sums over the other candidates of P[a, b, j] and P[b, a, j].
+
+    P[a, b, j] is the preference of candidate a over candidate b on metric j (Brans and Vincke 1985).
     x = how much smaller a's distance is than b's. P = 0 for x <= q, 1 for x >= p, and linear in
     between (Eq. 3.9 with s = q and s + r = p). With q = p = 0 it is the usual criterion (Eq. 3.5):
     1 if a is strictly better, else 0. Distances that differ only by rounding noise count as equal.
+    The usual criterion counts the strictly worse and strictly better candidates from the sorted
+    distances; other thresholds are evaluated in blocks of candidates, so no candidates x candidates
+    x metrics array is held.
     """
-    S = np.column_stack([_snap(D[:, j]) for j in range(D.shape[1])])
-    x = S[None, :, :] - S[:, None, :]
-    q = np.zeros(D.shape[1]) if opts is None else opts.q
-    width = np.zeros(D.shape[1]) if opts is None else opts.p - opts.q
-    linear = np.clip((x - q) / np.where(width > 0, width, 1.0), 0.0, 1.0)
-    return np.where(width > 0, linear, (x > q).astype(float))
+    m, k = D.shape
+    q = np.zeros(k) if opts is None else opts.q
+    width = np.zeros(k) if opts is None else opts.p - opts.q
+    plus, minus = np.zeros((m, k)), np.zeros((m, k))
+    step = max(1, _PROMETHEE_CHUNK // max(m, 1))
+    for j in range(k):
+        s = _snap(D[:, j])
+        if width[j] <= 0 and q[j] == 0:
+            ordered = np.sort(s)
+            plus[:, j] = m - np.searchsorted(ordered, s, side="right")
+            minus[:, j] = np.searchsorted(ordered, s, side="left")
+            continue
+        for lo in range(0, m, step):
+            x = s[None, :] - s[lo:lo + step, None]  # x[a, b] = S[b] - S[a]
+            if width[j] > 0:
+                pref = np.clip((x - q[j]) / width[j], 0.0, 1.0)
+            else:
+                pref = (x > q[j]).astype(float)
+            plus[lo:lo + step, j] = pref.sum(axis=1)
+            minus[:, j] += pref.sum(axis=0)
+    return plus, minus
 
 
 def _promethee_flows(P: np.ndarray, w: np.ndarray):
@@ -1099,8 +1132,9 @@ def _scorer(D: np.ndarray, method: str, normalization: str, p: float, opts=None)
         v = 0.5 if opts is None else opts.v
         return (lambda w: _snap_scores(_vikor_parts(scaled, w, v)[2])), False
     if method == "promethee":
-        P = _promethee_preferences(D, opts)
-        return (lambda w: _snap_scores(_promethee_flows(P, w)[2])), True
+        plus, minus = _promethee_metric_flows(D, opts)
+        net = plus - minus
+        return (lambda w: _snap_scores(net @ w)), True
     if method == "mean_rank":
         R = _avg_ranks(D)
         return (lambda w: _snap_scores(R @ w)), False
@@ -1293,6 +1327,12 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
     # 4. leave one candidate out (rank reversal check)
     base_good = scores if higher else -scores
     if m >= 3:
+        # Pairs (a < b) that the full ranking separates; only these can be reversed.
+        pa, pb = np.triu_indices(m, 1)
+        separated = ~np.isclose(base_good[pa], base_good[pb], rtol=_TIE_REL, atol=0)
+        pa, pb = pa[separated], pb[separated]
+        old_diff = base_good[pa] - base_good[pb]
+        block = max(1, _REVERSAL_BLOCK)
         loc = {}
         for i, cname in enumerate(names):
             keep = [r for r in range(m) if r != i]
@@ -1301,15 +1341,16 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
                 loc[cname] = None
                 continue
             g = s if h else -s
+            full = np.full(m, np.nan)  # the dropped candidate is NaN: no pair with it can count
+            full[keep] = g
             reversal = False
-            for x in range(len(keep)):
-                for y in range(x + 1, len(keep)):
-                    old = base_good[keep[x]] - base_good[keep[y]]
-                    new = g[x] - g[y]
-                    old_tie = np.isclose(base_good[keep[x]], base_good[keep[y]], rtol=_TIE_REL, atol=0)
-                    new_tie = np.isclose(g[x], g[y], rtol=_TIE_REL, atol=0)
-                    if not old_tie and not new_tie and old * new < 0:
-                        reversal = True
+            for lo in range(0, pa.size, block):
+                ga, gb = full[pa[lo:lo + block]], full[pb[lo:lo + block]]
+                new = ga - gb
+                flipped = (old_diff[lo:lo + block] * new < 0) & ~np.isclose(ga, gb, rtol=_TIE_REL, atol=0)
+                if flipped.any():
+                    reversal = True
+                    break
             loc[cname] = {"order": tuple(names[keep[r]] for r in np.argsort(-g, kind="stable")),
                           "reversal": reversal}
         out["leave_one_candidate_out"] = loc
@@ -1427,6 +1468,75 @@ def _resampling_rng(seed):
     return np.random.default_rng(np.random.SeedSequence(seed, spawn_key=(1,)))
 
 
+class _PointwiseTable:
+    """Metric values for resampled pairs without building an ``ErrorMetrics`` per candidate and draw.
+
+    Covers MB, MAE, MSE and RMSE, which are means of pointwise values: the pointwise differences,
+    absolute differences and squares are computed once, and a draw only gathers the drawn pairs and
+    takes the same mean as the metric does (the same ``bn.nanmean`` and ``_mean`` calls on the same
+    values in the same order, so the numbers are identical). ``values`` returns None when the generic
+    path must decide: a value that is zero (possibly a perfect fit) or not finite, or fewer than 2 pairs.
+    """
+
+    BASES = frozenset({"MB", "MAE", "MSE", "RMSE"})
+
+    def __init__(self, obs, preds, names, specs):
+        self.specs = specs
+        need = {s.base for s in specs}
+        self.preds = preds if "MB" in need else None
+        self.abs_diff, self.sq_diff = {}, {}
+        for c in names:
+            diff = preds[c] - obs
+            if "MAE" in need:
+                self.abs_diff[c] = np.abs(diff)
+            if need & {"MSE", "RMSE"}:
+                self.sq_diff[c] = diff ** 2
+
+    @classmethod
+    def plan(cls, obs, preds, names, specs, kept_params, per_point):
+        """The table for these metrics, or None when any metric is not covered or fails the self-check."""
+        if per_point or any(s.base not in cls.BASES or s.index is not None or s.name != s.base for s in specs):
+            return None
+        if kept_params and any(kept_params.get(s.base) for s in specs):
+            return None
+        table = cls(obs, preds, names, specs)
+        bases = [s.base for s in specs]
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", MetricWarning)
+            # The shortcut must equal the metrics themselves, forwards and in reverse order.
+            for idx in (np.arange(obs.size), np.arange(obs.size)[::-1]):
+                o = obs[idx]
+                for c in names:
+                    fast = table.values(c, idx, o)
+                    if fast is None:
+                        continue
+                    slow = ErrorMetrics(preds[c][idx], o).get_metrics(bases)
+                    if any(fast[b] != slow[b] for b in bases):
+                        return None
+        return table
+
+    def values(self, c, idx, o):
+        if idx.size < 2:
+            return None
+        out = {}
+        mse = None
+        for s in self.specs:
+            base = s.base
+            if base == "MB":
+                v = _mean(self.preds[c][idx]) - _mean(o)
+            elif base == "MAE":
+                v = bn.nanmean(self.abs_diff[c][idx])
+            else:
+                if mse is None:
+                    mse = bn.nanmean(self.sq_diff[c][idx])
+                v = mse if base == "MSE" else np.sqrt(mse)
+            v = float(v)
+            if v == 0.0 or not math.isfinite(v):
+                return None
+            out[base] = v
+        return out
+
+
 def _resample_check(obs, preds, names, specs, metric_params, method, normalization, p, w, nan_policy,
                     n_resamples, sampler, rng, opts=None, spotis_bounds=None):
     """Recompute every metric on resampled pairs, rank each draw, and return the rank matrix and counts."""
@@ -1443,6 +1553,7 @@ def _resample_check(obs, preds, names, specs, metric_params, method, normalizati
                     if value is not None and np.ndim(value) > 0:
                         per_point.append((base, key, np.asarray(value)))
     m = len(names)
+    fast = _PointwiseTable.plan(obs, preds, names, specs, kept_params, per_point)
     ranks = np.zeros((n_resamples, m), dtype=int)  # 0: not ranked in that draw
     dropped = np.zeros(m, dtype=int)
     n_with_nan = 0
@@ -1459,7 +1570,11 @@ def _resample_check(obs, preds, names, specs, metric_params, method, normalizati
                 for base, key, value in per_point:
                     params[base][key] = value[idx]
             o = obs[idx]
-            table = {c: ErrorMetrics(preds[c][idx], o).get_metrics(bases, params=params) for c in names}
+            table = {}
+            for c in names:
+                row = None if fast is None else fast.values(c, idx, o)
+                table[c] = (ErrorMetrics(preds[c][idx], o).get_metrics(bases, params=params)
+                            if row is None else row)
             raw_draw, D, reason = _distances(table, names, specs)
             bad = np.isnan(D)
             sp_draw = None
@@ -1623,7 +1738,9 @@ def _method_details(method, D, w, names, metric_names, opts, thresholds, constan
                     sp_bounds=None, sp_auto=(), specs=(), sp_all=None):
     """The extra numbers of VIKOR (S, R, Q and the acceptance conditions) or PROMETHEE II (flows)."""
     if method == "promethee":
-        plus, minus, net = _promethee_flows(_promethee_preferences(D, opts), w)
+        plus_j, minus_j = _promethee_metric_flows(D, opts)
+        plus, minus = plus_j @ w, minus_j @ w
+        net = plus - minus
         share = 1.0 - constant_share  # a constant metric adds 0 to every flow but keeps its weight
         plus, minus, net = plus * share, minus * share, net * share
         return {"phi_plus": {c: float(plus[i]) for i, c in enumerate(names)},

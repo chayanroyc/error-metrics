@@ -159,6 +159,7 @@ Each metric now computes its published formula. Example values are old -> new.
 
 ### Changed
 
+- Faster ranking with many candidates, same orders, ties and verdicts. PROMETHEE II counts better and worse candidates per metric from sorted distances instead of building a candidates x candidates x metrics array (200 candidates x 8 metrics: 10.5 MB to 0.6 MB); net flows can differ by about 1e-14. The leave-one-candidate-out check is vectorized. Resampling reuses pointwise values when every metric is MB, MAE, MSE or RMSE. `stability=True` with 3 metrics, 1000 resamples and 200 points: 10 candidates 1.1 to 0.28 s, 80 candidates 13.3 to 1.7 s.
 - Faster metrics, same results (bit-identical to the earlier code on random tests). At 100,000 points: `KSI`, `OVER` and `CPI` share one empirical distribution, so `get_metrics(["KSI", "OVER", "CPI"])` builds it once (161 to 44 ms); `Gini` uses cumulative sums (34 to 9 ms); `PeakTiming` searches all peak windows in one pass (17 to 9 ms); `dCor` computes its row sums once (184 to 144 ms). All metrics that need no extra argument: 729 to 569 ms.
 - `error_sources` runs its lag bootstrap one lag at a time, so memory no longer grows with `max_lag` times N (100,000 points with `max_lag=1000`: 4.5 GB to 18 MB). The same seed gives the same results.
 - One edge-case rule applies to every registered metric. The outermost registered metric call applies it, so direct calls and `get_metrics` behave the same.

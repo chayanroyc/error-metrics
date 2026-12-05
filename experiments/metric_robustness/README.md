@@ -1,6 +1,6 @@
 # Metric-robustness experiment
 
-Screens metric outputs on 40 synthetic cells. Each question can produce a winner or an evidence tie. Counts below are individual outputs before equivalence grouping. Some outputs answer two questions.
+Screens metric outputs on 45 synthetic cells. Each question can produce a winner or an evidence tie. Counts below are individual outputs before equivalence grouping. Some outputs answer two questions.
 
 | Question | Outputs | Target damages | Must-ignore damages |
 | --- | ---: | --- | --- |
@@ -41,7 +41,7 @@ The former grouping left 114 runnable outputs unassigned. These 41 metrics had *
 
 ## Running the experiment
 
-The tracked summaries and failure tables describe earlier recipes. Producing results for these questions requires fresh raw output with the revised proportional levels, units control and parameterized metric columns.
+The tracked evaluation summary describes 500 seeds in the previous 40 cells. Its pattern winner, BDSdecomposition[3], failed one cell. Every other question tied. The new probes require fresh raw output.
 
 Rerun (needs numpy, scipy, pandas):
 
@@ -56,12 +56,68 @@ Options for run.py: `--seeds 500 --seed-start 1000 --workers N --calibration`. A
 This is an elimination screen. An output that is the property a question defines (MB for mean bias, an SD ratio for spread, a rank correlation for order) passes by algebra; `passes_by_construction` in `summary.json` lists them. The screen shows which other candidates are undefined, have the wrong sign, or move under damages they should ignore.
 
 Design:
-- 40 cells: 4 arrangements (unordered, series, profile, map), 2 sizes each, 5 marginals (normal, skewed, heavy, zeros, bounded). A latent Gaussian field is mapped to the marginal (Cario and Nelson 1997); map and profile fields use a Matern nu = 1.5 correlation (Gomez et al. 2024, https://doi.org/10.1002/joc.8619). A seeded affine map follows: scale 10^U(-2,2); centre s*U(-3,3) for normal and heavy, 0 for the others.
-- Every damage changes one property of the raw values exactly (x observed, m mean, sd population SD): offset (mean, b*sd), amplitude (SD only), shape (skew with mean, SD and ranks kept; the skew parameter is capped per pair at 3/max|z|), noise (observed values reassigned by the rank of a noisy latent field, fresh noise for every level), shift (one common overlap for all lags and the reference), local (10 % of points get L*sd), unbalanced (60 % of points +M*sd, 40 % -M*sd, net 0.2*M*sd), mixed (half +M*sd, half -M*sd, mean kept), error scaling (errors of the noise 0.6 pair). Predictions may leave the natural support of the marginal; `summary.json` gives the share.
-- Rules R1 (finite in 99 % of pairs at every damage level), R2 (two-point reaction in 90 % of seeds; signed bias also checks the sign at every signed level), R3 (median over seeds of the ratio of the shift under each level of a must-ignore damage to the shift under the largest target level is at most 0.1; NaN or no target movement fails). The thresholds 0.99, 0.90 and 0.1 are choices, not literature values.
-- Outputs equal within 1e-9 relative on every pair form one candidate. Spread candidates include every tuple component that is an SD ratio, checked numerically.
-- Winner per question: fewest failed cells, then highest worst-case R2 share, otherwise a tie for the user to decide.
+- The original 40 cells cross 4 arrangements (unordered, series, profile, map), 2 sizes each and 5 marginals (normal, skewed, heavy, zeros, bounded). A latent Gaussian field is mapped to the marginal (Cario and Nelson 1997); map and profile fields use a Matern nu = 1.5 correlation (Gomez et al. 2024, https://doi.org/10.1002/joc.8619). A seeded affine map follows: scale 10^U(-2,2); centre s*U(-3,3) for normal and heavy, 0 for the others.
+- Each target damage varies one raw-space recipe parameter (x observed, m mean, sd population SD): offset (mean, b*sd), amplitude (SD only), shape (skew with mean, SD and ranks kept; the skew parameter is capped per pair at 3/max|z|), noise (observed values reassigned by the rank of a noisy latent field, fresh noise for every level), shift (one common overlap for all lags and the reference), local (10 % of points get L*sd), unbalanced (60 % of points +M*sd, 40 % -M*sd, net 0.2*M*sd), mixed (half +M*sd, half -M*sd, mean kept), error scaling (errors of the noise 0.6 pair). Predictions may leave the natural support of the marginal; `summary.json` gives the share.
+- Rules R1 (finite in 99 % of pairs at every damage level), R2 (two-point reaction in 90 % of seeds; signed bias also checks the sign at every signed level), R3 (median over seeds of the ratio of the shift under each level of a must-ignore damage to the shift under the largest target level is at most 0.1; NaN or no target movement fails). For the R3 denominator, shift uses its overlap-matched reference and every other target uses the undamaged pair. The units control compares against the proportional pair before rescaling. The thresholds 0.99, 0.90 and 0.1 are choices, not literature values.
+- Spread candidates include every tuple component that is an SD ratio, checked numerically. Formula families and the evidence used to rank candidates are described below.
 
 Files: `generate.py` (cells, latent fields, marginals, damages), `run.py` (every metric output with an ideal value for every pair), `analyse.py` (rules and winners). Recipe tests: `tests/test_metric_robustness_recipes.py`.
 
 Raw outputs are not in git (`results/*.csv.gz`). Tracked: `summary.json`, `failed_cells_by_output.csv`, `timing.csv`, `wall_seconds.txt` and the calibration versions of the same files.
+
+
+## Coverage audit and controls
+
+| Include | Reason and scope |
+| --- | --- |
+| Observation and prediction spikes | An instrument fault and a model failure can affect different denominators. Change one side at a time. |
+| Mixed signs | A single signed block of large errors confounds contamination with bias. Alternate signs over randomly permuted points, with independent sizes. |
+| Heavy contamination | Extend the same ladder to at least 20% so sparse and widespread faults are distinguishable. |
+| Small samples | Five extra unordered cells at n = 10 exercise every applicable target. Contiguous slices of 2 and 5 pairs in all cells probe definedness. |
+| Ties and plateaus | The zero-inflated marginal gives repeated zeros. Flatten half the observations in storage order and preserve the good prediction's residuals to test a long plateau. Also test fully constant observations with imperfect predictions. |
+| Missing pairs | The library drops a pair when either side is nonfinite. Place NaNs on alternating sides at disjoint random locations covering 10% (at least two points). Event thresholds use the median of retained observations. |
+| Near-zero means | Translate both arrays together, preserving residuals and spread. Test observation means of -1e-8, 0 and +1e-8 clean SD to rounding, against a mean of one SD. |
+
+Exclude all-missing samples because they contain no pairs. Exclude interpolation, informative missingness, unequal spatial weights and irregular time intervals because each needs a sampling or weighting model. A flattened map tests pooled paired values. Its lag tests one grid axis. The plateau in a map follows scan order. Five marginals and these stress tests cannot establish a guarantee for every distribution or dependence structure.
+
+### Contamination and ranking
+
+The good prediction adds independent normal noise of SD 0.05 times the clean observed SD. For level index i = 0, 1, 2 and shares 1%, 5%, 20%, take max(i+2, ceiling(n times share)) points from one seeded permutation. Their additive spikes have fixed magnitudes drawn uniformly between 5 and 10 clean observed SD, with alternating signs. Only the count changes within a ladder. The same spikes are added separately to observations and predictions. Counts at n = 10, 20, 300 and 1024 are respectively (2,3,4), (2,3,4), (3,15,60) and (11,52,205). The 2- and 5-pair slices are separate domain probes.
+
+All eight questions report contamination influence. For error size, relative error size and overall agreement a response to genuine large errors is desirable. Their existing R2 targets still require that response. The separate tie-break asks how much incidental bad data distort the assessment once competing metrics meet the same reaction standard.
+
+Only outputs applicable to all four arrangements can win. The decision uses the following order.
+
+1. Minimize cells failing any original R1, R2 or R3 check. The thresholds remain 0.99, 0.90 and 0.1.
+2. Maximize the worst R2 reaction share over cells and checks.
+3. Maximize the lowest native finite share across primary target and control levels and the scored stress probes. The constant and two-pair probes measure domain limits and are reported separately. A constant observation has no correlation or fitted slope.
+4. Minimize the worst median rank shift from the good pair under observation or prediction spikes, across both sides and all three contamination levels.
+5. Minimize the worst median rank shift from the one-SD centre to a near-zero centre across all three translations.
+
+Stress tie-breaks use normal and heavy marginals. The skewed, zeros and bounded marginals have restricted support. On these cells the good prediction itself can cross a boundary, signed spikes can move either array outside support, and translating the mean can create negative observations. All stress probes on those cells are diagnostic. Each output reports native coverage by probe in `probe_finite_share` and the two diagnostic rank shifts by restricted cell in `restricted_probe_rank_shifts`. Primary target and control checks still use every applicable cell.
+
+For each question and seed, the reference grid contains one score for every distinct target-chain level and baseline on that cell. Each probe score receives the fraction of grid values below it plus half the fraction equal to it. Steps 4 and 5 use the absolute difference of the paired ranks, the median across seeds, then the maximum across scored levels and cells. A shift of 0.2 spans one fifth of the target grid. Every output uses the same physical scenarios and a 0 to 1 scale. A strictly monotone change of score units or curvature preserves absolute rank shifts. Values beyond the same end of the grid share a rank. Undefined comparisons receive the worst score (JSON null). Rank shifts are rounded to six decimals for decisions. The weak-to-strong response ratio has been dropped because a linear metric gets zero spread by construction.
+
+Each family competes with the best complete evidence record from one eligible member. The summary lists all eligible members of the winning family, including members with narrower domains, and reports every member's native results individually. Distinct families with equal scores go to the user. Each question lists series-only exclusions and the reason. The core requires every listed winner to pass every primary cell and reach 99% definedness on the levels used in step 3.
+
+### Which previous ties carry the same information?
+
+These relations follow from the library formulas on their common finite domain. No dataset can distinguish exact transforms as information given the stated normalization. Different implementations can still have different domains. R1 to R3 assess the actual output. Steps 4 and 5 use the family reference column. A synthetic numerical check exercises each declared transform on its shared finite domain before analysis. Each member retains its own native finite share in step 3.
+
+| Question | Common quantity and conditions |
+| --- | --- |
+| Signed bias | MB and KGEdp[3] times observed SD. |
+| Bias magnitude | Squared MB is MSD[1], BV[1], BDS[1] and KS[1] (decomposition names abbreviated here). NSEdecomposition[3] divides it by observed variance. MSPAEF[3] is absolute MB divided by observed IQR. These lose the bias sign. MAEdecomposition[1] is a weighted allocation and stays separate. |
+| Spread | The SD ratio is KGE[2], KGEdp[2], LME[2], LCEf[2], WASPAEF[2] and INE[5]. A signed SMA slope can reverse sign. Squared SD difference and symmetric dispersion distance lose direction. |
+| Gain | SBF, LME[4], LCEf[4] and INE[3] are the forward fitted slope. The reverse slope is a different fit. |
+| Error size | MAE = MAGE = deterministic CRPS = MAEdecomposition[0] = twice PinballLoss at alpha 0.5. MSE = RMSE squared = SSE/n = RSE squared times (n-2)/n when n > 2. The seven MSE decomposition totals are MSD[0], SMA[2], BV[0], BDS[0], Quantile[0], MSEsystematic[0] and KS[0]. |
+| Relative error | iqRMSE = MSPAEF[2]. At default p = 1, NMAEp = abs(MAD)/100, with the sign of MAD supplied by the observed mean. RRSE squared = RelSE. For *fixed observations*, RMSD, iqRMSE and RRSE all scale RMSE, and MAD, RAE and series-only MASE scale MAE. Their different reference scales matter across datasets, including at zero means or zero IQR. U2 omits the first residual and MRAE weights each residual separately. |
+| Overall | Let Q = RelSE. EC = NSE = SS = NSEdecomposition[0] = 1-Q, RRSE = sqrt(Q), and NNSE = 1/(1+Q). Across questions LCE = 1-RAE. LCCC and lambda can separate when covariance is negative. |
+| Distribution and pattern | The four distribution finalists have distinct formulas. The previous pattern winner measures sequence error. SpearmanR, RNP[1] and Esp[1] measure the same rank correlation. KendallTau counts concordant pairs and is distinct. |
+
+The prior 14-worker generation took 1,418.8 seconds. Scaling by the number of evaluated pairs (40 cells averaging 64.75 pairs per seed, plus 16 probes per cell and five small cells) projects about 33 minutes for generation at 500 seeds. Analysis adds unmeasured time. Small samples, CSV compression, machine load and available memory affect the estimate.
+
+
+### Analysis memory estimate
+
+The reader projects the metric and bookkeeping columns and consumes the gzip stream in 2,048-row chunks. The generator writes consecutive rows for each cell. Analysis retains float64 precision for the strict R2 comparisons and releases each cell before processing the next. At 500 seeds, 82 rows per seed and 194 metric columns, the largest cell holds about 61 MiB of metric values. Allow roughly 0.3 to 0.6 GiB peak for the process, including pandas grouping and concatenation copies, seed matrices, accumulated diagnostics and Python libraries. This is a planning estimate, independent of the full compressed file size, and has not been benchmarked on the evaluation data.

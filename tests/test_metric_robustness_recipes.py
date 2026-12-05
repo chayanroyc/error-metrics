@@ -19,15 +19,20 @@ def pairs(cell, seed=3):
 
 
 def test_cell_count():
-    assert len(G.cells()) == 40
+    assert len(G.cells()) == 45
+    assert {("unordered", 10, m) for m in MARGS} <= set(G.cells())
 
 
 @pytest.mark.parametrize("cell", ALL_CELLS)
 def test_marginals_finite_and_observed_in_support(cell):
     for dmg, lv, obs, pred in pairs(cell):
+        if dmg == "missing":
+            continue
         assert np.all(np.isfinite(pred))  # predictions may leave the support (documented), but stay finite
         for x in (obs,):
             assert np.all(np.isfinite(x))
+            if dmg in {"mean_sd", "outlier_obs"}:
+                continue
             if cell[2] == "skewed":
                 assert (x > 0).all()
             if cell[2] == "zeros":
@@ -98,7 +103,7 @@ def test_same_seed_gives_identical_arrays():
     a, b = pairs(cell, 7), pairs(cell, 7)
     for (d1, l1, o1, p1), (d2, l2, o2, p2) in zip(a, b):
         assert (d1, l1) == (d2, l2)
-        assert np.array_equal(o1, o2) and np.array_equal(p1, p2)
+        assert np.array_equal(o1, o2, equal_nan=True) and np.array_equal(p1, p2, equal_nan=True)
     assert not np.array_equal(pairs(cell, 8)[0][2], a[0][2])
 
 
@@ -420,3 +425,186 @@ def test_bias_magnitude_keeps_reaction_and_ignore_checks(monkeypatch):
     fails, _, _, _ = A.evaluate_cell(matrices, "unordered", "bias", indices)
     assert {rule for rule, _ in fails[indices[1]]} == {"R3 ignores"}
     assert {rule for rule, _ in fails[indices[2]]} == {"R2 reacts"}
+
+
+@pytest.mark.parametrize("shape,counts", [((10,), [2, 3, 4]), ((20,), [2, 3, 4]), ((300,), [3, 15, 60]),
+                                          ((32, 32), [11, 52, 205])])
+def test_outlier_ladder(shape, counts):
+    obs = np.arange(np.prod(shape), dtype=float).reshape(shape)
+    pairs = {(d, lv): (o, p) for d, lv, o, p in G.robustness_pairs(obs, np.random.default_rng(100))}
+    good = pairs["good", 0][1]
+    previous = np.zeros(shape)
+    for share, count in zip(G.OUTLIER_SHARES, counts):
+        o, p = pairs["outlier_obs", share]
+        o2, p2 = pairs["outlier_pred", share]
+        delta = o - obs
+        np.testing.assert_array_equal(p, good)
+        np.testing.assert_array_equal(o2, obs)
+        np.testing.assert_allclose(p2 - good, delta)
+        assert np.count_nonzero(delta) == count
+        assert delta.min() < 0 < delta.max()
+        assert np.all((np.abs(delta[delta != 0]) / obs.std() >= 5) &
+                      (np.abs(delta[delta != 0]) / obs.std() <= 10))
+        np.testing.assert_array_equal(delta[previous != 0], previous[previous != 0])
+        previous = delta
+
+
+def test_stress_controls_and_pairwise_deletion(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import run
+    records = by_key(("map", 10, "normal"))
+    o, p = records["good", 0]
+    for centre in [-1e-8, 0, 1e-8]:
+        x, y = records["mean_sd", centre]
+        assert x.mean() / o.std() == pytest.approx(centre, abs=1e-14)
+        np.testing.assert_allclose(y - x, p - o)
+    assert np.ptp(records["plateau", .5][0].ravel()[:50]) == 0
+    assert np.ptp(records["constant", 1][0]) == 0
+    for n in (2, 5):
+        assert records["small", n][0].size == n
+    x, y = records["missing", .1]
+    valid = np.isfinite(x) & np.isfinite(y)
+    assert valid.sum() == 90
+    expected = run.compute(y[valid], x[valid], "unordered")
+    actual = run.compute(y, x, "unordered")
+    for c in ("MB", "MAE", "EventScores[0]"):
+        assert actual[c] == pytest.approx(expected[c])
+
+
+def test_stress_evidence_and_decision(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    cols = ["MAE", "PinballLoss", "ME"]
+    idx = [A.NAMES.index(c) for c in cols]
+    M = {k: np.zeros((3, len(A.NAMES))) for k in A.STRESS_KEYS}
+    for damage in A.QUESTIONS["error size"][0]:
+        for _, keys in A.chains(damage, "series"):
+            for k in keys:
+                M.setdefault(k, np.zeros((3, len(A.NAMES))))
+    for k, row in M.items():
+        if k not in A.STRESS_KEYS:
+            row[:, idx] = [k[1], k[1] / 2, k[1]**3]
+    M["outlier_obs", .20][:, idx] = [1.2, .6, 1.2**3]
+    M["mean_sd", -1e-8][0, idx[1]] = np.nan
+    for k in [("constant", 1), ("small", 2)]:
+        M[k][:, idx] = np.nan
+    finite, influence, near_zero = A.stress_evidence(M, ("series", 50, "normal"), "error size", cols)
+    np.testing.assert_allclose(finite, [1, 2/3, 1])
+    # Cubing the response changes curvature but preserves every percentile.
+    assert 0 < influence[0] < 1
+    np.testing.assert_allclose(influence, influence[0])
+    np.testing.assert_array_equal(near_zero, 0)
+    for marginal in ("zeros", "bounded", "skewed"):
+        finite, _, _ = A.stress_evidence(M, ("series", 50, marginal), "error size", cols)
+        np.testing.assert_array_equal(finite, 1)
+    records = [dict(output=c, n_na=0, failed_cells=0, worst_r2_share=1., finite_share=f,
+                    outlier_rank_shift=.2, near_zero_rank_shift=0.) for c, f in zip(cols, [1, 2/3, 1])]
+    expected = ["MAE / PinballLoss", "ME"]
+    assert A.decide(records[::-1], "error size")["tie"] == expected
+    records[-1].update(n_na=30)
+    assert A.decide(records, "error size")["winner"] == expected[0]
+    result = A.decide(records[-1:], "error size")
+    assert result["winner"] is None and "30 cells" in result["dropped_outputs"]["ME"]
+
+
+def test_formula_families_on_shared_domain(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    import run
+    rng = np.random.default_rng(109)
+    for n, mean in [(10, -2), (30, 4)]:
+        obs = rng.normal(mean, 1.5, n)
+        pred = rng.normal(-mean, 2, n) - obs
+        raw = run.compute(pred, obs, "series")
+        mse, mb, sd = raw["MSE"], raw["MB"], obs.std()
+        iqr = np.subtract(*np.percentile(obs, [75, 25]))
+        normalised = {"KGEdp[3]": mb / sd, "NSEdecomposition[3]": (mb / sd)**2,
+                      "MSPAEF[3]": abs(mb) / iqr, "PinballLoss": raw["MAE"] / 2,
+                      "RMSE": np.sqrt(mse), "SSE": n * mse, "RSE": np.sqrt(n * mse / (n - 2)),
+                      "MAD": np.sign(obs.mean()) * 100 * raw["NMAEp"], "RRSE": np.sqrt(raw["RelSE"]),
+                      "NNSE": 1 / (1 + raw["RelSE"]), "LCE": 1 - raw["RAE"],
+                      "VAF": 100 * raw["EV"], "MAPE": 100 * raw["RE"]}
+        for c in ["NSE", "EC", "SS", "NSEdecomposition[0]"]:
+            normalised[c] = 1 - raw["RelSE"]
+        for ref in A.FAMILIES:
+            for c in A.FAMILIES[ref].split():
+                assert raw[c] == pytest.approx(normalised.get(c, raw[ref])), c
+        assert raw["LCEf[5]"] != pytest.approx(raw["SBF"])
+
+
+def test_decision_uses_evidence_in_declared_order(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    base = dict(n_na=0, failed_cells=1, worst_r2_share=.96, finite_share=.995,
+                outlier_rank_shift=1., near_zero_rank_shift=1.)
+    fields = [("failed_cells", 0), ("worst_r2_share", .98), ("finite_share", 1.),
+              ("outlier_rank_shift", .5), ("near_zero_rank_shift", .5)]
+    for i, (field, value) in enumerate(fields):
+        preferred = dict(base, output="B")
+        preferred[field] = value
+        other = dict(base, output="A")
+        other.update(fields[i+1:])
+        result = A.decide([other, preferred], "pattern")
+        assert result["winner"] == "B"
+        assert result["decided_by"] == A.STEPS[i]
+    records = [dict(base, output=c) for c in ["RRSE", "RMSD", "iqRMSE"]]
+    assert A.decide(records, "relative error size")["tie"] == ["RMSD", "RRSE", "iqRMSE"]
+
+
+@pytest.mark.parametrize("calibration", [False, True])
+def test_main_writes_summary_from_synthetic_raw(tmp_path, monkeypatch, calibration):
+    import json
+    import sys
+    import pandas as pd
+
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    cells = [("unordered", 10, "normal"), ("unordered", 10, "bounded")]
+    monkeypatch.setattr(A.G, "cells", lambda: cells)
+    monkeypatch.setattr(A, "RESULTS", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["analyse.py"] + (["--calibration"] if calibration else []))
+    # Exercise chunk boundaries both inside and between cells.
+    reader = A.raw_cells
+    monkeypatch.setattr(A, "raw_cells", lambda path: reader(path, chunksize=53))
+    seeds = list(G.CALIBRATION_SEEDS) if calibration else [1000]
+    prefix = "calibration_" if calibration else ""
+    data = []
+    for arr, size, marginal in cells:
+        keys = [(d, lv) for d, lv, _, _ in pairs((arr, size, marginal))]
+        for seed in seeds:
+            for damage, level in keys:
+                metrics = dict(zip(A.NAMES, A.IDEAL + level))
+                if marginal == "bounded" and damage in ("mean_sd", "outlier_obs"):
+                    metrics["MB"] = np.nan
+                data.append(dict(arr=arr, size=size, marginal=marginal, seed=seed, damage=damage,
+                                 level=level, geff=level, outside=.25, **metrics))
+    pd.DataFrame(data).to_csv(tmp_path / (prefix + "raw.csv.gz"), index=False)
+    (tmp_path / (prefix + "timing.csv")).write_text("cell,seconds\nfake,1\n")
+    (tmp_path / (prefix + "wall_seconds.txt")).write_text(f"1 1 {len(seeds)}")
+    A.main()
+    summary = json.loads((tmp_path / (prefix + "summary.json")).read_text())
+    assert ("calibration_checks" in summary) == calibration
+    assert summary["seeds"] == seeds
+    assert set(summary["questions"]) == set(A.QUESTIONS)
+    assert summary["outside_support_share"]["bounded"]["outlier_obs"] == .25
+    assert summary["g_eff_mean"]["normal"]["0.25"] == .25
+    assert "series-only" in summary["questions"]["pattern"]["dropped_outputs"]["PeakTiming[0]"]
+    mb = summary["questions"]["bias"]["outputs"]["MB"]
+    assert mb["finite_share"] == 1 and mb["outlier_rank_shift"] is not None
+    assert mb["restricted_probe_rank_shifts"][G.cell_name(cells[1])]["outlier_rank_shift"] is None
+    assert (tmp_path / (prefix + "failed_cells_by_output.csv")).is_file()
+
+
+@pytest.mark.parametrize("target", ["scaling", "units"])
+def test_r3_target_uses_undamaged_baseline(monkeypatch, target):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    monkeypatch.setitem(A.QUESTIONS, "test", ([target], ["offset"]))
+    matrices = {k: np.zeros((2, 1)) for damage in (target, "offset")
+                for _, keys in A.chains(damage, "series") for k in keys}
+    keys = A.chains(target, "series")[0][1]
+    matrices[keys[0]][:] = 9
+    matrices[keys[-1]][:] = 10
+    matrices["offset", .25][:] = .5
+    _, _, _, ratios = A.evaluate_cell(matrices, "series", "test", [0])
+    assert ratios[0] == pytest.approx(.05)

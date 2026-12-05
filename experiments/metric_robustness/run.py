@@ -5,6 +5,7 @@ Evaluation seeds are seed-start to seed-start + seeds - 1 (default 1000 to 1499)
 --calibration uses seeds 100-109 and writes results/calibration_*.csv.gz and calibration_timing.csv.
 """
 import argparse
+import gzip
 import os
 import time
 import warnings
@@ -50,7 +51,7 @@ REG = MetricRegistry.get_all_metrics()
 def metric_value(parent, em, obs):
     metric = REG[parent].function
     if parent == "EventScores":
-        return metric(em, threshold=np.median(obs))
+        return metric(em, threshold=np.median(em.observations))
     if parent == "PinballLoss":
         return metric(em, alpha=0.5)
     return metric(em)
@@ -105,20 +106,30 @@ def main():
     ap.add_argument("--calibration", action="store_true", help="seeds 100-109, files prefixed calibration_")
     a = ap.parse_args()
     seeds = list(G.CALIBRATION_SEEDS) if a.calibration else list(range(a.seed_start, a.seed_start + a.seeds))
+    if not a.calibration and (not seeds or seeds[0] < 1000 or seeds[-1] > 1499):
+        ap.error("evaluation seeds must be within 1000-1499")
     prefix = "calibration_" if a.calibration else ""
     os.makedirs(RESULTS, exist_ok=True)
     t0 = time.time()
-    jobs = [(c, s) for c in G.cells() for s in seeds]
-    with ProcessPoolExecutor(a.workers) as ex:
-        res = list(ex.map(cell_job, jobs, chunksize=2))
-    df = pd.DataFrame([r for rows, _ in res for r in rows])
-    df.to_csv(os.path.join(RESULTS, prefix + "raw.csv.gz"), index=False, float_format="%.12g", compression="gzip")
-    timing = pd.DataFrame([t for _, t in res])
+    # Flush each cell before starting the next. Holding every row as a dictionary
+    # simultaneously costs far more memory than the numeric results themselves.
+    timings = []
+    row_count = 0
+    with ProcessPoolExecutor(a.workers) as ex, gzip.open(os.path.join(RESULTS, prefix + "raw.csv.gz"), "wt", compresslevel=1) as stream:
+        for cell in G.cells():
+            jobs = ((cell, seed) for seed in seeds)
+            batch = []
+            for rows, timing in ex.map(cell_job, jobs, chunksize=2):
+                batch.extend(rows)
+                timings.append(timing)
+            pd.DataFrame(batch).to_csv(stream, index=False, header=row_count == 0, float_format="%.12g")
+            row_count += len(batch)
+    timing = pd.DataFrame(timings)
     timing.to_csv(os.path.join(RESULTS, prefix + "timing.csv"), index=False, float_format="%.4f")
     wall = time.time() - t0
     with open(os.path.join(RESULTS, prefix + "wall_seconds.txt"), "w") as f:
         f.write(f"{wall:.1f} {a.workers} {len(seeds)}\n")
-    print(df.shape, f"wall {wall:.0f} s with {a.workers} workers, {len(seeds)} seeds", flush=True)
+    print(row_count, "rows", f"wall {wall:.0f} s with {a.workers} workers, {len(seeds)} seeds", flush=True)
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ from scipy import stats
 
 ARRANGEMENTS = ("unordered", "series", "profile", "map")
 ORDERED = ("series", "profile", "map")
-SIZES = {"unordered": (30, 300), "series": (50, 365), "profile": (20, 60), "map": (10, 32)}
+SIZES = {"unordered": (10, 30, 300), "series": (50, 365), "profile": (20, 60), "map": (10, 32)}
 MARGINALS = ("normal", "skewed", "heavy", "zeros", "bounded")
 
 ZERO_FRACTION = 0.4
@@ -62,7 +62,7 @@ _BETA = stats.beta(2, 5)
 
 
 def cells():
-    """All (arrangement, size, marginal) cells, 40 in total."""
+    """All (arrangement, size, marginal) cells, 45 in total."""
     return [(a, n, m) for a in ARRANGEMENTS for n in SIZES[a] for m in MARGINALS]
 
 
@@ -320,6 +320,7 @@ def scale_errors(obs, pred, c):
 
 def outside_share(cell, seed, pred):
     """Share of prediction values outside the natural support of the observed marginal."""
+    pred = pred[np.isfinite(pred)]
     s, _ = affine(cell, seed)
     if cell[2] == "skewed":
         bad = pred <= 0
@@ -335,6 +336,46 @@ def outside_share(cell, seed, pred):
 # ---------------------------------------------------------------------------
 # One (cell, seed)
 # ---------------------------------------------------------------------------
+OUTLIER_SHARES = (0.01, 0.05, 0.20)
+STRESS_LEVELS = {"small": (2, 5), "plateau": (0.5,), "constant": (1,),
+                 "missing": (0.1,), "mean_sd": (-1e-8, 0., 1e-8, 1.)}
+
+
+def robustness_pairs(obs, rng):
+    """Controls on the same slightly imperfect pair. Levels share locations and spike sizes."""
+    sd = obs.std()
+    residual = 0.05 * sd * rng.standard_normal(obs.shape)
+    good = obs + residual
+    yield "good", 0, obs, good
+    order = rng.permutation(obs.size)
+    spikes = rng.uniform(5, 10, obs.size) * sd
+    spikes[::2] *= -1
+    for i, share in enumerate(OUTLIER_SHARES):
+        count = max(i + 2, int(np.ceil(share * obs.size)))
+        if count > obs.size:
+            raise ValueError("three distinct mixed-sign levels require at least four pairs")
+        delta = np.zeros_like(obs)
+        delta.flat[order[:count]] = spikes[:count]
+        yield "outlier_obs", share, obs + delta, good
+        yield "outlier_pred", share, obs, good + delta
+    for n in STRESS_LEVELS["small"]:
+        # Consecutive observations retain local dependence.
+        start = rng.integers(obs.size - n + 1)
+        yield "small", n, obs.ravel()[start:start+n], good.ravel()[start:start+n]
+    for key, fraction in (("plateau", 0.5), ("constant", 1)):
+        base = obs.copy()
+        base.flat[:int(base.size * fraction)] = obs.flat[0]
+        yield key, fraction, base, base + residual
+    o, p = obs.copy(), good.copy()
+    count = max(2, int(np.ceil(0.1 * obs.size)))
+    o.flat[order[:count:2]] = np.nan
+    p.flat[order[1:count:2]] = np.nan
+    yield "missing", 0.1, o, p
+    for centre in STRESS_LEVELS["mean_sd"]:
+        base = obs - obs.mean() + centre * sd
+        yield "mean_sd", centre, base, base + residual
+
+
 def make_pairs(cell, seed):
     """List of (damage, level, obs, pred) for one (cell, seed).
 
@@ -374,4 +415,5 @@ def make_pairs(cell, seed):
             out.append(("proportional", gain, obs, gain * obs))
     for factor in LEVELS["units"]["both"]:
         out.append(("units", factor, factor * obs, factor * (UNITS_BASE_GAIN * obs)))
+    out.extend(robustness_pairs(obs, np.random.default_rng(_ids(cell, seed) + [5])))
     return out

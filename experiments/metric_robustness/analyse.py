@@ -4,30 +4,15 @@ Usage: python analyse.py [--calibration]
 Reads results/raw.csv.gz (or calibration_raw.csv.gz), writes results/summary.json and
 results/failed_cells_by_output.csv (or the calibration_ versions).
 """
-# v3 changes (answering the independent audit):
-#  - observed values get a seeded random affine map (scale 10^U(-2,2), centre s*U(-3,3) for normal and heavy);
-#  - every damage acts on the RAW values and changes one property exactly (offset: mean; amplitude: SD;
-#    shape: skew with mean and SD kept, g capped per pair; local: 10 % of points; unbalanced: 60/40 signs, net
-#    +-0.2 M sd; mixed: zero net; shift: one common overlap; noise: fresh draw for every level);
-#  - bias also targets local and unbalanced (signed levels, sign checked at every level); error size and overall
-#    also target local, mixed and unbalanced;
-#  - R1 is checked per (damage, level); R3 is the median of per-seed ratios at EVERY level of each must-ignore
-#    damage, fails on NaN and when the target does not move;
-#  - spread candidates include every SD-ratio tuple component, verified numerically; INE is included;
-#  - outputs equal within 1e-9 relative on every pair form ONE candidate (equivalence class);
-#  - summary.json lists passes_by_construction, support violations, g_eff, worst R2 share and worst R3 ratio.
-# This test is an elimination screen: a metric that IS the property a question defines passes by algebra.
-# The winner order was fixed before any result was read: fewest failed cells, then highest worst-case R2 share.
-# ---------------------------------------------------------------------------
 # DECISION THRESHOLDS. They are choices, not literature values: 0.99, 0.90 and 0.1 were set by the author.
 # ---------------------------------------------------------------------------
 DEFINED_MIN = 0.99      # R1: m finite in at least this share of the pairs of every (damage, level) used
 REACT_MIN = 0.90        # R2: share of seeds in which d rises at each of the two points (and the bias sign is right)
 IGNORE_MAX = 0.1        # R3: median over seeds of |ignore shift| / |target shift| must be at most this
 WILSON_Z = 1.96         # Wilson 95 % lower bound is reported next to the R2 share
-EQ_RTOL = 1e-9          # outputs equal within this relative tolerance on every pair are one candidate
 SD_RATIO_TOL = 1e-9     # |component - std(pred)/std(obs)| below this on 5 random pairs
-STEPS = ("fewest failed cells", "highest worst-case R2 share")
+STEPS = ("fewest failed cells", "highest worst-case R2 share", "highest minimum finite share",
+         "lowest worst contamination response", "lowest worst near-zero response")
 # Outputs whose pass follows from their formula (names; a class containing one is listed whole).
 # Bias: MB and its observation-SD normalization measure the signed mean change.
 # Spread: verified SD ratios (added below), squared SD difference and symmetric SD distance.
@@ -57,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 import generate as G
-from run import COLS, NO_IDEAL, RESULTS, metric_value, needs_order
+from run import compute, COLS, NO_IDEAL, RESULTS, metric_value, needs_order
 from error_metrics import ErrorMetrics, MetricRegistry
 from error_metrics._taxonomy import TAXONOMY
 
@@ -213,30 +198,62 @@ def coverage(groups):
     return records
 
 
-def same_values(a, b):
-    """Equal within EQ_RTOL relative on every pair; NaN positions must agree."""
-    na, nb = np.isnan(a), np.isnan(b)
-    if not np.array_equal(na, nb):
-        return False
-    a, b = a[~na], b[~nb]
-    with np.errstate(invalid="ignore"):
-        return bool(np.all((a == b) | (np.abs(a - b) <= EQ_RTOL * np.maximum(np.abs(a), np.abs(b)))))
+# Formula families on their common domain. The key supplies a common response
+# scale so taking a square root or multiplying by 100 cannot win a tie.
+FAMILIES = {
+    "MB": "KGEdp[3]",
+    "BVdecomposition[1]": "MSDdecomposition[1] BDSdecomposition[1] KSdecomposition[1] NSEdecomposition[3] MSPAEF[3]",
+    "KGE[2]": "KGEdp[2] LME[2] LCEf[2] WASPAEF[2] INE[5]",
+    "SBF": "LME[4] LCEf[4] INE[3]",
+    "MAE": "MAEdecomposition[0] MAGE CRPS PinballLoss",
+    "MSE": ("MSDdecomposition[0] SMAdecomposition[2] BVdecomposition[0] BDSdecomposition[0] "
+            "QuantileDecomposition[0] MSEsystematic[0] KSdecomposition[0] RMSE SSE RSE"),
+    "RelSE": "RRSE NSE EC SS NNSE NSEdecomposition[0]",
+    "iqRMSE": "MSPAEF[2]",
+    "NMAEp": "MAD",
+    "RE": "MNAE MAPE",
+    "SpearmanR": "RNP[1] Esp[1]",
+    "R": "KGE[1] KGE2012[1] KGEdp[1] DE[1] LME[1] LCEf[1] SPAEF[1] WASPAEF[1] INE[4] MSPAEF[1]",
+    "R2": "GTcriteria[0] NSEdecomposition[1]",
+    "KGE[3]": "KGE2012[3] LME[3] LCEf[3] RNP[3]",
+    "KGE2012[2]": "SPAEF[2] Esp[2]",
+    "EV": "VAF",
+    "RAE": "LCE",
+    "A20": "AIndex",
+    "GMAE": "GRMSE",
+}
+FAMILY = {member: ref for ref, others in FAMILIES.items() for member in [ref, *others.split()]}
+
+def check_formula_families():
+    """Verify declared transforms on finite synthetic pairs before using a family."""
+    rng = np.random.default_rng(109)
+    checked = set()
+    for n, mean, slope in [(10, -2, -1), (30, 4, 0.8), (50, 4, -0.6)]:
+        obs = rng.normal(mean, 0.6, n)
+        pred = 4 + slope * (obs - mean) + rng.normal(0, 0.5, n)
+        raw = compute(pred, obs, "series")
+        mse, mb = raw["MSE"], raw["MB"]
+        expected = {
+            "KGEdp[3]": mb / obs.std(), "NSEdecomposition[3]": (mb / obs.std())**2,
+            "MSPAEF[3]": abs(mb) / np.subtract(*np.percentile(obs, [75, 25])),
+            "PinballLoss": raw["MAE"] / 2, "RMSE": np.sqrt(mse), "SSE": n * mse,
+            "RSE": np.sqrt(n * mse / (n - 2)), "MAD": np.sign(obs.mean()) * 100 * raw["NMAEp"],
+            "RRSE": np.sqrt(raw["RelSE"]), "NNSE": 1 / (1 + raw["RelSE"]),
+            "LCE": 1 - raw["RAE"], "VAF": 100 * raw["EV"], "MAPE": 100 * raw["RE"],
+        }
+        expected.update(dict.fromkeys(("NSE", "EC", "SS", "NSEdecomposition[0]"), 1 - raw["RelSE"]))
+        for col, ref in FAMILY.items():
+            value = expected.get(col, raw[ref])
+            if np.isfinite(value) and np.isfinite(raw[col]):
+                if not np.isclose(raw[col], value, rtol=1e-9, atol=1e-12):
+                    raise ValueError(f"formula mismatch for {col} in {ref} family")
+                checked.add(col)
+    if FAMILY.keys() - checked:
+        raise ValueError(f"no shared finite example for {sorted(FAMILY.keys() - checked)}")
 
 
-def equivalence_classes(df, cols):
-    """Groups of columns that agree on every row (first of each group is its representative)."""
-    X = {c: df[c].to_numpy(float) for c in cols}
-    sample = np.linspace(0, len(df) - 1, min(len(df), 2000)).astype(int)
-    classes = []
-    for c in cols:
-        for cl in classes:
-            r = cl[0]
-            if same_values(X[r][sample], X[c][sample]) and same_values(X[r], X[c]):
-                cl.append(c)
-                break
-        else:
-            classes.append([c])
-    return classes
+STRESS_KEYS = ([("good", 0.)] + [(k, v) for k, levels in G.STRESS_LEVELS.items() for v in levels]
+               + [(side, v) for side in ("outlier_obs", "outlier_pred") for v in G.OUTLIER_SHARES])
 
 
 def applicable(col, arr):
@@ -260,10 +277,6 @@ def chains(damage, arr):
     raise ValueError(damage)
 
 
-def base_key(key):
-    return ("shift_ref", 0.0) if key[0] == "shift" else ("undamaged", 0.0)
-
-
 def wilson_lower(p, n):
     return (p + WILSON_Z ** 2 / (2 * n) - WILSON_Z * np.sqrt(p * (1 - p) / n + WILSON_Z ** 2 / (4 * n * n))) \
         / (1 + WILSON_Z ** 2 / n)
@@ -272,8 +285,13 @@ def wilson_lower(p, n):
 def cell_matrices(df):
     """(damage, level) -> seeds x outputs array, seeds sorted."""
     out = {}
+    nseeds = df.seed.nunique()
+    if df.duplicated(["damage", "level", "seed"]).any():
+        raise ValueError("duplicate seed within a damage level")
     for (dmg, lv), g in df.groupby(["damage", "level"]):
-        out[(dmg, round(float(lv), 6))] = g.sort_values("seed")[NAMES].to_numpy(float)
+        if len(g) != nseeds:
+            raise ValueError(f"incomplete seed set for {dmg} {lv}")
+        out[(dmg, float(lv))] = g.sort_values("seed")[NAMES].to_numpy(float)
     return out
 
 
@@ -332,7 +350,8 @@ def evaluate_cell(M, arr, question, cols_idx):
     with warnings.catch_warnings(), np.errstate(all="ignore"):
         warnings.simplefilter("ignore")
         for tdmg, tside, tkeys in tch:
-            den = np.abs(M[tkeys[-1]][:, ix] - M[base_key(tkeys[-1])][:, ix])
+            base_key = ("shift_ref", 0.) if tdmg == "shift" else ("undamaged", 0.)
+            den = np.abs(M[tkeys[-1]][:, ix] - M[base_key][:, ix])
             tg = np.median(den, axis=0)  # NaN in any seed gives NaN: no nan-dropping
             for idmg, iside, ikeys in ich:
                 for ik in ikeys[1:]:
@@ -351,19 +370,84 @@ def evaluate_cell(M, arr, question, cols_idx):
     return fails, diag, worst, worst_r3
 
 
+def stress_evidence(M, cell, question, cols):
+    """Measure movement in percentile points on the same physical target grid."""
+    used = {k for damage in sum(QUESTIONS[question], []) for _, keys in chains(damage, cell[0]) for k in keys}
+    native = [NAMES.index(c) for c in cols]
+    ref = [NAMES.index(FAMILY.get(c, c)) for c in cols]
+    unrestricted = cell[2] in ("normal", "heavy")
+    scoring = used | (set(STRESS_KEYS) - {("constant", 1), ("small", 2)} if unrestricted else set())
+    finite = np.min([np.isfinite(M[k][:, native]).mean(axis=0) for k in scoring], axis=0)
+    grid = sorted({k for damage in QUESTIONS[question][0] for _, keys in chains(damage, cell[0]) for k in keys})
+
+    def percentile(key):
+        value = M[key][:, ref]
+        valid = np.isfinite(value)
+        rank = np.zeros_like(value)
+        for k in grid:
+            cut = M[k][:, ref]
+            valid &= np.isfinite(cut)
+            rank += (cut < value) + 0.5 * (cut == value)
+        return np.where(valid, rank / len(grid), np.nan)
+
+    def movement(keys, baseline):
+        start = percentile(baseline)
+        shifts = [np.median(np.abs(percentile(k) - start), axis=0) for k in keys]
+        maximum = np.max(shifts, axis=0)
+        return np.where(np.isfinite(maximum), maximum, np.inf)
+
+    spikes = [(side, lv) for side in ("outlier_obs", "outlier_pred") for lv in G.OUTLIER_SHARES]
+    return finite, movement(spikes, ("good", 0)), movement([("mean_sd", lv) for lv in (-1e-8, 0., 1e-8)], ("mean_sd", 1.))
+
+
 def sort_key(rec):
-    return (rec["failed_cells"], -rec["worst_r2_share"])
+    def loss(field):
+        value = rec[field]
+        return np.inf if value is None else round(value, 6)
+    return (rec["failed_cells"], -rec["worst_r2_share"], -rec["finite_share"],
+            loss("outlier_rank_shift"), loss("near_zero_rank_shift"))
 
 
 def decide(records, question):
-    ordered = sorted(records, key=sort_key)
-    best = sort_key(ordered[0])
-    tied = [r["output"] for r in ordered if sort_key(r) == best]
-    if len(tied) > 1:
-        return {"winner": None, "tie": tied, "decided_by": "TIE on the evidence: the user decides"}
-    nxt = sort_key(ordered[1]) if len(ordered) > 1 else None
-    step = next((i for i in range(2) if nxt is None or best[i] != nxt[i]), 1)
-    return {"winner": ordered[0]["output"], "tie": [], "decided_by": STEPS[step]}
+    groups = {}
+    dropped = {}
+    for rec in records:
+        col = rec["output"]
+        if rec["n_na"]:
+            dropped[col] = f"series-only output, inapplicable in {rec['n_na']} cells"
+        else:
+            groups.setdefault(FAMILY.get(col, col), []).append(rec)
+    result = {"winner": None, "tie": [], "dropped_outputs": dropped}
+    if not groups:
+        return {**result, "decided_by": "no eligible outputs"}
+    scores = {family: min(map(sort_key, members)) for family, members in groups.items()}
+    best = min(scores.values())
+    choices = sorted(" / ".join(sorted(r["output"] for r in groups[f])) for f in groups if scores[f] == best)
+    if len(choices) > 1:
+        return {**result, "tie": choices, "decided_by": "TIE on the evidence: the user decides"}
+    rivals = [score for score in scores.values() if score != best]
+    reason = "one information family"
+    if rivals:
+        step = next(i for i, pair in enumerate(zip(best, min(rivals))) if pair[0] != pair[1])
+        reason = STEPS[step]
+    return {**result, "winner": choices[0], "decided_by": reason}
+
+
+def raw_cells(path, chunksize=2048):
+    """Read the contiguous cell blocks emitted by run.py, including chunk boundaries."""
+    keys = ["arr", "size", "marginal"]
+    current, pieces = None, []
+    with pd.read_csv(path, usecols=keys + ["seed", "damage", "level", "outside", "geff"] + NAMES,
+                     chunksize=chunksize) as reader:
+        for chunk in reader:
+            for cell, part in chunk.groupby(keys, sort=False):
+                if pieces and current != cell:
+                    yield current, pd.concat(pieces, ignore_index=True)
+                    pieces.clear()
+                pieces.append(part)
+                current = cell
+        if pieces:
+            yield current, pd.concat(pieces, ignore_index=True)
 
 
 def main():
@@ -371,60 +455,100 @@ def main():
     ap.add_argument("--calibration", action="store_true")
     a = ap.parse_args()
     prefix = "calibration_" if a.calibration else ""
-    df = pd.read_csv(os.path.join(RESULTS, prefix + "raw.csv.gz"))
+    seeds = None
+    allowed = set(G.CALIBRATION_SEEDS if a.calibration else range(1000, 1500))
+    check_formula_families()
     sd_ratio, excluded_comp = tuple_components_check()
     cand = candidates(sd_ratio)
     inventory = coverage(cand)
     print(f"Excluded outputs: {sum('excluded' in r for r in inventory.values())}")
-    # equivalence classes per question: one candidate named by all members
+    cell_list = G.cells()
     classes = {}
     for q, cols in cand.items():
-        if q == "bias":
-            signed = [c for c in cols if c not in BIAS_MAGNITUDE]
-            classes[q] = equivalence_classes(df, signed) + equivalence_classes(df, BIAS_MAGNITUDE)
-        else:
-            classes[q] = equivalence_classes(df, cols)
-    name = lambda cl: " = ".join(cl)
-    cell_list = G.cells()
-    res = {q: {name(cl): {"members": cl, "failures": [], "n_na": 0, "failed_cells": 0, "worst_r2_share": 1.0,
-                          "worst_r3_ratio": 0.0, "diagnostic_min_step_share": {}} for cl in classes[q]} for q in QUESTIONS}
-    for cell in cell_list:
-        sub = df[(df.arr == cell[0]) & (df["size"] == cell[1]) & (df.marginal == cell[2])]
+        families = {}
+        for col in cols:
+            families.setdefault(FAMILY.get(col, col), []).append(col)
+        classes[q] = list(families.values())
+    res = {q: {col: {"members": [col], "failures": [], "n_na": 0, "failed_cells": 0, "worst_r2_share": 1.,
+                     "worst_r3_ratio": 0., "finite_share": 1., "outlier_rank_shift": 0., "near_zero_rank_shift": 0.,
+                     "restricted_probe_rank_shifts": {},
+                     "diagnostic_min_step_share": {}, "probe_finite_share": {}} for col in cols} for q, cols in cand.items()}
+    outside_stats, shape_stats, seen = [], [], set()
+    for cell, sub in raw_cells(os.path.join(RESULTS, prefix + "raw.csv.gz")):
+        if cell in seen or cell not in cell_list:
+            raise ValueError(f"unexpected or repeated cell {cell}")
+        seen.add(cell)
+        cell_seeds = set(sub.seed.unique())
+        if seeds is None:
+            seeds = cell_seeds
+            if not seeds <= allowed or (a.calibration and seeds != allowed):
+                raise ValueError("unexpected seeds for this analysis")
+        if cell_seeds != seeds:
+            raise ValueError(f"incomplete seed set in {cell}")
+        outside_stats.append(sub.groupby(["marginal", "damage"]).outside.agg(["sum", "count"]))
+        shape_stats.append(sub[sub.damage == "shape"].groupby(["marginal", "level"]).geff.agg(["sum", "count"]))
         M = cell_matrices(sub)
-        for q in QUESTIONS:
-            ok = [cl for cl in classes[q] if applicable(cl[0], cell[0])]
-            for cl in classes[q]:
-                if cl not in ok:
-                    res[q][name(cl)]["n_na"] += 1
-            fails, diag, worst, worst3 = evaluate_cell(M, cell[0], q, [NAMES.index(cl[0]) for cl in ok])
-            for cl in ok:
-                j = NAMES.index(cl[0])
-                r = res[q][name(cl)]
+        del sub
+        if set(STRESS_KEYS) - M.keys():
+            raise ValueError("missing robustness probes: regenerate raw output with the current recipes")
+        for q, cols in cand.items():
+            ok = [c for c in cols if applicable(c, cell[0])]
+            for c in set(cols) - set(ok):
+                res[q][c]["n_na"] += 1
+            if not ok:
+                continue
+            indices = [NAMES.index(c) for c in ok]
+            probe_finite = {k: np.isfinite(M[k][:, indices]).mean(axis=0) for k in STRESS_KEYS}
+            finite, influence, near_zero = stress_evidence(M, cell, q, ok)
+            fails, diag, worst, worst3 = evaluate_cell(M, cell[0], q, indices)
+            for pos, (c, j) in enumerate(zip(ok, indices)):
+                r = res[q][c]
+
+                for (probe, level), shares in probe_finite.items():
+                    key = f"{probe}/{level}"
+                    r["probe_finite_share"][key] = min(r["probe_finite_share"].get(key, 1.), shares[pos])
+                r["finite_share"] = min(r["finite_share"], finite[pos])
+                for field, value in (("outlier_rank_shift", influence[pos]), ("near_zero_rank_shift", near_zero[pos])):
+                    if cell[2] in ("normal", "heavy"):
+                        r[field] = max(r[field], value)
+                    else:
+                        report = r["restricted_probe_rank_shifts"].setdefault(G.cell_name(cell), {})
+                        report[field] = float(value) if np.isfinite(value) else None
                 r["diagnostic_min_step_share"][G.cell_name(cell)] = diag[j]
                 r["worst_r2_share"] = min(r["worst_r2_share"], worst[j])
                 r["worst_r3_ratio"] = max(r["worst_r3_ratio"], worst3[j])
                 if fails[j]:
                     r["failed_cells"] += 1
                     r["failures"].append({"cell": G.cell_name(cell), "rules": sorted({x for x, _ in fails[j]}), "first_failure": fails[j][0][1]})
-    for q in QUESTIONS:
-        for r in res[q].values():
-            r["worst_r3_ratio"] = None if not np.isfinite(r["worst_r3_ratio"]) else r["worst_r3_ratio"]
+        del M
+    if seen != set(cell_list):
+        raise ValueError("incomplete raw cell set")
+
+    def means(parts):
+        totals = pd.concat(parts).groupby(level=[0, 1]).sum()
+        result = {}
+        for (marginal, key), value in (totals["sum"] / totals["count"]).items():
+            result.setdefault(marginal, {})[str(key)] = round(value, 4)
+        return result
+
+    for records in res.values():
+        for record in records.values():
+            for field in ("worst_r3_ratio", "outlier_rank_shift", "near_zero_rank_shift"):
+                if not np.isfinite(record[field]):
+                    record[field] = None
     pbc = {}
     for q in QUESTIONS:
         base = BY_CONSTRUCTION[q] + (sd_ratio if q == "spread" else [])
-        pbc[q] = [name(cl) for cl in classes[q] if any(m in base for m in cl)]
+        pbc[q] = [c for c in cand[q] if c in base]
     summary = {"framing": "elimination screen: an output that IS the property a question defines passes by algebra; "
                           "the test shows which OTHER candidates break",
                "thresholds": {"DEFINED_MIN": DEFINED_MIN, "REACT_MIN": REACT_MIN, "IGNORE_MAX": IGNORE_MAX,
                               "note": "choices by the author, not literature values"},
-               "seeds": sorted(int(s) for s in df.seed.unique()), "cells": [G.cell_name(c) for c in cell_list],
+               "seeds": sorted(int(s) for s in seeds), "cells": [G.cell_name(c) for c in cell_list],
                "sd_ratio_components": sd_ratio, "other_tuple_components_in_sd_check": excluded_comp, "coverage": inventory,
                "equivalence_classes": {q: [cl for cl in classes[q] if len(cl) > 1] for q in QUESTIONS},
                "passes_by_construction": pbc,
-               "outside_support_share": {m: {d: round(float(v), 4) for d, v in g.groupby("damage").outside.mean().items()}
-                                         for m, g in df.groupby("marginal")},
-               "g_eff_mean": {m: {str(lv): round(float(v), 4) for lv, v in g[g.damage == "shape"].groupby("level").geff.mean().items()}
-                              for m, g in df.groupby("marginal")},
+               "outside_support_share": means(outside_stats), "g_eff_mean": means(shape_stats),
                "questions": {}}
     rows = []
     for q in QUESTIONS:
@@ -433,6 +557,9 @@ def main():
         summary["questions"][q] = {"n_candidates": len(recs), "n_zero_failed_cells": sum(r["failed_cells"] == 0 for r in recs),
                                    **d, "outputs": res[q]}
         rows += [{"question": q, "output": r["output"], "failed_cells": r["failed_cells"], "n_na_cells": r["n_na"]} for r in recs]
+    summary["core_set"] = {q: v["winner"] for q, v in summary["questions"].items()
+                           if v["winner"] and all(res[q][c]["failed_cells"] == 0 and res[q][c]["finite_share"] >= DEFINED_MIN
+                                                  for c in v["winner"].split(" / "))}
     timing = pd.read_csv(os.path.join(RESULTS, prefix + "timing.csv"))
     wall, workers, nseeds = open(os.path.join(RESULTS, prefix + "wall_seconds.txt")).read().split()
     per_cell = timing.groupby("cell").seconds.sum()

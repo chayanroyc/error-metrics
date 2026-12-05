@@ -35,7 +35,7 @@ from typing import Any, Mapping, Optional, Tuple
 import numpy as np
 
 from ._checks import is_real_number, to_float as _to_float
-from ._pairs import as_float
+from ._pairs import as_float, check_labels_aligned
 from .core import MetricWarning
 from ._text import _freeze, _pct
 
@@ -544,7 +544,9 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
 
     Args:
         observations: 1-D observed series in time order, equally spaced.
-        predictions: 1-D predicted series, same length and time stamps.
+        predictions: 1-D predicted series, same length and time stamps. Two pandas Series must have
+            equal indexes (and two xarray DataArrays equal coordinates), or ``ValueError`` asks you
+            to align them first. If only one input has an index, the values pair by position.
         max_lag: largest shift (in steps) to test, an integer with 0 <= max_lag < n / 4.
             None (default) or 0 skips the timing step, which suits unordered data such as
             flattened maps. With a lag, pairs are compared on the window of indices
@@ -598,6 +600,7 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         raise ValueError("observations and predictions must be 1-D.")
     if obs.shape != pred.shape:
         raise ValueError(f"observations and predictions must have the same length, got {obs.size} and {pred.size}.")
+    check_labels_aligned(observations, predictions, "the predictions")
     n = int(obs.size)
     n_blocks = _check_int("n_blocks", n_blocks, 2)
     n_boot = _check_int("n_boot", n_boot, 0)

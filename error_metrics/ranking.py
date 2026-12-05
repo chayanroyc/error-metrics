@@ -43,7 +43,7 @@ import numpy as np
 from scipy.stats import rankdata
 
 from ._checks import is_real_number, to_float as _to_float
-from ._pairs import as_float, cut_by_mask, finite_mask
+from ._pairs import as_float, check_labels_aligned, check_same_shape, cut_by_mask, finite_mask
 from ._text import _freeze, _pct
 from ._helpers import split_component
 from .core import (
@@ -56,7 +56,21 @@ from .core import (
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
-def _align_per_point(metric_params, mask, bases):
+def _check_per_point_shape(value, obs_shape, label):
+    """A per-point array has the shape of the observations or is 1-D with one value per observation.
+
+    The same rule as ``ErrorMetrics``. Another shape of the same size, for example (3, 2) for
+    observations of shape (2, 3), would pair by flat position, so it raises. A wrong size is
+    reported by ``cut_by_mask``.
+    """
+    shape = np.shape(value)
+    size = int(np.prod(obs_shape))
+    if shape != tuple(obs_shape) and not (len(shape) == 1 and shape[0] == size) and int(np.prod(shape)) == size:
+        raise ValueError(f"{label} has shape {shape} but the observations have shape {tuple(obs_shape)}; "
+                         f"pass an array of that shape or a 1-D array with {size} values.")
+
+
+def _align_per_point(metric_params, mask, bases, obs_shape=None):
     """Cut the per-point array arguments of the requested metrics to the pairs kept by rank, so they stay aligned with them."""
     out = metric_params
     for base in bases:
@@ -68,6 +82,8 @@ def _align_per_point(metric_params, mask, bases):
             value = entry.get(key)
             if value is None or np.ndim(value) == 0:
                 continue
+            if obs_shape is not None:
+                _check_per_point_shape(value, obs_shape, f"{base} {key}")
             # No dtype here: complex, boolean and string weights must reach the core validation unchanged.
             new_entry[key] = cut_by_mask(value, mask, lambda size, base=base, key=key: ValueError(
                 f"{base} {key} has {size} values but there are {mask.size} observations; "
@@ -1344,7 +1360,7 @@ def _has_missing_label(arr):
     return False
 
 
-def _check_blocks_type(blocks, n_obs):
+def _check_blocks_type(blocks, n_obs, obs_shape=None):
     """Classify ``blocks``: ("points", None), ("blocks", L) or ("groups", labels array)."""
     if blocks is None:
         return "points", None
@@ -1362,6 +1378,8 @@ def _check_blocks_type(blocks, n_obs):
         got = f" (got {arr.size} labels for {n_obs} observations)" if arr is not None and arr.ndim else ""
         raise ValueError("blocks must be None, an integer block length, or one group label per "
                          f"observation{got}.")
+    if obs_shape is not None:
+        _check_per_point_shape(arr, obs_shape, "blocks")
     arr = arr.ravel()
     if _has_missing_label(arr):
         raise ValueError("blocks labels must not contain NaN, NaT or None.")
@@ -1944,7 +1962,12 @@ def rank(observations, candidates, metrics, method="promethee", normalization="v
 
     Args:
         observations: array-like of observed values.
-        candidates: {name: predictions}, each the same size as the observations.
+        candidates: {name: predictions}, each with the same shape as the observations (a shape of
+            ``(n,)`` against ``(n, 1)`` raises, as in ``ErrorMetrics``). If the observations and a
+            candidate are both pandas objects, their indexes must be equal, and two xarray
+            DataArrays need equal dims and coordinates; otherwise ``ValueError`` asks you to align
+            them first, and nothing is aligned silently. If only one of the two has an index, the
+            values pair by position.
         metrics: required list of metric names, for example ``["MAE", "KendallTau"]``
             (``list(CORE_SET)`` is a reasonable start). Tuple metrics take a component such
             as ``"KGE[2]"``; a bare ``"KGEdp"`` ranks by its first component, the
@@ -1969,7 +1992,7 @@ def rank(observations, candidates, metrics, method="promethee", normalization="v
             independent samples. An integer L resamples contiguous blocks of L pairs (moving-block
             bootstrap, Kunsch 1989), for ordered data such as a time series or a profile, where
             neighbouring points are correlated; it needs at least 2 blocks (L < number of pairs).
-            An array of one label per observation resamples whole labelled groups (a profile,
+            An array of one label per observation (the shape of the observations, or 1-D) resamples whole labelled groups (a profile,
             a station, a map tile) with replacement, and keeps each group's order. The
             blocks are taken over the pairs that remain after non-finite pairs are removed.
 
@@ -1997,14 +2020,16 @@ def rank(observations, candidates, metrics, method="promethee", normalization="v
     specs = [_resolve_metric(m, ideals, metric_params or {}) for m in metrics]
     bases = list(dict.fromkeys(s.base for s in specs))
 
-    obs = as_float(observations).ravel()
+    obs_full = as_float(observations)
+    obs = obs_full.ravel()
     preds = {}
     for name, series in candidates.items():
-        arr = as_float(series).ravel()
-        if arr.shape != obs.shape:
-            raise ValueError(f"Candidate {name!r} has {arr.size} values but there are {obs.size} observations.")
-        preds[name] = arr
-    kind, spec = _check_blocks_type(blocks, obs.size)
+        arr = as_float(series)
+        who = f"candidate {name!r}"
+        check_same_shape(obs_full.shape, arr.shape, who)
+        check_labels_aligned(observations, series, who)
+        preds[name] = arr.ravel()
+    kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape)
     mask = finite_mask(obs, *preds.values())
     if not mask.any():
         raise ValueError("No pair is finite for the observations and every candidate.")
@@ -2012,7 +2037,7 @@ def rank(observations, candidates, metrics, method="promethee", normalization="v
     if not mask.all():
         extra.append(f"{int((~mask).sum())} of {obs.size} pairs were removed because the observation or a "
                      f"candidate was not finite, so every candidate is scored on the same pairs.")
-    metric_params = _align_per_point(metric_params, mask, bases)
+    metric_params = _align_per_point(metric_params, mask, bases, obs_full.shape)
     table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=metric_params)
              for name, arr in preds.items()}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,

@@ -12,7 +12,7 @@ rank_table(scores, metrics=None, method="promethee", normalization="vector", wei
            v=0.5, w_plus=0.5, promethee_thresholds=None, spotis_bounds=None)
 ```
 
-`metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `metric_params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
+Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `metric_params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
 
 ## What happens to each metric
 

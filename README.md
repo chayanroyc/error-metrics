@@ -738,6 +738,15 @@ each pair where either value is NaN or infinite. If no pair remains,
 A masked entry of a NumPy masked array counts as missing, like NaN, in
 `ErrorMetrics`, `rank` and `error_sources`.
 
+`ErrorMetrics`, `rank` (every candidate) and `error_sources` do not pair data by
+position when the data carry labels. The shapes must be equal, so `(n,)` against
+`(n, 1)` raises. Two pandas objects must have equal indexes (same labels, same
+order), and two xarray DataArrays equal dims and coordinates. Otherwise a
+`ValueError` asks you to align them first, for example
+`pred = pred.reindex(obs.index)`. Nothing is aligned silently. If only one input
+has an index, the values pair by position. Per-point arguments (`INE` weights,
+`blocks` labels) are checked for shape only.
+
 - Each metric has its own requirements. For example, `MBF` needs positive
   means, and `MFB` and `MFE` need values of zero or more.
 - A zero denominator gives `NaN` or raises an error, depending on the metric.

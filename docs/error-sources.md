@@ -2,7 +2,7 @@
 
 ## What it reports
 
-`error_sources(observations, predictions, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None)` splits the mean squared error (MSE) of one prediction series against one observation series into five components that add up to it.
+`error_sources(observations, predictions, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None)` splits the mean squared error (MSE) of one prediction series against one observation series into five components that add up to it. Two pandas Series must have equal indexes (and two xarray DataArrays equal coordinates), or `ValueError` asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position.
 
 | Component (printout label and `components` key) | Meaning | Possible cause |
 |---|---|---|

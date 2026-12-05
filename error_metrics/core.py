@@ -33,7 +33,7 @@ from ._metrics.decompositions import _DecompositionMetrics
 from ._metrics.spatial import _SpatialMetrics
 from ._metrics.events import _EventMetrics
 from ._checks import is_real_number as _is_real_number, to_float as _to_float  # noqa: F401 (kept importable here)
-from ._pairs import as_float as _as_float, cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, unmask as _unmask  # noqa: F401 (_cut_by_mask kept importable here)
+from ._pairs import as_float as _as_float, check_labels_aligned as _check_labels_aligned, cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, unmask as _unmask  # noqa: F401 (_cut_by_mask kept importable here)
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 
 _TAXONOMY_AXES = TAXONOMY_AXES
@@ -85,7 +85,13 @@ class ErrorMetrics(
         Args:
             predictions: Array-like of predicted values
             observations: Array-like of observed values
+
+        Both inputs must have the same shape; a shape of ``(n,)`` against ``(n, 1)`` raises. Two
+        pandas objects must have equal indexes (same labels in the same order), and two xarray
+        DataArrays equal dims and coordinates, or ``ValueError`` asks you to align them first.
+        When only one input has labels, the values pair by position.
         """
+        raw_predictions, raw_observations = predictions, observations
         predictions = self._as_float_array(predictions)
         observations = self._as_float_array(observations)
         if predictions.shape != observations.shape:
@@ -93,6 +99,7 @@ class ErrorMetrics(
                 "predictions and observations must have the same shape; got "
                 f"{predictions.shape} and {observations.shape}."
             )
+        _check_labels_aligned(raw_observations, raw_predictions, "the predictions")
         self._input_shape = predictions.shape
         self.predictions = predictions.ravel()
         self.observations = observations.ravel()

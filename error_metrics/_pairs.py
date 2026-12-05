@@ -56,3 +56,76 @@ def cut_by_mask(values, mask, on_mismatch=None):
             raise on_mismatch(arr.size)
         raise ValueError(f"expected {mask.size} values but got {arr.size}.")
     return arr.ravel()[mask.ravel()]
+
+
+def check_same_shape(obs_shape, other_shape, label):
+    """Raise ValueError unless ``other_shape`` equals ``obs_shape``. ``label`` names the other input."""
+    if tuple(other_shape) != tuple(obs_shape):
+        raise ValueError(f"{label} has shape {tuple(other_shape)} but the observations have shape "
+                         f"{tuple(obs_shape)}.")
+
+
+def _labels_equal(a, b):
+    """True when two label sequences hold the same labels in the same order (NaN equals NaN)."""
+    equals = getattr(a, "equals", None)
+    if callable(equals):
+        try:
+            return bool(equals(b))
+        except Exception:
+            pass
+    try:
+        x, y = np.asarray(a), np.asarray(b)
+        if x.shape != y.shape:
+            return False
+        return bool(np.array_equal(x, y, equal_nan=True) if x.dtype.kind in "fc" else np.array_equal(x, y))
+    except Exception:
+        return False
+
+
+def _pandas_index(x):
+    """The ``index`` of a pandas Series or DataFrame, found by duck typing, else None.
+
+    A list, tuple or range has an ``index`` method, so a callable is not an index.
+    """
+    index = getattr(x, "index", None)
+    if index is None or callable(index) or not hasattr(index, "__len__"):
+        return None
+    return index
+
+
+def _is_data_array(x):
+    """True for an object with ``dims`` and ``coords`` (an xarray DataArray), found by duck typing."""
+    return hasattr(x, "dims") and hasattr(x, "coords")
+
+
+def check_labels_aligned(obs, other, who):
+    """Raise ValueError when two labelled inputs would be paired against their labels.
+
+    ``obs`` and ``other`` are the inputs as the user passed them, ``who`` names the second one in a
+    message (for example "the predictions" or "candidate 'x'"). Nothing is aligned silently.
+
+    * pandas (both have an ``index``): the indexes must be equal, same labels in the same order. A
+      DataFrame pair must also have equal ``columns``.
+    * xarray (both have ``dims`` and ``coords``): the dims must be equal in the same order, and the
+      coordinate values of every dimension that both carry must be equal.
+    * Only one input has labels, or neither: nothing is checked and the data pair by position.
+    """
+    a, b = _pandas_index(obs), _pandas_index(other)
+    if a is not None and b is not None:
+        if not _labels_equal(a, b):
+            raise ValueError(f"the indexes of the observations and {who} differ; align them first, "
+                             f"e.g. pred = pred.reindex(obs.index).")
+        ca, cb = getattr(obs, "columns", None), getattr(other, "columns", None)
+        if ca is not None and cb is not None and not _labels_equal(ca, cb):
+            raise ValueError(f"the columns of the observations and {who} differ; align them first, "
+                             f"e.g. pred = pred[obs.columns].")
+    if _is_data_array(obs) and _is_data_array(other):
+        da, db = tuple(obs.dims), tuple(other.dims)
+        if da != db:
+            raise ValueError(f"the observations have dimensions {da} but {who} has dimensions {db}; "
+                             f"transpose first, e.g. pred = pred.transpose(*obs.dims).")
+        for dim in da:
+            if dim in obs.coords and dim in other.coords and not _labels_equal(
+                    np.asarray(obs.coords[dim]), np.asarray(other.coords[dim])):
+                raise ValueError(f"the coordinate {dim!r} differs between the observations and {who}; "
+                                 f"align them first, e.g. pred = pred.reindex_like(obs).")

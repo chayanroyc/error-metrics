@@ -19,7 +19,7 @@ Only series cells test time-dependent outputs (MASE, U2, PCD and the first PeakT
 
 ## Coverage
 
-The analysis writes one entry per registered default output to `summary.json` under `coverage`, including its ideal, all assigned questions, any series restriction, and a reason for each exclusion. It prints the excluded output count. A missing assignment raises an error before ranking. There are 202 outputs from 113 metrics. Of these, 189 enter at least one question and 13 are excluded.
+The analysis writes one entry per registered default output to `summary.json` under `coverage`, including its ideal, all assigned questions, any series restriction, and a reason for each exclusion. It prints the excluded output count. A missing assignment raises an error before ranking. The code assigns 214 outputs from 115 metrics. Of these, 199 enter at least one question and 15 are excluded (the two `DiagRatios` outputs join the 13 below). The committed `results/summary.json` comes from a run before `ClassScores` and `DiagRatios` were added and holds 202 outputs, 189 tested and 13 excluded.
 
 | Excluded outputs | Reason |
 | ---: | --- |
@@ -29,7 +29,7 @@ The analysis writes one entry per registered default output to `summary.json` un
 
 Seven bias components measure magnitude: MSDdecomposition[1], BVdecomposition[1], BDSdecomposition[1], KSdecomposition[1], NSEdecomposition[3], MSPAEF[3] and MAEdecomposition[1]. R2 checks distance from ideal on both sides of each signed target. Only signed outputs also undergo the sign check. Both modes use the same R3 controls. Equivalence grouping is separate for each mode.
 
-EventScores uses the observed median of each pair, including the cropped observations for shifts. Values at or above the threshold count as events. Frequency bias (FBI) enters signed bias. POD, FAR, POFD, CSI, ETS, HSS, PSS and SEDI enter overall as measures of event agreement. PinballLoss uses alpha = 0.5 and enters error size because it equals half the MAE.
+EventScores uses the observed median of each pair, including the cropped observations for shifts. Values at or above the threshold count as events. Frequency bias (FBI) enters signed bias. POD, FAR, POFD, CSI, ETS, HSS, PSS and SEDI enter overall as measures of event agreement. ClassScores uses the same threshold and event rule as EventScores. Its ten components (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK and BA) enter overall for the same reason as the EventScores components, because each scores the agreement of the events. DiagRatios (LR+ and DOR) is excluded with the reason "no fixed ideal", because both ratios are infinite for a forecast without false alarms and the library gives it no finite best value. PinballLoss uses alpha = 0.5 and enters error size because it equals half the MAE.
 
 The four quantile subtotals enter error size because residual scaling multiplies each bin's squared-error sum by the same squared factor. SMA's lack of accuracy and systematic MSE also enter error size because offsets produce fitted error. Gain tests the nonunity-slope, proportional MAE, conditional NSE bias and INE information-error terms. Pattern tests unsystematic MAE, unsystematic MSE and INE noise error because re-pairing can introduce residuals around the fitted line.
 

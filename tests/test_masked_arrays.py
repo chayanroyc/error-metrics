@@ -236,7 +236,7 @@ def _all_metric_kwargs():
 
 
 def test_every_metric_matches_the_nan_equivalent():
-    assert len(ALL_METRICS) == 113
+    assert len(ALL_METRICS) == 115
     pred, obs = _data(70, seed=9)
     mp, np_ = _masked_and_nan(pred, [8, 30, 31])
     mo, no = _masked_and_nan(obs, [30, 55])

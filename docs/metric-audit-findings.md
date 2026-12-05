@@ -1,6 +1,6 @@
 # Metric Audit Findings
 
-This page is generated from the 113 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.
+This page is generated from the 115 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.
 
 ## Review priority
 
@@ -10,7 +10,7 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 | --- | ---: |
 | High | 0 |
 | Medium | 28 |
-| Low | 84 |
+| Low | 86 |
 
 ## Possible defects
 

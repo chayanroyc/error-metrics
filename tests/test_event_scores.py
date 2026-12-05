@@ -217,7 +217,8 @@ def test_all_metrics_skips_event_scores_without_a_threshold():
         warnings.simplefilter("ignore")
         without = m.all_metrics()
         with_other_params = m.all_metrics(params={"MAE": {}})
-        with_threshold = m.all_metrics(params={"EventScores": {"threshold": 5}, "PinballLoss": {"alpha": 0.9}})
+        with_threshold = m.all_metrics(params={"EventScores": {"threshold": 5}, "ClassScores": {"threshold": 5},
+                                               "DiagRatios": {"threshold": 5}, "PinballLoss": {"alpha": 0.9}})
     assert "EventScores" not in without
     assert "EventScores" not in with_other_params
     assert len(without) == len(MetricRegistry.get_all_metrics()) - len(REQUIRED_PARAMS)

@@ -138,7 +138,9 @@ COMPONENTS = {
     "relative error size": "MSPAEF[2]",
     "gain": "GTcriteria[1] GTcriteria[2] LME[4] LCEf[4] LCEf[5] INE[3] MSDdecomposition[2] MAEdecomposition[2] NSEdecomposition[2] INE[1]",
     "overall": ("NSEdecomposition[0] EventScores[1] EventScores[2] EventScores[3] EventScores[4] "
-                "EventScores[5] EventScores[6] EventScores[7] EventScores[8]"),
+                "EventScores[5] EventScores[6] EventScores[7] EventScores[8] "
+                "ClassScores[0] ClassScores[1] ClassScores[2] ClassScores[3] ClassScores[4] "
+                "ClassScores[5] ClassScores[6] ClassScores[7] ClassScores[8] ClassScores[9]"),
 }
 
 # Components without a matching target. Each reason names the missing measurement.

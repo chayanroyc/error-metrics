@@ -37,7 +37,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 
 ## Metrics by aspect
 
-### Accuracy (49)
+### Accuracy (51)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -79,6 +79,8 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`AIndex`](metric-audit.md#metric-aindex) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | [`A20`](metric-audit.md#metric-a20) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | [`EventScores`](metric-audit.md#metric-eventscores) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
+| [`ClassScores`](metric-audit.md#metric-classscores) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
+| [`DiagRatios`](metric-audit.md#metric-diagratios) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
 | [`PinballLoss`](metric-audit.md#metric-pinballloss) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | no | no |
 | [`MSE`](metric-audit.md#metric-mse) | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | yes | yes |
 | [`SSE`](metric-audit.md#metric-sse) | `paired_point` | `squared` | `none` | `not_applicable` | `sum` | yes | yes |
@@ -233,6 +235,7 @@ Each group lists metrics that are not `univariate` and have the same label on co
 - [`MBF`](metric-audit.md#metric-mbf), [`NMBF`](metric-audit.md#metric-nmbf) (coupling `unpaired`, error form `moments`, scaling `observations`)
 - [`MSDdecomposition`](metric-audit.md#metric-msddecomposition), [`SMAdecomposition`](metric-audit.md#metric-smadecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
 - [`BDSdecomposition`](metric-audit.md#metric-bdsdecomposition), [`KSdecomposition`](metric-audit.md#metric-ksdecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
+- [`EventScores`](metric-audit.md#metric-eventscores), [`ClassScores`](metric-audit.md#metric-classscores), [`DiagRatios`](metric-audit.md#metric-diagratios) (coupling `paired_point`, error form `hit_rate`, scaling `dimensionless_by_construction`)
 - [`MSPE`](metric-audit.md#metric-mspe), [`RMSPE`](metric-audit.md#metric-rmspe) (coupling `paired_point`, error form `squared`, scaling `observations`)
 
 ### Known algebraic relations
@@ -250,5 +253,5 @@ A person wrote these relations. Each was checked against the code on random posi
 The library has no metric for these topics. `error_metrics/_metrics/` contains none.
 
 - Time shift or lag: no cross-correlation function and no lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for the persistence baseline.
-- Event-based scores: `EventScores` covers binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak metric. It scores the time offset at observed peaks, not the peak magnitude.
+- Event-based scores: `EventScores`, `ClassScores` and `DiagRatios` cover binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9, and the binary scores of Naser and Alavi 2023, Table 2). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak metric. It scores the time offset at observed peaks, not the peak magnitude.
 - Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have `after_aggregation` scaling order, because each divides an aggregated error by an aggregated persistence error. `RAE` compares summed errors with an observation-mean baseline, not with a point-by-point benchmark forecast.

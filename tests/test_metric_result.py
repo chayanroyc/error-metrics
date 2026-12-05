@@ -71,7 +71,8 @@ def test_round_factor_still_rounds_the_values(em):
 def test_all_metrics_returns_a_metric_result(em):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        result = ErrorMetrics(_P, _O).all_metrics(params={"EventScores": {"threshold": 8.0}, "PinballLoss": {"alpha": 0.9}})
+        result = ErrorMetrics(_P, _O).all_metrics(params={"EventScores": {"threshold": 8.0}, "ClassScores": {"threshold": 8.0},
+                                                       "DiagRatios": {"threshold": 8.0}, "PinballLoss": {"alpha": 0.9}})
     assert type(result) is MetricResult
     assert len(result) == len(MetricRegistry.get_all_metrics())
     assert all(len(ln) <= 100 for ln in lines(result))
@@ -220,7 +221,7 @@ def test_every_tuple_metric_declares_labels_that_match_its_docstring_and_result(
         else:
             assert name in formula, (abbr, name)
         assert meaning.strip(), (abbr, name)
-    kwargs = {abbr: {"threshold": 8.0}} if abbr == "EventScores" else None
+    kwargs = {abbr: {"threshold": 8.0}} if abbr in ("EventScores", "ClassScores", "DiagRatios") else None
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         value = ErrorMetrics(_P, _O).get_metrics([abbr], params=kwargs)[abbr]

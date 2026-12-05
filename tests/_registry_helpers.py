@@ -12,5 +12,5 @@ NEEDS_ARGUMENT = frozenset(a for a in ALL_METRICS if _spec(a).requires)
 # best=NO_IDEAL or requires=... on a registration, which the registry-derived
 # sets above cannot catch on their own. Edit them only when a metric truly
 # gains or loses a fixed ideal or a required argument.
-EXPECTED_EXEMPT = frozenset({"IQR", "STD", "MEAN", "MEDIAN", "Gini"})
-EXPECTED_NEEDS_ARGUMENT = frozenset({"EventScores", "PinballLoss"})
+EXPECTED_EXEMPT = frozenset({"IQR", "STD", "MEAN", "MEDIAN", "Gini", "DiagRatios"})
+EXPECTED_NEEDS_ARGUMENT = frozenset({"EventScores", "ClassScores", "DiagRatios", "PinballLoss"})

@@ -334,7 +334,8 @@ def test_registry_output_coverage(monkeypatch):
     assert "SMAdecomposition[0]" not in sd
     groups = A.candidates(sd)
     inventory = A.coverage(groups)
-    expected = {"MEAN[0]", "MEAN[1]", "MEDIAN[0]", "MEDIAN[1]", "STD", "IQR", "Gini", "PeakTiming[1]"}
+    expected = {"MEAN[0]", "MEAN[1]", "MEDIAN[0]", "MEDIAN[1]", "STD", "IQR", "Gini", "PeakTiming[1]",
+                "DiagRatios[0]", "DiagRatios[1]"}
     for parent, ideal in _BEST_VALUES.items():
         if parent in A.REG:
             expected.update([f"{parent}[{i}]" for i in range(len(ideal))] if isinstance(ideal, tuple) else [parent])
@@ -348,8 +349,10 @@ def test_registry_output_coverage(monkeypatch):
     assert inventory["PeakTiming[0]"]["arrangements"] == ["series"]
     assert inventory["EventScores[0]"]["questions"] == ["bias"]
     assert all(inventory[f"EventScores[{i}]"]["questions"] == ["overall"] for i in range(1, 9))
+    assert all(inventory[f"ClassScores[{i}]"]["questions"] == ["overall"] for i in range(10))
+    assert all(inventory[f"DiagRatios[{i}]"]["excluded"] == "no fixed ideal" for i in range(2))
     assert inventory["PinballLoss"]["questions"] == ["error size"]
-    assert sum("excluded" in r for r in inventory.values()) == 13
+    assert sum("excluded" in r for r in inventory.values()) == 15
     assert inventory["GTcriteria[0]"]["questions"] == ["pattern"]
     assert inventory["GTcriteria[1]"]["questions"] == ["gain"]
     groups["error size"].remove("MSE")
@@ -397,6 +400,8 @@ def test_fixed_metric_arguments(monkeypatch):
         values = run.compute(pred, obs, "unordered")
         scores = ErrorMetrics(pred, obs).event_scores(threshold=np.median(obs))
         np.testing.assert_allclose([values[f"EventScores[{i}]"] for i in range(9)], scores)
+        class_scores = ErrorMetrics(pred, obs).class_scores(threshold=np.median(obs))
+        np.testing.assert_allclose([values[f"ClassScores[{i}]"] for i in range(10)], class_scores)
         assert values["PinballLoss"] == pytest.approx(np.abs(pred - obs).mean() / 2)
 
 

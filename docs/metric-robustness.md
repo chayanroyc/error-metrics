@@ -71,5 +71,5 @@ An output that is the property of its question passes by algebra. `MB` passes th
 - In the skewed, zero-inflated and bounded marginals, damaged values can leave the natural range of the data. In these cells the stress probes are diagnostic and do not enter the decision.
 - The thresholds 0.99, 0.9 and 0.1 and the 500-seed rule are choices of the test. A different threshold can change which outputs pass.
 - A pass means the metric reacted to its target damage and ignored the others in these cells. It does not say how large a value is in practice.
-- 13 of 202 outputs, from 113 metrics, are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them.
+- 13 of 202 outputs, from 113 metrics, are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them. These counts come from the committed run. `ClassScores` and `DiagRatios` were added after it and are not in its results; with them the code assigns 214 outputs from 115 metrics, 199 tested and 15 excluded, which takes effect at the next run.
 - The earlier study, [docs/metric-selection.md](metric-selection.md), covers time series only.

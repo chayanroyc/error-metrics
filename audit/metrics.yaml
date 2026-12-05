@@ -3095,6 +3095,285 @@
         "note": "Each pair is classified as event or non-event against a threshold, and the counts form the scores. Swapping predictions and observations swaps b and c, so FBI becomes 1/FBI and POD exchanges with 1 - FAR. aspect accuracy follows FAC2, A10 and PCD, the other hit-rate metrics."
       }
     },
+    "ClassScores": {
+      "status": "complete",
+      "name": "Classification Scores",
+      "method": "class_scores",
+      "category": "diagnostic and decomposition",
+      "output": {
+        "return_shape": "10-tuple (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)",
+        "implemented_range": "TNR, NPV, FOR, ACC, F1, F2, BA [0, 1]; LR- [0, infinity); MCC, MK [-1, 1]",
+        "ideal_value": "(1, 1, 0, 0, 1, 1, 1, 1, 1, 1)"
+      },
+      "implemented_behavior": {
+        "formula": "Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives, T = a+b+c+d. TNR = d/(b+d), NPV = d/(c+d), FOR = c/(c+d), LR- = [c/(a+c)]/[d/(b+d)], ACC = (a+d)/T, F1 = 2a/(2a+b+c), F2 = 5a/(5a+4c+b) (F_beta = (1+beta^2)a/[(1+beta^2)a+beta^2 c+b] with beta = 2), MCC = (ad-bc)/sqrt[(a+b)(a+c)(b+d)(c+d)], MK = a/(a+b) + d/(c+d) - 1, BA = [a/(a+c) + d/(b+d)]/2.",
+        "preprocessing": [
+          "Convert both inputs to float arrays and require equal shapes.",
+          "Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.",
+          "Classify each kept observation and prediction as event or non-event against the threshold. No rescaling is applied, because the threshold is in data units.",
+          "Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple, with a MetricWarning only when the formulas give NaN (series with no event or only events); otherwise an undefined component is NaN with one MetricWarning and the defined components are returned."
+        ],
+        "dependencies": [
+          "NumPy",
+          "math"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "threshold",
+          "default": null,
+          "accepted_types": [
+            "finite real number in data units"
+          ],
+          "validation": "Required. bool, complex, non-finite values, other types and None are rejected.",
+          "invalid_behavior": "Raises ValueError."
+        },
+        {
+          "name": "inclusive",
+          "default": true,
+          "accepted_types": [
+            "bool"
+          ],
+          "validation": "True: event is value >= threshold. False: event is value > threshold.",
+          "invalid_behavior": "Raises ValueError for a non-bool."
+        }
+      ],
+      "edge_cases": {
+        "nan_and_infinity": "Nonfinite pairs are removed before the events are counted.",
+        "zero_inputs_or_denominators": "a+c = 0 gives NaN for LR-, MCC and BA. b+d = 0 gives NaN for TNR, LR-, MCC and BA. a+b = 0 gives NaN for MCC and MK. c+d = 0 gives NaN for NPV, FOR, MCC and MK. d = 0 gives NaN for LR-. a+b+c = 0 gives NaN for F1 and F2. ACC is always defined. The other components are returned. F1 and F2 are written with the counts (2a/(2a+b+c)), which keeps them defined whenever a+b+c > 0.",
+        "negative_inputs": "Accepted. The threshold may be negative.",
+        "constant_series": "A constant series is all events or all non-events, so several components are NaN.",
+        "no_data_after_preprocessing": "Construction raises ValueError."
+      },
+      "scientific_basis": {
+        "canonical_definition": "Scores of the 2x2 contingency table of a binary classifier. MCC is the phi coefficient of Matthews (1975). F1 and F2 are F_beta of van Rijsbergen (1979) for beta = 1 and 2. MK is the markedness of Powers (2011). BA is the balanced accuracy of Brodersen et al. (2010). LR- and the other table scores follow Naser and Alavi (2023), Table 2. The weighted average class accuracy of Bhowan et al. (2012) with weight 1/2 is BA, and Hamming loss for one binary label is 1 - ACC, so neither is a separate component.",
+        "references": [
+          {
+            "type": "primary",
+            "title": "Comparison of the predicted and observed secondary structure of T4 phage lysozyme",
+            "authors_or_organization": "Matthews",
+            "year": 1975,
+            "url_or_doi": "https://doi.org/10.1016/0005-2795(75)90109-9",
+            "supports": "MCC."
+          },
+          {
+            "type": "primary",
+            "title": "Information Retrieval, 2nd ed.",
+            "authors_or_organization": "van Rijsbergen",
+            "year": 1979,
+            "url_or_doi": "Butterworths",
+            "supports": "F-measure and F_beta."
+          },
+          {
+            "type": "primary",
+            "title": "Evaluation: from precision, recall and F-measure to ROC, informedness, markedness and correlation",
+            "authors_or_organization": "Powers",
+            "year": 2011,
+            "url_or_doi": "https://doi.org/10.48550/arXiv.2010.16061",
+            "supports": "Markedness, informedness and MCC squared = informedness x markedness."
+          },
+          {
+            "type": "primary",
+            "title": "The balanced accuracy and its posterior distribution",
+            "authors_or_organization": "Brodersen, Ong, Stephan and Buhmann",
+            "year": 2010,
+            "url_or_doi": "https://doi.org/10.1109/ICPR.2010.764",
+            "supports": "BA."
+          },
+          {
+            "type": "primary",
+            "title": "Developing new fitness functions in genetic programming for classification with unbalanced data",
+            "authors_or_organization": "Bhowan, Johnston and Zhang",
+            "year": 2012,
+            "url_or_doi": "https://doi.org/10.1109/TSMCB.2011.2167144",
+            "supports": "Average class accuracy, Eq. (2): W TP/(TP+FN) + (1-W) TN/(TN+FP)."
+          },
+          {
+            "type": "primary",
+            "title": "Multilabel prediction with probability sets: the Hamming loss case",
+            "authors_or_organization": "Destercke",
+            "year": 2014,
+            "url_or_doi": "https://doi.org/10.1007/978-3-319-08855-6_50",
+            "supports": "Hamming loss."
+          },
+          {
+            "type": "secondary",
+            "title": "Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences",
+            "authors_or_organization": "Naser and Alavi",
+            "year": 2023,
+            "url_or_doi": "https://doi.org/10.1007/s44150-021-00015-8",
+            "supports": "List of the scores (Table 2, rows 2, 4, 7, 9, 11, 12, 13, 15, 16, 34, 37, 39). The paper prints FOR as FDR with denominator FN + TPN, MCC with TN + PN, F_beta without brackets around 1 + beta^2, and the first term of ACA as TP/(TP+FP). The code follows the original sources."
+          }
+        ],
+        "known_variants": [
+          "TNR equals 1 - POFD of EventScores. NPV + FOR = 1. MK = 1 - FAR - FOR. BA = (POD + TNR)/2 = (PSS + 1)/2. MCC squared = PSS x MK.",
+          "ACA (Naser and Alavi 2023, row 16) with the weight W = 0.5 is BA. Other weights are not computed.",
+          "Hamming loss for one binary label is (b + c)/T = 1 - ACC.",
+          "F1 = 2 CSI/(1 + CSI) with CSI of EventScores.",
+          "EventScores already holds TPR (POD), FPR (POFD), PPV (1 - FAR), FDR (FAR), informedness (PSS) and Cohen's kappa (HSS)."
+        ]
+      },
+      "verification": {
+        "existing_tests": [
+          "tests/test_class_scores.py::test_hand_computed_table"
+        ],
+        "characterization_tests": [
+          "tests/test_class_scores.py::test_zero_denominators",
+          "tests/test_class_scores.py::test_perfect_forecast_returns_the_best_tuple",
+          "tests/test_class_scores.py::test_equivalence_identities"
+        ],
+        "ordinary_case": "For a = 50, b = 20, c = 10, d = 120: TNR = 6/7, NPV = 12/13, FOR = 1/13, LR- = 7/36, ACC = 0.85, F1 = 10/13, F2 = 25/31, MCC = 0.66339, MK = 58/91, BA = 71/84. ACC, F1, F2, MCC, BA, NPV, TNR and LR- (and LR+ of DiagRatios) agree with scikit-learn (version 1.7.0) to 1e-12 on 300 random tables. FOR and MK are checked through identities in tests/test_class_scores.py.",
+        "edge_case": "With no observed event, LR-, MCC and BA are NaN with a MetricWarning and the other components are returned. Identical series that hold events and non-events return the ideal tuple without a warning."
+      },
+      "findings": [
+        {
+          "type": "consistent",
+          "evidence": "tests/test_class_scores.py checks a hand-computed table, each zero-denominator case, the perfect forecast, the identities with EventScores, scikit-learn on random tables, the inclusive and exclusive threshold, the argument checks, dropped NaN pairs, all_metrics and the ranking path.",
+          "impact": "The ten scores can be read against the definitions in Matthews (1975), van Rijsbergen (1979), Powers (2011) and Brodersen et al. (2010).",
+          "recommended_future_action": "None."
+        }
+      ],
+      "taxonomy": {
+        "coupling": "paired_point",
+        "aspect": "accuracy",
+        "error_form": "hit_rate",
+        "scaling": "dimensionless_by_construction",
+        "scaling_order": "not_applicable",
+        "aggregation": "sum",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {
+          "requires_nonnegative": false,
+          "requires_positive": false,
+          "requires_nonzero_obs": false,
+          "requires_nonzero_mean": false,
+          "requires_time_order": false,
+          "min_n": 1,
+          "outlier_sensitivity": "low",
+          "units": "none",
+          "output_shape": "tuple"
+        },
+        "shares_engine_with": [],
+        "note": "Each pair is classified as event or non-event against a threshold, and the counts form the scores. Swapping predictions and observations swaps b and c, so FOR becomes 1 - TNR and NPV becomes TNR. aspect accuracy and error_form hit_rate follow EventScores, which scores the same table."
+      }
+    },
+    "DiagRatios": {
+      "status": "complete",
+      "name": "Diagnostic Ratios",
+      "method": "diagnostic_ratios",
+      "category": "diagnostic and decomposition",
+      "output": {
+        "return_shape": "2-tuple (LR+, DOR)",
+        "implemented_range": "LR+, DOR [0, infinity)",
+        "ideal_value": "No fixed ideal"
+      },
+      "implemented_behavior": {
+        "formula": "Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives. LR+ = [a/(a+c)]/[b/(b+d)] = a(b+d)/[b(a+c)]. DOR = ad/(bc), which equals LR+/LR- where both are defined.",
+        "preprocessing": [
+          "Convert both inputs to float arrays and require equal shapes.",
+          "Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.",
+          "Classify each kept observation and prediction as event or non-event against the threshold. No rescaling is applied, because the threshold is in data units.",
+          "Apply the package edge-case rule: LR+ and DOR are infinite for b = 0, so a perfect forecast gives NaN for both with one MetricWarning. The metric has no best value to return, because the library never returns an infinity."
+        ],
+        "dependencies": [
+          "NumPy"
+        ]
+      },
+      "parameters": [
+        {
+          "name": "threshold",
+          "default": null,
+          "accepted_types": [
+            "finite real number in data units"
+          ],
+          "validation": "Required. bool, complex, non-finite values, other types and None are rejected.",
+          "invalid_behavior": "Raises ValueError."
+        },
+        {
+          "name": "inclusive",
+          "default": true,
+          "accepted_types": [
+            "bool"
+          ],
+          "validation": "True: event is value >= threshold. False: event is value > threshold.",
+          "invalid_behavior": "Raises ValueError for a non-bool."
+        }
+      ],
+      "edge_cases": {
+        "nan_and_infinity": "Nonfinite pairs are removed before the events are counted.",
+        "zero_inputs_or_denominators": "a+c = 0 or b = 0 gives NaN for LR+. b = 0 or c = 0 gives NaN for DOR. Both ratios are infinite where b = 0 (and DOR where c = 0), and the library returns NaN with a MetricWarning instead of an infinity. DOR is written with the counts, so it is defined when d = 0, where LR- (in ClassScores) is not.",
+        "negative_inputs": "Accepted. The threshold may be negative.",
+        "constant_series": "A constant series is all events or all non-events, so both components are NaN.",
+        "no_data_after_preprocessing": "Construction raises ValueError."
+      },
+      "scientific_basis": {
+        "canonical_definition": "The positive likelihood ratio TPR/FPR and the diagnostic odds ratio (TP x TN)/(FP x FN) = LR+/LR- of a binary test (Glas et al. 2003; Naser and Alavi 2023, Table 2, rows 8 and 10). Both have no finite best value, so they are kept apart from ClassScores.",
+        "references": [
+          {
+            "type": "primary",
+            "title": "The diagnostic odds ratio: a single indicator of test performance",
+            "authors_or_organization": "Glas, Lijmer, Prins, Bonsel and Bossuyt",
+            "year": 2003,
+            "url_or_doi": "https://doi.org/10.1016/S0895-4356(03)00177-X",
+            "supports": "DOR = (TP x TN)/(FP x FN) = LR+/LR-."
+          },
+          {
+            "type": "secondary",
+            "title": "Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences",
+            "authors_or_organization": "Naser and Alavi",
+            "year": 2023,
+            "url_or_doi": "https://doi.org/10.1007/s44150-021-00015-8",
+            "supports": "Table 2, rows 8 and 10."
+          }
+        ],
+        "known_variants": [
+          "LR+ is POD/POFD of EventScores.",
+          "DOR equals LR+/LR- with LR- of ClassScores where both are defined. DOR is 1 for no skill and does not change when predictions and observations swap."
+        ]
+      },
+      "verification": {
+        "existing_tests": [
+          "tests/test_class_scores.py::test_diagnostic_ratios_hand_computed"
+        ],
+        "characterization_tests": [
+          "tests/test_class_scores.py::test_diagnostic_ratios_zero_denominators",
+          "tests/test_class_scores.py::test_diagnostic_ratios_perfect_forecast_is_undefined"
+        ],
+        "ordinary_case": "For a = 50, b = 20, c = 10, d = 120: LR+ = 35/6 and DOR = 30 = LR+/LR- with LR- = 7/36.",
+        "edge_case": "With no false alarm, both components are NaN with a MetricWarning, also for a perfect forecast."
+      },
+      "findings": [
+        {
+          "type": "consistent",
+          "evidence": "tests/test_class_scores.py checks a hand-computed table, each zero-denominator case, the case d = 0 where DOR is defined and LR- is not, the perfect forecast, DOR = LR+/LR-, the argument checks, all_metrics and the ranking path with ideals.",
+          "impact": "The two ratios can be read against Glas et al. (2003).",
+          "recommended_future_action": "None."
+        }
+      ],
+      "taxonomy": {
+        "coupling": "paired_point",
+        "aspect": "accuracy",
+        "error_form": "hit_rate",
+        "scaling": "dimensionless_by_construction",
+        "scaling_order": "not_applicable",
+        "aggregation": "sum",
+        "swap_invariant": false,
+        "penalty_symmetric": false,
+        "properties": {
+          "requires_nonnegative": false,
+          "requires_positive": false,
+          "requires_nonzero_obs": false,
+          "requires_nonzero_mean": false,
+          "requires_time_order": false,
+          "min_n": 1,
+          "outlier_sensitivity": "low",
+          "units": "none",
+          "output_shape": "tuple"
+        },
+        "shares_engine_with": [],
+        "note": "Each pair is classified as event or non-event against a threshold, and the counts form the ratios. LR+ has no finite best value (b = 0 makes it infinite), so the metric has no fixed ideal."
+      }
+    },
     "PinballLoss": {
       "status": "complete",
       "name": "Pinball Loss",

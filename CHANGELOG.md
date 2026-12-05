@@ -64,6 +64,8 @@ Each metric now computes its published formula. Example values are old -> new.
 
 ### Added
 
+- `ClassScores` (`class_scores(threshold, inclusive=True)`): ten binary scores from the same 2x2 contingency table as `EventScores`, from Naser and Alavi (2023), Table 2: TNR (specificity), NPV, FOR, LR-, ACC, F1, F2, MCC, MK (markedness) and BA (balanced accuracy). Average class accuracy equals BA and Hamming loss equals 1 - ACC for one binary label, so they are listed as aliases. Five misprints in that table (items 4, 7, 13, 16, 39) are not followed. Values agree with scikit-learn on random tables.
+- `DiagRatios` (`diagnostic_ratios(threshold, inclusive=True)`): LR+ and the diagnostic odds ratio. Both are infinite for a forecast without false alarms, so the metric has no fixed perfect value and `rank` needs `ideals` for it. The registry now holds 115 metrics.
 #### Metrics
 
 - Eleven metrics from the review by Naser and Alavi (2023, Table 1), each with its source in the docstring: `MSE`, `SSE`, `RelSE` (relative squared error, equal to 1 - `NSE`, so called `RelSE` because `RSE` is the Residual Standard Error), `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD` and `FBmean`.

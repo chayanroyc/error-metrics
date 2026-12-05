@@ -7,7 +7,7 @@ from typing import Tuple
 from .._checks import is_real_number as _is_real_number, to_float as _to_float
 from .._helpers import _ArgumentError, _Undefined, _mean, _reject_complex
 from .._pairs import as_float as _as_float, cut_by_mask as _cut_by_mask, unmask as _unmask
-from .._registry import MetricRegistry
+from .._registry import MetricRegistry, NO_IDEAL
 
 
 class _EventMetrics:
@@ -288,6 +288,142 @@ class _EventMetrics:
         if a + c and b + d and not (a and b and c and d):
             causes.append("the hit rate or the false alarm rate is 0 or 1 (a, b, c or d is 0), so SEDI needs the logarithm of 0")
         raise _Undefined("some components have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
+            c[0].upper() + c[1:] for c in causes), value=value)
+
+    @MetricRegistry.register(
+        "Classification Scores", "ClassScores",
+        "Binary classification scores from a 2x2 contingency table (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)",
+        best=(1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("TNR", "specificity, hit rate of non-events"),
+            ("NPV", "negative predictive value"),
+            ("FOR", "false omission rate"),
+            ("LR-", "negative likelihood ratio"),
+            ("ACC", "accuracy, share of correct pairs"),
+            ("F1", "harmonic mean of precision and recall"),
+            ("F2", "F-measure with beta = 2"),
+            ("MCC", "Matthews correlation coefficient"),
+            ("MK", "markedness"),
+            ("BA", "balanced accuracy"),
+        ),
+        requires=('threshold',),
+        overall_first=False,
+    )
+    def class_scores(self, threshold=None, inclusive: bool = True) -> Tuple[float, float, float, float, float, float, float, float, float, float]:
+        """Binary classification scores (ClassScores).
+
+        Turns each pair into an event or a non-event and scores the same 2x2 contingency table as EventScores, with the scores that are named in the classification literature instead of the forecast verification literature. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions.
+
+        Formula: with a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither) and T = a + b + c + d.
+            TNR = d / (b + d)
+            NPV = d / (c + d)
+            FOR = c / (c + d)
+            LR- = [c / (a + c)] / [d / (b + d)]
+            ACC = (a + d) / T
+            F1 = 2a / (2a + b + c)
+            F2 = 5a / (5a + 4c + b), the case beta = 2 of F_beta = (1 + beta^2) a / [(1 + beta^2) a + beta^2 c + b]
+            MCC = (ad - bc) / sqrt[(a + b)(a + c)(b + d)(c + d)]
+            MK = a / (a + b) + d / (c + d) - 1
+            BA = [a / (a + c) + d / (b + d)] / 2
+        Returns: the tuple (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA).
+        Range: TNR, NPV, FOR, ACC, F1 and F2 are 0 to 1. LR- is 0 and above. MCC and MK are -1 to 1. BA is 0 to 1. Best value: (1, 1, 0, 0, 1, 1, 1, 1, 1, 1). Units: none.
+        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. Any other value raises ValueError.
+        Needs: threshold, which has no default.
+        Undefined (NaN with a MetricWarning, only the affected components) when: a + c = 0 (no observed event) gives NaN for LR-, MCC and BA. b + d = 0 (every observation is an event) gives NaN for TNR, LR-, MCC and BA. a + b = 0 (no predicted event) gives NaN for MCC and MK. c + d = 0 (no predicted non-event) gives NaN for NPV, FOR, MCC and MK. d = 0 gives NaN for LR-, because its denominator is the specificity. a + b + c = 0 (no event in either series) gives NaN for F1 and F2. ACC is always defined. The other components are returned.
+            A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning accompanies it only when the series hold no event or only events, because then b = c = 0 leaves a ratio empty. With events and non-events in the data no warning is given.
+        Names: TNR is also called specificity and selectivity, and equals 1 - POFD of EventScores. NPV and FOR add to 1. ACC is also called the Rand accuracy or the fraction correct. F1 is the harmonic mean of precision (1 - FAR of EventScores) and recall (POD of EventScores). MK is also called markedness (Powers 2011), and MK = 1 - FAR - FOR. MCC is also called the phi coefficient. BA is also called balanced accuracy and equals (POD + TNR) / 2 and (PSS + 1) / 2. The average class accuracy of Bhowan et al. (2012), W * TPR + (1 - W) * TNR, is BA for the weight W = 0.5. Other weights are not computed here, because W is chosen by the user and is not a property of the data. Hamming loss for one binary label is the share of wrong pairs, (b + c) / T, which is 1 - ACC. EventScores already holds TPR (POD), FPR (POFD), PPV (1 - FAR), FDR (FAR), informedness (PSS, also called Youden's J and the bookmaker informedness) and Cohen's kappa (HSS).
+        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips ClassScores unless params has a "ClassScores" entry that supplies the threshold, for example params={"ClassScores": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d). F1 and F2 are written with the counts, so they are NaN only when a + b + c = 0. The form 2 * PPV * TPR / (PPV + TPR) is undefined whenever PPV or TPR is, which is more often. MCC squared equals PSS * MK of Powers (2011). LR+ and the diagnostic odds ratio have no finite best value and are in DiagRatios.
+        Example: obs [5, 5, 5, 0, 0, 0], pred [5, 5, 0, 5, 0, 0] and threshold 2.5 give a = 2, b = 1, c = 1, d = 2 and (0.6667, 0.6667, 0.3333, 0.5, 0.6667, 0.6667, 0.6667, 0.3333, 0.3333, 0.6667).
+
+        References:
+            Matthews, B. W. (1975). Comparison of the predicted and observed secondary structure of T4 phage lysozyme. Biochimica et Biophysica Acta 405(2):442-451 (MCC). https://doi.org/10.1016/0005-2795(75)90109-9
+            van Rijsbergen, C. J. (1979). Information Retrieval, 2nd ed. Butterworths (F-measure, F_beta). No DOI was found in a Crossref search.
+            Powers, D. M. W. (2011). Evaluation: from precision, recall and F-measure to ROC, informedness, markedness and correlation. Journal of Machine Learning Technologies 2(1):37-63 (MK, informedness). No journal DOI was found. The 2020 arXiv posting is https://doi.org/10.48550/arXiv.2010.16061
+            Brodersen, K. H., Ong, C. S., Stephan, K. E. and Buhmann, J. M. (2010). The balanced accuracy and its posterior distribution. Proceedings of the 20th International Conference on Pattern Recognition, 3121-3124 (BA). https://doi.org/10.1109/ICPR.2010.764
+            Bhowan, U., Johnston, M. and Zhang, M. (2012). Developing new fitness functions in genetic programming for classification with unbalanced data. IEEE Transactions on Systems, Man, and Cybernetics, Part B 42(2):406-421, Eq. (2) (average class accuracy). https://doi.org/10.1109/TSMCB.2011.2167144
+            Destercke, S. (2014). Multilabel prediction with probability sets: the Hamming loss case. Communications in Computer and Information Science, 496-505 (Hamming loss). https://doi.org/10.1007/978-3-319-08855-6_50
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 2, rows 2, 4, 7, 9, 11, 12, 13, 15, 16, 34, 37 and 39. The paper prints FOR with the label FDR and the denominator FN + TPN, MCC with TN + PN, F_beta without brackets around 1 + beta^2, and the first term of ACA as TP / (TP + FP). This code follows the original sources, which give FN / (FN + TN), (TN + FN), (1 + beta^2) times the ratio, and TP / (TP + FN). https://doi.org/10.1007/s44150-021-00015-8
+        """
+        a, b, c, d = self.contingency_table(threshold, inclusive)
+        total = a + b + c + d
+        nan = float("nan")
+        tnr = d / (b + d) if b + d else nan
+        npv = d / (c + d) if c + d else nan
+        false_omission = c / (c + d) if c + d else nan
+        lr_neg = c * (b + d) / (d * (a + c)) if d and a + c else nan
+        acc = (a + d) / total
+        f1 = 2 * a / (2 * a + b + c) if a + b + c else nan
+        f2 = 5 * a / (5 * a + 4 * c + b) if a + b + c else nan
+        mcc_den = (a + b) * (a + c) * (b + d) * (c + d)
+        mcc = (a * d - b * c) / math.sqrt(mcc_den) if mcc_den else nan
+        mk = a / (a + b) + d / (c + d) - 1 if a + b and c + d else nan
+        ba = (a / (a + c) + d / (b + d)) / 2 if a + c and b + d else nan
+        value = (tnr, npv, false_omission, lr_neg, acc, f1, f2, mcc, mk, ba)
+        if all(v == v for v in value):
+            return value
+        causes = []
+        if a + c == 0:
+            causes.append("the observations have no event (a + c = 0), so LR-, MCC and BA have no hit rate")
+        if b + d == 0:
+            causes.append("every observation is an event (b + d = 0), so TNR, LR-, MCC and BA have no specificity")
+        if a + b == 0:
+            causes.append("the predictions have no event (a + b = 0), so MCC and MK have a zero denominator")
+        if c + d == 0:
+            causes.append("the predictions have no non-event (c + d = 0), so NPV, FOR, MCC and MK have a zero denominator")
+        if d == 0 and a + c and b + d:
+            causes.append("there is no correct negative (d = 0), so LR- has a specificity of 0 in its denominator")
+        if a + b + c == 0:
+            causes.append("neither series has an event (a + b + c = 0), so F1 and F2 have a zero denominator")
+        raise _Undefined("some components have a zero denominator. " + ". Also, ".join(
+            c[0].upper() + c[1:] for c in causes), value=value)
+
+    @MetricRegistry.register(
+        "Diagnostic Ratios", "DiagRatios",
+        "Positive likelihood and diagnostic odds ratios from a 2x2 table",
+        best=NO_IDEAL,
+        components=(
+            ("LR+", "positive likelihood ratio"),
+            ("DOR", "diagnostic odds ratio"),
+        ),
+        nan_length=2,
+        requires=('threshold',),
+    )
+    def diagnostic_ratios(self, threshold=None, inclusive: bool = True) -> Tuple[float, float]:
+        """Positive likelihood ratio and diagnostic odds ratio (DiagRatios).
+
+        Scores the same 2x2 contingency table as EventScores and ClassScores. Both ratios grow without bound as the forecast improves and become infinite for a forecast without false alarms, so they have no finite best value and are kept apart from ClassScores, which holds every score that has one. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions.
+
+        Formula: with a = hits, b = false alarms, c = misses and d = correct negatives as in ClassScores.
+            LR+ = [a / (a + c)] / [b / (b + d)] = a (b + d) / [b (a + c)]
+            DOR = ad / (bc)
+        Returns: the tuple (LR+, DOR).
+        Range: 0 and above for both. Best value: none, because both are infinite for b = 0 (LR+) and for b = 0 or c = 0 (DOR). Units: none.
+        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. Any other value raises ValueError.
+        Needs: threshold, which has no default.
+        Undefined (NaN with a MetricWarning, only the affected components) when: a + c = 0 (no observed event) or b = 0 (no false alarm) gives NaN for LR+. b = 0 or c = 0 (no miss) gives NaN for DOR. A perfect forecast has b = c = 0, so both components are NaN with a MetricWarning, and it does not return a best tuple.
+        Names: LR+ is also called the positive likelihood ratio, the ratio of POD to POFD of EventScores. DOR is also called the diagnostic odds ratio. DOR equals LR+ divided by LR- (LR- is in ClassScores), but it is written with the counts, so DOR is defined also when d = 0 and LR- is not. DOR is 1 when the forecast has no skill and is unchanged when predictions and observations swap.
+        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips DiagRatios unless params has a "DiagRatios" entry that supplies the threshold, for example params={"DiagRatios": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d). The library never returns an infinity, so an infinite ratio is NaN with a MetricWarning.
+        Example: obs [5, 5, 5, 0, 0, 0], pred [5, 5, 0, 5, 0, 0] and threshold 2.5 give a = 2, b = 1, c = 1, d = 2 and (2.0, 4.0).
+
+        References:
+            Glas, A. S., Lijmer, J. G., Prins, M. H., Bonsel, G. J. and Bossuyt, P. M. M. (2003). The diagnostic odds ratio: a single indicator of test performance. Journal of Clinical Epidemiology 56(11):1129-1135 (DOR, and its relation to LR+ and LR-). https://doi.org/10.1016/S0895-4356(03)00177-X
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 2, rows 8 and 10. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        a, b, c, d = self.contingency_table(threshold, inclusive)
+        nan = float("nan")
+        lr_pos = a * (b + d) / (b * (a + c)) if b and a + c else nan
+        dor = a * d / (b * c) if b and c else nan
+        value = (lr_pos, dor)
+        if all(v == v for v in value):
+            return value
+        causes = []
+        if a + c == 0:
+            causes.append("the observations have no event (a + c = 0), so LR+ has no hit rate")
+        if b == 0:
+            causes.append("there is no false alarm (b = 0), so LR+ and DOR have a zero denominator")
+        if c == 0:
+            causes.append("there is no miss (c = 0), so DOR has a zero denominator")
+        raise _Undefined("some components have a zero denominator. " + ". Also, ".join(
             c[0].upper() + c[1:] for c in causes), value=value)
 
     @MetricRegistry.register(

@@ -529,8 +529,8 @@ class ErrorMetrics(
         """
         Calculate all available metrics.
 
-        Metrics that declare requires (REQUIRED_PARAMS) need an argument (EventScores needs a
-        threshold, PinballLoss needs alpha), so each is skipped unless params has
+        Metrics that declare requires (REQUIRED_PARAMS) need an argument (EventScores, ClassScores and
+        DiagRatios need a threshold, PinballLoss needs alpha), so each is skipped unless params has
         an entry for it, for example params={"EventScores": {"threshold": 5},
         "PinballLoss": {"alpha": 0.9}}. An entry without a valid argument raises
         ValueError.
@@ -577,7 +577,7 @@ _ORDER = (
     'CRMSE', 'MSLE', 'NMAEp', 'Gini', 'PCD', 'AIndex',
     'A20', 'BVdecomposition', 'BDSdecomposition', 'QuantileDecomposition', 'MAEdecomposition', 'MSEsystematic',
     'KSdecomposition', 'NSEdecomposition', 'PeakTiming', 'MSPAEF', 'SPAEF', 'Esp',
-    'WASPAEF', 'INE', 'EventScores', 'PinballLoss',
+    'WASPAEF', 'INE', 'EventScores', 'ClassScores', 'DiagRatios', 'PinballLoss',
     'MSE', 'SSE', 'RelSE', 'RRSE', 'GMAE', 'GRMSE',
     'MSPE', 'RMSPE', 'MRAE', 'RD', 'FBmean',
     'GTcriteria', 'Rm',

@@ -24,9 +24,9 @@ EXCLUDED = {"MEAN", "MEDIAN", "STD", "IQR", "Gini"}  # no fixed ideal (see _BEST
 EXCLUDED.add("PeakTiming")
 # MSPAEF, SPAEF and Esp were also added after this experiment ran.
 EXCLUDED.update({"MSPAEF", "SPAEF", "Esp", "WASPAEF"})
-# EventScores and PinballLoss were also added after this experiment ran; each needs an argument
-# (threshold, alpha), so neither has a default call.
-EXCLUDED.update({"EventScores", "PinballLoss"})
+# EventScores, ClassScores, DiagRatios and PinballLoss were also added after this experiment ran; each needs an
+# argument (threshold, alpha), so none has a default call.
+EXCLUDED.update({"EventScores", "ClassScores", "DiagRatios", "PinballLoss"})
 # INE is not among the 143 stored outputs either.
 EXCLUDED.add("INE")
 

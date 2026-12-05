@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 113
-- Completed: 113
+- Total registered metrics: 115
+- Completed: 115
 - Pending: 0
 
 ### Metrics by category
@@ -15,7 +15,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | bias | 9 | 10 |
 | core error | 14 | 15 |
 | correlation and agreement | 14 | 14 |
-| diagnostic and decomposition | 11 | 11 |
+| diagnostic and decomposition | 13 | 13 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 24 | 22 |
 | normalized and relative error | 21 | 21 |
@@ -34,7 +34,7 @@ Priority groups the finding types. It does not change any finding.
 | `duplicate-or-overlap` | 4 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 1 | Low |
-| `consistent` | 79 | Low |
+| `consistent` | 81 | Low |
 
 ## bias
 
@@ -186,6 +186,8 @@ Priority groups the finding types. It does not change any finding.
 | [`NSEdecomposition`](#metric-nsedecomposition) | Murphy NSE Decomposition | `nse_decomposition` | complete |
 | [`INE`](#metric-ine) | Information and Noise Error | `information_noise` | complete |
 | [`EventScores`](#metric-eventscores) | Event Scores | `event_scores` | complete |
+| [`ClassScores`](#metric-classscores) | Classification Scores | `class_scores` | complete |
+| [`DiagRatios`](#metric-diagratios) | Diagnostic Ratios | `diagnostic_ratios` | complete |
 
 ## trend and direction
 
@@ -6186,6 +6188,140 @@ No public parameters.
 - `consistent`
   - Evidence: tests/test_event_scores.py checks a hand-computed table, the inclusive and exclusive threshold, dropped NaN pairs, each zero-denominator case, the argument checks, the perfect forecast, the ranking path and all_metrics.
   - Impact: The nine scores can be read against the definitions in Hogan and Mason (2012).
+  - Recommended future action: None.
+
+<a id="metric-classscores"></a>
+### `ClassScores`: Classification Scores
+
+- Registered method: `class_scores`
+- Category: diagnostic and decomposition
+- Return shape: 10-tuple (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)
+- Implemented range: TNR, NPV, FOR, ACC, F1, F2, BA [0, 1]; LR- [0, infinity); MCC, MK [-1, 1]
+- Ideal value: (1, 1, 0, 0, 1, 1, 1, 1, 1, 1)
+
+#### Implemented behavior
+
+- Formula: Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives, T = a+b+c+d. TNR = d/(b+d), NPV = d/(c+d), FOR = c/(c+d), LR- = [c/(a+c)]/[d/(b+d)], ACC = (a+d)/T, F1 = 2a/(2a+b+c), F2 = 5a/(5a+4c+b) (F_beta = (1+beta^2)a/[(1+beta^2)a+beta^2 c+b] with beta = 2), MCC = (ad-bc)/sqrt[(a+b)(a+c)(b+d)(c+d)], MK = a/(a+b) + d/(c+d) - 1, BA = [a/(a+c) + d/(b+d)]/2.
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.
+  - Classify each kept observation and prediction as event or non-event against the threshold. No rescaling is applied, because the threshold is in data units.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple, with a MetricWarning only when the formulas give NaN (series with no event or only events); otherwise an undefined component is NaN with one MetricWarning and the defined components are returned.
+- Dependencies:
+  - NumPy
+  - math
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `threshold` | `None` | finite real number in data units | Required. bool, complex, non-finite values, other types and None are rejected. | Raises ValueError. |
+| `inclusive` | `True` | bool | True: event is value >= threshold. False: event is value > threshold. | Raises ValueError for a non-bool. |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before the events are counted.
+- Zero inputs or denominators: a+c = 0 gives NaN for LR-, MCC and BA. b+d = 0 gives NaN for TNR, LR-, MCC and BA. a+b = 0 gives NaN for MCC and MK. c+d = 0 gives NaN for NPV, FOR, MCC and MK. d = 0 gives NaN for LR-. a+b+c = 0 gives NaN for F1 and F2. ACC is always defined. The other components are returned. F1 and F2 are written with the counts (2a/(2a+b+c)), which keeps them defined whenever a+b+c > 0.
+- Negative inputs: Accepted. The threshold may be negative.
+- Constant series: A constant series is all events or all non-events, so several components are NaN.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: Scores of the 2x2 contingency table of a binary classifier. MCC is the phi coefficient of Matthews (1975). F1 and F2 are F_beta of van Rijsbergen (1979) for beta = 1 and 2. MK is the markedness of Powers (2011). BA is the balanced accuracy of Brodersen et al. (2010). LR- and the other table scores follow Naser and Alavi (2023), Table 2. The weighted average class accuracy of Bhowan et al. (2012) with weight 1/2 is BA, and Hamming loss for one binary label is 1 - ACC, so neither is a separate component.
+- References:
+  - [Comparison of the predicted and observed secondary structure of T4 phage lysozyme](https://doi.org/10.1016/0005-2795(75)90109-9), Matthews (1975), primary. Supports: MCC.
+  - [Information Retrieval, 2nd ed.](Butterworths), van Rijsbergen (1979), primary. Supports: F-measure and F_beta.
+  - [Evaluation: from precision, recall and F-measure to ROC, informedness, markedness and correlation](https://doi.org/10.48550/arXiv.2010.16061), Powers (2011), primary. Supports: Markedness, informedness and MCC squared = informedness x markedness.
+  - [The balanced accuracy and its posterior distribution](https://doi.org/10.1109/ICPR.2010.764), Brodersen, Ong, Stephan and Buhmann (2010), primary. Supports: BA.
+  - [Developing new fitness functions in genetic programming for classification with unbalanced data](https://doi.org/10.1109/TSMCB.2011.2167144), Bhowan, Johnston and Zhang (2012), primary. Supports: Average class accuracy, Eq. (2): W TP/(TP+FN) + (1-W) TN/(TN+FP).
+  - [Multilabel prediction with probability sets: the Hamming loss case](https://doi.org/10.1007/978-3-319-08855-6_50), Destercke (2014), primary. Supports: Hamming loss.
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: List of the scores (Table 2, rows 2, 4, 7, 9, 11, 12, 13, 15, 16, 34, 37, 39). The paper prints FOR as FDR with denominator FN + TPN, MCC with TN + PN, F_beta without brackets around 1 + beta^2, and the first term of ACA as TP/(TP+FP). The code follows the original sources.
+- Known variants:
+  - TNR equals 1 - POFD of EventScores. NPV + FOR = 1. MK = 1 - FAR - FOR. BA = (POD + TNR)/2 = (PSS + 1)/2. MCC squared = PSS x MK.
+  - ACA (Naser and Alavi 2023, row 16) with the weight W = 0.5 is BA. Other weights are not computed.
+  - Hamming loss for one binary label is (b + c)/T = 1 - ACC.
+  - F1 = 2 CSI/(1 + CSI) with CSI of EventScores.
+  - EventScores already holds TPR (POD), FPR (POFD), PPV (1 - FAR), FDR (FAR), informedness (PSS) and Cohen's kappa (HSS).
+
+#### Characterization and tests
+
+- Ordinary case: For a = 50, b = 20, c = 10, d = 120: TNR = 6/7, NPV = 12/13, FOR = 1/13, LR- = 7/36, ACC = 0.85, F1 = 10/13, F2 = 25/31, MCC = 0.66339, MK = 58/91, BA = 71/84. ACC, F1, F2, MCC, BA, NPV, TNR and LR- (and LR+ of DiagRatios) agree with scikit-learn (version 1.7.0) to 1e-12 on 300 random tables. FOR and MK are checked through identities in tests/test_class_scores.py.
+- Edge case: With no observed event, LR-, MCC and BA are NaN with a MetricWarning and the other components are returned. Identical series that hold events and non-events return the ideal tuple without a warning.
+- Existing tests:
+  - tests/test_class_scores.py::test_hand_computed_table
+- Characterization tests:
+  - tests/test_class_scores.py::test_zero_denominators
+  - tests/test_class_scores.py::test_perfect_forecast_returns_the_best_tuple
+  - tests/test_class_scores.py::test_equivalence_identities
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: tests/test_class_scores.py checks a hand-computed table, each zero-denominator case, the perfect forecast, the identities with EventScores, scikit-learn on random tables, the inclusive and exclusive threshold, the argument checks, dropped NaN pairs, all_metrics and the ranking path.
+  - Impact: The ten scores can be read against the definitions in Matthews (1975), van Rijsbergen (1979), Powers (2011) and Brodersen et al. (2010).
+  - Recommended future action: None.
+
+<a id="metric-diagratios"></a>
+### `DiagRatios`: Diagnostic Ratios
+
+- Registered method: `diagnostic_ratios`
+- Category: diagnostic and decomposition
+- Return shape: 2-tuple (LR+, DOR)
+- Implemented range: LR+, DOR [0, infinity)
+- Ideal value: No fixed ideal
+
+#### Implemented behavior
+
+- Formula: Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives. LR+ = [a/(a+c)]/[b/(b+d)] = a(b+d)/[b(a+c)]. DOR = ad/(bc), which equals LR+/LR- where both are defined.
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.
+  - Classify each kept observation and prediction as event or non-event against the threshold. No rescaling is applied, because the threshold is in data units.
+  - Apply the package edge-case rule: LR+ and DOR are infinite for b = 0, so a perfect forecast gives NaN for both with one MetricWarning. The metric has no best value to return, because the library never returns an infinity.
+- Dependencies:
+  - NumPy
+
+#### Parameters
+
+| Name | Default | Accepted types | Validation | Invalid behavior |
+| --- | --- | --- | --- | --- |
+| `threshold` | `None` | finite real number in data units | Required. bool, complex, non-finite values, other types and None are rejected. | Raises ValueError. |
+| `inclusive` | `True` | bool | True: event is value >= threshold. False: event is value > threshold. | Raises ValueError for a non-bool. |
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before the events are counted.
+- Zero inputs or denominators: a+c = 0 or b = 0 gives NaN for LR+. b = 0 or c = 0 gives NaN for DOR. Both ratios are infinite where b = 0 (and DOR where c = 0), and the library returns NaN with a MetricWarning instead of an infinity. DOR is written with the counts, so it is defined when d = 0, where LR- (in ClassScores) is not.
+- Negative inputs: Accepted. The threshold may be negative.
+- Constant series: A constant series is all events or all non-events, so both components are NaN.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: The positive likelihood ratio TPR/FPR and the diagnostic odds ratio (TP x TN)/(FP x FN) = LR+/LR- of a binary test (Glas et al. 2003; Naser and Alavi 2023, Table 2, rows 8 and 10). Both have no finite best value, so they are kept apart from ClassScores.
+- References:
+  - [The diagnostic odds ratio: a single indicator of test performance](https://doi.org/10.1016/S0895-4356(03)00177-X), Glas, Lijmer, Prins, Bonsel and Bossuyt (2003), primary. Supports: DOR = (TP x TN)/(FP x FN) = LR+/LR-.
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 2, rows 8 and 10.
+- Known variants:
+  - LR+ is POD/POFD of EventScores.
+  - DOR equals LR+/LR- with LR- of ClassScores where both are defined. DOR is 1 for no skill and does not change when predictions and observations swap.
+
+#### Characterization and tests
+
+- Ordinary case: For a = 50, b = 20, c = 10, d = 120: LR+ = 35/6 and DOR = 30 = LR+/LR- with LR- = 7/36.
+- Edge case: With no false alarm, both components are NaN with a MetricWarning, also for a perfect forecast.
+- Existing tests:
+  - tests/test_class_scores.py::test_diagnostic_ratios_hand_computed
+- Characterization tests:
+  - tests/test_class_scores.py::test_diagnostic_ratios_zero_denominators
+  - tests/test_class_scores.py::test_diagnostic_ratios_perfect_forecast_is_undefined
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: tests/test_class_scores.py checks a hand-computed table, each zero-denominator case, the case d = 0 where DOR is defined and LR- is not, the perfect forecast, DOR = LR+/LR-, the argument checks, all_metrics and the ranking path with ideals.
+  - Impact: The two ratios can be read against Glas et al. (2003).
   - Recommended future action: None.
 
 <a id="metric-pinballloss"></a>

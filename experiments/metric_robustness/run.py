@@ -25,6 +25,8 @@ RESULTS = os.path.join(HERE, "results")
 NO_IDEAL = {
     "MEAN": ("MEAN[0]", "MEAN[1]"), "MEDIAN": ("MEDIAN[0]", "MEDIAN[1]"),
     "STD": ("STD",), "IQR": ("IQR",), "Gini": ("Gini",),
+    # LR+ and DOR are infinite for a forecast without false alarms, so DiagRatios declares no finite best value.
+    "DiagRatios": ("DiagRatios[0]", "DiagRatios[1]"),
 }
 
 
@@ -50,7 +52,7 @@ REG = MetricRegistry.get_all_metrics()
 
 def metric_value(parent, em, obs):
     metric = REG[parent].function
-    if parent == "EventScores":
+    if parent in ("EventScores", "ClassScores"):
         return metric(em, threshold=np.median(em.observations))
     if parent == "PinballLoss":
         return metric(em, alpha=0.5)

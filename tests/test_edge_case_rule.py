@@ -21,6 +21,8 @@ from error_metrics.core import _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
 ROOT = Path(__file__).resolve().parents[1]
 # Metrics whose formula is itself undefined for a perfect varying forecast.
 UNDEFINED_ON_PERFECT_VARYING = {"TS", "EventScores"}  # EventScores: SEDI is NaN when b = c = 0
+# Metrics with no best value whose natural value is NaN for a perfect forecast (LR+ and DOR are infinite for b = 0).
+UNDEFINED_NATURAL_ON_PERFECT = {"DiagRatios"}
 
 _RNG = np.random.default_rng(0)
 VARYING = _RNG.uniform(1, 10, 20)
@@ -135,6 +137,10 @@ def test_perfect_constant_and_zero_forecasts_give_best_value(abbr, case):
 def test_exempt_metrics_return_their_natural_value_for_perfect_forecasts(abbr):
     em = ErrorMetrics(*PERFECT_CASES["varying"])
     result, caught = _records(abbr, em)
+    if abbr in UNDEFINED_NATURAL_ON_PERFECT:
+        assert [w.category for w in caught] == [MetricWarning]
+        assert all(np.isnan(v) for v in _values(result))
+        return
     assert caught == []
     assert all(np.isfinite(v) for v in _values(result))
 

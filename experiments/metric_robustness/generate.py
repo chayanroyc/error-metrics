@@ -13,9 +13,11 @@ tracked results cannot change):
   lines 75-81 (rank-preserving skew change).
 - experiments/spatial_behaviour/generate.py lines 54-62 (Cholesky factor with eigen fallback).
 
-A cell is arrangement x marginal x size. Damages act on the latent z (so ranks are kept) or
-reassign the observed values (pairing damage) or move them in order (shift). Within one
-(cell, seed) every damage level uses the same random draws (common random numbers).
+A cell is arrangement x marginal x size. The observed raw values are c + s * marginal value with a
+seeded random affine map per (cell, seed). Every damage changes one property of the RAW values exactly
+(mean, SD, shape, pairing, order, a few large errors, net error). Predictions may leave the natural
+support of the observed marginal; outside_share records how often. Levels of one (cell, seed) share
+their random draws (common random numbers) except noise, which is drawn fresh for every level.
 """
 from functools import lru_cache
 
@@ -34,10 +36,20 @@ LEVELS = {
     "shape": {"neg": [-0.25, -0.5, -1.0, -1.5], "pos": [0.25, 0.5, 1.0, 1.5]},
     "noise": {"both": [0.2, 0.4, 0.6, 0.8, 0.9]},
     "shift": {"both": [1, 2, 3, 5]},
+    "local": {"neg": [-1.0, -2.0, -4.0, -8.0], "pos": [1.0, 2.0, 4.0, 8.0]},
+    "unbalanced": {"neg": [-0.25, -0.5, -1.0, -2.0], "pos": [0.25, 0.5, 1.0, 2.0]},
+    "mixed": {"both": [0.25, 0.5, 1.0, 2.0]},
     "scaling": {"both": [1.5, 2.0, 3.0]},
 }
-NEUTRAL = {"offset": 0.0, "amplitude": 1.0, "shape": 0.0, "noise": 0.0, "scaling": 1.0}
 SCALING_BASE_NOISE = 0.6
+K_MAX = 5                 # largest shift; every shift level and the reference use the overlap obs[K_MAX:]
+LOCAL_FRACTION = 0.1      # share of points hit by the local damage (at least 1 point)
+UNBALANCED_FRACTION = 0.6  # share of points that get the + sign in the unbalanced damage
+SHAPE_CAP = 3.0           # g_eff = g * min(1, SHAPE_CAP / max|z|)
+CENTRED = ("normal", "heavy")  # marginals whose centre is moved by the affine map
+EVAL_SEED_START = 1000    # evaluation seeds 1000 to 1499
+CALIBRATION_SEEDS = range(100, 110)
+V2_SEEDS = range(0, 40)   # used by the v2 experiment; never reused
 AR_PHI, AR_SD = 0.7, 0.5
 PROFILE_SLOPE, PROFILE_SD = 1.5, 0.5
 
@@ -175,28 +187,108 @@ def zeros_values(pos, zp):
 
 
 # ---------------------------------------------------------------------------
-# Damages
+# Affine map and observed raw values
+# ---------------------------------------------------------------------------
+def _ids(cell, seed):
+    arr, size, marg = cell
+    return [seed, ARRANGEMENTS.index(arr), size, MARGINALS.index(marg)]
+
+
+def affine(cell, seed):
+    """(s, c): raw = c + s * marginal value. s = 10^U(-2, 2); c = s U(-3, 3) for normal and heavy, else 0."""
+    rng = np.random.default_rng(_ids(cell, seed) + [3])
+    s = 10.0 ** rng.uniform(-2.0, 2.0)
+    u = rng.uniform(-3.0, 3.0)
+    return s, (s * u if cell[2] in CENTRED else 0.0)
+
+
+def draws(cell, seed):
+    """Random inputs of a (cell, seed): latent z, tie-break permutation, and fresh noise for every noise level."""
+    ids = _ids(cell, seed)
+    z = latent(cell[0], cell[1], np.random.default_rng(ids + [1]))
+    perm = np.random.default_rng(ids + [2]).permutation(z.size)
+    e = {s: np.random.default_rng(ids + [10 + i]).standard_normal(z.shape)
+         for i, s in enumerate(LEVELS["noise"]["both"])}
+    return {"z": z, "e": e, "perm": perm}
+
+
+def observed(cell, seed, z):
+    """Observed raw values: affine map of the marginal value of the latent field."""
+    s, c = affine(cell, seed)
+    if cell[2] == "zeros":
+        pos, zp = zero_pattern(z)
+        base = zeros_values(pos, zp)
+    else:
+        base = to_marginal(z, cell[2])
+    return _check_finite(c + s * base, "observed")
+
+
+def point_sets(cell, seed):
+    """Fixed random point sets (bool arrays of the data shape): local, unbalanced A, mixed plus and minus."""
+    n = int(np.prod(shape_of(cell[0], cell[1])))
+    rng = np.random.default_rng(_ids(cell, seed) + [4])
+    p1, p2, p3 = rng.permutation(n), rng.permutation(n), rng.permutation(n)
+    shp = shape_of(cell[0], cell[1])
+
+    def mask(idx):
+        m = np.zeros(n, dtype=bool)
+        m[idx] = True
+        return m.reshape(shp)
+
+    h = n // 2
+    return {"local": mask(p1[:max(1, int(round(LOCAL_FRACTION * n)))]),
+            "unb": mask(p2[:int(round(UNBALANCED_FRACTION * n))]),
+            "plus": mask(p3[:h]), "minus": mask(p3[h:2 * h])}
+
+
+# ---------------------------------------------------------------------------
+# Damages, all in raw space (x observed, m = mean, sd = population SD)
 # ---------------------------------------------------------------------------
 def skew_change(z, g):
-    """Rank-preserving skew change (metric_selection/generate.py 75-81, applied to the latent)."""
-    m, sd = z.mean(), z.std()
-    if sd == 0:
+    """Rank-preserving skew change of a standardised z, re-standardised (metric_selection/generate.py 75-81)."""
+    if z.std() == 0:
         return z.copy()
-    y = (np.exp(g * (z - m) / sd) - 1.0) / g
-    y = (y - y.mean()) / y.std()
-    return m + sd * y
+    y = (np.exp(g * z) - 1.0) / g
+    return (y - y.mean()) / y.std()
 
 
-def damage_latent(z, kind, level):
-    """Marginal damage of a latent vector z (ranks kept)."""
-    if kind == "offset":
-        return z + level
-    if kind == "amplitude":
-        m = z.mean()
-        return m + level * (z - m)
-    if kind == "shape":
-        return skew_change(z, level)
-    raise ValueError(kind)
+def shape_geff(x, g):
+    """Skew parameter after the per-pair cap: g * min(1, SHAPE_CAP / max|z|)."""
+    sd = x.std()
+    zmax = np.abs((x - x.mean()) / sd).max() if sd > 0 else 0.0
+    return g * min(1.0, SHAPE_CAP / zmax) if zmax > 0 else g
+
+
+def damage_offset(x, b):
+    return x + b * x.std()
+
+
+def damage_amplitude(x, a):
+    m = x.mean()
+    return m + a * (x - m)
+
+
+def damage_shape(x, g):
+    """Rank-preserving skew change with mean and SD of x kept."""
+    m, sd = x.mean(), x.std()
+    if sd == 0:
+        return x.copy()
+    return m + sd * skew_change((x - m) / sd, shape_geff(x, g))
+
+
+def damage_local(x, mask, level):
+    """Points in mask get + level * sd (signed level)."""
+    return x + level * x.std() * mask
+
+
+def damage_unbalanced(x, mask, level):
+    """Mask points (60 %) get + level * sd, the others - level * sd. Net mean change = (2 * share - 1) * level * sd."""
+    return x + level * x.std() * np.where(mask, 1.0, -1.0)
+
+
+def damage_mixed(x, plus, minus, level):
+    """Half of the points + level * sd, the other half - level * sd (centre point of odd n kept). Mean kept."""
+    return x + level * x.std() * (plus.astype(float) - minus.astype(float))
 
 
 def noise_latent(z, e, s):
@@ -214,8 +306,8 @@ def reassign(obs, zprime, perm):
 
 
 def shifted(obs, k):
-    """(obs_cut, pred_cut): pred[i] = obs[i - k], both cut to the overlap (first k rows dropped)."""
-    return obs[k:], obs[:-k]
+    """(obs_cut, pred_cut) on the common overlap of the largest lag: obs[K_MAX:], pred[i] = obs[i - k]."""
+    return obs[K_MAX:], obs[K_MAX - k:obs.shape[0] - k]
 
 
 def scale_errors(obs, pred, c):
@@ -223,59 +315,55 @@ def scale_errors(obs, pred, c):
     return obs + c * (pred - obs)
 
 
+def outside_share(cell, seed, pred):
+    """Share of prediction values outside the natural support of the observed marginal."""
+    s, _ = affine(cell, seed)
+    if cell[2] == "skewed":
+        bad = pred <= 0
+    elif cell[2] == "zeros":
+        bad = pred < 0
+    elif cell[2] == "bounded":
+        bad = (pred < 0) | (pred > s * (1 + 1e-12))
+    else:
+        return 0.0
+    return float(np.mean(bad))
+
+
 # ---------------------------------------------------------------------------
 # One (cell, seed)
 # ---------------------------------------------------------------------------
-def draws(cell, seed):
-    """The random inputs of a (cell, seed): latent z, noise e and tie-break permutation."""
-    arr, size, marg = cell
-    ids = [seed, ARRANGEMENTS.index(arr), size, MARGINALS.index(marg)]
-    z = latent(arr, size, np.random.default_rng(ids + [1]))
-    rng = np.random.default_rng(ids + [2])
-    n = z.size
-    return {"z": z, "e": rng.standard_normal(z.shape), "perm": rng.permutation(n)}
-
-
-def observed(cell, z):
-    """Observed raw values and, for zeros, the (mask, z+) pair."""
-    if cell[2] == "zeros":
-        pos, zp = zero_pattern(z)
-        return zeros_values(pos, zp), (pos, zp)
-    return to_marginal(z, cell[2]), None
-
-
-def damaged_marginal(cell, z, zinfo, kind, level):
-    """Prediction of a marginal damage; for zeros only the positive points move."""
-    if cell[2] == "zeros":
-        pos, zp = zinfo
-        zq = zp.copy()
-        zq[pos] = damage_latent(zp[pos], kind, level)
-        return zeros_values(pos, zq)
-    return to_marginal(damage_latent(z, kind, level), cell[2])
-
-
 def make_pairs(cell, seed):
     """List of (damage, level, obs, pred) for one (cell, seed).
 
-    damage "undamaged" is obs against itself; "shift_ref" is the undamaged pair on the overlap
-    of the shift of the same level; "scaling" level 1 is the base pair (noise 0.6) and is not repeated.
+    "undamaged" is obs against itself; "shift_ref" (level 0) is the undamaged pair on the common overlap
+    of the shift pairs; "scaling" uses the noise 0.6 pair as its base.
     """
-    arr, _, _ = cell
+    arr = cell[0]
     d = draws(cell, seed)
     z = d["z"]
-    obs, zinfo = observed(cell, z)
+    obs = observed(cell, seed, z)
+    sets = point_sets(cell, seed)
     out = [("undamaged", 0.0, obs, obs.copy())]
-    for kind in ("offset", "amplitude", "shape"):
-        for lv in LEVELS[kind]["neg"] + LEVELS[kind]["pos"]:
-            out.append((kind, lv, obs, damaged_marginal(cell, z, zinfo, kind, lv)))
+    for lv in LEVELS["offset"]["neg"] + LEVELS["offset"]["pos"]:
+        out.append(("offset", lv, obs, damage_offset(obs, lv)))
+    for lv in LEVELS["amplitude"]["neg"] + LEVELS["amplitude"]["pos"]:
+        out.append(("amplitude", lv, obs, damage_amplitude(obs, lv)))
+    for lv in LEVELS["shape"]["neg"] + LEVELS["shape"]["pos"]:
+        out.append(("shape", lv, obs, damage_shape(obs, lv)))
     for s in LEVELS["noise"]["both"]:
-        out.append(("noise", s, obs, reassign(obs, noise_latent(z, d["e"], s), d["perm"])))
+        out.append(("noise", s, obs, reassign(obs, noise_latent(z, d["e"][s], s), d["perm"])))
+    for lv in LEVELS["local"]["neg"] + LEVELS["local"]["pos"]:
+        out.append(("local", lv, obs, damage_local(obs, sets["local"], lv)))
+    for lv in LEVELS["unbalanced"]["neg"] + LEVELS["unbalanced"]["pos"]:
+        out.append(("unbalanced", lv, obs, damage_unbalanced(obs, sets["unb"], lv)))
+    for lv in LEVELS["mixed"]["both"]:
+        out.append(("mixed", lv, obs, damage_mixed(obs, sets["plus"], sets["minus"], lv)))
     if arr in ORDERED:
+        o = obs[K_MAX:]
+        out.append(("shift_ref", 0.0, o, o.copy()))
         for k in LEVELS["shift"]["both"]:
-            o, p = shifted(obs, k)
-            out.append(("shift_ref", k, o, o.copy()))
-            out.append(("shift", k, o, p))
-    base = reassign(obs, noise_latent(z, d["e"], SCALING_BASE_NOISE), d["perm"])
+            out.append(("shift", k, *shifted(obs, k)))
+    base = dict(((k, lv), p) for k, lv, _, p in out)[("noise", SCALING_BASE_NOISE)]
     for c in LEVELS["scaling"]["both"]:
         out.append(("scaling", c, obs, scale_errors(obs, base, c)))
     return out

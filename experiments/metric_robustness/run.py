@@ -1,6 +1,7 @@
 """Compute every metric output with an ideal value for every damaged pair of every cell.
 
-Usage: python run.py [--seeds 40] [--workers N] [--calibration]
+Usage: python run.py [--seeds 500] [--seed-start 1000] [--workers N] [--calibration]
+Evaluation seeds are seed-start to seed-start + seeds - 1 (default 1000 to 1499).
 --calibration uses seeds 100-109 and writes results/calibration_*.csv.gz and calibration_timing.csv.
 """
 import argparse
@@ -20,8 +21,8 @@ import generate as G
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS = os.path.join(HERE, "results")
 # No ideal value (MEAN, MEDIAN, STD, IQR, Gini are not in _BEST_VALUES anyway) or needs arguments.
-EXCLUDED = {"MEAN", "MEDIAN", "STD", "IQR", "Gini", "EventScores", "PinballLoss", "INE"}
-CALIBRATION_SEEDS = range(100, 110)
+# INE runs with default arguments and has ideal values, so it is included.
+EXCLUDED = {"MEAN", "MEDIAN", "STD", "IQR", "Gini", "EventScores", "PinballLoss"}
 
 
 def metric_columns():
@@ -75,18 +76,22 @@ def cell_job(args):
     cell, seed = args
     t = time.perf_counter()
     rows = [{"arr": cell[0], "size": cell[1], "marginal": cell[2], "seed": seed,
-             "damage": dmg, "level": float(lv), **compute(pred, obs, cell[0])}
+             "damage": dmg, "level": float(lv),
+             "geff": G.shape_geff(obs, lv) if dmg == "shape" else np.nan,
+             "outside": G.outside_share(cell, seed, pred),
+             **compute(pred, obs, cell[0])}
             for dmg, lv, obs, pred in G.make_pairs(cell, seed)]
     return rows, {"cell": G.cell_name(cell), "seed": seed, "seconds": time.perf_counter() - t}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seeds", type=int, default=40)
+    ap.add_argument("--seeds", type=int, default=500)
+    ap.add_argument("--seed-start", type=int, default=G.EVAL_SEED_START)
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--calibration", action="store_true", help="seeds 100-109, files prefixed calibration_")
     a = ap.parse_args()
-    seeds = list(CALIBRATION_SEEDS) if a.calibration else list(range(a.seeds))
+    seeds = list(G.CALIBRATION_SEEDS) if a.calibration else list(range(a.seed_start, a.seed_start + a.seeds))
     prefix = "calibration_" if a.calibration else ""
     os.makedirs(RESULTS, exist_ok=True)
     t0 = time.time()
@@ -94,7 +99,7 @@ def main():
     with ProcessPoolExecutor(a.workers) as ex:
         res = list(ex.map(cell_job, jobs, chunksize=2))
     df = pd.DataFrame([r for rows, _ in res for r in rows])
-    df.to_csv(os.path.join(RESULTS, prefix + "raw.csv.gz"), index=False, float_format="%.9g", compression="gzip")
+    df.to_csv(os.path.join(RESULTS, prefix + "raw.csv.gz"), index=False, float_format="%.12g", compression="gzip")
     timing = pd.DataFrame([t for _, t in res])
     timing.to_csv(os.path.join(RESULTS, prefix + "timing.csv"), index=False, float_format="%.4f")
     wall = time.time() - t0

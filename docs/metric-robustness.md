@@ -1,5 +1,7 @@
 # How CORE_SET was chosen
 
+> Status: the results on this page come from the first version of the test (40 seeds). An independent audit found that some passes in that version follow from the formulas, that rank-based metrics score the same on every value type, and that some damages change more than one property. A corrected test is in `experiments/metric_robustness/` and has not been run yet. `CORE_SET` will be reviewed against its results.
+
 `CORE_SET = ("MB", "MAE", "SpearmanR", "AD", "LCE")` holds one scalar metric for each of five of six questions about a prediction and its observation. The sixth question, spread, was won by component `[2]` of the tuple metric `KGEdp` and is an add-on. Each winner passed every one of 40 kinds of synthetic paired data. This page gives the method, the result for each question, and the limits. The experiment is in `experiments/metric_robustness/`. The numbers come from `results/summary.json` in that folder. Raw outputs are not in git, and the README in that folder says how to regenerate them.
 
 ## Method

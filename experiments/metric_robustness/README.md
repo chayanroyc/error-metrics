@@ -2,22 +2,24 @@
 
 Picks one metric output per question (bias, spread, distribution, pattern, error size, overall) that behaves correctly on these 40 synthetic cells. Nothing here is imported by the package, and nothing in `experiments/metric_selection` or `experiments/spatial_behaviour` is changed.
 
-Rerun (needs numpy, scipy, pandas, joblib; run.py takes about 80 s for 40 seeds on 14 cores, analyse.py a few seconds):
+Rerun (needs numpy, scipy, pandas):
 
     cd experiments/metric_robustness
-    python run.py                  # writes results/raw.csv.gz, timing.csv, wall_seconds.txt
+    python run.py                  # seeds 1000-1499; writes results/raw.csv.gz, timing.csv, wall_seconds.txt
     python analyse.py              # writes results/summary.json, failed_cells_by_output.csv
     python run.py --calibration    # seeds 100-109, files prefixed calibration_
     python analyse.py --calibration
 
-Options for run.py: `--seeds 40 --workers N --calibration`. All draws are seeded, so reruns give identical numbers.
+Options for run.py: `--seeds 500 --seed-start 1000 --workers N --calibration`. All draws are seeded, so reruns give identical numbers. Seeds 0-39 belong to the earlier version and are not reused.
+
+This is an elimination screen. An output that is the property a question defines (MB for mean bias, an SD ratio for spread, a rank correlation for order) passes by algebra; `passes_by_construction` in `summary.json` lists them. The screen shows which other candidates are undefined, have the wrong sign, or move under damages they should ignore.
 
 Design:
-- 40 cells: 4 arrangements (unordered, series, profile, map), 2 sizes each, 5 marginals (normal, skewed, heavy, zeros, bounded). A latent Gaussian field is mapped to the marginal (Cario and Nelson 1997); map and profile fields use a Matern nu = 1.5 correlation (Gomez et al. 2024, https://doi.org/10.1002/joc.8619).
-- Damages: offset, amplitude and shape act on the latent field (ranks kept); noise reassigns the observed values by the rank of a noisy latent field; shift moves values along the order and scores both series on the overlap; error scaling multiplies the errors of the noise 0.6 pair. Every level of one (cell, seed) shares its random draws.
-- Rules R1 (defined), R2 (reacts), R3 (ignores) per output, question and cell. Thresholds are constants at the top of `analyse.py`, fixed before results were read. R2 is a two-point rule per target damage and side: the smallest level must be farther from the ideal than the undamaged reference, and the largest level farther than the smallest, each in at least 90 % of seeds (bias also checks the sign at every b). The old step-by-step share is stored as a diagnostic only. The two-point rule, the overall [0]-only candidate list and the README-order tie step were set after the calibration run on seeds 100-109 and before the full run.
-- The overall question uses only overall-score outputs: scalar metrics and component [0] of a tuple whose docstring names [0] as the metric itself.
-- Winner order per question: fewest failed cells, fewest requires_* flags, lowest outlier sensitivity, scalar before tuple component, then the output listed first in the root README "I want to know..." row of the question. If no tied output is in that row, the result is a tie.
+- 40 cells: 4 arrangements (unordered, series, profile, map), 2 sizes each, 5 marginals (normal, skewed, heavy, zeros, bounded). A latent Gaussian field is mapped to the marginal (Cario and Nelson 1997); map and profile fields use a Matern nu = 1.5 correlation (Gomez et al. 2024, https://doi.org/10.1002/joc.8619). A seeded affine map follows: scale 10^U(-2,2); centre s*U(-3,3) for normal and heavy, 0 for the others.
+- Every damage changes one property of the raw values exactly (x observed, m mean, sd population SD): offset (mean, b*sd), amplitude (SD only), shape (skew with mean, SD and ranks kept; the skew parameter is capped per pair at 3/max|z|), noise (observed values reassigned by the rank of a noisy latent field, fresh noise for every level), shift (one common overlap for all lags and the reference), local (10 % of points get L*sd), unbalanced (60 % of points +M*sd, 40 % -M*sd, net 0.2*M*sd), mixed (half +M*sd, half -M*sd, mean kept), error scaling (errors of the noise 0.6 pair). Predictions may leave the natural support of the marginal; `summary.json` gives the share.
+- Rules R1 (finite in 99 % of pairs at every damage level), R2 (two-point reaction in 90 % of seeds; bias also checks the sign at every signed level), R3 (median over seeds of the ratio of the shift under each level of a must-ignore damage to the shift under the largest target level is at most 0.1; NaN or no target movement fails). The thresholds 0.99, 0.90 and 0.1 are choices, not literature values.
+- Outputs equal within 1e-9 relative on every pair form one candidate. Spread candidates include every tuple component that is an SD ratio, checked numerically.
+- Winner per question: fewest failed cells, then highest worst-case R2 share, otherwise a tie for the user to decide.
 
 Files: `generate.py` (cells, latent fields, marginals, damages), `run.py` (every metric output with an ideal value for every pair), `analyse.py` (rules and winners). Recipe tests: `tests/test_metric_robustness_recipes.py`.
 

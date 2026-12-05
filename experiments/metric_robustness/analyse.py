@@ -4,28 +4,34 @@ Usage: python analyse.py [--calibration]
 Reads results/raw.csv.gz (or calibration_raw.csv.gz), writes results/summary.json and
 results/failed_cells_by_output.csv (or the calibration_ versions).
 """
-# R2 two-point rule, overall [0]-only and the README-order tie step were set after the calibration run on seeds 100-109 and before the full run.
+# v3 changes (answering the independent audit):
+#  - observed values get a seeded random affine map (scale 10^U(-2,2), centre s*U(-3,3) for normal and heavy);
+#  - every damage acts on the RAW values and changes one property exactly (offset: mean; amplitude: SD;
+#    shape: skew with mean and SD kept, g capped per pair; local: 10 % of points; unbalanced: 60/40 signs, net
+#    +-0.2 M sd; mixed: zero net; shift: one common overlap; noise: fresh draw for every level);
+#  - bias also targets local and unbalanced (signed levels, sign checked at every level); error size and overall
+#    also target local, mixed and unbalanced;
+#  - R1 is checked per (damage, level); R3 is the median of per-seed ratios at EVERY level of each must-ignore
+#    damage, fails on NaN and when the target does not move;
+#  - spread candidates include every SD-ratio tuple component, verified numerically; INE is included;
+#  - outputs equal within 1e-9 relative on every pair form ONE candidate (equivalence class);
+#  - summary.json lists passes_by_construction, support violations, g_eff, worst R2 share and worst R3 ratio.
+# This test is an elimination screen: a metric that IS the property a question defines passes by algebra.
+# The winner order was fixed before any result was read: fewest failed cells, then highest worst-case R2 share.
 # ---------------------------------------------------------------------------
-# DECISION THRESHOLDS. Fixed before any results were inspected. Do not tune.
+# DECISION THRESHOLDS. They are choices, not literature values: 0.99, 0.90 and 0.1 were set by the author.
 # ---------------------------------------------------------------------------
-DEFINED_MIN = 0.99      # R1: m finite in at least this share of the pairs used by the question
-REACT_MIN = 0.90        # R2: share of seeds in which d rises at each step (and sign of bias is right)
-IGNORE_MAX = 0.1        # R3: median shift under a must-ignore damage <= this x the target's median shift
+DEFINED_MIN = 0.99      # R1: m finite in at least this share of the pairs of every (damage, level) used
+REACT_MIN = 0.90        # R2: share of seeds in which d rises at each of the two points (and the bias sign is right)
+IGNORE_MAX = 0.1        # R3: median over seeds of |ignore shift| / |target shift| must be at most this
 WILSON_Z = 1.96         # Wilson 95 % lower bound is reported next to the R2 share
-# Winner order: (1) fewest failed cells (2) fewest requires_* flags true (3) outlier sensitivity
-# low < moderate < high (4) scalar output before tuple component (5) README order. Else a TIE.
-OUTLIER_RANK = {"low": 0, "moderate": 1, "high": 2}
-STEPS = ("fewest failed cells", "fewest requires_* flags", "outlier sensitivity", "scalar before tuple component",
-         "README order")
-# Step 5: among outputs still tied, the one listed first in the README "I want to know..." row of the question.
-README_ROW = {
-    "bias": ["MB", "MBF", "MFB"],
-    "spread": [],
-    "distribution": ["KLD", "PHI", "SUSE", "AD"],
-    "pattern": ["R", "SpearmanR", "KendallTau", "LCCC", "dCor", "KGE"],
-    "error size": ["MAE", "RMSE", "MedAE", "ME"],
-    "overall": ["NSE", "KGE", "KGE2012", "KGEdp", "WIA", "LCE", "DE"],
-}
+EQ_RTOL = 1e-9          # outputs equal within this relative tolerance on every pair are one candidate
+SD_RATIO_TOL = 1e-9     # |component - std(pred)/std(obs)| below this on 5 random pairs
+STEPS = ("fewest failed cells", "highest worst-case R2 share")
+# Outputs whose pass follows from their formula (names; a class containing one is listed whole).
+# Spread: the verified SD-ratio components are added at run time.
+BY_CONSTRUCTION = {"bias": ["MB"], "spread": [], "distribution": [], "pattern": ["SpearmanR", "KendallTau"],
+                   "error size": ["MAE", "RMSE"], "overall": []}
 # ---------------------------------------------------------------------------
 
 import argparse
@@ -38,7 +44,7 @@ import pandas as pd
 
 import generate as G
 from run import COLS, RESULTS, needs_order
-from error_metrics import MetricRegistry
+from error_metrics import ErrorMetrics, MetricRegistry
 from error_metrics._taxonomy import TAXONOMY
 
 PARENT = {c: p for p, c, _ in COLS}
@@ -48,13 +54,14 @@ REG = MetricRegistry.get_all_metrics()
 
 # question -> (target damages, must-ignore damages)
 QUESTIONS = {
-    "bias": (["offset"], ["noise"]),
-    "spread": (["amplitude"], ["noise"]),
+    "bias": (["offset", "local", "unbalanced"], ["noise", "amplitude", "shape", "mixed"]),
+    "spread": (["amplitude"], ["noise", "offset", "shape"]),
     "distribution": (["shape", "amplitude"], ["noise"]),
     "pattern": (["noise", "shift"], ["offset", "amplitude", "shape"]),
-    "error size": (["scaling", "offset"], []),
-    "overall": (["offset", "amplitude", "shape", "noise", "shift"], []),
+    "error size": (["scaling", "offset", "local", "mixed", "unbalanced"], []),
+    "overall": (["offset", "amplitude", "shape", "noise", "shift", "local", "mixed", "unbalanced"], []),
 }
+SIGNED = ("offset", "local", "unbalanced")  # levels carry the sign of the expected bias
 
 
 def _parents(aspect=None, units=None):
@@ -73,19 +80,88 @@ def is_overall_score(col):
     return bool(ret) and ret[0].split("(", 1)[-1].split(",")[0].strip() == PARENT[col]
 
 
-def candidates():
+def tuple_components_check(n_pairs=5, seed=0):
+    """Numerically sort every tuple component: SD ratio, CV ratio or other.
+
+    A component is an SD ratio when |component - std(pred)/std(obs)| < SD_RATIO_TOL on all random pairs.
+    Returns (sd_ratio columns, {column: reason} of the others).
+    """
+    rng = np.random.default_rng(seed)
+    pairs = []
+    for _ in range(n_pairs):
+        o = rng.lognormal(0.0, 0.5, 200)
+        pairs.append((np.abs(0.8 * o + rng.normal(0.3, 0.3, 200)) + 0.05, o))
+    cols = [c for _, c, _ in COLS if "[" in c]
+    sd_ratio, other = [], {}
+    vals = {c: [] for c in cols}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for p, o in pairs:
+            em = ErrorMetrics(p, o)
+            for parent in dict.fromkeys(PARENT[c] for c in cols):
+                try:
+                    v = REG[parent].function(em)
+                except Exception:
+                    v = ()
+                for i, x in enumerate(v if isinstance(v, tuple) else ()):
+                    if f"{parent}[{i}]" in vals:
+                        vals[f"{parent}[{i}]"].append(float(x))
+    for c in cols:
+        v = np.array(vals[c])
+        if len(v) != n_pairs:
+            other[c] = "not computable on the random pairs"
+            continue
+        sd = np.array([p.std() / o.std() for p, o in pairs])
+        cv = np.array([(p.std() / p.mean()) / (o.std() / o.mean()) for p, o in pairs])
+        if np.all(np.abs(v - sd) < SD_RATIO_TOL):
+            sd_ratio.append(c)
+        elif np.all(np.abs(v - cv) < SD_RATIO_TOL):
+            other[c] = "CV ratio, not an SD ratio"
+        else:
+            other[c] = "not an SD ratio"
+    return sd_ratio, other
+
+
+def candidates(sd_ratio):
     """question -> list of output columns (group membership by taxonomy aspect; see the spec)."""
     by = lambda parents: [c for p, c, _ in COLS if p in parents]
     eff = [a for a, m in REG.items() if m.function.__module__.endswith("efficiency")]
     acc_data = [p for p in _parents("accuracy") if TAXONOMY[p]["properties"]["units"] == "data"]
+    spread = by(_parents("spread"))
     return {
         "bias": by(_parents("bias")),
-        "spread": by(_parents("spread")) + ["KGE[2]", "KGE2012[2]", "KGEdp[2]"],  # alpha: SD ratio (KGE2012: CV ratio)
+        "spread": spread + [c for c in sd_ratio if c not in spread],
         "distribution": by(_parents("distribution_shape")),
         "pattern": by(_parents("association")),
         "error size": by(acc_data),
         "overall": [c for c in by(set(_parents("composite")) | set(eff)) if is_overall_score(c)],
     }
+
+
+def same_values(a, b):
+    """Equal within EQ_RTOL relative on every pair; NaN positions must agree."""
+    na, nb = np.isnan(a), np.isnan(b)
+    if not np.array_equal(na, nb):
+        return False
+    a, b = a[~na], b[~nb]
+    with np.errstate(invalid="ignore"):
+        return bool(np.all((a == b) | (np.abs(a - b) <= EQ_RTOL * np.maximum(np.abs(a), np.abs(b)))))
+
+
+def equivalence_classes(df, cols):
+    """Groups of columns that agree on every row (first of each group is its representative)."""
+    X = {c: df[c].to_numpy(float) for c in cols}
+    sample = np.linspace(0, len(df) - 1, min(len(df), 2000)).astype(int)
+    classes = []
+    for c in cols:
+        for cl in classes:
+            r = cl[0]
+            if same_values(X[r][sample], X[c][sample]) and same_values(X[r], X[c]):
+                cl.append(c)
+                break
+        else:
+            classes.append([c])
+    return classes
 
 
 def applicable(col, arr):
@@ -95,12 +171,12 @@ def applicable(col, arr):
 def chains(damage, arr):
     """[(side, [keys])]: keys run from the neutral pair outward; key = (damage, level)."""
     und = ("undamaged", 0.0)
-    if damage in ("offset", "amplitude", "shape"):
+    if damage in ("offset", "amplitude", "shape", "local", "unbalanced"):
         return [(s, [und] + [(damage, float(l)) for l in G.LEVELS[damage][s]]) for s in ("neg", "pos")]
-    if damage == "noise":
-        return [("both", [und] + [("noise", float(s)) for s in G.LEVELS["noise"]["both"]])]
+    if damage in ("noise", "mixed"):
+        return [("both", [und] + [(damage, float(s)) for s in G.LEVELS[damage]["both"]])]
     if damage == "shift":
-        return [("both", [("shift_ref", 1.0)] + [("shift", float(k)) for k in G.LEVELS["shift"]["both"]])] \
+        return [("both", [("shift_ref", 0.0)] + [("shift", float(k)) for k in G.LEVELS["shift"]["both"]])] \
             if arr in G.ORDERED else []
     if damage == "scaling":
         return [("both", [("noise", G.SCALING_BASE_NOISE)] + [("scaling", float(c)) for c in G.LEVELS["scaling"]["both"]])]
@@ -108,7 +184,7 @@ def chains(damage, arr):
 
 
 def base_key(key):
-    return ("shift_ref", key[1]) if key[0] == "shift" else ("undamaged", 0.0)
+    return ("shift_ref", 0.0) if key[0] == "shift" else ("undamaged", 0.0)
 
 
 def wilson_lower(p, n):
@@ -125,21 +201,29 @@ def cell_matrices(df):
 
 
 def evaluate_cell(M, arr, question, cols_idx):
-    """Failures {col index: [(rule, detail)]} and the old step-by-step share (diagnostic only) per output."""
+    """Failures {col index: [(rule, detail)]}, diagnostic step shares, worst R2 share and worst R3 ratio per output."""
     targets, ignores = QUESTIONS[question]
     tch = [(t, s, k) for t in targets for s, k in chains(t, arr)]
     ich = [(t, s, k) for t in ignores for s, k in chains(t, arr)]
     used = {("undamaged", 0.0)} | {k for _, _, ks in tch + ich for k in ks}
     fails = {j: [] for j in cols_idx}
     diag = {j: {} for j in cols_idx}
+    worst = {j: 1.0 for j in cols_idx}
+    worst_r3 = {j: 0.0 for j in cols_idx}
     ix = np.array(cols_idx)
     ideal = IDEAL[ix]
     S = M[("undamaged", 0.0)].shape[0]
-    # R1
-    fin = np.mean(np.concatenate([np.isfinite(M[k][:, ix]) for k in used], axis=0), axis=0)
+    # R1: per (damage, level), not pooled
+    fin_min = np.ones(len(ix))
+    fin_at = [None] * len(ix)
+    for k in sorted(used):
+        f = np.mean(np.isfinite(M[k][:, ix]), axis=0)
+        for a in range(len(ix)):
+            if f[a] < fin_min[a]:
+                fin_min[a], fin_at[a] = f[a], k
     for a, j in enumerate(cols_idx):
-        if fin[a] < DEFINED_MIN:
-            fails[j].append(("R1 defined", {"finite_share": round(float(fin[a]), 4)}))
+        if fin_min[a] < DEFINED_MIN:
+            fails[j].append(("R1 defined", {"finite_share": round(float(fin_min[a]), 4), "at": list(fin_at[a])}))
     # R2: two points per target damage and side (smallest level against neutral, largest against smallest)
     for dmg, side, keys in tch:
         D = [np.abs(M[k][:, ix] - ideal) for k in keys]
@@ -151,42 +235,46 @@ def evaluate_cell(M, arr, question, cols_idx):
             diag[j][f"{dmg}/{side}"] = round(float(steps[a]), 3)
         for point, lo, hi, frac in pairs:
             for a, j in enumerate(cols_idx):
+                worst[j] = min(worst[j], float(np.nan_to_num(frac[a], nan=0.0)))
                 if frac[a] < REACT_MIN:
                     fails[j].append(("R2 reacts", {"damage": dmg, "side": side, "point": point, "from": lo, "to": hi,
                                                    "share": round(float(frac[a]), 3),
                                                    "wilson_lower": round(float(wilson_lower(frac[a], S)), 3)}))
-        if question == "bias":
+        if question == "bias" and dmg in SIGNED:
             for k in keys[1:]:
                 with np.errstate(invalid="ignore"):
                     frac = np.mean(np.sign(M[k][:, ix] - ideal) == np.sign(k[1]), axis=0)
                 for a, j in enumerate(cols_idx):
+                    worst[j] = min(worst[j], float(np.nan_to_num(frac[a], nan=0.0)))
                     if frac[a] < REACT_MIN:
-                        fails[j].append(("R2 reacts (sign)", {"b": k[1], "share": round(float(frac[a]), 3),
+                        fails[j].append(("R2 reacts (sign)", {"damage": dmg, "level": k[1], "share": round(float(frac[a]), 3),
                                                               "wilson_lower": round(float(wilson_lower(frac[a], S)), 3)}))
-    # R3
-    with warnings.catch_warnings():
+    # R3: at every level of every must-ignore damage, median over seeds of |ignore shift| / |target shift|
+    ref = M[("undamaged", 0.0)][:, ix]
+    with warnings.catch_warnings(), np.errstate(all="ignore"):
         warnings.simplefilter("ignore")
-        for idmg, iside, ikeys in ich:
-            ig = np.nanmedian(np.abs(M[ikeys[-1]][:, ix] - M[base_key(ikeys[-1])][:, ix]), axis=0)
-            for tdmg, tside, tkeys in tch:
-                tg = np.nanmedian(np.abs(M[tkeys[-1]][:, ix] - M[base_key(tkeys[-1])][:, ix]), axis=0)
-                for a, j in enumerate(cols_idx):
-                    if not (tg[a] > 0 and ig[a] <= IGNORE_MAX * tg[a]):
-                        fails[j].append(("R3 ignores", {"ignored": f"{idmg}/{iside}", "target": f"{tdmg}/{tside}",
-                                                        "ignored_median_shift": float(ig[a]),
-                                                        "target_median_shift": float(tg[a])}))
-    return fails, diag
-
-
-def flags(col):
-    p = TAXONOMY[PARENT[col]]["properties"]
-    return sum(bool(v) for k, v in p.items() if k.startswith("requires_"))
+        for tdmg, tside, tkeys in tch:
+            den = np.abs(M[tkeys[-1]][:, ix] - M[base_key(tkeys[-1])][:, ix])
+            tg = np.median(den, axis=0)  # NaN in any seed gives NaN: no nan-dropping
+            for idmg, iside, ikeys in ich:
+                for ik in ikeys[1:]:
+                    num = np.abs(M[ik][:, ix] - ref)
+                    ratio = num / den
+                    ratio[(den == 0) & (num == 0)] = 0.0
+                    med = np.median(ratio, axis=0)
+                    for a, j in enumerate(cols_idx):
+                        ok = bool(tg[a] > 0 and med[a] <= IGNORE_MAX)
+                        worst_r3[j] = max(worst_r3[j], float(med[a]) if np.isfinite(med[a]) else np.inf)
+                        if not ok:
+                            fails[j].append(("R3 ignores", {"ignored": f"{idmg}/{iside}", "level": ik[1],
+                                                            "target": f"{tdmg}/{tside}",
+                                                            "median_ratio": None if not np.isfinite(med[a]) else float(med[a]),
+                                                            "target_median_shift": None if not np.isfinite(tg[a]) else float(tg[a])}))
+    return fails, diag, worst, worst_r3
 
 
 def sort_key(rec):
-    col = rec["output"]
-    p = TAXONOMY[PARENT[col]]["properties"]
-    return (rec["failed_cells"], flags(col), OUTLIER_RANK[p["outlier_sensitivity"]], int("[" in col))
+    return (rec["failed_cells"], -rec["worst_r2_share"])
 
 
 def decide(records, question):
@@ -194,13 +282,9 @@ def decide(records, question):
     best = sort_key(ordered[0])
     tied = [r["output"] for r in ordered if sort_key(r) == best]
     if len(tied) > 1:
-        row = README_ROW[question]
-        listed = sorted((row.index(PARENT[c]), c) for c in tied if PARENT[c] in row)
-        if not listed:
-            return {"winner": None, "tie": tied, "decided_by": "TIE after all five steps"}
-        return {"winner": listed[0][1], "tie": [], "tied_before_step_5": tied, "decided_by": STEPS[4]}
+        return {"winner": None, "tie": tied, "decided_by": "TIE on the evidence: the user decides"}
     nxt = sort_key(ordered[1]) if len(ordered) > 1 else None
-    step = next((i for i in range(4) if nxt is None or best[i] != nxt[i]), 3)
+    step = next((i for i in range(2) if nxt is None or best[i] != nxt[i]), 1)
     return {"winner": ordered[0]["output"], "tie": [], "decided_by": STEPS[step]}
 
 
@@ -210,28 +294,51 @@ def main():
     a = ap.parse_args()
     prefix = "calibration_" if a.calibration else ""
     df = pd.read_csv(os.path.join(RESULTS, prefix + "raw.csv.gz"))
-    cand = candidates()
+    sd_ratio, excluded_comp = tuple_components_check()
+    cand = candidates(sd_ratio)
+    # equivalence classes per question: one candidate named by all members
+    classes = {q: equivalence_classes(df, cols) for q, cols in cand.items()}
+    name = lambda cl: " = ".join(cl)
     cell_list = G.cells()
-    res = {q: {c: {"failures": [], "n_na": 0, "failed_cells": 0, "diagnostic_min_step_share": {}} for c in cand[q]} for q in QUESTIONS}
+    res = {q: {name(cl): {"members": cl, "failures": [], "n_na": 0, "failed_cells": 0, "worst_r2_share": 1.0,
+                          "worst_r3_ratio": 0.0, "diagnostic_min_step_share": {}} for cl in classes[q]} for q in QUESTIONS}
     for cell in cell_list:
         sub = df[(df.arr == cell[0]) & (df["size"] == cell[1]) & (df.marginal == cell[2])]
         M = cell_matrices(sub)
         for q in QUESTIONS:
-            ok = [c for c in cand[q] if applicable(c, cell[0])]
-            for c in cand[q]:
-                if c not in ok:
-                    res[q][c]["n_na"] += 1
-            fails, diag = evaluate_cell(M, cell[0], q, [NAMES.index(c) for c in ok])
-            for j, lst in fails.items():
-                r = res[q][NAMES[j]]
+            ok = [cl for cl in classes[q] if applicable(cl[0], cell[0])]
+            for cl in classes[q]:
+                if cl not in ok:
+                    res[q][name(cl)]["n_na"] += 1
+            fails, diag, worst, worst3 = evaluate_cell(M, cell[0], q, [NAMES.index(cl[0]) for cl in ok])
+            for cl in ok:
+                j = NAMES.index(cl[0])
+                r = res[q][name(cl)]
                 r["diagnostic_min_step_share"][G.cell_name(cell)] = diag[j]
-                if lst:
+                r["worst_r2_share"] = min(r["worst_r2_share"], worst[j])
+                r["worst_r3_ratio"] = max(r["worst_r3_ratio"], worst3[j])
+                if fails[j]:
                     r["failed_cells"] += 1
-                    r["failures"].append({"cell": G.cell_name(cell), "rules": sorted({x for x, _ in lst}), "first_failure": lst[0][1]})
-    excluded = [c for p, c, _ in COLS if (TAXONOMY[p]["aspect"] == "composite" or REG[p].function.__module__.endswith("efficiency"))
-                and c.endswith("[0]") and not is_overall_score(c)]
-    summary = {"overall_tuples_with_non_score_first_component": excluded, "thresholds": {"DEFINED_MIN": DEFINED_MIN, "REACT_MIN": REACT_MIN, "IGNORE_MAX": IGNORE_MAX},
+                    r["failures"].append({"cell": G.cell_name(cell), "rules": sorted({x for x, _ in fails[j]}), "first_failure": fails[j][0][1]})
+    for q in QUESTIONS:
+        for r in res[q].values():
+            r["worst_r3_ratio"] = None if not np.isfinite(r["worst_r3_ratio"]) else r["worst_r3_ratio"]
+    pbc = {}
+    for q in QUESTIONS:
+        base = BY_CONSTRUCTION[q] + (sd_ratio if q == "spread" else [])
+        pbc[q] = [name(cl) for cl in classes[q] if any(m in base for m in cl)]
+    summary = {"framing": "elimination screen: an output that IS the property a question defines passes by algebra; "
+                          "the test shows which OTHER candidates break",
+               "thresholds": {"DEFINED_MIN": DEFINED_MIN, "REACT_MIN": REACT_MIN, "IGNORE_MAX": IGNORE_MAX,
+                              "note": "choices by the author, not literature values"},
                "seeds": sorted(int(s) for s in df.seed.unique()), "cells": [G.cell_name(c) for c in cell_list],
+               "sd_ratio_components": sd_ratio, "excluded_tuple_components": excluded_comp,
+               "equivalence_classes": {q: [cl for cl in classes[q] if len(cl) > 1] for q in QUESTIONS},
+               "passes_by_construction": pbc,
+               "outside_support_share": {m: {d: round(float(v), 4) for d, v in g.groupby("damage").outside.mean().items()}
+                                         for m, g in df.groupby("marginal")},
+               "g_eff_mean": {m: {str(lv): round(float(v), 4) for lv, v in g[g.damage == "shape"].groupby("level").geff.mean().items()}
+                              for m, g in df.groupby("marginal")},
                "questions": {}}
     rows = []
     for q in QUESTIONS:
@@ -245,18 +352,19 @@ def main():
     per_cell = timing.groupby("cell").seconds.sum()
     summary["runtime"] = {"wall_seconds": float(wall), "workers": int(workers), "seeds": int(nseeds),
                           "cpu_seconds_per_cell_mean": float(per_cell.mean()),
-                          "projected_wall_seconds_40_seeds": float(wall) * 40 / int(nseeds)}
+                          "projected_wall_seconds_500_seeds": float(wall) * 500 / int(nseeds)}
     if a.calibration:
-        mb = res["bias"]["MB"]["failures"]
-        kt = [f for f in res["pattern"]["KendallTau"]["failures"]
-              if "R3 ignores" in f["rules"] and not f["cell"].endswith("-zeros")]
-        summary["calibration_checks"] = {"MB_bias_failed_cells": mb, "KendallTau_R3_failed_nonzeros_cells": kt}
+        find = lambda q, n: next((v for k, v in res[q].items() if n in v["members"]), None)
+        mb, kt = find("bias", "MB"), find("pattern", "KendallTau")
+        summary["calibration_checks"] = {"MB_bias_failed_cells": mb["failures"] if mb else None,
+                                         "KendallTau_R3_failed_nonzeros_cells": [f for f in kt["failures"] if "R3 ignores" in f["rules"]
+                                                                                 and not f["cell"].endswith("-zeros")] if kt else None}
     with open(os.path.join(RESULTS, prefix + "summary.json"), "w") as f:
         json.dump(summary, f, indent=1)
     pd.DataFrame(rows).to_csv(os.path.join(RESULTS, prefix + "failed_cells_by_output.csv"), index=False)
     for q, v in summary["questions"].items():
         print(f"{q}: {v['n_candidates']} candidates, {v['n_zero_failed_cells']} with 0 failed cells, "
-              f"winner={v['winner']} tie={v['tie']} by {v['decided_by']}")
+              f"winner={v['winner']} tie={v['tie']} by {v['decided_by']}; by construction: {pbc[q]}")
     print(summary["runtime"])
 
 

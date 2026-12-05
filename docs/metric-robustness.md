@@ -67,7 +67,7 @@ An output that is the property of its question passes by algebra. `MB` passes th
 ## Limits
 
 - The data are synthetic. Each arrangement has one generator, and real series, profiles and maps can have other structure.
-- The largest sample in the test has 1,024 points. `BM` computes its pairwise mean by sorting, so it needs O(N) memory. `dCor` is not in the core set and builds an N x N array.
+- The largest sample in the test has 1,024 points. `BM` and `dCor` compute their pairwise sums by sorting, so they need O(N) memory. `dCor` is not in the core set.
 - In the skewed, zero-inflated and bounded marginals, damaged values can leave the natural range of the data. In these cells the stress probes are diagnostic and do not enter the decision.
 - The thresholds 0.99, 0.9 and 0.1 and the 500-seed rule are choices of the test. A different threshold can change which outputs pass.
 - A pass means the metric reacted to its target damage and ignored the others in these cells. It does not say how large a value is in practice.

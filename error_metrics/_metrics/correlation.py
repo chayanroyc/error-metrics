@@ -2,7 +2,6 @@
 
 import numpy as np
 from typing import Tuple
-from scipy.spatial.distance import pdist, squareform
 
 from .._helpers import _Undefined, _safe_divide, bn
 from .._registry import MetricRegistry
@@ -23,6 +22,131 @@ def _mean_abs_difference_all_pairs(pred, obs):
     below = obs * k - prefix[k]
     above = (prefix[n] - prefix[k]) - obs * (n - k)
     return float(np.sum(below + above) / (n * obs.size))
+
+
+_DCOR_CONDITION_LIMIT = 1e6  # above this the float result may lose about 1e-9 relative or more to cancellation
+_DCOR_EXACT_MAX_N = 20000  # the exact integer path costs about 14 us per point, so it is used up to this size only
+
+
+def _dcor_scale(values):
+    """Scale into [-1, 1] by an exact power of 2. Returns None for a constant series.
+
+    dCor does not change under scaling, so this keeps squares and sums finite for any finite input.
+    """
+    v = np.asarray(values, dtype=float)
+    if v.min() == v.max():
+        return None
+    _, e = np.frexp(np.max(np.abs(v)))
+    return np.ldexp(v, -int(e))
+
+
+def _dcor_prepare(values):
+    """Scale as in _dcor_scale, then shift by the mean and rescale into [-1, 1]. Returns None for a constant series."""
+    v = _dcor_scale(values)
+    if v is None:
+        return None
+    v = v - v.mean()
+    _, e = np.frexp(np.max(np.abs(v)))
+    return np.ldexp(v, -int(e))
+
+
+def _to_exact_ints(v):
+    """Return v * 2^k as an object array of Python ints, with k the smallest power that makes every value an integer."""
+    m, e = np.frexp(v)
+    m = np.ldexp(m, 53).astype(np.int64)  # v = m * 2^(e - 53), m exact
+    e = e.astype(np.int64) - 53
+    low = int(e[m != 0].min()) if np.any(m != 0) else 0
+    return np.array([int(a) << int(b - low) for a, b in zip(m, e)], dtype=object)
+
+
+def _abs_row_sums(x):
+    """Return a_i = sum_j |x_i - x_j| for every i, in O(N log N) by sorting. Works for float arrays and for object arrays of ints (exact)."""
+    n = x.size
+    order = np.argsort(x, kind="stable")
+    xs = x[order]
+    cs = np.cumsum(xs)
+    k = np.arange(n)
+    if x.dtype == object:
+        k = k.astype(object)
+    sums_sorted = xs * (2 * k - n + 2) - 2 * cs + cs[-1]
+    out = np.empty(n, dtype=x.dtype)
+    out[order] = sums_sorted
+    return out
+
+
+def _stable_group_order(group):
+    """Stable argsort of non-negative integers, by 16-bit radix passes (faster than a comparison sort)."""
+    if group.size == 0 or int(group.max()) < 65536:
+        return np.argsort(group.astype(np.uint16), kind="stable")
+    low = np.argsort((group & 0xFFFF).astype(np.uint16), kind="stable")
+    high = np.argsort((group[low] >> 16).astype(np.uint16), kind="stable")
+    return low[high]
+
+
+def _abs_product_pair_sum(x, y):
+    """Return sum over pairs i < j of |x_i - x_j| * |y_i - y_j|, in O(N log N) time and O(N) memory.
+
+    Sort by x. For a pair with x_i <= x_j the term is (x_j - x_i)(y_j - y_i) * sign(y_j - y_i), so
+    the sum is 2 * (pairs with y_i < y_j) - (all pairs). The first part is accumulated level by level
+    of a bottom-up merge sort: inside each pair of blocks, the elements of the left block with a smaller
+    y rank are summed by cumulative sums of 1, x, y and x*y (Chaudhuri and Hu 2019; Huo and Szekely 2016).
+    Ties in x or y give a zero term, so their order does not matter.
+    Works for float arrays and for object arrays of ints (exact).
+    """
+    n = x.size
+    exact = x.dtype == object
+    one, zero = (1, 0) if exact else (1.0, 0.0)
+    order = np.argsort(x, kind="stable")
+    xs = x[order]
+    ys = y[order]
+    by_y = np.argsort(ys, kind="stable")  # positions in x order, listed in increasing y
+    base_cols = (np.full(n, one, dtype=x.dtype), xs, ys, xs * ys)
+    less_total = zero
+    w = 1
+    while w < n:
+        perm = by_y[_stable_group_order(by_y // (2 * w))]  # block by block, increasing y inside each block
+        right = ((perm // w) & 1).astype(bool)
+        left_sorted = (~right).astype(x.dtype) if not exact else (~right).astype(np.int64).astype(object)
+        starts = (perm // (2 * w)) * (2 * w)
+        sums = []
+        for col in base_cols:
+            c = np.concatenate(([zero], np.cumsum(col[perm] * left_sorted)))
+            sums.append(c[1:] - c[starts])
+        cnt, sx, sy, sxy = (s_[right] for s_ in sums)
+        xj = xs[perm][right]
+        yj = ys[perm][right]
+        less_total += np.sum(cnt * xj * yj - xj * sy - yj * sx + sxy)
+        w *= 2
+    all_pairs = n * np.sum(xs * ys) - np.sum(xs) * np.sum(ys)
+    return 2 * less_total - all_pairs
+
+
+def _dcov2_numerators(x, y):
+    """Return n^4 * dCov^2(x, y) as S1 + S2 - 2 * S3 pieces (n^2 * cross, (sum a)(sum b), n * sum_i a_i b_i), where
+    cross = sum over all ordered pairs of |dx||dy|."""
+    n = x.size
+    cross = 2 * (_abs_product_pair_sum(x, y) if x is not y else n * np.sum(x * x) - np.sum(x) ** 2)
+    row_x = _abs_row_sums(x)
+    row_y = row_x if y is x else _abs_row_sums(y)
+    return n * n * cross, np.sum(row_x) * np.sum(row_y), n * np.sum(row_x * row_y)
+
+
+def _dcor_exact(x, y):
+    """Exact distance correlation of two float series (scaled by powers of 2), using Python integers. Slow: for ill-conditioned inputs only."""
+    from fractions import Fraction
+
+    xi = _to_exact_ints(x)
+    yi = _to_exact_ints(y)
+
+    def dcov4(a, b):
+        s1, s2, s3 = _dcov2_numerators(a, b)
+        return s1 + s2 - 2 * s3
+
+    d_xy, d_xx, d_yy = dcov4(xi, yi), dcov4(xi, xi), dcov4(yi, yi)
+    if d_xx == 0 or d_yy == 0:
+        return np.nan
+    ratio = float(Fraction(d_xy * d_xy, d_xx * d_yy))  # dCor^4
+    return float(min(ratio ** 0.25, 1.0))
 
 
 class _CorrelationMetrics:
@@ -245,47 +369,41 @@ class _CorrelationMetrics:
 
         Dependence between the predictions and the observations. It detects linear and non-linear relationships, but not their direction: an inverted series scores 1.
 
-        Formula: dCov(obs, pred) / sqrt(dCov(obs, obs) * dCov(pred, pred)), with dCov^2(x, y) = mean(A * B). A and B are the double-centered matrices of pairwise distances |x_i - x_j| and |y_i - y_j|. This is the sample estimator of Szekely, Rizzo and Bakirov (2007).
+        Formula: dCov(obs, pred) / sqrt(dCov(obs, obs) * dCov(pred, pred)), with dCov^2(x, y) = mean(A * B). A and B are the double-centered matrices of pairwise distances |x_i - x_j| and |y_i - y_j|. This is the biased (V-statistic) sample estimator of Szekely, Rizzo and Bakirov (2007), not the bias-corrected U-statistic.
         Range: 0 to 1. Best value: 1 (perfect dependence). Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
-        Notes: The estimator is biased upward in small samples. 10 unrelated random points average about 0.5, not 0, and 2 points always give 1.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Extreme values do not give NaN: both series are rescaled by exact powers of 2 first, so any finite values work.
+        Notes: Time is O(N log N) and memory is O(N); no N x N matrix is built. The sums of the double-centered formula are computed by sorting and prefix sums (Huo and Szekely 2016; Chaudhuri and Hu 2019): dCov^2 = mean(|dx||dy|) - 2 mean_i(a_i b_i) + mean(a) mean(b), where a_i and b_i are the row sums of the distance matrices, and the first term is a sum over pairs computed level by level of a merge sort with cumulative sums. Both series are shifted by their mean and scaled by a power of 2 first, because dCor does not change under shift and scale; this keeps the subtraction of large sums accurate. The float result is checked for cancellation (dCov^2 far smaller than the sums it is built from, as for unrelated or very sparse series); if the check fails and N <= 20000, dCor is recomputed exactly with Python integers (about 14 microseconds per point). Above that size the float result can be off by about 1e-9 relative for unrelated series and up to about 1e-7 relative (4e-11 absolute) for very sparse series. The estimator is biased upward in small samples. 10 unrelated random points average about 0.5, not 0, and 2 points always give 1.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.8573.
 
         References:
             Szekely, Rizzo, and Bakirov (2007). Measuring and testing dependence by correlation of distances. Annals of Statistics 35:2769-2794. https://doi.org/10.1214/009053607000000505
+            Huo and Szekely (2016). Fast computing for distance covariance. Technometrics 58:435-447. https://doi.org/10.1080/00401706.2015.1054435
+            Chaudhuri and Hu (2019). A fast algorithm for computing distance correlation. Computational Statistics and Data Analysis 135:15-24. https://doi.org/10.1016/j.csda.2019.01.016. The implementation follows the method of the dcor package (MIT licence, github.com/vnmabus/dcor) without depending on it.
         """
         if self.N < 2:
             return np.nan
 
-        obs = self.observations[:, None]
-        preds = self.predictions[:, None]
-
-        # Compute pairwise Euclidean distance matrices
-        a = squareform(pdist(obs, metric="euclidean"))
-        b = squareform(pdist(preds, metric="euclidean"))
-
-        # Double centering
-        mu_a = np.mean(a)
-        mu_b = np.mean(b)
-        mu_a_row = np.mean(a, axis=1)
-        mu_b_row = np.mean(b, axis=1)
-
-        A = a - mu_a_row[:, None] - mu_a_row[None, :] + mu_a
-        B = b - mu_b_row[:, None] - mu_b_row[None, :] + mu_b
-
-        # Distance covariance components
-        dcov2_xy = max(np.mean(A * B), 0.0)
-        dcov2_xx = max(np.mean(A * A), 0.0)
-        dcov2_yy = max(np.mean(B * B), 0.0)
-
-        if dcov2_xx == 0 or dcov2_yy == 0:
+        xs = _dcor_scale(self.observations)
+        ys = _dcor_scale(self.predictions)
+        if xs is None or ys is None:
             return np.nan
+        x = _dcor_prepare(xs)
+        y = _dcor_prepare(ys)
 
-        dcov_xy = np.sqrt(dcov2_xy)
-        dcov_xx = np.sqrt(dcov2_xx)
-        dcov_yy = np.sqrt(dcov2_yy)
+        n = x.size
+        dcov2 = []
+        worst = 0.0  # largest (sum of the absolute pieces) / (their signed sum): how much rounding error is amplified
+        for a, b in ((x, y), (x, x), (y, y)):
+            s1, s2, s3 = _dcov2_numerators(a, b)
+            total = s1 + s2 - 2.0 * s3
+            dcov2.append(max(total, 0.0) / float(n) ** 4)
+            worst = max(worst, (abs(s1) + abs(s2) + 2.0 * abs(s3)) / total) if total > 0 else np.inf
+        if worst > _DCOR_CONDITION_LIMIT and n <= _DCOR_EXACT_MAX_N:
+            return _dcor_exact(xs, ys)
 
-        return dcov_xy / np.sqrt(dcov_xx * dcov_yy)
+        dcov2_xy, dcov2_xx, dcov2_yy = dcov2
+        dcor = np.sqrt(dcov2_xy) / np.sqrt(np.sqrt(dcov2_xx) * np.sqrt(dcov2_yy))
+        return float(min(dcor, 1.0))
 
     @MetricRegistry.register(
         "Duveiller Agreement Coefficient", "lambda", "Symmetric agreement coefficient (Duveiller et al. 2016)",

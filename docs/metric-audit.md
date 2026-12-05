@@ -4454,14 +4454,14 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: Biased sample distance correlation from double-centered pairwise Euclidean distance matrices.
+- Formula: Biased (V-statistic) sample distance correlation of the double-centered pairwise Euclidean distance matrices, computed without building them.
 - Preprocessing:
   - Drop nonfinite pairs.
-  - Build N by N scalar Euclidean distance matrices and double-center each with row and grand means.
+  - Shift each series by its mean and scale it by a power of 2 (dCor is invariant to both), so squares and sums cannot overflow or underflow.
+  - Compute dCov^2 = mean(a_ij b_ij) - 2 sum_i a_i b_i / N^3 + mean(a) mean(b) by sorting, prefix sums and a merge-sort pass, in O(N log N) time and O(N) memory (Huo and Szekely 2016; Chaudhuri and Hu 2019).
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - SciPy pdist and squareform
-  - NumPy mean
+  - NumPy argsort, cumsum and ldexp
 
 #### Parameters
 
@@ -4477,7 +4477,7 @@ No public parameters.
 
 #### Scientific basis
 
-- Canonical or reference definition: Distance correlation normalizes distance covariance by the two distance variances and detects general dependence; the empirical biased version uses double-centered pairwise distance matrices.
+- Canonical or reference definition: Distance correlation normalizes distance covariance by the two distance variances and detects general dependence; the empirical biased version uses double-centered pairwise distance matrices. The fast algorithm gives the same value in O(N log N) time (Huo and Szekely 2016; Chaudhuri and Hu 2019).
 - References:
   - [Measuring and testing dependence by correlation of distances](https://doi.org/10.1214/009053607000000505), Székely, Rizzo, and Bakirov (2007), primary. Supports: Introduces distance covariance/correlation and empirical distance-matrix computation.
 - Known variants:

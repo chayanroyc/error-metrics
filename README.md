@@ -196,15 +196,17 @@ print(rank(observations, candidates, ["KGEdp", "KendallTau", "RMSE"]))
 ```
 
 ```text
-RankResult(method='mean_rank', score: lower is better)
-  rank  candidate  score
-     1  model_a    1.33333
-     2  model_c    1.66667
-     3  model_b    3
-  metrics: KGEdp, KendallTau, RMSE
-  clearly better or worse: 'model_b' is dominated by 'model_a' and 'model_c' (no better on any metric, worse on at least one)
-  verdict:                 not checked (pass stability=True to see how firm this ranking is)
-  1 note(s): see .notes
+Ranking of 3 candidates on 3 metrics (PROMETHEE II, higher is better)
+Metrics: KGEdp, KendallTau, RMSE
+
+  #  candidate  score
+  1  model_a    +1.33
+  2  model_c    +0.67
+  3  model_b    -2.00
+
+Verdict: not checked (pass stability=True to see how firm this ranking is)
+
+Dominance: 'model_b' is dominated by 'model_a' and 'model_c' (no better on any metric, worse on at least one)
 ```
 
 ### Score a map
@@ -392,41 +394,44 @@ candidates = {
 }
 result = rank(y, candidates, list(CORE_SET), stability=True, blocks=10, seed=0)
 print(result)
+print()
 print(result.rank_grid())
 ```
 
 ```text
-RankResult(method='mean_rank', score: lower is better)
-  rank  candidate   score
-     1  noisy       1.75
-     2  too smooth  2.3125
-     3  shifted     2.75
-     4  biased      3.1875
-  metrics: MB, MAE, MRAE, SMAdecomposition[0], SBF, KendallTau, KSI, BM
-  clearly better or worse:      no candidate is dominated by another
-  if metric importance varies:  'noisy' wins 85% of the time, 'too smooth' 12%, 'shifted' 2%, 'biased' <1%  (1000 random weightings)
-  other ranking methods:        mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR and PROMETHEE II all pick 'noisy'
-  if one metric is left out:    the winner does not change
-  if one candidate is left out: the order of the others does not change
-  if the data are resampled:    'noisy' first in 100% of 1000 resamples, 'too smooth' never, 'shifted' never, 'biased' never  (blocks of 10 points)
-  verdict:                      'noisy' leads, but not firmly: 'too smooth' is first in 12% of the random weightings
-  1 note(s): see .notes
-candidate   MB  MAE  MRAE  SMAdecomposition[0]  SBF  KendallTau  KSI  BM  mean rank  TOPSIS  TOPSIS (Kuo)  distance to perfect  SyI  VIKOR  PROMETHEE II
-noisy        2    1     2                    2    1           3    2   1          1       1             1                    1    1      1             1
-too smooth   1    2     1                    4    4           1    3   2          2       3             3                    2    2      2             2
-shifted      3    3     3                    1    3           4    1   4          3       2             2                    3    3      3             3
-biased       4    4     4                    3    2           1    4   3          4       4             4                    4    4      4             4
+Ranking of 4 candidates on 8 metrics (PROMETHEE II, higher is better)
+Metrics: MB, MAE, MRAE, SMAdecomposition[0], SBF, KendallTau, KSI, BM
+
+  #  candidate   score
+  1  noisy       +1.50
+  2  too smooth  +0.38
+  3  shifted     -0.50
+  4  biased      -1.38
+
+Verdict: 'noisy' is best, unless some metrics matter much more than others ('too smooth' is first in 12% of the random weightings)
+
+How robust is this?
+  ✓ All 7 ranking methods pick 'noisy'
+  ✓ Resampled data: 'noisy' first in 100% of 1000 resamples  (blocks of 10 points)
+  ✓ Dropping any one metric: 'noisy' still first
+  ✓ Dropping any one candidate: order of the others unchanged
+  ~ Random metric weights: 'noisy' first in 85%, 'too smooth' 12%, 'shifted' 2%, 'biased' <1%  (1000 draws)
+  · No candidate is dominated by another
+
+candidate   MB  MAE  MRAE  SMAdecomposition[0]  SBF  KendallTau  KSI  BM  PROMETHEE II  mean rank  TOPSIS  TOPSIS (Kuo)  distance to perfect  SyI  VIKOR
+noisy        2    1     2                    2    1           3    2   1             1          1       1             1                    1    1      1
+too smooth   1    2     1                    4    4           1    3   2             2          2       3             3                    2    2      2
+shifted      3    3     3                    1    3           4    1   4             3          3       2             2                    3    3      3
+biased       4    4     4                    3    2           1    4   3             4          4       4             4                    4    4      4
 ```
 
 To read the printout:
 
-- The table gives the order and the score of each candidate. With the default `method="mean_rank"`, the score is the average rank over the 8 metrics, and a tie shares the average of its ranks. `'noisy'` is first on `MAE`, `SBF` and `BM`, second on `MB`, `MRAE`, `SMAdecomposition[0]` and `KSI`, and third on `KendallTau`, so its score is (3 x 1 + 4 x 2 + 3) / 8 = 1.75.
-- Different metrics prefer different candidates. `'too smooth'` has the smallest `MB` and `MRAE`. `'shifted'` has the same values as `y` in a different order, so it is first on `SMAdecomposition[0]` (the slope of the standardized major axis line, a measure of spread) and on `KSI` (which compares the distributions of the predictions and the observations). `'biased'` and `'too smooth'` share first place on `KendallTau` because both keep the order of the observations exactly. `'biased'` is last on `MB`, `MAE`, `MRAE` and `KSI`.
-- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. Here no candidate is dominated.
-- The lines `if metric importance varies`, `other ranking methods`, `if one metric is left out`, `if one candidate is left out` and `if the data are resampled` appear only with `stability=True` (the last also with `n_resamples` above 0). They test how firm the order is. `'noisy'` is first in 85 percent of 1000 random weightings, `'too smooth'` in 12 percent and `'shifted'` in 2 percent. All seven methods pick `'noisy'`, and leaving out any one metric does not change the winner.
-- `if the data are resampled` draws 1000 resamples of the 120 pairs in blocks of 10 contiguous points, recomputes every metric on each resample and ranks again. `'noisy'` is first in all of them. This asks whether slightly different data would change the winner. The weight check asks whether a different choice of metric importance would.
-- `verdict` sums up the checks. A candidate that dominates all others is "the clear winner", with the added text "but it is first in only N% of M resamples" and the challengers (each first in at least 5 percent of the resamples) when the resamples put it first in under 90 percent. The resampling check alone never gives a verdict: without `stability=True` and without a dominator the line says the ranking was not checked. A single candidate "wins consistently" only when every check agrees and it is first in at least 90 percent of the random weightings and of the resamples. Otherwise the line names the leader first, then each other candidate that is first under some method, when one metric is left out, or in at least 5 percent of the weightings or resamples. The 5 percent limit is a reporting convention. Here `'noisy'` leads, and only `'too smooth'` (12 percent of the weightings) passes it. `'shifted'` (2 percent) and `'biased'` (under 1 percent) are not named. The verdict is not "wins consistently" because the weight check gives 85 percent, below the 90 percent rule.
-- The last table is `result.rank_grid()`. It has one row per candidate and one column per metric and per method. A cell holds a rank, and 1 is best. The methods agree on the winner and on last place. TOPSIS and TOPSIS (Kuo) put `'shifted'` second, and the other five methods put `'too smooth'` second. SPOTIS has no column because `MB`, `MAE`, `MRAE`, `SMAdecomposition[0]`, `SBF` and `KSI` have no fixed range.
+- The table lists the best candidate first. The default method, PROMETHEE II, scores each candidate by a net flow, and a higher score is better. For n candidates the score is n + 1 - 2 x (mean rank over the metrics), so `'noisy'`, with a mean rank of 1.75 over the 8 metrics, scores 4 + 1 - 2 x 1.75 = 1.50.
+- Different metrics prefer different candidates. `'too smooth'` has the smallest `MB` and `MRAE`, and `'biased'` is last on `MB`, `MAE`, `MRAE` and `KSI`.
+- `Verdict` is one sentence. Here `'noisy'` is best unless some metrics matter much more than others, because `'too smooth'` is first in 12 percent of the random weightings.
+- `How robust is this?` appears with `stability=True`. ✓ means the check agrees with the first candidate, ~ means mixed, and · is information only. Here all 7 methods, the 1000 resamples (blocks of 10 contiguous points), dropping any one metric and dropping any one candidate agree. Only the random weights are mixed: `'noisy'` is first in 85 percent of them. The last · line says no candidate is dominated, that is, no candidate is beaten by another on every metric.
+- The last table is `result.rank_grid()`: the rank on each metric and under each method, 1 is best. The methods agree on the winner and on last place. TOPSIS and TOPSIS (Kuo) put `'shifted'` second, and the other five methods put `'too smooth'` second. SPOTIS has no column because `MB`, `MAE`, `MRAE`, `SMAdecomposition[0]`, `SBF` and `KSI` have no fixed range.
 
 `plot_ranks(result)` draws the grid as a figure and needs `pip install "error-metrics[plot]"`. The figure for this example is below. Darker cells have better ranks.
 
@@ -438,13 +443,13 @@ The `method` argument selects how the metric distances become one order. Every m
 
 | `method` | Score | Source |
 | --- | --- | --- |
-| `"mean_rank"` (default) | Weighted mean of the candidate's rank on each metric. Lower is better. Gap sizes are ignored. PROMETHEE II with the usual criterion gives exactly this order. | Borda count (Borda 1781); average ranks (Demšar 2006) |
+| `"promethee"` (default) | PROMETHEE II. For each pair of candidates, a weighted share of the metrics on which one is better. The score is the net outranking flow: how strongly a candidate beats the others minus how strongly the others beat it. Higher is better. With the default "usual" preference it gives the mean-rank order, and the net flow is n + 1 - 2 x (mean rank) for n candidates. `promethee_thresholds={metric: (q, p)}` makes a metric tolerate differences up to `q` and count differences of `p` or more as full preference. | Brans and Vincke (1985) |
+| `"mean_rank"` | Weighted mean of the candidate's rank on each metric. Lower is better. Gap sizes are ignored. PROMETHEE II with the usual criterion gives exactly this order. | Borda count (Borda 1781); average ranks (Demšar 2006) |
 | `"topsis"` | Closeness to the best candidate and distance from the worst, on normalized distances. Higher is better. | Hwang and Yoon (1981) |
 | `"distance_to_perfect"` | Weighted L-p distance from the perfect point, with `p` set by the `p` argument (default 2). Lower is better. | Compromise programming: the weighted L-p distance to the ideal point, applied to the normalized distances (Yu 1973; Zeleny 1982) |
 | `"syi"` | Synthesis index (SyI). Each metric's distances are scaled across the candidates from 0 (best) to 1 (worst), then averaged with the weights. Lower is better. The ranking index of Cheng et al. (2014), RI, is 1 - SyI for the same measures. | Chou et al. (2014), Eq. 18 |
 | `"topsis_kuo"` | TOPSIS with a different ranking index. The same separations from the best and the worst candidate as `"topsis"`, combined as `w_plus` x (separation from the worst / sum over the candidates) - (1 - `w_plus`) x (separation from the best / sum over the candidates). Higher is better, from -1 to 1. `w_plus` defaults to 0.5, a convention, not a fitted value. | Kuo (2017), Eq. 4 |
 | `"vikor"` | Compromise ranking. S is the weighted sum and R the largest weighted term of each candidate's scaled distances (as in SyI). Q = v x (S - S*) / (S- - S*) + (1 - v) x (R - R*) / (R- - R*), with `v` set by the `v` argument (default 0.5). Lower is better. S orders the candidates as SyI does. | Opricovic and Tzeng (2004), Eqs. 1-3 |
-| `"promethee"` | PROMETHEE II. For each pair of candidates, a weighted share of the metrics on which one is better. The score is the net outranking flow: how strongly a candidate beats the others minus how strongly the others beat it. Higher is better. With the default "usual" preference it gives the mean-rank order. `promethee_thresholds={metric: (q, p)}` makes a metric tolerate differences up to `q` and count differences of `p` or more as full preference. | Brans and Vincke (1985) |
 | `"spotis"` | Stable Preference Ordering Towards Ideal Solution. The score of a candidate is the weighted mean of `abs(value - perfect value) / (max - min)` over the metrics, with `max` and `min` the absolute bounds of the metric: every value it can take lies inside them. They are not acceptability limits. Lower is better. A score does not depend on the other candidates, so adding or removing a candidate cannot change the order of the others. Metrics with one fixed documented range (for example `KendallTau` and `BM` in [-1, 1]) take it automatically. Give the others in `spotis_bounds={metric: (min, max)}`. | Dezert et al. (2020), Eqs. 1-4 |
 
 Every result carries the order under the seven methods that need nothing extra, and under SPOTIS when every metric has bounds, in `result.method_ranks` and in `result.rank_grid()`, whichever `method` you chose. A metric without bounds leaves SPOTIS out. A note says so only when you passed some `spotis_bounds` but not all. The methods can disagree, as in the example above, where they split on second place. VIKOR and PROMETHEE II also fill `result.method_details`: VIKOR gives S, R and Q and reports its two acceptance conditions as a note, and PROMETHEE II gives the outgoing, incoming and net flows. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`, and accepts the output of `get_metrics` with component names such as `"KGE[2]"`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
@@ -467,14 +472,21 @@ print(error_sources(obs, pred, max_lag=6, time_step="1 h", seed=0))
 ```
 
 ```text
-ErrorSourcesResult(MSE 42.7 in squared data units, 1428 points)
+Error sources: MSE 42.7 in squared data units, 1428 points
+
   timing:       model 2 h late (bootstrap range 2 h); removes 72% of the error
   bias:         -1.94 (model low); 9%
   amplitude:    slope 0.80; 11%
   nonlinearity: 0%
   random:       9%
   outliers:     RMSE/MAE 1.25 (normal noise gives 1.25): errors look like ordinary noise (indicator, not a component of the sum)
-  3 note(s): see .notes
+
+Notes (3):
+  1. The first and last 6 points are used only as shift partners; the components are computed on
+     the other 1428.
+  2. Observations are assumed much more accurate than the model, and equally spaced in time.
+  3. Lag range: 5th to 95th percentile of the best shift over 500 moving-block bootstrap
+     resamples (block length 13).
 ```
 
 To read the printout, note that each component line ends with its share of the MSE. The shares are rounded to whole percent, so their sum can be 99 or 101 percent.
@@ -485,6 +497,7 @@ To read the printout, note that each component line ends with its share of the M
 - `nonlinearity` is the component that a curve explains better than a straight line. The model is linear here, so the component is 0 percent. `random` is the rest.
 - `outliers` compares the RMSE with the MAE of the error that is left. For normally distributed errors this ratio is 1.25. A larger ratio means that a few large errors dominate. This line is not a component of the sum.
 - The first and last 6 points serve only as partners for the shifted series, so 1428 of the 1440 points remain.
+- `Notes` prints the text of `result.notes`: the points used, the assumptions, and how the bootstrap range was built.
 
 `error_sources` assumes equal time steps and observations that are much more accurate than the model. The options `n_boot` (default 500), `block_length`, and `seed` control the bootstrap, and `n_boot=0` skips it. The timing, bias, and amplitude steps follow published methods. The nonlinearity step and the outlier line have no published method. They are defined here. [docs/error-sources.md](docs/error-sources.md) gives the formulas, the rule for accepting a shift, the sources, and the validation.
 

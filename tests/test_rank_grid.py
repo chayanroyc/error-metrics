@@ -28,12 +28,13 @@ def test_grid_values_by_hand():
     grid = rank_table(TABLE).rank_grid()
     assert isinstance(grid, RankGrid)
     assert grid.candidates == ("B", "A", "C")
-    assert grid.columns == ("MAE", "RMSE", "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect", "SyI", "VIKOR",
-                            "PROMETHEE II")
+    assert grid.columns == ("MAE", "RMSE", "PROMETHEE II", "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect",
+                            "SyI", "VIKOR")
     assert grid.n_metrics == 2
     assert col(grid, "MAE") == {"A": 1, "B": 2, "C": 3}
     assert col(grid, "RMSE") == {"A": 3, "B": 1, "C": 2}
     assert col(grid, "mean rank") == {"B": 1, "A": 2, "C": 3}
+    assert col(grid, "PROMETHEE II") == {"B": 1, "A": 2, "C": 3}
     assert grid.ranks.shape == (3, 9)
     assert grid.ranks.dtype.kind == "i"
 
@@ -102,7 +103,7 @@ def test_as_rows_and_csv(tmp_path):
 
 
 def test_rank_result_repr_is_unchanged_by_the_grid():
-    assert "mean rank" not in repr(rank_table(TABLE))
+    assert "distance to perfect" not in repr(rank_table(TABLE, stability=True, seed=0))
 
 
 def test_import_does_not_load_matplotlib():
@@ -161,3 +162,11 @@ def test_plot_ranks_options_and_existing_axes():
         assert len(ax.texts) == 0
     finally:
         plt.close("all")
+
+
+def test_grid_repr_columns_are_aligned_and_html_matches():
+    grid = rank_table(TABLE).rank_grid()
+    lines = repr(grid).splitlines()
+    assert len({len(ln) for ln in lines}) == 1  # every row is as wide as the header
+    html = grid._repr_html_()
+    assert html.count("<tr>") == 1 + len(grid.candidates) and "PROMETHEE II" in html

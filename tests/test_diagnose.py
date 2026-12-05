@@ -450,3 +450,17 @@ def test_exact_zero_parts_stay_zero_at_extreme_scale():
     assert r.shares["bias"] == pytest.approx(1.0, abs=1e-6)
     z = error_sources(o * 1e200, (o * 1e200).copy())
     assert z.mse == 0.0 and all(v == 0.0 for v in z.components.values())
+
+
+def test_error_sources_printout_layout_and_html():
+    o = np.sin(np.arange(200) / 5.0) * 10 + 40 + np.random.default_rng(0).normal(0, 1, 200)
+    r = error_sources(o, _late(o, 2), max_lag=6, time_step="1 h", seed=0)
+    text = repr(r)
+    lines = text.splitlines()
+    assert lines[0].startswith("Error sources: MSE ") and "points" in lines[0] and lines[1] == ""
+    assert any(ln.lstrip().startswith("timing:") for ln in lines)
+    assert "see .notes" not in text and (not r.notes or "Notes (" in text)
+    html = r._repr_html_()
+    assert html.startswith("<div") and "timing:" in html
+    for note in r.notes:
+        assert note.split()[0] in html

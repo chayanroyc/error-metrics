@@ -8,12 +8,15 @@ the stability checks.
 Eight methods are offered, all on the distance of each metric value from its
 perfect value (lower is better). "(read)" marks a formula checked against the original paper.
 
-* ``"mean_rank"`` (default): rank the candidates on each metric, then take the weighted
+* ``"promethee"`` (default): PROMETHEE II of Brans and Vincke (1985), Eqs. 3.1, 3.5, 3.9, 4.1, 5.1,
+  5.2 and 5.6 (read). The score is the net outranking flow built from weighted pairwise
+  preferences, higher is better. With the default "usual" criterion it orders the
+  candidates exactly as mean rank, and the net flow is n + 1 - 2 x (weighted mean rank) for n candidates.
+* ``"mean_rank"``: rank the candidates on each metric, then take the weighted
   mean rank. Magnitudes are ignored, so one very bad candidate cannot squeeze the
   others together. This is the Borda count (Borda 1781, volume printed 1784) with
   the points of a ballot taken from the rank on each metric, and the average rank of
-  Demsar (2006, J. Mach. Learn. Res. 7:1-30) over data sets, here over metrics. PROMETHEE II
-  with the usual criterion gives exactly this order.
+  Demsar (2006, J. Mach. Learn. Res. 7:1-30) over data sets, here over metrics. Lower is better.
 * ``"topsis"``: discrete TOPSIS of Hwang and Yoon (1981).
 * ``"topsis_kuo"``: TOPSIS with the ranking index of Kuo (2017), Eq. 4 (read):
   w_plus * D-_i / sum(D-) - (1 - w_plus) * D+_i / sum(D+), on the separations of TOPSIS.
@@ -26,10 +29,6 @@ perfect value (lower is better). "(read)" marks a formula checked against the or
 * ``"vikor"``: compromise ranking of Opricovic and Tzeng (2004), Eqs. 1-3 (read).
   S is the weighted sum and R the largest weighted term of the min-max
   scaled distances; Q = v (S - S*)/(S- - S*) + (1 - v)(R - R*)/(R- - R*), lower is better.
-* ``"promethee"``: PROMETHEE II of Brans and Vincke (1985), Eqs. 3.1, 3.5, 3.9, 4.1, 5.1,
-  5.2 and 5.6 (read). The score is the net outranking flow built from weighted pairwise
-  preferences, higher is better. With the default "usual" criterion it orders the
-  candidates exactly as mean rank.
 * ``"spotis"``: SPOTIS of Dezert et al. (2020), Eqs. 1-4 (read as a preprint). The score is
   sum_j w_j |value_j - perfect_j| / (max_j - min_j) with the absolute bounds of each metric,
   so a score does not depend on the other candidates. It needs bounds for every metric.
@@ -79,7 +78,7 @@ def _align_per_point(metric_params, mask, bases):
 
 # The seven methods that every result compares in method_ranks, the rank grid and the stability
 # report, whichever method is chosen.
-_METHODS = ("mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "promethee", "spotis")
+_METHODS = ("promethee", "mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "spotis")
 _NO_BOUNDS_METHODS = _METHODS[:-1]  # the methods that need nothing beyond the metric values
 
 
@@ -154,13 +153,49 @@ _METHOD_LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_per
                   "topsis_kuo": "TOPSIS (Kuo)", "spotis": "SPOTIS"}
 
 
+def _format_scores(values, signed):
+    """Scores with one common number of decimals (2, or more only when 2 would merge distinct scores).
+
+    A value that rounds to zero prints as zero without a minus sign. Scores of magnitude 1e6 or more
+    switch to the general format with just enough digits to keep distinct scores apart.
+    """
+    distinct = len({round(v, 12) for v in values})
+    texts = None
+    if max(abs(v) for v in values) < 1e6:
+        for d in range(2, 11):
+            texts = [f"{(0.0 if round(v, d) == 0 else v):+.{d}f}" if signed else f"{(0.0 if round(v, d) == 0 else v):.{d}f}"
+                     for v in values]
+            if len({float(t) for t in texts}) >= distinct:
+                break
+        else:
+            texts = None
+    if texts is None:
+        for k in range(3, 18):
+            texts = [f"{v:+.{k}g}" if signed else f"{v:.{k}g}" for v in values]
+            if len({float(t) for t in texts}) >= distinct:
+                break
+    width = max(map(len, texts))
+    return [t.rjust(width) for t in texts]
+
+
+def _wrap_notes(notes, width=96):
+    """The note texts for the printout: one note on the heading line, several as a numbered list."""
+    import textwrap
+    if len(notes) == 1:
+        return textwrap.wrap(notes[0], width, initial_indent="Notes (1): ", subsequent_indent="  ")
+    lines = [f"Notes ({len(notes)}):"]
+    for i, note in enumerate(notes, 1):
+        lines += textwrap.wrap(note, width, initial_indent=f"  {i}. ", subsequent_indent="     ")
+    return lines
+
+
 class RankGrid:
     """A read-only table of ranks: rows are candidates, columns are metrics then methods.
 
     Attributes:
         candidates: row labels, best first by the result's own method.
-        columns: metric names, then "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect",
-            "SyI", "VIKOR" and "PROMETHEE II", and "SPOTIS" when every metric has bounds.
+        columns: metric names, then "PROMETHEE II", "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect",
+            "SyI" and "VIKOR", and "SPOTIS" when every metric has bounds.
         ranks: 2-D integer array (candidates x columns), 1 is best, ties share the
             lower rank. Read-only.
         n_metrics: how many leading columns are metrics.
@@ -193,6 +228,17 @@ class RankGrid:
         with open(path, "w", newline="", encoding="utf-8") as fh:
             csv.writer(fh).writerows(self.as_rows())
 
+    def _repr_html_(self) -> str:
+        """The grid as an HTML table for Jupyter."""
+        from html import escape as e
+        out = ["<table><thead><tr><th>candidate</th>" + "".join(f"<th>{e(str(c))}</th>" for c in self.columns)
+               + "</tr></thead><tbody>"]
+        for c, r in zip(self.candidates, self.ranks):
+            out.append(f"<tr><td>{e(str(c))}</td>" + "".join(f"<td style='text-align:right'>{int(v)}</td>" for v in r)
+                       + "</tr>")
+        out.append("</tbody></table>")
+        return "".join(out)
+
     def __repr__(self) -> str:
         width = max([len(str(c)) for c in self.candidates] + [9])
         heads = [str(c) for c in self.columns]
@@ -210,12 +256,12 @@ class RankResult:
         order: candidate names, best first (ties keep the input order).
         scores: the method's score per candidate. Lower is better when
             ``higher_is_better`` is False (mean rank, distance to perfect, SyI, VIKOR Q, SPOTIS), higher is
-            better for TOPSIS closeness, the Kuo ranking index and the PROMETHEE II net flow.
+            better for the PROMETHEE II net flow (the default method), TOPSIS closeness and the Kuo ranking index.
         ranks: rank per candidate, 1 is best; tied candidates share the lower
             rank (1, 1, 3).
         higher_is_better: direction of ``scores``.
-        method: ``"mean_rank"``, ``"topsis"``, ``"topsis_kuo"``, ``"distance_to_perfect"``,
-            ``"syi"``, ``"vikor"``, ``"promethee"`` or ``"spotis"``.
+        method: ``"promethee"``, ``"mean_rank"``, ``"topsis"``, ``"topsis_kuo"``, ``"distance_to_perfect"``,
+            ``"syi"``, ``"vikor"`` or ``"spotis"``.
         normalization: ``"vector"``, ``"max"``, ``"minmax"``, or None for mean
             rank, SyI, VIKOR, PROMETHEE II and SPOTIS, which do not use one.
         weights: weight per metric actually used (sum 1). Metrics dropped for
@@ -240,8 +286,8 @@ class RankResult:
             ({candidate: flow}), ``net_flow`` (equal to ``scores``) and ``thresholds``
             ({metric: (q, p)}, empty for the usual criterion).
         method_ranks: {method: {candidate: rank}} for the seven methods
-            (``"mean_rank"``, ``"topsis"``, ``"topsis_kuo"``, ``"distance_to_perfect"``, ``"syi"``,
-            ``"vikor"``, ``"promethee"``), plus ``"spotis"`` when every metric has bounds, computed with this
+            (``"promethee"``, ``"mean_rank"``, ``"topsis"``, ``"topsis_kuo"``, ``"distance_to_perfect"``, ``"syi"``,
+            ``"vikor"``), plus ``"spotis"`` when every metric has bounds, computed with this
             result's weights, normalization and p. ``method_ranks[method]``
             equals ``ranks``. None only if the result was built by hand.
         resampling: None unless ``rank`` ran the data-resampling check (``n_resamples``), else a
@@ -274,9 +320,8 @@ class RankResult:
         """Ranks of every candidate on every metric and under every method.
 
         Rows follow ``order`` (best first). Columns are the metrics (those in
-        ``weights``, including any with weight 0), then ``"mean rank"``,
-        ``"TOPSIS"``, ``"TOPSIS (Kuo)"``, ``"distance to perfect"``, ``"SyI"``, ``"VIKOR"`` and
-        ``"PROMETHEE II"``,
+        ``weights``, including any with weight 0), then ``"PROMETHEE II"``, ``"mean rank"``,
+        ``"TOPSIS"``, ``"TOPSIS (Kuo)"``, ``"distance to perfect"``, ``"SyI"`` and ``"VIKOR"``,
         and ``"SPOTIS"`` when every metric has bounds. In every column 1 is best
         and tied candidates share the lower rank (1, 1, 3). A metric column
         ranks candidates by distance from the perfect value on that metric
@@ -298,68 +343,111 @@ class RankResult:
                         columns=metrics + tuple(_METHOD_LABELS[m] for m in shown),
                         ranks=grid, n_metrics=len(metrics))
 
-    def __repr__(self) -> str:
-        direction = "higher is better" if self.higher_is_better else "lower is better"
-        norm = f", normalization={self.normalization!r}" if self.normalization else ""
-        lines = [f"RankResult(method={self.method!r}{norm}, score: {direction})"]
-        width = max([len(str(c)) for c in self.order] + [9])
-        lines.append(f"  rank  {'candidate':<{width}}  score")
-        for c in self.order:
-            lines.append(f"  {self.ranks[c]:>4}  {str(c):<{width}}  {self.scores[c]:.6g}")
-        lines.append(f"  metrics: {', '.join(self.weights)}")
-        lines.extend(self._summary_lines())
-        if self.notes:
-            lines.append(f"  {len(self.notes)} note(s): see .notes")
-        return "\n".join(lines)
+    # ------------------------------------------------------------------ printed report
 
-    def _summary_lines(self):
-        """Plain-language lines on dominance, stability and a verdict for the repr."""
-        rows = []
+    def _report(self):
+        """The content of the printout as plain data, shared by ``repr`` and the Jupyter display.
+
+        Returns a dict with ``title``, ``metrics``, ``header`` (table header), ``rows`` (one list of
+        strings per candidate), ``verdict``, ``dominance``, ``checks`` ([(mark, text)], empty without
+        ``stability=True`` and resampling) and ``notes``.
+        """
+        n_c, n_m = len(self.order), len(self.weights)
+        parts = [_METHOD_LABELS[self.method]]
+        if self.normalization:
+            parts.append(f"{self.normalization} normalization")
+        parts.append("higher is better" if self.higher_is_better else "lower is better")
+        title = (f"Ranking of {n_c} candidate{'' if n_c == 1 else 's'} on {n_m} metric{'' if n_m == 1 else 's'} "
+                 f"({', '.join(parts)})")
+        signed = self.method in ("promethee", "topsis_kuo")
+        scores = _format_scores([self.scores[c] for c in self.order], signed)
+        rows = [[str(self.ranks[c]), str(c), s] for c, s in zip(self.order, scores)]
+        st = self.stability
+        base = [c for c in self.order if self.ranks[c] == 1]
+        checks = []
+        if st is not None:
+            checks.extend(self._stability_checks(st, base))
+        if self.resampling is not None:
+            checks.append(self._resampling_check(base))
+        order = {"methods": 0, "resampled": 1, "metric": 2, "candidate": 3, "weights": 4}
+        checks.sort(key=lambda item: order[item[0]])
+        return {"title": title, "metrics": ", ".join(self.weights), "header": ["#", "candidate", "score"],
+                "rows": rows, "verdict": self._verdict(st, base), "dominance": self._dominance_text(),
+                "checks": [(mark, text) for _, mark, text in checks], "notes": list(self.notes)}
+
+    def _dominance_text(self):
         dom = self.dominance
         wt = "weighted metric" if any(v == 0 for v in self.weights.values()) else "metric"
         if dom["dominator"] is not None:
-            text = (f"{_q(dom['dominator'])} dominates every other candidate (at least as good on every "
+            return (f"{_q(dom['dominator'])} dominates every other candidate (at least as good on every "
                     f"{wt}, better on at least one against each)")
+        parts = [f"{_q(c)} is dominated by {_list([_q(x) for x in by])} (no better on any {wt}, "
+                 f"worse on at least one)" for c, by in dom["dominated_by"].items() if by]
+        if len(parts) > 5:
+            return "; ".join(parts[:5]) + f"; and {len(parts) - 5} more"
+        return "; ".join(parts) if parts else "No candidate is dominated by another"
+
+    def __repr__(self) -> str:
+        r = self._report()
+        width = [max(len(r["header"][k]), *(len(row[k]) for row in r["rows"])) for k in range(3)]
+        lines = [r["title"], f"Metrics: {r['metrics']}", ""]
+        lines.append(f"  {r['header'][0]:>{width[0]}}  {r['header'][1]:<{width[1]}}  {r['header'][2]:>{width[2]}}".rstrip())
+        for row in r["rows"]:
+            lines.append(f"  {row[0]:>{width[0]}}  {row[1]:<{width[1]}}  {row[2]:>{width[2]}}".rstrip())
+        lines += ["", f"Verdict: {r['verdict']}", ""]
+        if r["checks"]:
+            lines.append("How robust is this?")
+            lines.extend(f"  {mark} {text}" for mark, text in r["checks"])
+            lines.append(f"  · {r['dominance']}")
         else:
-            parts = [f"{_q(c)} is dominated by {_list([_q(x) for x in by])} (no better on any {wt}, "
-                     f"worse on at least one)" for c, by in dom["dominated_by"].items() if by]
-            if len(parts) > 5:
-                text = "; ".join(parts[:5]) + f"; and {len(parts) - 5} more"
-            else:
-                text = "; ".join(parts) if parts else "no candidate is dominated by another"
-        rows.append(("clearly better or worse:", text))
+            lines.append(f"Dominance: {r['dominance']}")
+        if r["notes"]:
+            lines.append("")
+            lines.extend(_wrap_notes(r["notes"]))
+        return "\n".join(lines)
 
-        st = self.stability
-        base = [c for c in self.order if self.ranks[c] == 1]
-        if st is not None:
-            rows.extend(self._stability_rows(st, base))
-        if self.resampling is not None:
-            rows.append(self._resampling_row())
-        rows.append(("verdict:", self._verdict(st, base)))
-        width = max(len(label) for label, _ in rows)
-        return [f"  {label:<{width}} {text}" for label, text in rows]
+    def _repr_html_(self) -> str:
+        """The same content as ``repr``, as HTML for Jupyter."""
+        from html import escape as e
+        r = self._report()
+        out = [f"<div class='rank-result'><p><b>{e(r['title'])}</b><br>Metrics: {e(r['metrics'])}</p>",
+               "<table><thead><tr>" + "".join(f"<th>{e(h)}</th>" for h in r["header"]) + "</tr></thead><tbody>"]
+        for row in r["rows"]:
+            out.append("<tr><td style='text-align:right'>" + e(row[0]) + "</td><td>" + e(row[1])
+                       + "</td><td style='text-align:right'>" + e(row[2]) + "</td></tr>")
+        out.append("</tbody></table>")
+        out.append(f"<p><b>Verdict:</b> {e(r['verdict'])}</p>")
+        if r["checks"]:
+            out.append("<p><b>How robust is this?</b></p><ul style='list-style:none'>")
+            out.extend(f"<li>{e(mark)} {e(text)}</li>" for mark, text in r["checks"])
+            out.append(f"<li>· {e(r['dominance'])}</li></ul>")
+        else:
+            out.append(f"<p><b>Dominance:</b> {e(r['dominance'])}</p>")
+        if r["notes"]:
+            out.append(f"<p><b>Notes ({len(r['notes'])}):</b></p><ol>"
+                       + "".join(f"<li>{e(n)}</li>" for n in r["notes"]) + "</ol>"
+                       if len(r["notes"]) > 1 else f"<p><b>Notes (1):</b> {e(r['notes'][0])}</p>")
+        out.append("</div>")
+        return "".join(out)
 
-    def _stability_rows(self, st, base):
+    def _stability_checks(self, st, base):
+        """[(key, mark, text)] for the checks of ``stability=True``. Marks: check agrees with the leader,
+        mixed, or information only."""
         rows = []
+        bset = set(base)
         w = st["weights"]
-        label = "if metric importance varies:"
         if w["mode"] == "dirichlet":
             shares = w["p_rank1"]
-            ranked = sorted(self.order, key=lambda c: -shares[c])
-            items = []
-            for i, c in enumerate(ranked[:5]):
-                share = "never" if shares[c] <= 0 else _pct(shares[c])
-                if i == 0:
-                    items.append(f"{_q(c)} wins {share} of the time" if shares[c] > 0 else f"{_q(c)} never wins")
-                else:
-                    items.append(f"{_q(c)} {share}")
-            text = ", ".join(items)
+            ranked = sorted((c for c in self.order if shares[c] > 0), key=lambda c: -shares[c])
+            items = [f"{_q(c)} first in {_pct(shares[c])}" if i == 0 else f"{_q(c)} {_pct(shares[c])}"
+                     for i, c in enumerate(ranked[:5])]
+            text = ", ".join(items) if items else "no candidate was first"
             hidden = ranked[5:]
             if hidden:
-                top = max(shares[c] for c in hidden)
-                text += f" and {len(hidden)} more" + (f" (up to {_pct(top)})" if top > 0 else "")
+                text += f" and {len(hidden)} more (up to {_pct(max(shares[c] for c in hidden))})"
             extra = "; ties count for each tied candidate" if sum(shares.values()) > 1 + 1e-9 else ""
-            text += f"  ({w['n_draws']} random weightings{extra})"
+            text = f"Random metric weights: {text}  ({w['n_draws']} draws{extra})"
+            mark = "✓" if base and all(shares[c] >= 0.9 for c in base) else "~"
         elif w["mode"] == "sweep":
             parts = []
             for c in self.order:
@@ -369,57 +457,66 @@ class RankResult:
                     when = (f"wins when {w['sweep_metric']} gets" if not parts else "when it gets")
                     parts.append(f"{_q(c)} {when} {' or '.join(spans)}"
                                  + (" of the weight" if not parts else ""))
-            text = "; ".join(parts)
+            text = "Metric weights: " + "; ".join(parts)
+            full = bool(base) and len(base) == 1 and len(w["rank1_intervals"][base[0]]) == 1 and (
+                w["rank1_intervals"][base[0]][0][0] <= 1e-6 and w["rank1_intervals"][base[0]][0][1] >= 1 - 1e-6)
+            mark = "✓" if full else "~"
         else:
-            text = "only one metric, nothing to vary"
-        rows.append((label, text))
+            text, mark = "Metric weights: only one metric, nothing to vary", "·"
+        rows.append(("weights", mark, text))
 
         agree = st["method_agreement"]["first_by_method"]
-        names = _METHOD_LABELS
         groups = {}
         for m, first in agree.items():
-            groups.setdefault(tuple(first), []).append(names[m])
-        parts = []
-        for first, ms in groups.items():
-            who = _list([_q(c) for c in first]) if first else "no one"
-            if len(ms) == len(agree) and len(ms) > 1:
-                parts.append(f"{_list(ms, limit=len(ms))} all pick {who}")
-            else:
-                parts.append(f"{_list(ms, limit=len(ms))} {'picks' if len(ms) == 1 else 'pick'} {who}")
-        rows.append(("other ranking methods:", "; ".join(parts)))
+            groups.setdefault(tuple(first), []).append(_METHOD_LABELS[m])
+        if len(groups) == 1 and set(next(iter(groups))) == bset:
+            who = _list([_q(c) for c in next(iter(groups))]) if bset else "no one"
+            rows.append(("methods", "✓", f"All {len(agree)} ranking methods pick {who}"))
+        else:
+            texts = []
+            for first, ms in groups.items():
+                who = _list([_q(c) for c in first]) if first else "no one"
+                texts.append(f"{_list(ms, limit=len(ms))} {'picks' if len(ms) == 1 else 'pick'} {who}"
+                             if not (len(ms) == len(agree) and len(ms) > 1)
+                             else f"All {len(agree)} ranking methods pick {who}")
+            ok = len(groups) == 1 and set(next(iter(groups))) == bset
+            rows.append(("methods", "✓" if ok else "~", "; ".join(texts)))
 
         loo = st["leave_one_metric_out_first"]
         if loo is not None:
             skipped = [m for m, v in loo.items() if v is None]
+            lead = _list([_q(c) for c in base]) if base else "no one"
             if len(skipped) == len(loo):
-                text = "could not be checked (too few non-constant metrics)"
+                text, mark = "could not be checked (too few non-constant metrics)", "·"
             else:
                 moved = {}
                 for metric, first in loo.items():
-                    if first is not None and set(first) != set(base):
+                    if first is not None and set(first) != bset:
                         moved.setdefault(tuple(first), []).append(metric)
                 if moved:
                     text = "; ".join(
                         f"leaving out {_list(ms, word='or')}{'' if len(ms) == 1 else ' (each on its own)'} makes "
                         + (f"{_list([_q(c) for c in fs])} tie" if len(fs) > 1 else f"{_q(fs[0])} win")
                         for fs, ms in moved.items())
+                    mark = "~"
                 else:
-                    text = "the winner does not change"
+                    text, mark = f"{lead} still first", "✓"
                 if skipped:
                     text += f"; not checked for {_list(skipped)} (too few non-constant metrics)"
-            rows.append(("if one metric is left out:", text))
+            rows.append(("metric", mark, f"Dropping any one metric: {text}"))
         loc = st["leave_one_candidate_out"]
         if loc is not None:
             rev = [_q(c) for c, v in loc.items() if v is not None and v["reversal"]]
-            rows.append(("if one candidate is left out:", (
-                f"leaving out {_list(rev, word='or')}{'' if len(rev) == 1 else ' (each on its own)'} "
-                f"swaps the order of at least two others" if rev
-                else "the order of the others does not change")))
+            if rev:
+                text = (f"leaving out {_list(rev, word='or')}{'' if len(rev) == 1 else ' (each on its own)'} "
+                        f"swaps the order of at least two others")
+            else:
+                text = "order of the others unchanged"
+            rows.append(("candidate", "~" if rev else "✓", f"Dropping any one candidate: {text}"))
         return rows
 
-    def _resampling_row(self):
+    def _resampling_check(self, base):
         rs = self.resampling
-        label = "if the data are resampled:"
         if rs["mode"] == "points":
             how = "individual points"
         elif rs["mode"] == "blocks":
@@ -427,28 +524,22 @@ class RankResult:
         else:
             how = f"{rs['n_groups']} groups"
         if rs["n_ranked"] == 0:
-            return label, f"no resample could be ranked ({rs['n_resamples']} resamples, {how})"
+            return ("resampled", "·", f"Resampled data: no resample could be ranked ({rs['n_resamples']} resamples, {how})")
         shares = rs["p_rank1"]
-        ranked = sorted(self.order, key=lambda c: -shares[c])
-        items = []
-        for i, c in enumerate(ranked[:5]):
-            share = "never" if shares[c] <= 0 else _pct(shares[c])
-            if i == 0:
-                items.append(f"{_q(c)} first in {share} of {rs['n_ranked']} resamples" if shares[c] > 0
-                             else f"{_q(c)} never first in {rs['n_ranked']} resamples")
-            else:
-                items.append(f"{_q(c)} {share}")
-        text = ", ".join(items)
+        ranked = sorted((c for c in self.order if shares[c] > 0), key=lambda c: -shares[c])
+        items = [f"{_q(c)} first in {_pct(shares[c])} of {rs['n_ranked']} resamples" if i == 0
+                 else f"{_q(c)} {_pct(shares[c])}" for i, c in enumerate(ranked[:5])]
+        text = ", ".join(items) if items else f"no candidate was first in any of {rs['n_ranked']} resamples"
         hidden = ranked[5:]
         if hidden:
-            top = max(shares[c] for c in hidden)
-            text += f" and {len(hidden)} more" + (f" (up to {_pct(top)})" if top > 0 else "")
+            text += f" and {len(hidden)} more (up to {_pct(max(shares[c] for c in hidden))})"
         extras = [how]
         if sum(shares.values()) > 1 + 1e-9:
             extras.append("ties count for each tied candidate")
         if rs["n_not_ranked"]:
             extras.append(f"{rs['n_not_ranked']} resamples could not be ranked and are left out")
-        return label, f"{text}  ({'; '.join(extras)})"
+        mark = "✓" if base and all(shares[c] >= 0.9 for c in base) else "~"
+        return ("resampled", mark, f"Resampled data: {text}  ({'; '.join(extras)})")
 
     def _verdict(self, st, base):
         dom = self.dominance["dominator"]
@@ -474,11 +565,14 @@ class RankResult:
         # named only when it is first under some method, when one metric is left out, or in at least
         # _CHALLENGER_SHARE of the random weightings or of the resamples (a reporting convention).
         why = {}
+        only_weights = True  # every reason to doubt the leader is in the weights
         consistent = len(base) == 1
 
-        def add(c, text):
+        def add(c, text, weights=False):
+            nonlocal only_weights
             if c not in base:
                 why.setdefault(c, []).append(text)
+                only_weights = only_weights and weights
 
         if st is not None:
             by_method = st["method_agreement"]["first_by_method"]
@@ -500,11 +594,11 @@ class RankResult:
                 consistent = consistent and all(w["p_rank1"][c] >= 0.9 for c in base)
                 for c, share in w["p_rank1"].items():
                     if share >= _CHALLENGER_SHARE:
-                        add(c, f"in {_pct(share)} of the random weightings")
+                        add(c, f"in {_pct(share)} of the random weightings", weights=True)
             elif w["mode"] == "sweep":
                 for c, spans in w["rank1_intervals"].items():
                     if sum(hi - lo for lo, hi in spans) >= _CHALLENGER_SHARE:
-                        add(c, f"over part of the weight range on {w['sweep_metric']}")
+                        add(c, f"over part of the weight range on {w['sweep_metric']}", weights=True)
                 if base:
                     spans = w["rank1_intervals"][base[0]]
                     consistent = consistent and len(spans) == 1 and spans[0][0] <= 1e-6 and spans[0][1] >= 1 - 1e-6
@@ -514,7 +608,12 @@ class RankResult:
                 if share >= _CHALLENGER_SHARE:
                     add(c, f"in {_pct(share)} of the resamples")
         if consistent and len(base) == 1:
-            return f"{_q(base[0])} wins consistently across these checks"
+            loc = st.get("leave_one_candidate_out") if st is not None else None
+            rev = [_q(c) for c, v in (loc or {}).items() if v is not None and v["reversal"]]
+            if rev:  # a swap among the others does not dethrone the leader, but not every check is clean
+                return (f"{_q(base[0])} is best; leaving out {_list(rev, word='or')}"
+                        f"{'' if len(rev) == 1 else ' (each on its own)'} swaps the order of at least two others")
+            return f"{_q(base[0])} is best, and every check below agrees"
         if len(base) > 1:
             names = [c for c in self.order if c in base or c in why]
             return f"no clear winner between {_list([_q(c) for c in names])}"
@@ -527,10 +626,16 @@ class RankResult:
             if rs is not None:
                 shares.append((rs["p_rank1"][base[0]], "resamples"))
             low = min(shares) if shares else None
-            return (f"{leader} leads, but is first in only {_pct(low[0])} of the {low[1]}" if low
-                    else f"{leader} leads, but not firmly")
+            if low and low[1] == "random weightings":
+                return (f"{leader} is best, unless some metrics matter much more than others (it is first in "
+                        f"only {_pct(low[0])} of the random weightings)")
+            return (f"{leader} is best, but is first in only {_pct(low[0])} of the {low[1]}" if low
+                    else f"{leader} is best, but not firmly")
         parts = [f"{_q(c)} is first {' and '.join(why[c])}" for c in self.order if c in why]
-        return f"{leader} leads, but not firmly: " + "; ".join(parts)
+        if only_weights:
+            return (f"{leader} is best, unless some metrics matter much more than others "
+                    f"({'; '.join(parts)})")
+        return f"{leader} is best, but not firmly: " + "; ".join(parts)
 
 
 # ---------------------------------------------------------------------------
@@ -1571,7 +1676,7 @@ def _all_tied_spotis(names, specs, raw, D, w_all, sp_all, sp_bounds, sp_auto, no
     )
 
 
-def rank_table(scores, metrics=None, method="mean_rank", normalization="vector", weights=None,
+def rank_table(scores, metrics=None, method="promethee", normalization="vector", weights=None,
                ideals=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
                p=2.0, v=0.5, w_plus=0.5, promethee_thresholds=None, spotis_bounds=None) -> RankResult:
     """Rank candidates from a table of metric values.
@@ -1587,8 +1692,8 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
             and the total-first decompositions). The last element of
             ``PeakTiming`` is a count and is rejected. Metrics without a perfect value (STD, MEAN,
             MEDIAN, IQR, Gini) and custom metrics need ``ideals``.
-        method: ``"mean_rank"`` (default), ``"topsis"``, ``"topsis_kuo"``,
-            ``"distance_to_perfect"``, ``"syi"``, ``"vikor"``, ``"promethee"`` or ``"spotis"``.
+        method: ``"promethee"`` (default), ``"mean_rank"``, ``"topsis"``, ``"topsis_kuo"``,
+            ``"distance_to_perfect"``, ``"syi"``, ``"vikor"`` or ``"spotis"``.
         normalization: ``"vector"`` (default), ``"max"`` or ``"minmax"``, used by
             TOPSIS, the Kuo TOPSIS and distance to perfect. Mean rank, SyI, VIKOR and
             PROMETHEE II do not use it.
@@ -1787,9 +1892,6 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
         if thresholds:
             notes.append("PROMETHEE II compares candidates in pairs on the distance from perfect, so the thresholds "
                          "are in the units of each metric's distance. Normalization is not used.")
-        else:
-            notes.append("PROMETHEE II with the usual criterion (no thresholds) orders the candidates exactly as "
-                         "mean rank does. Normalization is not used.")
 
     method_ranks = {}
     if notes_spotis:
@@ -1832,7 +1934,7 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
     )
 
 
-def rank(observations, candidates, metrics, method="mean_rank", normalization="vector", weights=None,
+def rank(observations, candidates, metrics, method="promethee", normalization="vector", weights=None,
          metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
          p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5,
          promethee_thresholds=None, spotis_bounds=None) -> RankResult:

@@ -127,13 +127,13 @@ def test_label_modes_through_rank_and_printout():
 
 def test_printout_lines():
     pts = rank(OBS, CANDS, METRICS, n_resamples=50, seed=0)
-    assert "if the data are resampled:" in repr(pts) and "individual points" in repr(pts)
+    assert "Resampled data:" in repr(pts) and "individual points" in repr(pts)
     assert "'good' first in 100% of 50 resamples" in repr(pts)
     blk = rank(OBS, CANDS, METRICS, n_resamples=50, seed=0, blocks=10)
     assert "blocks of 10 points" in repr(blk)
     assert blk.resampling["mode"] == "blocks" and blk.resampling["block_length"] == 10
-    assert "resampled" not in repr(rank(OBS, CANDS, METRICS, n_resamples=0))
-    assert "resampled" not in repr(rank(OBS, CANDS, METRICS))
+    assert "Resampled data" not in repr(rank(OBS, CANDS, METRICS, n_resamples=0))
+    assert "Resampled data" not in repr(rank(OBS, CANDS, METRICS))
 
 
 def test_default_is_1000_with_stability_and_off_without():
@@ -251,10 +251,10 @@ def test_verdict_uses_the_resampling_share_like_the_weight_rule():
     def fake(share):
         return {"n_ranked": 100, "p_rank1": {"A": share, "B": 1 - share}}
 
-    assert "wins consistently" in replace(res, resampling=fake(0.95))._verdict(st, base)
+    assert "is best, and every check below agrees" in replace(res, resampling=fake(0.95))._verdict(st, base)
     assert (replace(res, resampling=fake(0.6))._verdict(st, base)
-            == "'A' leads, but not firmly: 'B' is first in 40% of the resamples")
-    assert "wins consistently" in res._verdict(st, base)
+            == "'A' is best, but not firmly: 'B' is first in 40% of the resamples")
+    assert "is best, and every check below agrees" in res._verdict(st, base)
 
 
 def test_core_set_with_blocks_runs():
@@ -291,10 +291,10 @@ def test_clear_winner_verdict_carries_a_qualifier_when_resamples_disagree():
     cands = {"a": obs + rng.normal(0, 0.5, 40), "b": obs + rng.normal(0, 0.55, 40)}
     res = rank(obs, cands, ["MAE", "RMSE"], n_resamples=300, seed=0)
     assert res.dominance["dominator"] == "a" and res.resampling["p_rank1"]["a"] < 0.9
-    verdict = [ln for ln in repr(res).splitlines() if "verdict:" in ln][0]
+    verdict = [ln for ln in repr(res).splitlines() if ln.startswith("Verdict:")][0]
     assert "'a' is the clear winner (it dominates every other candidate), but it is first in only 87% of 300" in verdict
     firm = rank(OBS, {"good": GOOD, "bad": BAD}, ["MAE", "RMSE"], n_resamples=100, seed=0)
-    firm_verdict = [ln for ln in repr(firm).splitlines() if "verdict:" in ln][0]
+    firm_verdict = [ln for ln in repr(firm).splitlines() if ln.startswith("Verdict:")][0]
     assert firm_verdict.endswith("(it dominates every other candidate)")
 
 
@@ -308,7 +308,7 @@ def test_labels_may_be_any_array_like():
 
 
 def _verdict_line(res):
-    return [ln for ln in repr(res).splitlines() if "verdict:" in ln][0]
+    return [ln for ln in repr(res).splitlines() if ln.startswith("Verdict:")][0]
 
 
 def test_draws_where_every_metric_is_undefined_are_left_out_and_counted():
@@ -328,8 +328,8 @@ def test_resampling_alone_never_gives_a_verdict():
     res = rank(OBS, {"a": OBS + 0.3, "b": OBS + np.where(np.arange(N) % 2, 0.45, -0.45)},
                ["MB", "MAE"], stability=False, n_resamples=100, seed=0)
     assert res.resampling is not None and res.dominance["dominator"] is None
-    assert _verdict_line(res).split("verdict:")[1].strip().startswith("not checked")
-    assert "wins consistently" not in repr(res)
+    assert _verdict_line(res).split("Verdict:")[1].strip().startswith("not checked")
+    assert "every check below agrees" not in repr(res)
 
 
 def test_dominator_verdict_names_challengers_with_at_least_five_percent():

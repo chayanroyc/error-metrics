@@ -9,7 +9,7 @@ def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
     """Draw the rank grid of a ranking as a heatmap.
 
     Rows are candidates (best first), columns are the metrics followed by the
-    combining methods (mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR, PROMETHEE II, and
+    combining methods (PROMETHEE II, mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR, and
     SPOTIS when every metric has bounds). Each
     cell holds a rank; 1 is best and is drawn darkest. A thin gap separates the
     metric columns from the method columns. The idea follows Figure 8 of Gomez

@@ -129,7 +129,7 @@ def test_promethee_equal_q_and_p_is_a_step():
 
 
 def _mean_rank_and_net_flow(table, ideals, weights=None):
-    mr = rank_table(table, ideals=ideals, weights=weights)
+    mr = rank_table(table, ideals=ideals, weights=weights, method="mean_rank")
     pr = rank_table(table, ideals=ideals, weights=weights, method="promethee")
     return mr, pr
 
@@ -355,8 +355,10 @@ def test_new_methods_in_grid_stability_and_printout(method):
     cols = res.rank_grid().columns
     assert {"VIKOR", "PROMETHEE II", "TOPSIS (Kuo)"} <= set(cols)
     assert set(res.stability["method_agreement"]["first_by_method"]) == set(res.method_ranks)
-    line = [ln for ln in repr(res).splitlines() if "other ranking methods" in ln][0]
-    assert "VIKOR" in line and "PROMETHEE II" in line and "TOPSIS (Kuo)" in line
+    line = [ln for ln in repr(res).splitlines() if "ranking methods" in ln or " pick" in ln][0]
+    n_methods = len(res.method_ranks)
+    assert f"All {n_methods} ranking methods pick" in line or (
+        "VIKOR" in line and "PROMETHEE II" in line and "TOPSIS (Kuo)" in line)
 
 
 @pytest.mark.parametrize("method", ["vikor", "promethee", "topsis_kuo"])

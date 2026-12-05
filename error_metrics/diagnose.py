@@ -278,9 +278,37 @@ class ErrorSourcesResult:
     def __repr__(self) -> str:
         return _render_error_sources(self)
 
+    def _repr_html_(self) -> str:
+        """The same content as ``repr``, as HTML for Jupyter."""
+        from html import escape as e
+        title, rows, notes = _error_sources_report(self)
+        out = [f"<div class='error-sources'><p><b>{e(title)}</b></p><table><tbody>"]
+        out.extend(f"<tr><td><b>{e(label)}</b></td><td>{e(text)}</td></tr>" for label, text in rows)
+        out.append("</tbody></table>")
+        if notes:
+            out.append(f"<p><b>Notes ({len(notes)}):</b></p><ol>" + "".join(f"<li>{e(n)}</li>" for n in notes) + "</ol>")
+        out.append("</div>")
+        return "".join(out)
+
 
 def _render_error_sources(result) -> str:
     """The plain-language text printed for an ``ErrorSourcesResult``."""
+    import textwrap
+    title, rows, notes = _error_sources_report(result)
+    width = max(len(label) for label, _ in rows)
+    lines = [title, ""]
+    lines.extend(f"  {label:<{width}} {text}" for label, text in rows)
+    if len(notes) == 1:
+        lines += [""] + textwrap.wrap(notes[0], 96, initial_indent="Notes (1): ", subsequent_indent="  ")
+    elif notes:
+        lines += ["", f"Notes ({len(notes)}):"]
+        for i, note in enumerate(notes, 1):
+            lines += textwrap.wrap(note, 96, initial_indent=f"  {i}. ", subsequent_indent="     ")
+    return "\n".join(lines)
+
+
+def _error_sources_report(result):
+    """(title, [(label, text)], notes) of an ``ErrorSourcesResult``, shared by ``repr`` and the HTML display."""
     sh = result.shares
     rows = []
     if result.max_lag is None:
@@ -322,12 +350,8 @@ def _render_error_sources(result) -> str:
         rows.append(("nonlinearity:", text))
     rows.append(("random:", "undefined (the observations are constant)" if math.isnan(sh["random"]) else _pct(sh["random"])))
     rows.append(("outliers:", result.outlier_text + " (indicator, not a component of the sum)"))
-    width = max(len(label) for label, _ in rows)
-    lines = [f"ErrorSourcesResult(MSE {_g(result.mse)} in squared data units, {result.n_used} points)"]
-    lines.extend(f"  {label:<{width}} {text}" for label, text in rows)
-    if result.notes:
-        lines.append(f"  {len(result.notes)} note(s): see .notes")
-    return "\n".join(lines)
+    title = f"Error sources: MSE {_g(result.mse)} in squared data units, {result.n_used} points"
+    return title, rows, list(result.notes)
 
 
 # ---------------------------------------------------------------------------

@@ -24,7 +24,7 @@ def test_exports():
 
 def test_mean_rank_by_hand():
     # Ranks on MAE: A1 B2 C3. Ranks on RMSE: A3 B1 C2. Mean ranks: A 2, B 1.5, C 2.5.
-    res = rank_table(TABLE)
+    res = rank_table(TABLE, method="mean_rank")
     assert res.scores == {"A": 2.0, "B": 1.5, "C": 2.5}
     assert res.order == ("B", "A", "C")
     assert res.ranks == {"B": 1, "A": 2, "C": 3}
@@ -33,10 +33,11 @@ def test_mean_rank_by_hand():
 
 
 def test_mean_rank_weighted_and_ties():
-    res = rank_table(TABLE, weights={"MAE": 3, "RMSE": 1})
+    res = rank_table(TABLE, weights={"MAE": 3, "RMSE": 1}, method="mean_rank")
     assert res.weights == {"MAE": 0.75, "RMSE": 0.25}
     assert res.scores["A"] == pytest.approx(0.75 * 1 + 0.25 * 3)
-    tied = rank_table({"A": {"x": 1.0, "y": 2.0}, "B": {"x": 2.0, "y": 1.0}}, ideals={"x": 0.0, "y": 0.0})
+    tied = rank_table({"A": {"x": 1.0, "y": 2.0}, "B": {"x": 2.0, "y": 1.0}}, ideals={"x": 0.0, "y": 0.0},
+                      method="mean_rank")
     assert tied.scores == {"A": 1.5, "B": 1.5}
     assert tied.ranks == {"A": 1, "B": 1}
     assert tied.order == ("A", "B")
@@ -226,7 +227,7 @@ def test_method_agreement_and_leave_one_out():
     ideals = {f"m{j}": 0.0 for j in range(4)}
     res = rank_table(table, ideals=ideals, stability=True, seed=1)
     agree = res.stability["method_agreement"]["spearman"]
-    methods = ["mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "promethee"]
+    methods = ["promethee", "mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor"]
     assert set(agree) == {f"{a} vs {b}" for i, a in enumerate(methods) for b in methods[i + 1:]}
     assert all(-1.0 <= v <= 1.0 for v in agree.values())
     assert set(res.stability["leave_one_metric_out"]) == {"m0", "m1", "m2", "m3"}
@@ -273,7 +274,7 @@ def test_result_is_read_only_and_has_repr():
         res.stability["weights"]["mode"] = "x"
     assert isinstance(res.order, tuple) and isinstance(res.notes, tuple)
     text = repr(res)
-    assert "RankResult" in text and "B" in text and "lower is better" in text
+    assert "Ranking of 3 candidates" in text and "B" in text and "higher is better" in text
 
 
 # ---- tuple components -------------------------------------------------------
@@ -551,7 +552,7 @@ IDL2 = {"a": 0.0, "b": 0.0}
 
 
 def _line(text, label):
-    rows = [ln for ln in text.splitlines() if ln.strip().startswith(label)]
+    rows = [ln for ln in text.splitlines() if ln.strip().lstrip("✓~· ").startswith(label)]
     assert len(rows) == 1, (label, text)
     return rows[0]
 
@@ -568,27 +569,61 @@ def _with_stability(res, **changes):
     return RankResult(**{**res.__dict__, "stability": st})
 
 
-def test_repr_labels_are_aligned_in_one_column():
+def test_repr_layout_sections_and_marks():
     text = repr(rank_table(MIRROR, ideals=IDL2, stability=True, seed=0))
-    labels = ("clearly better or worse:", "if metric importance varies:", "other ranking methods:",
-              "verdict:")
-    starts = set()
-    for ln in text.splitlines():
-        for label in labels:
-            if ln.strip().startswith(label):
-                rest = ln[ln.index(label) + len(label):]
-                starts.add(ln.index(label) + len(label) + len(rest) - len(rest.lstrip()))
-    assert len(starts) == 1
+    lines = text.splitlines()
+    assert lines[0] == "Ranking of 2 candidates on 2 metrics (PROMETHEE II, higher is better)"
+    assert lines[1] == "Metrics: a, b"
+    assert lines[3].split() == ["#", "candidate", "score"]
+    assert lines[4].split() == ["1", "X", "+0.00"] and lines[5].split() == ["1", "Y", "+0.00"]
+    assert lines.index("How robust is this?") > lines.index("") and "Verdict: no clear winner between 'X' and 'Y'" in lines
+    start = lines.index("How robust is this?") + 1
+    end = lines.index("", start) if "" in lines[start:] else len(lines)
+    marks = [ln.strip()[0] for ln in lines[start:end]]
+    assert all(m in "✓~·" for m in marks) and marks[-1] == "·"  # dominance is information only
+    assert lines.index("Verdict: no clear winner between 'X' and 'Y'") < lines.index("How robust is this?")
+
+
+def test_repr_marks_agree_mixed_and_information():
+    res = rank_table(MIRROR, ideals=IDL2, stability=True)  # a tie for first
+    assert _line(repr(res), "All 7 ranking methods pick 'X' and 'Y'").lstrip().startswith("✓")
+    assert _line(repr(res), "Metric weights").lstrip().startswith("~")
+    assert _line(repr(rank_table({"A": {"MAE": 1.0}, "B": {"MAE": 2.0}}, stability=True)),
+                 "Metric weights").lstrip().startswith("·")
+    fake = _with_stability(res, method_agreement={
+        "first_by_method": {"mean_rank": ("X",), "topsis": ("Y",)}, "spearman": {}, "note": ""})
+    assert _line(repr(fake), "mean rank picks").lstrip().startswith("~")
+
+
+def test_repr_prints_note_texts_and_html_has_the_same_content():
+    res = _three(stability=True, seed=0)
+    text = repr(res)
+    assert "see .notes" not in text
+    for note in res.notes:
+        assert note.split()[0] in text
+    assert text.count("Notes (") == 1
+    html = res._repr_html_()
+    assert "Ranking of 3 candidates" in html and "How robust is this?" in html and "<table>" in html
+    from html import escape
+    for note in res.notes:
+        assert escape(note.split()[0]) in html
+    assert "<script" not in html
+
+
+def test_repr_html_escapes_names():
+    res = rank_table({"<b>x</b>": {"a": 1.0, "b": 2.0}, "y&z": {"a": 2.0, "b": 1.0}}, ideals=IDL2)
+    html = res._repr_html_()
+    assert "<b>x</b>" not in html and "&lt;b&gt;x&lt;/b&gt;" in html and "y&amp;z" in html
 
 
 def test_repr_without_stability_dominator_and_verdict():
     text = repr(_three())
     assert text == str(_three())
     assert ("'C' dominates every other candidate (at least as good on every metric, "
-            "better on at least one against each)") in _line(text, "clearly better")
-    assert "verdict:" in text and "'C' is the clear winner (it dominates every other candidate)" in text
-    assert "if metric importance varies" not in text
-    assert "note(s): see .notes" in text
+            "better on at least one against each)") in _line(text, "Dominance:")
+    assert "Verdict: 'C' is the clear winner (it dominates every other candidate)" in text
+    assert "How robust is this?" not in text and "Random metric weights" not in text
+    assert "Notes (" in text and "see .notes" not in text
 
 
 def test_repr_zero_weight_says_weighted_metric():
@@ -601,21 +636,20 @@ def test_repr_dominated_wording_and_ties_in_a_metric():
     table = {"A": {"a": 1.0, "b": 1.0}, "B": {"a": 1.0, "b": 2.0}, "C": {"a": 0.5, "b": 3.0}}
     text = repr(rank_table(table, ideals=IDL2))
     assert ("'B' is dominated by 'A' (no better on any metric, worse on at least one)"
-            in _line(text, "clearly better"))
+            in _line(text, "Dominance:"))
     assert "beaten" not in text
     none = repr(rank_table(MIRROR, ideals=IDL2))
-    assert "no candidate is dominated by another" in none
+    assert "No candidate is dominated by another" in none
 
 
 def test_repr_not_checked_verdict():
     text = repr(rank_table(MIRROR, ideals=IDL2))
-    assert "verdict:" in text
-    assert "not checked (pass stability=True to see how firm this ranking is)" in text
+    assert "Verdict: not checked (pass stability=True to see how firm this ranking is)" in text
 
 
 def test_repr_verdict_no_clear_winner_lists_every_first():
     res = rank_table(MIRROR, ideals=IDL2, stability=True)
-    assert "no clear winner between 'X' and 'Y'" in _line(repr(res), "verdict")
+    assert "no clear winner between 'X' and 'Y'" in _line(repr(res), "Verdict:")
 
 
 def test_repr_verdict_wins_consistently():
@@ -628,7 +662,7 @@ def test_repr_verdict_wins_consistently():
     res = rank_table(table, ideals={k: 0.0 for k in keys}, stability=True, seed=0, n_draws=500)
     assert res.dominance["dominator"] is None
     assert res.stability["weights"]["p_rank1"]["A"] >= 0.9
-    assert "'A' wins consistently across these checks" in _line(repr(res), "verdict")
+    assert "'A' is best, and every check below agrees" in _line(repr(res), "Verdict:")
 
 
 def test_repr_verdict_sees_a_method_that_disagrees():
@@ -639,7 +673,7 @@ def test_repr_verdict_sees_a_method_that_disagrees():
              "C": {**{k: 3.0 for k in keys[:-1]}, "z": 5.0}}
     res = rank_table(table, ideals={k: 0.0 for k in keys}, stability=True, seed=0, n_draws=500)
     assert res.stability["method_agreement"]["first_by_method"]["vikor"] == ("B",)
-    assert _line(repr(res), "verdict").endswith("'A' leads, but not firmly: 'B' is first under VIKOR")
+    assert _line(repr(res), "Verdict:").endswith("'A' is best, but not firmly: 'B' is first under VIKOR")
 
 
 def test_repr_verdict_names_only_challengers_above_the_reporting_threshold():
@@ -655,19 +689,21 @@ def test_repr_verdict_names_only_challengers_above_the_reporting_threshold():
                          "order": ("X", "Y", "Z"), "dominance": {"non_dominated": ("X", "Y", "Z"),
                                                                  "dominator": None, "dominated_by": {}}})
     text = fake._verdict(fake.stability, base)
-    assert text == "'X' leads, but not firmly: 'Y' is first in 12% of the random weightings"
+    assert text == ("'X' is best, unless some metrics matter much more than others "
+                    "('Y' is first in 12% of the random weightings)")
     assert "'Z'" not in text
     w["p_rank1"] = {"X": 0.85, "Y": 0.02, "Z": 0.03}
     fake2 = RankResult(**{**fake.__dict__, "stability": {**st, "weights": w}})
-    assert fake2._verdict(fake2.stability, base) == "'X' leads, but is first in only 85% of the random weightings"
+    assert fake2._verdict(fake2.stability, base) == ("'X' is best, unless some metrics matter much "
+                                                    "more than others (it is first in only 85% of the random weightings)")
 
 
 def test_repr_verdict_low_share_is_not_consistent():
     table = {"A": {"a": 1.0, "b": 1.0, "c": 9.0}, "B": {"a": 2.0, "b": 9.0, "c": 1.0},
              "C": {"a": 9.0, "b": 2.0, "c": 2.0}}
     res = rank_table(table, ideals=IDL3, stability=True, seed=0, n_draws=300)
-    verdict = _line(repr(res), "verdict")
-    assert verdict.endswith("leads, but not firmly: 'B' is first when a or b is left out and in 31% of the random "
+    verdict = _line(repr(res), "Verdict:")
+    assert verdict.endswith("is best, but not firmly: 'B' is first when a or b is left out and in 31% of the random "
                             "weightings; 'C' is first when a is left out")
 
 
@@ -684,21 +720,20 @@ def test_repr_dirichlet_never_and_tie_note():
     table = {"A": {"a": 3.0, "b": 3.0, "c": 1.0}, "B": {"a": 2.0, "b": 2.0, "c": 2.0},
              "C": {"a": 1.0, "b": 1.5, "c": 3.0}, "D": {"a": 4.0, "b": 4.0, "c": 4.0}}
     res = rank_table(table, ideals=IDL3, stability=True, seed=0, n_draws=100)
-    line = _line(repr(res), "if metric importance varies")
-    assert " wins " in line and "of the time" in line and "'D' never" in line
-    assert "(100 random weightings)" in line
+    line = _line(repr(res), "Random metric weights")
+    assert "'D'" not in line and "(100 draws" in line
     ident = {"X": {"a": 1.0, "b": 2.0, "c": 3.0}, "Y": {"a": 1.0, "b": 2.0, "c": 3.0},
              "Z": {"a": 5.0, "b": 5.0, "c": 5.0}}
     res = rank_table(ident, ideals=IDL3, stability=True, seed=0, n_draws=20)
     assert "ties count for each tied candidate" in repr(res)
-    assert "'Z' never" in repr(res)
+    assert "'Z'" not in _line(repr(res), "Random metric weights")
 
 
 def test_repr_sweep_wording():
     text = repr(rank_table(MIRROR, ideals=IDL2, stability=True))
     assert ("'X' wins when a gets 50-100% of the weight; 'Y' when it gets 0-50%"
-            in _line(text, "if metric importance varies"))
-    assert "if one metric is left out" not in text and "if one candidate is left out" not in text
+            in _line(text, "Metric weights"))
+    assert "Dropping any one" not in text
 
 
 def test_repr_one_metric_wording():
@@ -708,13 +743,12 @@ def test_repr_one_metric_wording():
 
 def test_repr_methods_grouped_in_plain_words():
     res = rank_table(MIRROR, ideals=IDL2, stability=True)
-    line = _line(repr(res), "other ranking methods")
-    assert ("mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR and PROMETHEE II all pick "
-            "'X' and 'Y'") in line
+    line = _line(repr(res), "All")
+    assert "All 7 ranking methods pick 'X' and 'Y'" in line
     fake = _with_stability(res, method_agreement={
         "first_by_method": {"mean_rank": ("X",), "topsis": ("Y",), "distance_to_perfect": ("Y",)},
         "spearman": {}, "note": ""})
-    line = _line(repr(fake), "other ranking methods")
+    line = _line(repr(fake), "mean rank picks")
     assert "mean rank picks 'X'; TOPSIS and distance to perfect pick 'Y'" in line
 
 
@@ -734,7 +768,7 @@ def test_repr_hidden_share_reported():
     p.update({"c0": 0.5, "c1": 0.3, "c2": 0.1, "c3": 0.05, "c4": 0.03, "c5": 0.02, "c6": 0.004})
     fake = _with_stability(res, weights={**dict(res.stability["weights"]), "p_rank1": p})
     text = repr(fake)
-    assert "and 2 more (up to 2%)" in text and "'c0' wins 50% of the time" in text
+    assert "and 2 more (up to 2%)" in text and "'c0' first in 50%" in text
 
 
 def test_repr_names_with_and_are_quoted():
@@ -747,12 +781,12 @@ def test_repr_leave_one_metric_out_wording():
     table = {"X": {"a": 1.0, "b": 2.0, "c": 1.0}, "Y": {"a": 2.0, "b": 1.0, "c": 3.0},
              "Z": {"a": 4.0, "b": 4.0, "c": 4.0}}
     res = rank_table(table, ideals=IDL3, stability=True, seed=0)
-    line = _line(repr(res), "if one metric is left out")
+    line = _line(repr(res), "Dropping any one metric")
     assert "leaving out a or c (each on its own) makes 'X' and 'Y' tie" in line
     one = _with_stability(res, leave_one_metric_out_first={"a": ("Y",), "b": ("X",), "c": ("X",)})
-    assert "leaving out a makes 'Y' win" in _line(repr(one), "if one metric is left out")
+    assert "leaving out a makes 'Y' win" in _line(repr(one), "Dropping any one metric")
     same = _with_stability(res, leave_one_metric_out_first={"a": ("X",), "b": ("X",), "c": ("X",)})
-    assert "the winner does not change" in _line(repr(same), "if one metric is left out")
+    assert "'X' still first" in _line(repr(same), "Dropping any one metric")
 
 
 def test_repr_leave_one_metric_out_all_none_and_skipped():
@@ -765,12 +799,12 @@ def test_repr_leave_one_metric_out_all_none_and_skipped():
 
 def test_repr_leave_one_metric_out_omitted_with_two_metrics():
     text = repr(rank_table(MIRROR, ideals=IDL2, stability=True))
-    assert "if one metric is left out" not in text
+    assert "Dropping any one metric" not in text
 
 
 def test_repr_drop_candidate_wording():
     res = _three(stability=True, seed=0)
-    assert "the order of the others does not change" in repr(res)
+    assert "Dropping any one candidate: order of the others unchanged" in repr(res)
     fake = _with_stability(res, leave_one_candidate_out={
         "A": {"order": ("C", "B"), "reversal": True}, "B": {"order": ("C", "A"), "reversal": False}})
     assert "leaving out 'A' swaps the order of at least two others" in repr(fake)
@@ -785,6 +819,81 @@ def test_verdict_does_not_call_a_tied_dominator_the_clear_winner():
     for stability in (False, True):
         r = rank_table(scores, ["x", "y"], method="distance_to_perfect", p=np.inf,
                        ideals={"x": 0, "y": 0}, stability=stability, seed=0)
-        verdict = _line(str(r), "verdict:")
+        verdict = _line(str(r), "Verdict:")
         assert "clear winner" not in verdict
         assert "'A' dominates every other candidate, but this method ties it with 'B'" in verdict
+
+
+def test_default_method_is_promethee_and_gives_the_mean_rank_order():
+    res = rank_table(TABLE)
+    mean = rank_table(TABLE, method="mean_rank")
+    assert res.method == "promethee" and res.higher_is_better is True
+    assert res.order == mean.order and res.ranks == mean.ranks
+    n = len(TABLE)
+    for c in TABLE:  # net flow = n + 1 - 2 x mean rank
+        assert res.scores[c] == pytest.approx(n + 1 - 2 * mean.scores[c])
+    obs = np.sin(np.arange(40) / 5.0) + 2.0
+    cands = {"a": obs + 0.1, "b": obs * 1.2, "c": obs + np.cos(np.arange(40))}
+    full = rank(obs, cands, ["MAE", "RMSE", "R"])
+    assert full.method == "promethee"
+    assert full.order == rank(obs, cands, ["MAE", "RMSE", "R"], method="mean_rank").order
+
+
+_RNG_R = np.random.default_rng(7)
+OBS_R = np.sin(np.arange(60) / 6.0) + 2.0 + _RNG_R.normal(0, 0.2, 60)
+GOOD_R = OBS_R + _RNG_R.normal(0, 0.05, 60)
+MID_R = OBS_R + _RNG_R.normal(0, 0.4, 60)
+BAD_R = OBS_R + _RNG_R.normal(0, 1.5, 60)
+
+
+def test_scores_share_decimals_and_sign_and_default_has_no_method_note():
+    res = rank_table({"a": {"x": 1.0, "y": 2.0}, "b": {"x": 2.0, "y": 1.0}, "c": {"x": 3.0, "y": 10.0},
+                      "d": {"x": 4.0, "y": 11.0}}, ideals={"x": 0.0, "y": 0.0})
+    rows = [ln.split() for ln in repr(res).splitlines()[4:8]]
+    assert all(len(r[2]) == len(rows[0][2]) for r in rows)
+    assert all(r[2][0] in "+-" and len(r[2].split(".")[1]) == 2 for r in rows)
+    assert all("exactly as mean rank" not in n for n in res.notes)
+    from error_metrics.ranking import _format_scores
+    assert _format_scores([1.5, 0.375, -0.5, -1.375], True) == ["+1.50", "+0.38", "-0.50", "-1.38"]
+    assert _format_scores([0.001, 0.0012, 0.5], False) == ["0.0010", "0.0012", "0.5000"]  # 2 decimals would merge
+
+
+def test_robustness_lines_list_only_candidates_that_were_first_at_least_once():
+    res = rank(OBS_R, {"good": GOOD_R, "bad": BAD_R, "mid": MID_R}, ["MAE", "RMSE", "R"], stability=True,
+               n_resamples=40, seed=0)
+    text = repr(res)
+    assert "never" not in _line(text, "Resampled data") and "'bad'" not in _line(text, "Resampled data")
+    assert "'bad'" not in _line(text, "Random metric weights")
+
+
+def test_verdict_does_not_claim_every_check_agrees_when_a_candidate_drop_swaps_others():
+    rng = np.random.default_rng(83)
+    o = rng.normal(size=40)
+    cands = {"A": o + rng.normal(0, .3, 40), "B": o + rng.normal(0, .5, 40) + .2,
+             "C": o + rng.normal(0, .4, 40) + .5, "D": o + rng.normal(0, .8, 40)}
+    res = rank(o, cands, ["RMSE", "MAE", "MB", "KendallTau"], stability=True, seed=0, n_draws=200)
+    text = repr(res)
+    assert any(ln.lstrip().startswith("~") and "Dropping any one candidate" in ln for ln in text.splitlines())
+    verdict = _line(text, "Verdict:")
+    assert "every check below agrees" not in verdict
+    assert verdict.endswith("'A' is best; leaving out 'C' swaps the order of at least two others")
+    marks = [ln.lstrip()[0] for ln in text.splitlines() if ln.startswith("  ") and ln.lstrip()[0] in "✓~·"]
+    assert ("~" in marks) == ("every check below agrees" not in verdict)
+
+
+def test_every_check_marked_agree_means_the_verdict_may_say_so():
+    res = _three(stability=True, seed=0)
+    text = repr(res)
+    if "every check below agrees" in text:
+        assert not any(ln.lstrip().startswith("~") for ln in text.splitlines())
+
+
+def test_score_format_zero_and_huge_values():
+    from error_metrics.ranking import _format_scores
+    assert _format_scores([-0.001, 1.0], True) == ["+0.00", "+1.00"]
+    assert _format_scores([-0.001, 1.0], False) == ["0.00", "1.00"]
+    out = _format_scores([1e300, -1e300, 5.0], True)
+    assert max(map(len, out)) < 12 and out[0].strip() == "+1e+300" and out[1].strip() == "-1e+300"
+    assert max(map(len, _format_scores([2e6, 1.0], False))) < 12
+    res = rank_table({"a": {"x": 1e300}, "b": {"x": 2e300}}, ideals={"x": 0.0}, method="distance_to_perfect")
+    assert max(len(ln) for ln in repr(res).splitlines()[3:6]) < 40

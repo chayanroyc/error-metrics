@@ -67,7 +67,7 @@ def test_method_ranks_grid_and_stability_include_syi():
     res = rank_table(TABLE, method="syi", stability=True, seed=0)
     assert set(res.method_ranks) == {"mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "promethee"}
     assert res.method_ranks["syi"] == dict(res.ranks)
-    assert res.rank_grid().columns[-7:] == ("mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect", "SyI", "VIKOR", "PROMETHEE II")
+    assert res.rank_grid().columns[-7:] == ("PROMETHEE II", "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect", "SyI", "VIKOR")
     agreement = res.stability["method_agreement"]
     assert set(agreement["first_by_method"]) == {"mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "promethee"}
     assert "syi vs mean_rank" not in agreement["spearman"] and "mean_rank vs syi" in agreement["spearman"]
@@ -78,7 +78,7 @@ def test_every_method_carries_the_syi_column(method):
     res = rank_table(TABLE, method=method, stability=True, seed=0)
     assert set(res.method_ranks) == {"mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "promethee"}
     assert res.method_ranks["syi"] == dict(rank_table(TABLE, method="syi").ranks)
-    assert res.rank_grid().columns[-7:] == ("mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect", "SyI", "VIKOR", "PROMETHEE II")
+    assert res.rank_grid().columns[-7:] == ("PROMETHEE II", "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect", "SyI", "VIKOR")
     assert set(res.stability["method_agreement"]["first_by_method"]) == set(res.method_ranks)
     assert "SyI" in repr(res)
 

@@ -61,15 +61,14 @@ def _align_per_point(metric_params, mask, bases):
     return out
 
 
-# The three methods that every result compares in method_ranks, the rank grid and the stability
-# report. "syi" is added to those comparisons only when it is the chosen method.
-_COMPARED = ("mean_rank", "topsis", "distance_to_perfect")
-_METHODS = _COMPARED + ("syi",)
+# The four methods that every result compares in method_ranks, the rank grid and the stability
+# report, whichever method is chosen.
+_METHODS = ("mean_rank", "topsis", "distance_to_perfect", "syi")
 
 
 def _methods_for(method):
-    """The methods a result with this chosen method compares."""
-    return _COMPARED + (("syi",) if method == "syi" else ())
+    """The methods a result compares (all four, whichever method is chosen)."""
+    return _METHODS
 
 _NORMALIZATIONS = ("vector", "max", "minmax")
 _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
@@ -130,7 +129,7 @@ class RankGrid:
     Attributes:
         candidates: row labels, best first by the result's own method.
         columns: metric names, then "mean rank", "TOPSIS", "distance to perfect"
-            (and "SyI" when the result was made with ``method="syi"``).
+            and "SyI".
         ranks: 2-D integer array (candidates x columns), 1 is best, ties share the
             lower rank. Read-only.
         n_metrics: how many leading columns are metrics.
@@ -200,9 +199,8 @@ class RankResult:
         stability: None unless requested, else a nested read-only mapping.
         notes: plain-English remarks about choices made and data dropped.
         p: the exponent used by ``"distance_to_perfect"``, else None.
-        method_ranks: {method: {candidate: rank}} for the three methods
-            (``"mean_rank"``, ``"topsis"``, ``"distance_to_perfect"``), plus ``"syi"`` when
-            it is the chosen method, computed with this
+        method_ranks: {method: {candidate: rank}} for the four methods
+            (``"mean_rank"``, ``"topsis"``, ``"distance_to_perfect"``, ``"syi"``), computed with this
             result's weights, normalization and p. ``method_ranks[method]``
             equals ``ranks``. None only if the result was built by hand.
     """
@@ -227,8 +225,7 @@ class RankResult:
 
         Rows follow ``order`` (best first). Columns are the metrics (those in
         ``weights``, including any with weight 0), then ``"mean rank"``,
-        ``"TOPSIS"`` and ``"distance to perfect"`` (and ``"SyI"`` when the result was
-        made with ``method="syi"``). In every column 1 is best
+        ``"TOPSIS"``, ``"distance to perfect"`` and ``"SyI"``. In every column 1 is best
         and tied candidates share the lower rank (1, 1, 3). A metric column
         ranks candidates by distance from the perfect value on that metric
         alone. See ``plot_ranks`` to draw it.
@@ -760,7 +757,7 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
             first[meth] = tuple(c for c, rk in zip(names, r) if rk == 1)
     out["method_agreement"] = {
         "spearman": spearman, "first_by_method": first,
-        "note": (f"The {'four' if method == 'syi' else 'three'} methods are related (all use distances from perfect), so agreement is "
+        "note": ("The four methods are related (all use distances from perfect), so agreement is "
                  "weaker evidence than agreement of independent methods. Spearman is the rank "
                  "correlation of the candidate orders."),
     }

@@ -226,7 +226,8 @@ def test_method_agreement_and_leave_one_out():
     ideals = {f"m{j}": 0.0 for j in range(4)}
     res = rank_table(table, ideals=ideals, stability=True, seed=1)
     agree = res.stability["method_agreement"]["spearman"]
-    assert set(agree) == {"mean_rank vs topsis", "mean_rank vs distance_to_perfect", "topsis vs distance_to_perfect"}
+    assert set(agree) == {"mean_rank vs topsis", "mean_rank vs distance_to_perfect", "topsis vs distance_to_perfect",
+                         "mean_rank vs syi", "topsis vs syi", "distance_to_perfect vs syi"}
     assert all(-1.0 <= v <= 1.0 for v in agree.values())
     assert set(res.stability["leave_one_metric_out"]) == {"m0", "m1", "m2", "m3"}
     assert all(len(o) == 5 for o in res.stability["leave_one_metric_out"].values())
@@ -674,7 +675,7 @@ def test_repr_one_metric_wording():
 def test_repr_methods_grouped_in_plain_words():
     res = rank_table(MIRROR, ideals=IDL2, stability=True)
     line = _line(repr(res), "other ranking methods")
-    assert "mean rank, TOPSIS and distance to perfect all pick 'X' and 'Y'" in line
+    assert "mean rank, TOPSIS, distance to perfect and SyI all pick 'X' and 'Y'" in line
     fake = _with_stability(res, method_agreement={
         "first_by_method": {"mean_rank": ("X",), "topsis": ("Y",), "distance_to_perfect": ("Y",)},
         "spearman": {}, "note": ""})

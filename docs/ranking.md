@@ -64,7 +64,7 @@ Gómez et al. (2024, Sect. 2.3.1) rank models by the Euclidean (L2) norm of thei
 The report is opt-in because it costs more time and, with random weights, depends on `seed`.
 
 - **Weights** (`stability["weights"]`). With 3 or more metrics, `n_draws` weight sets are drawn uniformly from all weight sets that sum to 1 (a flat Dirichlet distribution). The draw ignores the weights you passed. The report gives each candidate's probability of rank 1, median rank, and 5th to 95th percentile rank range. With exactly 2 metrics, the weight on the first metric is swept from 0 to 1 instead, and the report gives the weight intervals where each candidate is first. For example, "'B' wins when KGEdp gets 20-100% of the weight". With 1 metric there is nothing to vary.
-- **Method agreement** (`stability["method_agreement"]`). The Spearman rank correlation (the correlation of the candidate orders) between mean rank, TOPSIS and distance to perfect, plus the first candidate under each. With `method="syi"`, SyI is added to these comparisons. The three methods use the same distances, so their agreement is weaker evidence than agreement of unrelated methods.
+- **Method agreement** (`stability["method_agreement"]`). The Spearman rank correlation (the correlation of the candidate orders) between mean rank, TOPSIS, distance to perfect and SyI, plus the first candidate under each. The four methods use the same distances, so their agreement is weaker evidence than agreement of unrelated methods.
 - **Leave one metric out** (3 or more metrics). The order obtained when each metric is removed in turn. A winner that changes when one metric goes depends on that metric.
 - **Leave one candidate out** (3 or more candidates). Whether the order of the remaining candidates changes after one candidate is removed. A change is a rank reversal (Wang and Triantaphyllou 2008, doi 10.1016/j.omega.2005.12.003, study it for ELECTRE methods). Mean rank can show it too, because ranks depend on the pool.
 
@@ -76,7 +76,7 @@ The report is opt-in because it costs more time and, with random weights, depend
 
 - `clearly better or worse` lists each dominated candidate and the candidates that dominate it. If one candidate dominates every other candidate, the line says so. If no candidate is dominated, it says "no candidate is dominated by another".
 - `if metric importance varies` gives how often each candidate is first when the weights are drawn at random. Shares are whole percentages, with "<1%" and ">99%" at the extremes (rounding half up) and "never" for zero. Ties count for each tied candidate, so the shares can add to more than 100%, and the line says so. With 2 metrics it gives the share of the weight on the first metric for which each candidate wins. With 1 metric it says there is nothing to vary.
-- `other ranking methods` names the first candidate under mean rank, TOPSIS and distance to perfect (and SyI when `method="syi"`).
+- `other ranking methods` names the first candidate under mean rank, TOPSIS, distance to perfect and SyI.
 - `if one metric is left out` says whether the first place changes when each metric is removed on its own. It needs 3 or more metrics. The line names the metrics that cannot be checked.
 - `if one candidate is left out` says whether the order of the other candidates changes when each candidate is removed on its own. It needs 3 or more candidates.
 - `verdict` sums up the checks in one line.
@@ -89,18 +89,18 @@ Lines for checks that were not computed are left out. Lists of more than 5 names
 
 ## Rank grid and figure
 
-`result.rank_grid()` returns a read-only `RankGrid`. Rows are candidates, best first (the order of the result). Columns are the metrics, then "mean rank", "TOPSIS" and "distance to perfect" (and "SyI" when `method="syi"`). `grid.ranks` is a 2-D integer array. The layout follows Figure 8 of Gómez et al. (2024, Int. J. Climatol. 44:4907, doi 10.1002/joc.8619), which shows per-metric ranks next to the overall rank from each combining method.
+`result.rank_grid()` returns a read-only `RankGrid`. Rows are candidates, best first (the order of the result). Columns are the metrics, then "mean rank", "TOPSIS", "distance to perfect" and "SyI". `grid.ranks` is a 2-D integer array. The layout follows Figure 8 of Gómez et al. (2024, Int. J. Climatol. 44:4907, doi 10.1002/joc.8619), which shows per-metric ranks next to the overall rank from each combining method.
 
 - 1 is best in every column. Tied candidates share the lower rank (1, 1, 3), with the same relative tolerance as the main ranking.
 - A metric column ranks the candidates by their distance from the perfect value on that metric alone. The metric weights do not enter it, so a metric with weight 0 still has a column. A metric dropped for being constant has no column, and `result.notes` says so.
-- A method column is the full overall rank of that method, computed with the weights, normalization and `p` of the result. The column of the method you chose equals `result.ranks`. The ranks of all three methods are in `result.method_ranks` on every result, with or without `stability=True`.
+- A method column is the full overall rank of that method, computed with the weights, normalization and `p` of the result. The column of the method you chose equals `result.ranks`. The ranks of all four methods are in `result.method_ranks` on every result, with or without `stability=True`.
 - Save the grid with `grid.to_csv("ranks.csv")`, or with `np.savetxt("ranks.csv", grid.ranks, fmt="%d", delimiter=",")` for the numbers alone. `grid.as_rows()` gives a header row and one list per candidate.
 
 `plot_ranks(result, ax=None, cmap="Blues_r", annotate=True)` draws the grid as a heatmap and returns the matplotlib Axes. `result` can be a `RankResult` or a `RankGrid`. Rank 1 is darkest, each cell shows its rank number when `annotate=True`, a gap separates the metric columns from the method columns, and the colourbar is labelled "rank (1 = best)". The function never calls `plt.show()`. matplotlib is optional (`pip install "error-metrics[plot]"`). Without it the call raises `ImportError`, and `import error_metrics` never loads matplotlib.
 
 ![Rank grid for the README example](figures/rank_grid_example.png)
 
-The figure shows the README example (data from `default_rng(42)`, metrics `KGEdp`, `KendallTau` and `RMSE`).
+The figure shows the README example (data from `default_rng(42)`, ranked on `list(CORE_SET)`).
 
 ## Not supported
 

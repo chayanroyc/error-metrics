@@ -373,11 +373,11 @@ print(metrics.get_metrics(["RNP"]))
 
 `rank` scores several sets of predictions for the same observations and combines the scores into one order. Each set is a candidate. One metric can favor one candidate and another metric a different one, so `rank` uses all the metrics you choose. Pass `list(CORE_SET)` as a start. A metric that returns a tuple takes the position of one value in square brackets, counting from 0. For example, `"KGE[2]"` is the ratio of standard deviations. A bare `"KGEdp"` ranks by its first component, the overall score.
 
-The example fits three regressions on the first 60 points and predicts the last 60 points. The first candidate uses predictor `x1`. The second uses `x1` and `x2`. The third uses all 12 predictors, and 9 of these have no relation to `y`.
+The example fits three regressions on the first 60 points and predicts the last 60 points. The first candidate uses predictor `x1`. The second uses `x1` and `x2`. The third uses all 12 predictors, and 9 of these have no relation to `y`. It ranks on `list(CORE_SET)`.
 
 ```python
 import numpy as np
-from error_metrics import rank
+from error_metrics import CORE_SET, rank
 
 rng = np.random.default_rng(42)
 n, n_train = 120, 60
@@ -391,7 +391,7 @@ def predict(columns):  # least-squares fit on the training rows, predictions on 
     return A[test] @ coef
 
 candidates = {"x1 only": predict([0]), "x1 and x2": predict([0, 1]), "all 12": predict(list(range(12)))}
-result = rank(y[test], candidates, ["KGEdp", "KendallTau", "RMSE"], stability=True, seed=0)
+result = rank(y[test], candidates, list(CORE_SET), stability=True, seed=0)
 print(result)
 print(result.rank_grid())
 ```
@@ -399,30 +399,30 @@ print(result.rank_grid())
 ```text
 RankResult(method='mean_rank', score: lower is better)
   rank  candidate  score
-     1  x1 and x2  1.33333
-     2  all 12     1.66667
+     1  x1 and x2  1.5
+     1  all 12     1.5
      3  x1 only    3
-  metrics: KGEdp, KendallTau, RMSE
+  metrics: MB, MAE, MRAE, SMAdecomposition[0], SBF, KendallTau, KSI, BM
   clearly better or worse:      'x1 only' is dominated by 'x1 and x2' and 'all 12' (no better on any metric, worse on at least one)
-  if metric importance varies:  'x1 and x2' wins 76% of the time, 'all 12' 24%, 'x1 only' never  (1000 random weightings)
-  other ranking methods:        mean rank, TOPSIS and distance to perfect all pick 'x1 and x2'
-  if one metric is left out:    leaving out KendallTau or RMSE (each on its own) makes 'x1 and x2' and 'all 12' tie
+  if metric importance varies:  'all 12' wins 51% of the time, 'x1 and x2' 49%, 'x1 only' never  (1000 random weightings)
+  other ranking methods:        mean rank picks 'x1 and x2' and 'all 12'; TOPSIS, distance to perfect and SyI pick 'all 12'
+  if one metric is left out:    leaving out MB, SMAdecomposition[0], SBF or KSI (each on its own) makes 'x1 and x2' win; leaving out MAE, MRAE, KendallTau or BM (each on its own) makes 'all 12' win
   if one candidate is left out: the order of the others does not change
   verdict:                      no clear winner between 'x1 and x2' and 'all 12'
   1 note(s): see .notes
-candidate  KGEdp  KendallTau  RMSE  mean rank  TOPSIS  distance to perfect
-x1 and x2      2           1     1          1       1                    1
-all 12         1           2     2          2       2                    2
-x1 only        3           3     3          3       3                    3
+candidate  MB  MAE  MRAE  SMAdecomposition[0]  SBF  KendallTau  KSI  BM  mean rank  TOPSIS  distance to perfect  SyI
+x1 and x2   2    1     1                    2    2           1    2   1          1       2                    2    2
+all 12      1    2     2                    1    1           2    1   2          1       1                    1    1
+x1 only     3    3     3                    3    3           3    3   3          3       3                    3    3
 ```
 
 To read the printout:
 
-- The table gives the order and the score of each candidate. With the default `method="mean_rank"`, the score is the average rank. `'x1 and x2'` is second on `KGEdp` and first on the other two metrics, so its score is (2 + 1 + 1) / 3 = 1.33.
-- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. A dominated candidate cannot be first with any positive weights.
-- The lines `if metric importance varies`, `other ranking methods`, `if one metric is left out`, and `if one candidate is left out` appear only with `stability=True`. They test how firm the order is. Here `'x1 and x2'` is first in 76 percent of 1000 random weightings, and the two best candidates tie when either `KendallTau` or `RMSE` is left out.
+- The table gives the order and the score of each candidate. With the default `method="mean_rank"`, the score is the average rank over the 8 metrics. `'x1 and x2'` and `'all 12'` both score 1.5, so both are rank 1 and `'x1 only'` is rank 3. `'x1 and x2'` is first on `MAE`, `MRAE`, `KendallTau` and `BM` and second on the other four, so its score is (4 x 1 + 4 x 2) / 8 = 1.5.
+- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. A dominated candidate cannot be first with any positive weights. Here `'x1 only'` is third on all 8 metrics.
+- The lines `if metric importance varies`, `other ranking methods`, `if one metric is left out`, and `if one candidate is left out` appear only with `stability=True`. They test how firm the order is. Here `'all 12'` is first in 51 percent of 1000 random weightings and `'x1 and x2'` in 49 percent. Mean rank ties the two. TOPSIS, distance to perfect and SyI all pick `'all 12'`. Leaving out `MB`, `SMAdecomposition[0]`, `SBF` or `KSI` makes `'x1 and x2'` win, and leaving out `MAE`, `MRAE`, `KendallTau` or `BM` makes `'all 12'` win.
 - `verdict` sums up the checks. Here neither of the two best candidates is a clear winner.
-- The last table is `result.rank_grid()`. It has one row per candidate and one column per metric and per method. A cell holds a rank, and 1 is best.
+- The last table is `result.rank_grid()`. It has one row per candidate and one column per metric and per method (mean rank, TOPSIS, distance to perfect and SyI). A cell holds a rank, and 1 is best.
 
 `plot_ranks(result)` draws the grid as a figure and needs `pip install "error-metrics[plot]"`. The figure for this example is below. Darker cells have better ranks.
 
@@ -437,27 +437,7 @@ The `method` argument selects how the metric distances become one order. Every m
 | `"distance_to_perfect"` | Weighted L-p distance from the perfect point, with `p` set by the `p` argument (default 2). Lower is better. | n/a |
 | `"syi"` | Synthesis index (SyI). Each metric's distances are scaled across the candidates from 0 (best) to 1 (worst), then averaged with the weights. Lower is better. The ranking index of Cheng et al. (2014), RI, is 1 - SyI for the same measures. | Chou et al. (2014), Eq. 18 |
 
-Every result also carries the order under mean rank, TOPSIS and distance to perfect in `result.method_ranks` and in `result.rank_grid()`, and under SyI when `method="syi"`. The methods can disagree. This example ranks three candidates on `CORE_SET` for observations `[1, 2, 3, 4, 5]`. Candidate `A` is `[1.2, 1.8, 3.2, 3.9, 5.1]`, `B` is `[0.5, 1.5, 3.5, 4.5, 6.0]` and `C` is `[2.0, 2.5, 3.0, 3.5, 4.0]`.
-
-```python
-import warnings
-from error_metrics import CORE_SET, rank
-
-observations = [1.0, 2.0, 3.0, 4.0, 5.0]
-candidates = {"A": [1.2, 1.8, 3.2, 3.9, 5.1], "B": [0.5, 1.5, 3.5, 4.5, 6.0], "C": [2.0, 2.5, 3.0, 3.5, 4.0]}
-with warnings.catch_warnings():
-    warnings.simplefilter("ignore")  # MRAE skips the point where the observation equals its mean
-    print(rank(observations, candidates, list(CORE_SET)).rank_grid())
-```
-
-```text
-candidate  MB  MAE  MRAE  SMAdecomposition[0]  SBF  KSI  BM  mean rank  TOPSIS  distance to perfect
-A           2    1     1                    1    1    1   1          1       1                    1
-B           3    2     2                    2    2    2   2          2       3                    2
-C           1    2     3                    3    3    3   3          3       2                    3
-```
-
-`KendallTau` is absent because it is 1 for all three candidates, so `rank` drops it and says so in `result.notes`. Mean rank, distance to perfect and SyI put the candidates in the order A, B, C. TOPSIS puts `C` ahead of `B`. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`, and accepts the output of `get_metrics` with component names such as `"KGE[2]"`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
+Every result carries the order under all four methods in `result.method_ranks` and in `result.rank_grid()`, whichever `method` you chose. The methods can disagree, as in the example above: mean rank ties the two best candidates, and the other three methods put `'all 12'` first. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`, and accepts the output of `get_metrics` with component names such as `"KGE[2]"`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
 
 ## Where does the error come from?
 

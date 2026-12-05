@@ -73,10 +73,14 @@ def test_method_ranks_grid_and_stability_include_syi():
     assert "syi vs mean_rank" not in agreement["spearman"] and "mean_rank vs syi" in agreement["spearman"]
 
 
-def test_other_methods_do_not_gain_a_syi_column():
-    res = rank_table(TABLE, method="mean_rank")
-    assert set(res.method_ranks) == {"mean_rank", "topsis", "distance_to_perfect"}
-    assert res.rank_grid().columns[-3:] == ("mean rank", "TOPSIS", "distance to perfect")
+@pytest.mark.parametrize("method", ["mean_rank", "topsis", "distance_to_perfect"])
+def test_every_method_carries_the_syi_column(method):
+    res = rank_table(TABLE, method=method, stability=True, seed=0)
+    assert set(res.method_ranks) == {"mean_rank", "topsis", "distance_to_perfect", "syi"}
+    assert res.method_ranks["syi"] == dict(rank_table(TABLE, method="syi").ranks)
+    assert res.rank_grid().columns[-4:] == ("mean rank", "TOPSIS", "distance to perfect", "SyI")
+    assert set(res.stability["method_agreement"]["first_by_method"]) == set(res.method_ranks)
+    assert "SyI" in repr(res)
 
 
 def test_normalization_and_p_are_ignored():

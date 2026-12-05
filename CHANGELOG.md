@@ -180,6 +180,7 @@ Each metric now computes its published formula. Example values are old -> new.
   - The two backends still differ in last-digit rounding, about 1e-16.
   - The edge-case rule removes the other known differences: the extra `RuntimeWarning`s that NumPy emits (for example "Mean of empty slice") and the amplified case of an observed mean that is zero up to rounding.
 - `DE` looks up `np.trapezoid` at call time and falls back to `np.trapz`.
+- NumPy masked arrays are no longer silently unmasked. `ErrorMetrics`, `rank` (observations, candidates and masked per-point arguments such as the `INE` weights) and `error_sources` treat a masked entry as missing, exactly like NaN: the pair is dropped, and an order-dependent metric sees a gap and not a closed series. Integer masked arrays work. Masked `blocks` labels raise like NaN labels. A mask of False changes nothing. Before, the data under the mask was used (`ErrorMetrics(np.ma.array([1, 999, 3], mask=[0, 1, 0]), [1, 2, 3])` gave a `MAE` of 332.33, now 0).
 
 ### Documentation
 

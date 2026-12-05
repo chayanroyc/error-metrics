@@ -43,7 +43,7 @@ import numpy as np
 from scipy.stats import rankdata
 
 from ._checks import is_real_number, to_float as _to_float
-from ._pairs import cut_by_mask, finite_mask
+from ._pairs import as_float, cut_by_mask, finite_mask
 from ._text import _freeze, _pct
 from ._helpers import split_component
 from .core import (
@@ -1356,6 +1356,8 @@ def _check_blocks_type(blocks, n_obs):
         arr = None if isinstance(blocks, (str, bytes, dict)) else np.asarray(blocks)
     except (TypeError, ValueError):
         arr = None
+    if isinstance(blocks, np.ma.MaskedArray) and np.ma.getmaskarray(blocks).any():
+        raise ValueError("blocks labels must not contain NaN, NaT or None.")
     if arr is None or arr.ndim == 0 or arr.dtype == bool or arr.size != n_obs:
         got = f" (got {arr.size} labels for {n_obs} observations)" if arr is not None and arr.ndim else ""
         raise ValueError("blocks must be None, an integer block length, or one group label per "
@@ -1995,10 +1997,10 @@ def rank(observations, candidates, metrics, method="promethee", normalization="v
     specs = [_resolve_metric(m, ideals, metric_params or {}) for m in metrics]
     bases = list(dict.fromkeys(s.base for s in specs))
 
-    obs = np.asarray(observations, dtype=float).ravel()
+    obs = as_float(observations).ravel()
     preds = {}
     for name, series in candidates.items():
-        arr = np.asarray(series, dtype=float).ravel()
+        arr = as_float(series).ravel()
         if arr.shape != obs.shape:
             raise ValueError(f"Candidate {name!r} has {arr.size} values but there are {obs.size} observations.")
         preds[name] = arr

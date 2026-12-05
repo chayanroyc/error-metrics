@@ -33,7 +33,7 @@ from ._metrics.decompositions import _DecompositionMetrics
 from ._metrics.spatial import _SpatialMetrics
 from ._metrics.events import _EventMetrics
 from ._checks import is_real_number as _is_real_number, to_float as _to_float  # noqa: F401 (kept importable here)
-from ._pairs import cut_by_mask as _cut_by_mask, finite_mask as _finite_mask  # noqa: F401 (_cut_by_mask kept importable here)
+from ._pairs import as_float as _as_float, cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, unmask as _unmask  # noqa: F401 (_cut_by_mask kept importable here)
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 
 _TAXONOMY_AXES = TAXONOMY_AXES
@@ -111,8 +111,8 @@ class ErrorMetrics(
     def _as_float_array(values) -> np.ndarray:
         if values is None:
             raise ValueError("inputs contain no numeric values")
-        array = np.asarray(values, dtype=float)
-        if array.size and np.isnan(array).all():
+        array = _as_float(values)
+        if array.size and np.isnan(array).all() and not isinstance(values, np.ma.MaskedArray):
             raw = np.asarray(values, dtype=object).ravel()
             if all(item is None for item in raw):
                 raise ValueError("inputs contain no numeric values")

@@ -35,6 +35,7 @@ from typing import Any, Mapping, Optional, Tuple
 import numpy as np
 
 from ._checks import is_real_number, to_float as _to_float
+from ._pairs import as_float
 from .core import MetricWarning
 from ._text import _freeze, _pct
 
@@ -589,8 +590,8 @@ def error_sources(observations, predictions, max_lag: Optional[int] = None, time
         Willmott (1981). On the validation of models. Physical Geography 2(2):184-194. https://doi.org/10.1080/02723646.1981.10642213
     """
     try:
-        obs = np.asarray(observations, dtype=float)
-        pred = np.asarray(predictions, dtype=float)
+        obs = as_float(observations)
+        pred = as_float(predictions)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"observations and predictions must be numeric arrays: {exc}") from None
     if obs.ndim != 1 or pred.ndim != 1:

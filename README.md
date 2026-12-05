@@ -735,6 +735,8 @@ The table lists every metric in the registry, in registry order. "Method" is the
 the same shape. `ErrorMetrics` then flattens them to 1-D arrays and removes
 each pair where either value is NaN or infinite. If no pair remains,
 `ErrorMetrics` raises an error.
+A masked entry of a NumPy masked array counts as missing, like NaN, in
+`ErrorMetrics`, `rank` and `error_sources`.
 
 - Each metric has its own requirements. For example, `MBF` needs positive
   means, and `MFB` and `MFE` need values of zero or more.

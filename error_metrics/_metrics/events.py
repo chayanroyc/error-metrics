@@ -6,7 +6,7 @@ from typing import Tuple
 
 from .._checks import is_real_number as _is_real_number, to_float as _to_float
 from .._helpers import _ArgumentError, _Undefined, _mean, _reject_complex
-from .._pairs import cut_by_mask as _cut_by_mask
+from .._pairs import as_float as _as_float, cut_by_mask as _cut_by_mask, unmask as _unmask
 from .._registry import MetricRegistry
 
 
@@ -31,7 +31,7 @@ class _EventMetrics:
         """Climatology as a float array aligned with the kept points (after non-finite pairs were dropped)."""
         _reject_complex(climatology, "climatology")
         try:
-            clim = np.asarray(climatology, dtype=float)
+            clim = _as_float(climatology)
         except (TypeError, ValueError):
             raise _ArgumentError("climatology must be None, a number or an array of numbers.") from None
         clim = self._array_at_kept(clim, "climatology")
@@ -43,7 +43,7 @@ class _EventMetrics:
         """INE weights aligned with the kept points, divided by their maximum and normalised to sum 1."""
         message = "weights must be an array of finite, non-negative real numbers"
         try:
-            raw = np.asarray(weights)
+            raw = np.asarray(_unmask(weights))
         except (TypeError, ValueError):
             raise _ArgumentError(message + ".") from None
         if raw.ndim == 0:

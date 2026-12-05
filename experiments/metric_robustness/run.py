@@ -20,16 +20,20 @@ import generate as G
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RESULTS = os.path.join(HERE, "results")
-# No ideal value (MEAN, MEDIAN, STD, IQR, Gini are not in _BEST_VALUES anyway) or needs arguments.
-# INE runs with default arguments and has ideal values, so it is included.
-EXCLUDED = {"MEAN", "MEDIAN", "STD", "IQR", "Gini", "EventScores", "PinballLoss"}
+# Default output arities for descriptive statistics absent from the ideal-value table.
+NO_IDEAL = {
+    "MEAN": ("MEAN[0]", "MEAN[1]"), "MEDIAN": ("MEDIAN[0]", "MEDIAN[1]"),
+    "STD": ("STD",), "IQR": ("IQR",), "Gini": ("Gini",),
+}
 
 
 def metric_columns():
-    """Ordered (parent, column, ideal) for every output with a stated ideal (as metric_selection/run.py)."""
+    """All registered ideal-valued outputs, including those requiring arguments."""
     cols = []
     for ab in MetricRegistry.get_all_metrics():
-        if ab in EXCLUDED or ab not in _core._BEST_VALUES:
+        if ab in NO_IDEAL:
+            if ab in _core._BEST_VALUES:
+                raise ValueError(f"Review the newly declared ideal for {ab}")
             continue
         best = _core._BEST_VALUES[ab]
         if isinstance(best, tuple):
@@ -40,6 +44,16 @@ def metric_columns():
 
 
 COLS = metric_columns()
+REG = MetricRegistry.get_all_metrics()
+
+
+def metric_value(parent, em, obs):
+    metric = REG[parent].function
+    if parent == "EventScores":
+        return metric(em, threshold=np.median(obs))
+    if parent == "PinballLoss":
+        return metric(em, alpha=0.5)
+    return metric(em)
 
 
 def needs_order(parent):
@@ -48,7 +62,6 @@ def needs_order(parent):
 
 def compute(pred, obs, arr):
     """Dict column -> value for one pair; NaN where a metric fails, is undefined or not applicable."""
-    reg = MetricRegistry.get_all_metrics()
     out = {c: np.nan for _, c, _ in COLS}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -60,7 +73,7 @@ def compute(pred, obs, arr):
             if needs_order(parent) and arr != "series":
                 continue
             try:
-                v = reg[parent].function(em)
+                v = metric_value(parent, em, obs)
             except Exception:
                 continue
             if isinstance(v, tuple):
@@ -78,7 +91,7 @@ def cell_job(args):
     rows = [{"arr": cell[0], "size": cell[1], "marginal": cell[2], "seed": seed,
              "damage": dmg, "level": float(lv),
              "geff": G.shape_geff(obs, lv) if dmg == "shape" else np.nan,
-             "outside": G.outside_share(cell, seed, pred),
+             "outside": G.outside_share(cell, seed, pred / lv if dmg == "units" else pred),
              **compute(pred, obs, cell[0])}
             for dmg, lv, obs, pred in G.make_pairs(cell, seed)]
     return rows, {"cell": G.cell_name(cell), "seed": seed, "seconds": time.perf_counter() - t}

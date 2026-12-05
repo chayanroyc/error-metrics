@@ -29,9 +29,23 @@ EQ_RTOL = 1e-9          # outputs equal within this relative tolerance on every 
 SD_RATIO_TOL = 1e-9     # |component - std(pred)/std(obs)| below this on 5 random pairs
 STEPS = ("fewest failed cells", "highest worst-case R2 share")
 # Outputs whose pass follows from their formula (names; a class containing one is listed whole).
-# Spread: the verified SD-ratio components are added at run time.
-BY_CONSTRUCTION = {"bias": ["MB"], "spread": [], "distribution": [], "pattern": ["SpearmanR", "KendallTau"],
-                   "error size": ["MAE", "RMSE"], "overall": []}
+# Bias: MB and its observation-SD normalization measure the signed mean change.
+# Spread: verified SD ratios (added below), squared SD difference and symmetric SD distance.
+# Distribution: no formula guarantees both target reactions across the generated samples.
+# Pattern: rank correlations ignore increasing transforms. Noise and lag reactions remain empirical.
+# Error size: MAE, max error and quadratic norms grow with these nonzero residuals.
+# Relative error size: observation-normalized norms scale with residual magnitude at fixed
+# observations and cancel a common units factor when their denominators are defined.
+# Gain: forward and reverse regression slopes recover the multiplier or its reciprocal on
+# proportional pairs. Centred slopes also ignore offsets, through-origin slopes need not.
+# Overall: no construction guarantees reaction to every target.
+BY_CONSTRUCTION = {
+    "bias": ["MB", "KGEdp[3]"], "spread": ["KSdecomposition[2]", "MSPAEF[4]"],
+    "distribution": [], "pattern": ["SpearmanR", "KendallTau", "RNP[1]", "Esp[1]"],
+    "error size": ["MAE", "PinballLoss", "ME", "RMSE", "RSE", "MSE", "SSE"],
+    "relative error size": ["RAE", "RelSE", "RRSE", "MASE", "iqRMSE", "MSPAEF[2]", "NMAEp", "RMSD", "MAD"],
+    "gain": ["SBF", "LME[4]", "LCEf[4]", "LCEf[5]", "INE[3]"], "overall": [],
+}
 # ---------------------------------------------------------------------------
 
 import argparse
@@ -43,7 +57,7 @@ import numpy as np
 import pandas as pd
 
 import generate as G
-from run import COLS, RESULTS, needs_order
+from run import COLS, NO_IDEAL, RESULTS, metric_value, needs_order
 from error_metrics import ErrorMetrics, MetricRegistry
 from error_metrics._taxonomy import TAXONOMY
 
@@ -59,15 +73,11 @@ QUESTIONS = {
     "distribution": (["shape", "amplitude"], ["noise"]),
     "pattern": (["noise", "shift"], ["offset", "amplitude", "shape"]),
     "error size": (["scaling", "offset", "local", "mixed", "unbalanced"], []),
+    "relative error size": (["proportional", "local", "mixed"], ["units"]),
+    "gain": (["proportional"], ["offset", "units"]),
     "overall": (["offset", "amplitude", "shape", "noise", "shift", "local", "mixed", "unbalanced"], []),
 }
 SIGNED = ("offset", "local", "unbalanced")  # levels carry the sign of the expected bias
-
-
-def _parents(aspect=None, units=None):
-    out = [p for p, t in TAXONOMY.items() if p in PARENT.values()
-           and (aspect is None or t["aspect"] == aspect) and (units is None or t["properties"]["units"] == units)]
-    return out
 
 
 def is_overall_score(col):
@@ -88,9 +98,11 @@ def tuple_components_check(n_pairs=5, seed=0):
     """
     rng = np.random.default_rng(seed)
     pairs = []
-    for _ in range(n_pairs):
+    for i in range(n_pairs):
         o = rng.lognormal(0.0, 0.5, 200)
-        pairs.append((np.abs(0.8 * o + rng.normal(0.3, 0.3, 200)) + 0.05, o))
+        pred = np.abs(0.8 * o + rng.normal(0.3, 0.3, 200)) + 0.05
+        # Negative association distinguishes a signed SMA slope from an SD ratio.
+        pairs.append((pred if i else np.sort(pred)[::-1], o if i else np.sort(o)))
     cols = [c for _, c, _ in COLS if "[" in c]
     sd_ratio, other = [], {}
     vals = {c: [] for c in cols}
@@ -100,7 +112,7 @@ def tuple_components_check(n_pairs=5, seed=0):
             em = ErrorMetrics(p, o)
             for parent in dict.fromkeys(PARENT[c] for c in cols):
                 try:
-                    v = REG[parent].function(em)
+                    v = metric_value(parent, em, o)
                 except Exception:
                     v = ()
                 for i, x in enumerate(v if isinstance(v, tuple) else ()):
@@ -122,20 +134,83 @@ def tuple_components_check(n_pairs=5, seed=0):
     return sd_ratio, other
 
 
+# Component meanings follow the Returns and Formula sections of the registered metrics.
+BIAS_MAGNITUDE = (
+    "MSDdecomposition[1]", "BVdecomposition[1]", "BDSdecomposition[1]", "KSdecomposition[1]",
+    "NSEdecomposition[3]", "MSPAEF[3]", "MAEdecomposition[1]",
+)
+COMPONENTS = {
+    "bias": "KGE[3] KGE2012[3] KGEdp[3] DE[3] LME[3] LCEf[3] RNP[3] SMAdecomposition[1] EventScores[0]",
+    "spread": "SMAdecomposition[0] KGE2012[2] SPAEF[2] Esp[2] MSPAEF[4] KSdecomposition[2] BVdecomposition[2] INE[0]",
+    "distribution": "DE[2] RNP[2] SPAEF[3] WASPAEF[3] BDSdecomposition[2]",
+    "pattern": ("KGE[1] KGE2012[1] KGEdp[1] DE[1] LME[1] LCEf[1] RNP[1] MSPAEF[1] "
+                "SPAEF[1] Esp[1] Esp[3] WASPAEF[1] INE[4] GTcriteria[0] GTcriteria[3] GTcriteria[4] "
+                "NSEdecomposition[1] MSDdecomposition[3] KSdecomposition[3] SMAdecomposition[4] "
+                "BDSdecomposition[3] PeakTiming[0] MAEdecomposition[3] MSEsystematic[2] INE[2]"),
+    "error size": ("MSDdecomposition[0] SMAdecomposition[2] BVdecomposition[0] BDSdecomposition[0] "
+                   "QuantileDecomposition[0] MAEdecomposition[0] MSEsystematic[0] KSdecomposition[0] SMAdecomposition[3] MSEsystematic[1] "
+                   "QuantileDecomposition[1] QuantileDecomposition[2] QuantileDecomposition[3] QuantileDecomposition[4]"),
+    "relative error size": "MSPAEF[2]",
+    "gain": "GTcriteria[1] GTcriteria[2] LME[4] LCEf[4] LCEf[5] INE[3] MSDdecomposition[2] MAEdecomposition[2] NSEdecomposition[2] INE[1]",
+    "overall": ("NSEdecomposition[0] EventScores[1] EventScores[2] EventScores[3] EventScores[4] "
+                "EventScores[5] EventScores[6] EventScores[7] EventScores[8]"),
+}
+
+# Components without a matching target. Each reason names the missing measurement.
+OMITTED_COMPONENTS = {
+    "No damage grades the fraction of total error attributable to a source.": (
+        "SMAdecomposition[5] SMAdecomposition[6] KSdecomposition[4] KSdecomposition[5] KSdecomposition[6]"),
+}
+
+
 def candidates(sd_ratio):
-    """question -> list of output columns (group membership by taxonomy aspect; see the spec)."""
-    by = lambda parents: [c for p, c, _ in COLS if p in parents]
-    eff = [a for a, m in REG.items() if m.function.__module__.endswith("efficiency")]
-    acc_data = [p for p in _parents("accuracy") if TAXONOMY[p]["properties"]["units"] == "data"]
-    spread = by(_parents("spread"))
-    return {
-        "bias": by(_parents("bias")),
-        "spread": spread + [c for c in sd_ratio if c not in spread],
-        "distribution": by(_parents("distribution_shape")),
-        "pattern": by(_parents("association")),
-        "error size": by(acc_data),
-        "overall": [c for c in by(set(_parents("composite")) | set(eff)) if is_overall_score(c)],
-    }
+    """Collect scalar metrics by property and assign tuple components individually."""
+    groups = {q: COMPONENTS[q].split() for q in QUESTIONS}
+    groups["bias"].extend(BIAS_MAGNITUDE)
+    groups["spread"].extend(sd_ratio)
+    agreement = {"RD", "WIA", "WIAr", "BM", "FoM"}
+    for parent, col, _ in COLS:
+        aspect = TAXONOMY[parent]["aspect"]
+        if (aspect == "composite" or REG[parent].function.__module__.endswith("efficiency")
+                or parent in agreement) and is_overall_score(col):
+            groups["overall"].append(col)
+        if parent != col:
+            continue
+        if parent == "PCD":
+            groups["pattern"].append(col)
+        elif aspect == "accuracy" and (parent in {"RelSE", "RRSE"} or col not in groups["overall"]):
+            units = TAXONOMY[parent]["properties"]["units"]
+            question = {"data": "error size", "squared_data": "error size",
+                        "percent": "relative error size", "none": "relative error size"}[units]
+            groups[question].append(col)
+        elif aspect in {"bias", "spread", "distribution_shape", "association"}:
+            question = {"distribution_shape": "distribution", "association": "pattern"}.get(aspect, aspect)
+            groups[question].append(col)
+    groups["gain"].append("SBF")
+    return {q: list(dict.fromkeys(cols)) for q, cols in groups.items()}
+
+
+def coverage(groups):
+    """Account for each output before grouping numerically equivalent candidates."""
+    records = {col: {"ideal": ideal, "questions": []} for _, col, ideal in COLS}
+    for reason, cols in OMITTED_COMPONENTS.items():
+        for col in cols.split():
+            records[col]["excluded"] = reason
+    for cols in NO_IDEAL.values():
+        for col in cols:
+            records[col] = {"ideal": None, "questions": [], "excluded": "no fixed ideal"}
+    records["PeakTiming[1]"] = {"ideal": None, "questions": [], "excluded": "peak count has no fixed ideal"}
+    for question, cols in groups.items():
+        for col in cols:
+            records[col]["questions"].append(question)
+            if question == "bias":
+                records[col]["bias_mode"] = "magnitude" if col in BIAS_MAGNITUDE else "signed"
+            if needs_order(PARENT[col]):
+                records[col]["arrangements"] = ["series"]
+    for col, rec in records.items():
+        if bool(rec["questions"]) == ("excluded" in rec):
+            raise ValueError(f"{col} must have questions or an explicit exclusion")
+    return records
 
 
 def same_values(a, b):
@@ -171,10 +246,12 @@ def applicable(col, arr):
 def chains(damage, arr):
     """[(side, [keys])]: keys run from the neutral pair outward; key = (damage, level)."""
     und = ("undamaged", 0.0)
-    if damage in ("offset", "amplitude", "shape", "local", "unbalanced"):
+    if damage in ("proportional", "offset", "amplitude", "shape", "local", "unbalanced"):
         return [(s, [und] + [(damage, float(l)) for l in G.LEVELS[damage][s]]) for s in ("neg", "pos")]
     if damage in ("noise", "mixed"):
         return [("both", [und] + [(damage, float(s)) for s in G.LEVELS[damage]["both"]])]
+    if damage == "units":
+        return [("both", [("proportional", G.UNITS_BASE_GAIN)] + [("units", c) for c in G.LEVELS["units"]["both"]])]
     if damage == "shift":
         return [("both", [("shift_ref", 0.0)] + [("shift", float(k)) for k in G.LEVELS["shift"]["both"]])] \
             if arr in G.ORDERED else []
@@ -212,6 +289,7 @@ def evaluate_cell(M, arr, question, cols_idx):
     worst_r3 = {j: 0.0 for j in cols_idx}
     ix = np.array(cols_idx)
     ideal = IDEAL[ix]
+    signed_indices = [a for a, j in enumerate(cols_idx) if question == "bias" and NAMES[j] not in BIAS_MAGNITUDE]
     S = M[("undamaged", 0.0)].shape[0]
     # R1: per (damage, level), not pooled
     fin_min = np.ones(len(ix))
@@ -240,17 +318,17 @@ def evaluate_cell(M, arr, question, cols_idx):
                     fails[j].append(("R2 reacts", {"damage": dmg, "side": side, "point": point, "from": lo, "to": hi,
                                                    "share": round(float(frac[a]), 3),
                                                    "wilson_lower": round(float(wilson_lower(frac[a], S)), 3)}))
-        if question == "bias" and dmg in SIGNED:
+        if signed_indices and dmg in SIGNED:
             for k in keys[1:]:
                 with np.errstate(invalid="ignore"):
                     frac = np.mean(np.sign(M[k][:, ix] - ideal) == np.sign(k[1]), axis=0)
-                for a, j in enumerate(cols_idx):
+                for a in signed_indices:
+                    j = cols_idx[a]
                     worst[j] = min(worst[j], float(np.nan_to_num(frac[a], nan=0.0)))
                     if frac[a] < REACT_MIN:
                         fails[j].append(("R2 reacts (sign)", {"damage": dmg, "level": k[1], "share": round(float(frac[a]), 3),
                                                               "wilson_lower": round(float(wilson_lower(frac[a], S)), 3)}))
     # R3: at every level of every must-ignore damage, median over seeds of |ignore shift| / |target shift|
-    ref = M[("undamaged", 0.0)][:, ix]
     with warnings.catch_warnings(), np.errstate(all="ignore"):
         warnings.simplefilter("ignore")
         for tdmg, tside, tkeys in tch:
@@ -258,7 +336,7 @@ def evaluate_cell(M, arr, question, cols_idx):
             tg = np.median(den, axis=0)  # NaN in any seed gives NaN: no nan-dropping
             for idmg, iside, ikeys in ich:
                 for ik in ikeys[1:]:
-                    num = np.abs(M[ik][:, ix] - ref)
+                    num = np.abs(M[ik][:, ix] - M[ikeys[0]][:, ix])
                     ratio = num / den
                     ratio[(den == 0) & (num == 0)] = 0.0
                     med = np.median(ratio, axis=0)
@@ -296,8 +374,16 @@ def main():
     df = pd.read_csv(os.path.join(RESULTS, prefix + "raw.csv.gz"))
     sd_ratio, excluded_comp = tuple_components_check()
     cand = candidates(sd_ratio)
+    inventory = coverage(cand)
+    print(f"Excluded outputs: {sum('excluded' in r for r in inventory.values())}")
     # equivalence classes per question: one candidate named by all members
-    classes = {q: equivalence_classes(df, cols) for q, cols in cand.items()}
+    classes = {}
+    for q, cols in cand.items():
+        if q == "bias":
+            signed = [c for c in cols if c not in BIAS_MAGNITUDE]
+            classes[q] = equivalence_classes(df, signed) + equivalence_classes(df, BIAS_MAGNITUDE)
+        else:
+            classes[q] = equivalence_classes(df, cols)
     name = lambda cl: " = ".join(cl)
     cell_list = G.cells()
     res = {q: {name(cl): {"members": cl, "failures": [], "n_na": 0, "failed_cells": 0, "worst_r2_share": 1.0,
@@ -332,7 +418,7 @@ def main():
                "thresholds": {"DEFINED_MIN": DEFINED_MIN, "REACT_MIN": REACT_MIN, "IGNORE_MAX": IGNORE_MAX,
                               "note": "choices by the author, not literature values"},
                "seeds": sorted(int(s) for s in df.seed.unique()), "cells": [G.cell_name(c) for c in cell_list],
-               "sd_ratio_components": sd_ratio, "excluded_tuple_components": excluded_comp,
+               "sd_ratio_components": sd_ratio, "other_tuple_components_in_sd_check": excluded_comp, "coverage": inventory,
                "equivalence_classes": {q: [cl for cl in classes[q] if len(cl) > 1] for q in QUESTIONS},
                "passes_by_construction": pbc,
                "outside_support_share": {m: {d: round(float(v), 4) for d, v in g.groupby("damage").outside.mean().items()}

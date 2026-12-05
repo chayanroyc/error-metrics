@@ -39,8 +39,11 @@ LEVELS = {
     "local": {"neg": [-1.0, -2.0, -4.0, -8.0], "pos": [1.0, 2.0, 4.0, 8.0]},
     "unbalanced": {"neg": [-0.25, -0.5, -1.0, -2.0], "pos": [0.25, 0.5, 1.0, 2.0]},
     "mixed": {"both": [0.25, 0.5, 1.0, 2.0]},
+    "proportional": {"neg": [0.92, 0.78, 0.4], "pos": [1.12, 1.3, 1.6]},
+    "units": {"both": [0.1, 10.0]},
     "scaling": {"both": [1.5, 2.0, 3.0]},
 }
+UNITS_BASE_GAIN = LEVELS["proportional"]["pos"][1]
 SCALING_BASE_NOISE = 0.6
 K_MAX = 5                 # largest shift; every shift level and the reference use the overlap obs[K_MAX:]
 LOCAL_FRACTION = 0.1      # share of points hit by the local damage (at least 1 point)
@@ -366,4 +369,9 @@ def make_pairs(cell, seed):
     base = dict(((k, lv), p) for k, lv, _, p in out)[("noise", SCALING_BASE_NOISE)]
     for c in LEVELS["scaling"]["both"]:
         out.append(("scaling", c, obs, scale_errors(obs, base, c)))
+    for levels in LEVELS["proportional"].values():
+        for gain in levels:
+            out.append(("proportional", gain, obs, gain * obs))
+    for factor in LEVELS["units"]["both"]:
+        out.append(("units", factor, factor * obs, factor * (UNITS_BASE_GAIN * obs)))
     return out

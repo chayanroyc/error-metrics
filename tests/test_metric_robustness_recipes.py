@@ -301,3 +301,122 @@ def test_analyse_rules_on_synthetic_matrices():
     assert any(r == "R3 ignores" for r, _ in fails[1])
     assert any(r == "R3 ignores" for r, _ in fails[2])  # NaN fails, no nan-dropping
     assert any(r == "R1 defined" for r, _ in fails[2])
+
+
+@pytest.mark.parametrize("cell", ALL_CELLS)
+def test_proportional_and_unit_changes(cell):
+    records = by_key(cell)
+    obs, _ = records["undamaged", 0.0]
+    for levels in G.LEVELS["proportional"].values():
+        for gain in levels:
+            o, p = records["proportional", gain]
+            np.testing.assert_array_equal(o, obs)
+            np.testing.assert_array_equal(p, gain * obs)
+    o, p = records["proportional", G.UNITS_BASE_GAIN]
+    assert np.any(o != p)
+    for factor in G.LEVELS["units"]["both"]:
+        scaled_o, scaled_p = records["units", factor]
+        np.testing.assert_array_equal(scaled_o, factor * o)
+        np.testing.assert_array_equal(scaled_p, factor * p)
+
+
+def test_registry_output_coverage(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    from error_metrics.core import _BEST_VALUES
+
+    sd, _ = A.tuple_components_check()
+    assert "SMAdecomposition[0]" not in sd
+    groups = A.candidates(sd)
+    inventory = A.coverage(groups)
+    expected = {"MEAN[0]", "MEAN[1]", "MEDIAN[0]", "MEDIAN[1]", "STD", "IQR", "Gini", "PeakTiming[1]"}
+    for parent, ideal in _BEST_VALUES.items():
+        if parent in A.REG:
+            expected.update([f"{parent}[{i}]" for i in range(len(ideal))] if isinstance(ideal, tuple) else [parent])
+    assert set(inventory) == expected
+    assert {col.split("[")[0] for col in inventory} == set(A.REG)
+    assert groups.keys() == A.QUESTIONS.keys()
+    for col, rec in inventory.items():
+        assert rec["questions"] == [q for q, cols in groups.items() if col in cols]
+        assert bool(rec["questions"]) != bool(rec.get("excluded"))
+    assert all(inventory[c]["questions"] == ["relative error size"] for c in ["MAPE", "sMAPE", "MRAE", "MSPE", "RMSPE"])
+    assert inventory["PeakTiming[0]"]["arrangements"] == ["series"]
+    assert inventory["EventScores[0]"]["questions"] == ["bias"]
+    assert all(inventory[f"EventScores[{i}]"]["questions"] == ["overall"] for i in range(1, 9))
+    assert inventory["PinballLoss"]["questions"] == ["error size"]
+    assert sum("excluded" in r for r in inventory.values()) == 13
+    assert inventory["GTcriteria[0]"]["questions"] == ["pattern"]
+    assert inventory["GTcriteria[1]"]["questions"] == ["gain"]
+    groups["error size"].remove("MSE")
+    with pytest.raises(ValueError, match="MSE must have questions"):
+        A.coverage(groups)
+
+
+def test_unit_invariance_uses_damaged_reference(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+
+    # On proportional pairs one slope tracks gain, another also responds to changing units.
+    gains = ["GTcriteria[1]", "GTcriteria[2]"]
+    indices = [A.NAMES.index(c) for c in gains]
+    matrices = {}
+    for damage in ("proportional", "offset", "units"):
+        for _, keys in A.chains(damage, "series"):
+            for key, level in keys:
+                row = np.ones((1, len(A.NAMES)))
+                if key == "proportional":
+                    row[:, indices] = level
+                if key == "units":
+                    row[:, indices] = [G.UNITS_BASE_GAIN, G.UNITS_BASE_GAIN * level]
+                matrices[key, level] = row
+    fails, _, _, _ = A.evaluate_cell(matrices, "series", "gain", indices)
+    assert not fails[indices[0]]
+    assert {r for r, _ in fails[indices[1]]} == {"R3 ignores"}
+
+
+def test_proportional_levels_avoid_tolerance_boundaries():
+    for levels in G.LEVELS["proportional"].values():
+        for level in levels:
+            for ratio in (level, 1 / level):
+                assert not np.any(np.isclose(ratio, [0.9, 1.1, 0.8, 1.2, 0.5, 2.0]))
+
+
+def test_fixed_metric_arguments(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import run
+    from error_metrics import ErrorMetrics
+
+    for scale in (1, 10):
+        obs = scale * np.array([1., 2., 3., 4., 5., 6.])
+        pred = scale * np.array([2., 4., 5., 2., 6., 8.])
+        values = run.compute(pred, obs, "unordered")
+        scores = ErrorMetrics(pred, obs).event_scores(threshold=np.median(obs))
+        np.testing.assert_allclose([values[f"EventScores[{i}]"] for i in range(9)], scores)
+        assert values["PinballLoss"] == pytest.approx(np.abs(pred - obs).mean() / 2)
+
+
+def test_bias_magnitude_keeps_reaction_and_ignore_checks(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+
+    unsigned = ("MSDdecomposition[1] BVdecomposition[1] BDSdecomposition[1] KSdecomposition[1] "
+                "NSEdecomposition[3] MSPAEF[3] MAEdecomposition[1]").split()
+    assert set(unsigned) <= set(A.candidates([])["bias"])
+    indices = [A.NAMES.index(c) for c in ["MB", *unsigned]]
+    matrices = {}
+    targets, ignores = A.QUESTIONS["bias"]
+    for damage in targets + ignores:
+        for _, keys in A.chains(damage, "unordered"):
+            for key, level in keys:
+                row = A.IDEAL.copy()
+                if key in targets:
+                    row[indices] += abs(level)
+                matrices[key, level] = row[None, :]
+    fails, _, _, _ = A.evaluate_cell(matrices, "unordered", "bias", indices)
+    assert {rule for rule, _ in fails[indices[0]]} == {"R2 reacts (sign)"}
+    assert all(not fails[i] for i in indices[1:])
+    matrices["noise", 0.2][:, indices[1]] += 100
+    matrices["offset", -0.25][:, indices[2]] = A.IDEAL[indices[2]]
+    fails, _, _, _ = A.evaluate_cell(matrices, "unordered", "bias", indices)
+    assert {rule for rule, _ in fails[indices[1]]} == {"R3 ignores"}
+    assert {rule for rule, _ in fails[indices[2]]} == {"R2 reacts"}

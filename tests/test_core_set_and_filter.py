@@ -68,8 +68,9 @@ def _flatten(value):
 
 
 def test_core_set_is_defined_and_runs_on_zero_mean_data():
-    assert CORE_SET == ("MB", "MAE", "SpearmanR", "AD", "LCE")
-    assert all(name in MetricRegistry.get_all_metrics() for name in CORE_SET)
+    assert CORE_SET == ("MB", "MAE", "MRAE", "SMAdecomposition[0]", "SBF", "KendallTau", "KSI", "BM")
+    registry = MetricRegistry.get_all_metrics()
+    assert all(name.split("[")[0] in registry for name in CORE_SET)
     rng = np.random.default_rng(3)
     obs = rng.normal(size=300)
     obs -= obs.mean()
@@ -87,3 +88,26 @@ def test_filter_rejects_unhashable_value_with_value_error():
     from error_metrics import MetricRegistry
     with pytest.raises(ValueError):
         MetricRegistry.filter(aspect=["bias"])
+
+
+def test_rank_accepts_the_whole_core_set():
+    from error_metrics import rank
+    obs = [1, 2, 3, 5]
+    candidates = {"close": [1.5, 2, 2.5, 4], "closer": [1, 2, 3, 4.5], "flat": [2, 2, 2, 2.5]}
+    result = rank(obs, candidates, metrics=list(CORE_SET))
+    assert result.order[0] == "closer" and result.order[-1] == "flat"
+    assert list(result.weights) == list(CORE_SET)
+    assert all(list(row) == list(CORE_SET) for row in result.raw.values())
+
+
+def test_rank_table_takes_get_metrics_output_with_component_keys():
+    from error_metrics import rank, rank_table
+    obs = np.array([1.0, 2.0, 3.0, 5.0, 4.0, 6.0])
+    candidates = {"a": obs + np.array([.5, -.2, .1, -.4, .3, .2]), "b": obs * 0.5 + 1, "c": obs + 2}
+    names = ["KGE[2]", "SMAdecomposition[0]", "MB"]
+    table = {k: ErrorMetrics(v, obs).get_metrics(names) for k, v in candidates.items()}
+    direct = rank(obs, candidates, metrics=names)
+    from_table = rank_table(table, metrics=names)
+    assert direct.order == from_table.order
+    assert dict(direct.scores) == dict(from_table.scores)
+    assert {k: dict(v) for k, v in direct.raw.items()} == {k: dict(v) for k, v in from_table.raw.items()}

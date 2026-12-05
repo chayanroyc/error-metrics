@@ -4394,10 +4394,10 @@ No public parameters.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Scale both series by the largest absolute value, which leaves the ratio unchanged.
-  - Construct the full N by N cross-distance matrix.
+  - Compute mu by sorting the predictions and using prefix sums, in O(N log N) time and O(N) memory.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 1, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - NumPy subtract.outer
+  - NumPy sort, cumsum and searchsorted
   - NumPy mean
 
 #### Parameters

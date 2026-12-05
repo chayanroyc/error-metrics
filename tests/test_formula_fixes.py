@@ -641,3 +641,45 @@ def test_mnae_all_zero_observations_is_nan_with_warning():
         assert np.isnan(ErrorMetrics([1.0, 2.0], [0.0, 0.0]).mean_normalized_absolute_error())
 
 
+
+
+def _bm_brute_force(pred, obs):
+    scale = np.max(np.abs(np.concatenate((pred, obs))))
+    pred, obs = pred / scale, obs / scale
+    delta = np.mean(np.abs(pred - obs))
+    mu = np.mean(np.abs(np.subtract.outer(pred, obs)))
+    return 1 - delta / mu
+
+
+@pytest.mark.parametrize("n", [2, 3, 10, 100, 1000])
+@pytest.mark.parametrize("kind", ["normal", "ties", "negative", "offset"])
+def test_bm_sorted_formula_matches_brute_force(n, kind):
+    rng = np.random.default_rng(n)
+    obs, pred = rng.normal(size=n), rng.normal(size=n)
+    if kind == "ties":
+        obs, pred = np.round(obs), np.round(pred)
+    elif kind == "negative":
+        obs, pred = -np.abs(obs) - 1, -np.abs(pred) - 1
+    elif kind == "offset":
+        obs, pred = obs * 1e-3 + 1e4, pred * 1e-3 + 1e4
+    got = ErrorMetrics(pred, obs).get_metrics(["BM"])["BM"]
+    assert got == pytest.approx(_bm_brute_force(pred, obs), rel=1e-12)
+
+
+def test_bm_constant_and_single_point():
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert ErrorMetrics([2.0, 2.0, 2.0], [2.0, 2.0, 2.0]).get_metrics(["BM"])["BM"] == 1.0
+        assert ErrorMetrics([3.0], [3.0]).get_metrics(["BM"])["BM"] == 1.0
+
+
+def test_bm_large_sample_needs_no_n_by_n_array():
+    import time
+    rng = np.random.default_rng(0)
+    obs = rng.normal(size=200_000)
+    pred = obs + rng.normal(size=200_000)
+    start = time.perf_counter()
+    value = ErrorMetrics(pred, obs).get_metrics(["BM"])["BM"]
+    assert time.perf_counter() - start < 5
+    assert 0 < value < 1

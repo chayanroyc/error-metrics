@@ -8,6 +8,23 @@ from .._helpers import _Undefined, _safe_divide, bn
 from .._registry import MetricRegistry
 
 
+def _mean_abs_difference_all_pairs(pred, obs):
+    """mean(|pred_j - obs_i|) over all N x M pairs, in O(N log N) time and O(N) memory.
+
+    Sorts pred and uses prefix sums. For each obs value with k predictions below it, the sum
+    over j of |pred_j - obs_i| is obs_i * k - S[k] + (S[N] - S[k]) - obs_i * (N - k).
+    """
+    centre = 0.5 * (np.mean(pred) + np.mean(obs))  # differences do not change; centring limits cancellation
+    pred = np.sort(pred - centre)
+    obs = obs - centre
+    n = pred.size
+    prefix = np.concatenate(([0.0], np.cumsum(pred)))
+    k = np.searchsorted(pred, obs, side="left")
+    below = obs * k - prefix[k]
+    above = (prefix[n] - prefix[k]) - obs * (n - k)
+    return float(np.sum(below + above) / (n * obs.size))
+
+
 class _CorrelationMetrics:
     """Correlation and agreement metrics."""
 
@@ -201,7 +218,7 @@ class _CorrelationMetrics:
         Formula: 1 - delta / mu, with delta = (1/N) * sum_i |pred_i - obs_i| and mu = (1/N^2) * sum_i sum_j |pred_j - obs_i|.
         Range: -1 to 1. Best value: 1. Units: none.
         Undefined (NaN with a MetricWarning) when: never for finite data. If every value is the same number, pred equals obs and the result is 1.
-        Notes: There is no constant in mu (Kyriakidis et al. 2015, eq 4-6). mu equals the average of delta over all N! ways of pairing the predictions with the observations. A value of 0 means no better than a random pairing, 1 is a perfect forecast, and a value below 0 is worse than a random pairing. Both series are divided by the largest absolute value first, because the ratio does not change under a common scale. Huge or tiny values then do not overflow or underflow.
+        Notes: mu is computed by sorting the predictions and using prefix sums, so it takes O(N log N) time and O(N) memory. There is no constant in mu (Kyriakidis et al. 2015, eq 4-6). mu equals the average of delta over all N! ways of pairing the predictions with the observations. A value of 0 means no better than a random pairing, 1 is a perfect forecast, and a value below 0 is worse than a random pairing. Both series are divided by the largest absolute value first, because the ratio does not change under a common scale. Huge or tiny values then do not overflow or underflow.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.5.
 
         References:
@@ -214,7 +231,7 @@ class _CorrelationMetrics:
         pred = self.predictions / scale
         obs = self.observations / scale
         delta = np.mean(np.abs(pred - obs))
-        mu = np.mean(np.abs(np.subtract.outer(pred, obs)))
+        mu = _mean_abs_difference_all_pairs(pred, obs)
         if mu == 0:
             raise _Undefined("every value is the same number")
         return float(1 - delta / mu)

@@ -1,6 +1,19 @@
 """Shared numeric helpers, errors and the optional Bottleneck shim used by every metric module."""
 
+import re
+
 import numpy as np
+
+
+_COMPONENT_NAME = re.compile(r"(.+)\[(\d+)\]")
+
+
+def split_component(name):
+    """Split ``"KGE[2]"`` into ``("KGE", 2)``. A name without brackets gives ``(name, None)``."""
+    match = _COMPONENT_NAME.fullmatch(name)
+    if match:
+        return match.group(1), int(match.group(2))
+    return name, None
 
 
 try:

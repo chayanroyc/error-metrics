@@ -104,9 +104,20 @@ Find the question that matches your goal. Then check the third column against yo
 
 ### Start with a core set
 
-`CORE_SET = ("MB", "MAE", "SpearmanR", "AD", "LCE")` is a starting set of five metrics, one for each question: bias, error size, pattern, distribution, and overall score. All five return one number. The spread question is answered by component `[2]` of `KGEdp`, the ratio of standard deviations. Read it from `get_metrics(["KGEdp"])`, or pass `"KGEdp[2]"` to `rank`.
+`CORE_SET` holds eight metrics, one for each question:
 
-A simulation study picked the six. It paired 40 kinds of synthetic data with known damages and kept, for each question, a metric that reacted to its own damage, ignored the others, and stayed defined in all 40 kinds. Only `MB` passed the bias question among 11 candidates, and only `AD` passed the distribution question among 6. For error size, pattern, and overall score, several metrics passed equally, and the order of the "I want to know..." table chose one. The data are synthetic, and the method, the ties, and the limits are in [docs/metric-robustness.md](docs/metric-robustness.md).
+| Question | Metric | Perfect value |
+| --- | --- | --- |
+| Bias | `MB` | 0 |
+| Error size | `MAE` | 0 |
+| Relative error size | `MRAE` | 0 |
+| Spread | `SMAdecomposition[0]`, the slope of the standardized major axis line | 1 |
+| Gain | `SBF`, the slope of the predictions regressed on the observations | 1 |
+| Pattern | `KendallTau` | 1 |
+| Distribution | `KSI` | 0 |
+| Overall | `BM` | 1 |
+
+A name in square brackets is one component of a tuple metric, counting from 0. `get_metrics` and `rank` both accept it. Seven of the eight return one number. Spread is the exception, because no single-number spread metric passed the test. A simulation study picked the set. It used synthetic data of several types, applied known damages, and kept for each question the metric that reacted to its own damage, ignored the others, and stayed defined. Two choices are not decided by the data. `KendallTau` and `SpearmanR` differ by about 4 seeds of 500 on the worst-case share, and `KSI` ties with `BDSdecomposition[2]`, so `KSI` is chosen because it can be called by name. Method, results and limits are in [docs/metric-robustness.md](docs/metric-robustness.md).
 
 ```python
 from error_metrics import CORE_SET, ErrorMetrics
@@ -117,8 +128,10 @@ print(ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET), round_
 ```
 
 ```text
-{'MB': 0.04, 'MAE': 0.16, 'SpearmanR': 1.0, 'AD': 0.314, 'LCE': 0.867}
+{'MB': 0.04, 'MAE': 0.16, 'MRAE': 0.112, 'SMAdecomposition[0]': 0.997, 'SBF': 0.99, 'KendallTau': 1.0, 'KSI': 5.353, 'BM': 0.901}
 ```
+
+`MRAE` skips the one point where the observation equals the observation mean (3.0) and gives a `MetricWarning` that says so.
 
 ### Find metrics by their labels
 
@@ -358,7 +371,7 @@ print(metrics.get_metrics(["RNP"]))
 
 ## Ranking candidates
 
-`rank` scores several sets of predictions for the same observations and combines the scores into one order. Each set is a candidate. One metric can favor one candidate and another metric a different one, so `rank` uses all the metrics you choose. Pass `CORE_SET` as a start. A metric that returns a tuple takes the position of one value in square brackets, counting from 0. For example, `"KGE[2]"` is the ratio of standard deviations. A bare `"KGEdp"` ranks by its first component, the overall score. Use `"KGEdp[2]"` to rank by the ratio of standard deviations, and add it to `CORE_SET` for a spread score.
+`rank` scores several sets of predictions for the same observations and combines the scores into one order. Each set is a candidate. One metric can favor one candidate and another metric a different one, so `rank` uses all the metrics you choose. Pass `list(CORE_SET)` as a start. A metric that returns a tuple takes the position of one value in square brackets, counting from 0. For example, `"KGE[2]"` is the ratio of standard deviations. A bare `"KGEdp"` ranks by its first component, the overall score.
 
 The example fits three regressions on the first 60 points and predicts the last 60 points. The first candidate uses predictor `x1`. The second uses `x1` and `x2`. The third uses all 12 predictors, and 9 of these have no relation to `y`.
 
@@ -415,7 +428,36 @@ To read the printout:
 
 ![Rank grid for the example above](docs/figures/rank_grid_example.png)
 
-The `method` argument takes `"mean_rank"` (default), `"topsis"`, `"distance_to_perfect"`, or `"syi"` (the synthesis index of Chou et al. 2014). `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
+The `method` argument selects how the metric distances become one order. Every method works on the distance of each metric value from its perfect value, and lower distance is better.
+
+| `method` | Score | Source |
+| --- | --- | --- |
+| `"mean_rank"` (default) | Weighted mean of the candidate's rank on each metric. Lower is better. Gap sizes are ignored. | n/a |
+| `"topsis"` | Closeness to the best candidate and distance from the worst, on normalized distances. Higher is better. | Hwang and Yoon (1981) |
+| `"distance_to_perfect"` | Weighted L-p distance from the perfect point, with `p` set by the `p` argument (default 2). Lower is better. | n/a |
+| `"syi"` | Synthesis index (SyI). Each metric's distances are scaled across the candidates from 0 (best) to 1 (worst), then averaged with the weights. Lower is better. The ranking index of Cheng et al. (2014), RI, is 1 - SyI for the same measures. | Chou et al. (2014), Eq. 18 |
+
+Every result also carries the order under mean rank, TOPSIS and distance to perfect in `result.method_ranks` and in `result.rank_grid()`, and under SyI when `method="syi"`. The methods can disagree. This example ranks three candidates on `CORE_SET` for observations `[1, 2, 3, 4, 5]`. Candidate `A` is `[1.2, 1.8, 3.2, 3.9, 5.1]`, `B` is `[0.5, 1.5, 3.5, 4.5, 6.0]` and `C` is `[2.0, 2.5, 3.0, 3.5, 4.0]`.
+
+```python
+import warnings
+from error_metrics import CORE_SET, rank
+
+observations = [1.0, 2.0, 3.0, 4.0, 5.0]
+candidates = {"A": [1.2, 1.8, 3.2, 3.9, 5.1], "B": [0.5, 1.5, 3.5, 4.5, 6.0], "C": [2.0, 2.5, 3.0, 3.5, 4.0]}
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")  # MRAE skips the point where the observation equals its mean
+    print(rank(observations, candidates, list(CORE_SET)).rank_grid())
+```
+
+```text
+candidate  MB  MAE  MRAE  SMAdecomposition[0]  SBF  KSI  BM  mean rank  TOPSIS  distance to perfect
+A           2    1     1                    1    1    1   1          1       1                    1
+B           3    2     2                    2    2    2   2          2       3                    2
+C           1    2     3                    3    3    3   3          3       2                    3
+```
+
+`KendallTau` is absent because it is 1 for all three candidates, so `rank` drops it and says so in `result.notes`. Mean rank, distance to perfect and SyI put the candidates in the order A, B, C. TOPSIS puts `C` ahead of `B`. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`, and accepts the output of `get_metrics` with component names such as `"KGE[2]"`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
 
 ## Where does the error come from?
 

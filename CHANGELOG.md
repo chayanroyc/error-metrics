@@ -109,7 +109,9 @@ Each metric now computes its published formula. Example values are old -> new.
   - Amplitude follows Hoffman et al. (1995). Bias plus amplitude and the linear residual equal the two components of `MSEsystematic` (Willmott 1981).
   - The nonlinearity step (a cross-validated isotonic curve against a straight line) and the outlier indicator are this library's own methods.
   - Validation: 119 of 120 checks pass on 60-day synthetic hourly series.
-- `CORE_SET = ("MB", "MAE", "SpearmanR", "AD", "LCE")`: a starting set of five scalar metrics for the questions bias, error size, pattern, distribution, and overall. Each passed all 40 kinds of synthetic paired data (`experiments/metric_robustness/`, `docs/metric-robustness.md`). `MAE`, `SpearmanR`, and `LCE` were tied with other passing metrics and chosen by README order. Spread is the add-on `"KGEdp[2]"`, because a bare `"KGEdp"` ranks by its overall component. The earlier pair `("KGEdp", "KendallTau")` came from a time-series-only study, which is still in `docs/metric-selection.md`.
+- `CORE_SET = ("MB", "MAE", "MRAE", "SMAdecomposition[0]", "SBF", "KendallTau", "KSI", "BM")`: a starting set of eight metrics, one for each question: bias, error size, relative error size, spread, gain, pattern, distribution, and overall. It replaces the earlier five-name set. A robustness test of 500 seeds on 45 kinds of synthetic paired data picked the metrics (`experiments/metric_robustness/`, `docs/metric-robustness.md`). The test winner differs from the pick for error size (`SMAdecomposition[3]`), gain (`LCEf[5]`) and pattern (`BDSdecomposition[3]`). The core set takes the standalone metric there. Distribution is a measured tie between `KSI` and `BDSdecomposition[2]`, and `KSI` is chosen because it can be called by name.
+- `BM` computes the mean absolute difference over all prediction-observation pairs by sorting the predictions and using prefix sums. Time is O(N log N) and memory is O(N), where the earlier version built an N x N array (about 80 GB at 100,000 points). Results agree with the earlier formula to a relative difference of 1e-12.
+- `get_metrics` accepts a component name such as `"KGE[2]"` for a tuple metric. It returns that component as one number under the key `"KGE[2]"`. The base metric is computed once when both `"KGE"` and `"KGE[2]"` are requested. `params` is keyed by the base name. An index out of range, or an index on a metric that returns one number, raises `ValueError`. `rank` and `rank_table` use the same name parser, and `rank_table` accepts the output of `get_metrics` with component keys.
 
 #### Registry and taxonomy
 
@@ -183,4 +185,4 @@ Each metric now computes its published formula. Example values are old -> new.
 ### Known limitations
 
 - Warning capture inside metrics uses `warnings.catch_warnings`, which is not thread-safe in Python. Results are unaffected.
-- `BM` and `dCor` build N x N arrays, so their memory use grows with N squared.
+- `dCor` builds N x N arrays, so its memory use grows with N squared.

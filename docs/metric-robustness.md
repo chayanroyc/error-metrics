@@ -1,92 +1,75 @@
 # How CORE_SET was chosen
 
-> Status: the results on this page come from the first version of the test (40 seeds). An independent audit found that some passes in that version follow from the formulas, that rank-based metrics score the same on every value type, and that some damages change more than one property. A corrected test is in `experiments/metric_robustness/` and has not been run yet. `CORE_SET` will be reviewed against its results.
+`CORE_SET = ("MB", "MAE", "MRAE", "SMAdecomposition[0]", "SBF", "KendallTau", "KSI", "BM")` holds one metric for each of eight questions about a prediction and its observation. A robustness test on synthetic paired data picked a winner for seven of the questions and found a tie on the eighth. In three questions the core set uses a different metric from the test winner, and on the tied question it picks one of the two tied metrics. This page gives the test, the winner and the core-set pick for each question, and the limits. The code is in `experiments/metric_robustness/`, and the numbers come from `results/summary.json` in that folder. Raw outputs are not in git, and the README in that folder says how to regenerate them.
 
-`CORE_SET = ("MB", "MAE", "SpearmanR", "AD", "LCE")` holds one scalar metric for each of five of six questions about a prediction and its observation. The sixth question, spread, was won by component `[2]` of the tuple metric `KGEdp` and is an add-on. Each winner passed every one of 40 kinds of synthetic paired data. This page gives the method, the result for each question, and the limits. The experiment is in `experiments/metric_robustness/`. The numbers come from `results/summary.json` in that folder. Raw outputs are not in git, and the README in that folder says how to regenerate them.
+## Selection rule for the core set
 
-## Method
+The core set takes the test winner when the winner can be called by a plain metric name. It takes the best standalone metric when the winner is a component of a tuple metric, such as `SMAdecomposition[3]`, because a standalone name returns one number and needs no index. Spread is the one exception. No standalone spread metric passed the test, so the core set keeps the winning component `SMAdecomposition[0]`. `get_metrics` and `rank` accept a component name with square brackets, counting from 0.
 
-The experiment builds 40 cells, each one combination of three choices:
+## The test
 
-- Arrangement: unordered samples, time series, vertical profiles, or 2-D maps. Each has two sizes: 30 and 300 values, 50 and 365 steps, 20 and 60 levels, or maps of 10 by 10 and 32 by 32.
-- Marginal distribution: normal, skewed, heavy-tailed, zero-inflated (40 % zeros), or bounded between 0 and 1.
-- Seed: 40 seeds (0 to 39) per cell.
+The test covers 45 cells. Each cell is one combination of arrangement, size and marginal distribution.
 
-A latent Gaussian field is mapped to the marginal distribution (Cario and Nelson 1997). Map and profile fields use a Matern correlation with nu = 1.5 (Gomez et al. 2024, https://doi.org/10.1002/joc.8619). The series use a seasonal cycle plus an AR(1) process.
+- Arrangement and size: unordered samples (10, 30, 300 values), time series (50, 365 steps), vertical profiles (20, 60 levels), and 2-D maps (10 by 10, 32 by 32).
+- Marginal distribution: normal, skewed, heavy-tailed, zero-inflated, and bounded between 0 and 1.
+- Seeds: 500 per cell, seeds 1000 to 1499. Seeds 100 to 109 form a separate calibration run.
 
-Each observed sample is damaged in one known way, and every damage level in one (cell, seed) shares its random draws:
+A latent Gaussian field is mapped to the marginal (Cario and Nelson 1997). Map and profile fields use a Matern correlation with nu = 1.5 (Gomez et al. 2024, https://doi.org/10.1002/joc.8619).
 
-| Damage | Levels | What it does |
-| --- | --- | --- |
-| offset | -2, -1, -0.5, -0.25, 0.25, 0.5, 1, 2 | adds a constant to the latent field |
-| amplitude | 0.2, 0.4, 0.6, 0.8, 1.25, 1.5, 2, 3 | multiplies the latent anomaly |
-| shape | -1.5, -1, -0.5, -0.25, 0.25, 0.5, 1, 1.5 | changes the skew of the values and keeps their ranks |
-| noise | 0.2, 0.4, 0.6, 0.8, 0.9 | reassigns the observed values by the rank of a noisy latent field |
-| shift | 1, 2, 3, 5 steps | moves the values along the order, scored on the overlap |
-| scaling | 1.5, 2, 3 | multiplies the errors of the noise 0.6 pair |
+Each cell damages the observations in one known way. The damages are offset, amplitude, shape (skew), noise (re-pairing by a noisy rank), shift (along the order), local (10 % of the points), unbalanced (60 % up, 40 % down), mixed (half up, half down), and error scaling. A proportional damage multiplies the predictions by 0.4 to 1.6. A units control multiplies both arrays by 0.1 or 10.
 
-Three rules apply to each metric output, question, and cell. The thresholds are constants at the top of `experiments/metric_robustness/analyse.py`, fixed before any result was read.
+Three rules apply to every metric output. The thresholds 0.99, 0.9 and 0.1 are choices, not literature values.
 
-- R1, defined: the output is finite in at least 99 % of the pairs.
-- R2, reacts to its own damage: for each target damage and each side, the smallest level must be farther from the ideal value than the undamaged reference, and the largest level farther than the smallest, in at least 90 % of seeds. For bias, the sign must also be right at every level. The rule compares only these levels, so it shows that a metric reacts. It does not show that the metric grows steadily with the damage.
-- R3, ignores damages it should ignore: under a must-ignore damage, the median shift of the output is at most 0.1 times its median shift under the target damage.
+- R1, defined: the output is finite in at least 99 % of the pairs at every damage level.
+- R2, reacts: the output moves away from its perfect value at two damage levels in at least 90 % of the seeds. A signed bias output must also have the right sign.
+- R3, ignores: under a damage that the question must ignore, the median shift of the output is at most 0.1 times its shift under the largest target damage.
 
-A cell fails an output if any rule fails. The winner is ranked first by fewest failed cells. Every winner here has 0 failed cells.
+Each of the eight questions has its own target and ignored damages. Only outputs that apply to all four arrangements can win. Outputs that need time order, such as `MASE`, are scored on series only and cannot win.
 
-## The six questions
+Outlier probes add spikes of 5 to 10 observed standard deviations with alternating signs to 1 %, 5 % or 20 % of the points. They are added once to the observations and once to the predictions. The test also runs samples of 2 and 5 points, a constant observation series, a plateau, 10 % missing pairs, and observation means of -1e-8, 0 and +1e-8. Each probe score is converted to a rank among the scores of the target damage levels, and the outlier rank shift is the worst median change of that rank (0 to 1, lower is better).
 
-| Question | Target damages (R2) | Ignored damages (R3) | Candidates |
-| --- | --- | --- | --- |
-| bias | offset | noise | metrics of aspect bias |
-| spread | amplitude | noise | metrics of aspect spread, plus the standard-deviation-ratio components `KGE[2]`, `KGE2012[2]`, `KGEdp[2]` |
-| distribution | shape, amplitude | noise | metrics of aspect distribution shape |
-| pattern | noise, shift | offset, amplitude, shape | metrics of aspect association |
-| error size | scaling, offset | none | accuracy metrics in the units of the data |
-| overall | offset, amplitude, shape, noise, shift | none | efficiency and composite scores; for a tuple, only component `[0]`, and only when its docstring names `[0]` as the metric itself |
+## How winners are decided
 
-Shift applies only to ordered arrangements. Metrics that need time order are scored only on series.
+Metrics that carry the same information are grouped into one family, for example `MB` and `KGEdp[3]`. The best member of each family competes. Only evidence decides. A fixed order of five steps applies, and a step is used only when the earlier ones tie.
 
-## Results
+1. Fewest cells that fail R1, R2 or R3.
+2. Highest worst-case R2 share.
+3. Highest minimum finite share over the damage levels and the probes.
+4. Lowest outlier rank shift.
+5. Lowest near-zero-mean rank shift.
 
-For bias, spread, and distribution, the damage to ignore is noise. Noise only reorders the observed values, so R3 holds by construction for those three questions. R1 and R2 decided them.
+When two families tie on all five steps, the test reports a tie and does not pick. No metric order, README order or table order breaks a tie.
 
-| Question | Candidates | Pass all 40 cells | Winner | Decided by |
-| --- | --- | --- | --- | --- |
-| bias | 11 | `MB` | `MB` | fewest failed cells |
-| spread | 7 | `KGE[2]`, `KGEdp[2]` | `KGEdp[2]` | fewest `requires_*` flags |
-| distribution | 6 | `AD` | `AD` | fewest failed cells |
-| pattern | 6 | `SpearmanR`, `KendallTau` | `SpearmanR` | README order |
-| error size | 7 | `MAE`, `RMSE`, `ME`, `MAGE`, `RSE`, `CRPS` | `MAE` | README order |
-| overall | 25 | `LCCC`, `EC`, `CI`, `NSE`, `NNSE`, `KGEdp[0]`, `LCE`, `CPI`, `SS`, `lambda`, `MSPAEF[0]`, `WASPAEF[0]` | `LCE` | README order |
+An output that is the property of its question passes by algebra. `MB` passes the bias question, and a standard-deviation ratio passes the spread question. The test shows which other candidates are undefined, have the wrong sign, or move under damages they should ignore. It does not show that the passing metric is the best way to measure the property.
 
-Failed cells for the metrics that did not pass, out of 40:
+## Results by question
 
-- bias: `CRM` 16, `FB` 16, `MFB` 16, `MBD` 16, `MBF` 16, `NMBF` 16, `GMB` 12, `MNB` 40, `TS` 40, `MPE` 40.
-- spread: `EV`, `SD`, `VAF`, and `CRMSE` fail all 40 cells, `KGE2012[2]` fails 9. `EV`, `VAF`, and `CRMSE` fail R3, because added noise changes them.
-- distribution: `SUSE` 1, `KSI` 11, `PHI` 22, `OVER` 39, `KLD` 40.
-- pattern: `R`, `R2`, `SBF`, and `dCor` fail all 40 cells. All four fail R3. Every damage that this question must ignore (offset, amplitude, shape) keeps the ranks by construction, so only rank correlations can pass. The result follows from defining pattern as order. It is not a finding about `R` or `dCor`, which measure other things.
-- error size: `MedAE` fails 1 cell, a zero-inflated one, where it does not react to the damage.
-- overall: `EV`, `VAF`, and `TSS` fail 8 cells, `DE[0]` 2, `KGE[0]` 13, `KGE2012[0]` 14, `U95` 14, `LME[0]` 17, `LCEf[0]` 13, `RED` 13, `RNP[0]` 15, `Esp[0]` 22, `SPAEF[0]` 24. Most failures are in the normal and heavy-tailed cells.
+| Question | Test winner | Core-set pick | Failed cells of the pick (of 45) |
+| --- | --- | --- | ---: |
+| Bias | `KGEdp[3]` and `MB` (one family) | `MB` | 0 |
+| Error size | `SMAdecomposition[3]` | `MAE` | 0 |
+| Relative error size | `MRAE` | `MRAE` | 0 |
+| Spread | `SMAdecomposition[0]` | `SMAdecomposition[0]` | 0 |
+| Gain | `LCEf[5]` | `SBF` | 0 |
+| Pattern | `BDSdecomposition[3]` | `KendallTau` | 5 |
+| Distribution | tie of `KSI` and `BDSdecomposition[2]` | `KSI` | 0 |
+| Overall | `BM` | `BM` | 1 |
 
-`KGEdp` is a tuple metric, and it is not in `CORE_SET`. The spread question was won by its component `[2]`, the ratio of standard deviations. `get_metrics(["KGEdp"])` returns all four components. Component `[1]` is the Pearson correlation, which failed the pattern question in all 40 cells. A bare `"KGEdp"` in `rank` is scored by component `[0]`, an overall score, so it gives no spread score. Pass `"KGEdp[2]"` to `rank` to rank by the ratio of standard deviations.
-
-## Ties and how they were broken
-
-The winner order was declared before the full run: (1) fewest failed cells, (2) fewest `requires_*` flags, (3) lowest outlier sensitivity, (4) scalar before tuple component, (5) the output listed first in the root `README.md` row "I want to know..." for that question.
-
-- spread: `KGE[2]` and `KGEdp[2]` both pass all cells. `KGEdp[2]` has fewer `requires_*` flags (step 2).
-- pattern: `SpearmanR` and `KendallTau` are tied through step 4. The README row lists `SpearmanR` first (step 5).
-- error size: `MAE`, `MAGE`, and `CRPS` are tied through step 4. The other three passing metrics are removed in steps 2 to 4. The README row lists `MAE` first (step 5).
-- overall: `LCE` and `CPI` are tied through step 4. The README row lists `LCE` and does not list `CPI` (step 5).
-
-Bias and distribution were decided at step 1. `MAE`, `SpearmanR`, and `LCE` were chosen by README order from the tied sets {`MAE`, `MAGE`, `CRPS`}, {`SpearmanR`, `KendallTau`}, and {`LCE`, `CPI`}. The other members pass equally well.
+- **Bias.** `KGEdp[3]` is `MB` divided by the observed standard deviation, so both are one family, and `MB` is the plain name. 9 of 28 outputs have 0 failed cells. `CRM`, `FB`, `MFB`, `GMB`, `MNB` and `MPE` fail all 45 cells.
+- **Error size.** `SMAdecomposition[3]` wins at step 4 with an outlier rank shift of 0.94. `MAE`, `MAGE` and `CRPS` give identical results, with 0 failed cells and a shift of 0.97. The core set takes `MAE`, because `MAE` is a standalone metric and its shift is 0.03 higher. 19 of 26 outputs have 0 failed cells.
+- **Relative error size.** `MRAE` has 0 failed cells and an outlier rank shift of 0.84. `MASE` and `U2` need time order and cannot win. 12 of 26 outputs have 0 failed cells.
+- **Spread.** `SMAdecomposition[0]`, the slope of the standardized major axis line, has 0 failed cells. `SD`, `EV`, `VAF` and `CRMSE` fail all 45 cells, so no standalone metric in the candidate list passed. The core set therefore uses the component.
+- **Gain.** `LCEf[5]` wins with an outlier rank shift of 0.43. `SBF` has 0 failed cells and a shift of 0.57. The core set takes `SBF` as the standalone metric. It is 0.14 less robust to outliers than the winner. `LME[4]`, `LCEf[4]` and `INE[3]` share the shift of `SBF`.
+- **Pattern.** No output passed all cells. `BDSdecomposition[3]` fails 2 cells (`unordered-10-zeros` and `profile-20-zeros`). `KendallTau` and `SpearmanR` fail 5 cells each. `KendallTau` has a worst-case R2 share of 0.814 against 0.806 for `SpearmanR`, a difference of about 4 seeds in 500. The edge is weak. The core set takes `KendallTau` because it is a standalone name, so the pattern pick fails 5 cells while the spread pick fails none.
+- **Distribution.** `KSI` and `BDSdecomposition[2]` tie on all five steps (0 failed cells, worst R2 share 1.0, outlier rank shift 0.94). The core set takes `KSI` because it can be called by name. The measurements do not prefer `KSI`.
+- **Overall.** `BM` wins. No output has 0 failed cells. `BM` and `LCEf[0]` both fail 1 cell (`unordered-10-zeros`), reach a worst R2 share of 0.814, and have an outlier rank shift of 0.86. Step 3 separates them. The minimum finite share is 1.0 for `BM` and 0.0 for `LCEf[0]`, which gives no value for constant observations, for an observation mean of 0, and for some 2-point and 5-point samples (finite shares 0.632 and 0.616). The `decided_by` field in `summary.json` reads "lowest worst contamination response". It names the step that separates `BM` (0.86) from the nearest other family, `Rm` (0.94). It does not name the step that separates `BM` from `LCEf[0]`.
 
 ## Limits
 
-- The data are synthetic. No real observation or model output was used.
-- Each arrangement has one generator. Real series, profiles, and maps can have other structure.
-- The R2 two-point rule, the rule that the overall question uses only component `[0]`, and the README-order tie step were set after a calibration run on seeds 100 to 109 and before the full run on seeds 0 to 39.
-- In the zero-inflated cells, offset, amplitude, and shape keep the observed zero pattern. Noise, shift, and error scaling move the zeros along with the values.
-- Outliers were not tested as a separate damage. The heavy-tailed marginal is the only test of large values.
-- A pass means the metric reacted to its target damage and ignored the others in these cells. It does not say how large a given value is in practice.
+- The data are synthetic. Each arrangement has one generator, and real series, profiles and maps can have other structure.
+- The largest sample in the test has 1,024 points. `BM` computes its pairwise mean by sorting, so it needs O(N) memory. `dCor` is not in the core set and builds an N x N array.
+- In the skewed, zero-inflated and bounded marginals, damaged values can leave the natural range of the data. In these cells the stress probes are diagnostic and do not enter the decision.
+- The thresholds 0.99, 0.9 and 0.1 and the 500-seed rule are choices of the test. A different threshold can change which outputs pass.
+- A pass means the metric reacted to its target damage and ignored the others in these cells. It does not say how large a value is in practice.
+- 13 of 202 outputs, from 113 metrics, are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them.
 - The earlier study, [docs/metric-selection.md](metric-selection.md), covers time series only.

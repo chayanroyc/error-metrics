@@ -19,7 +19,6 @@ perfect value (lower is better):
 """
 
 import math
-import re
 import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -31,6 +30,7 @@ from scipy.stats import rankdata
 from ._checks import is_real_number, to_float as _to_float
 from ._pairs import cut_by_mask, finite_mask
 from ._text import _freeze, _pct
+from ._helpers import split_component
 from .core import (
     ErrorMetrics,
     MetricRegistry,
@@ -98,7 +98,6 @@ _OVERALL_FIRST = frozenset(a for a, f in MetricRegistry._facts.items() if f.over
 # EventScores (nine independent scores of a 2x2 table).
 _NO_OVERALL = frozenset(a for a, f in MetricRegistry._facts.items() if f.overall_first is False)
 
-_INDEXED = re.compile(r"(.+)\[(\d+)\]")
 _TIE_REL = 1e-15
 _GRID = 2000
 
@@ -441,13 +440,6 @@ def _check_options(method, normalization, nan_policy, stability, n_draws, p):
     return p if isinstance(p, (int, float, np.number)) else p_float
 
 
-def _split_name(name: str) -> Tuple[str, Optional[int]]:
-    match = _INDEXED.fullmatch(name)
-    if match:
-        return match.group(1), int(match.group(2))
-    return name, None
-
-
 @dataclass
 class _Spec:
     name: str
@@ -462,9 +454,9 @@ def _resolve_metric(name, ideals, params=None) -> _Spec:
     if not isinstance(name, str) or not name:
         raise ValueError(f"Metric names must be non-empty strings, got {name!r}.")
     if ideals and name in ideals:
-        base, index = _split_name(name)
+        base, index = split_component(name)
         return _Spec(name, base, index, float(ideals[name]), False)
-    base, index = _split_name(name)
+    base, index = split_component(name)
     facts = _spec(base)
     best = facts.ideal
     if best is None:
@@ -1081,10 +1073,10 @@ def rank(observations, candidates, metrics, method="mean_rank", normalization="v
     Args:
         observations: array-like of observed values.
         candidates: {name: predictions}, each the same size as the observations.
-        metrics: required list of metric names, for example ``["MAE", "SpearmanR"]``
-            (``CORE_SET`` is a reasonable start). Tuple metrics take a component such
+        metrics: required list of metric names, for example ``["MAE", "KendallTau"]``
+            (``list(CORE_SET)`` is a reasonable start). Tuple metrics take a component such
             as ``"KGE[2]"``; a bare ``"KGEdp"`` ranks by its first component, the
-            overall score, so name ``"KGEdp[2]"`` to rank by spread. See ``rank_table``.
+            overall score. See ``rank_table``.
         method, normalization, weights, nan_policy, stability, n_draws, seed, p:
             as in ``rank_table``.
         ideals: {metric: perfect value} as in ``rank_table``, to rank metrics

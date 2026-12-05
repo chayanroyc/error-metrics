@@ -12,7 +12,7 @@ from ._helpers import (  # noqa: F401
     MetricWarning, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
     _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
     _ecdf, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
-    _sum_is_zero, bn,
+    _sum_is_zero, bn, split_component,
 )
 from ._registry import (  # noqa: F401
     MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
@@ -37,18 +37,25 @@ from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here
 
 _TAXONOMY_AXES = TAXONOMY_AXES
 
-CORE_SET = ("MB", "MAE", "SpearmanR", "AD", "LCE")
-"""Default starting set of five scalar metrics, one per question, in this order.
+CORE_SET = ("MB", "MAE", "MRAE", "SMAdecomposition[0]", "SBF", "KendallTau", "KSI", "BM")
+"""Default starting set of eight metrics, one per question, in this order.
 
-``MB`` answers the bias question, ``MAE`` the error size, ``SpearmanR`` the
-pattern, ``AD`` the distribution, and ``LCE`` the overall score. Each passed all
-40 kinds of synthetic paired data in ``docs/metric-robustness.md``. ``MB`` and
-``AD`` were the only passing metrics of their questions. ``MAE`` was tied with
-``MAGE`` and ``CRPS``, ``SpearmanR`` with ``KendallTau``, and ``LCE`` with
-``CPI``. README order broke those ties. Spread is not in the set, because the
-winner is component ``[2]`` of the tuple metric ``KGEdp``. Add it with
-``"KGEdp[2]"`` in ``rank``, or read component ``[2]`` of ``KGEdp`` from
-``get_metrics``. Use as ``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))``.
+* bias: ``MB``
+* error size: ``MAE``
+* relative error size: ``MRAE``
+* spread: ``SMAdecomposition[0]``, the slope of the standardized major axis line
+* gain: ``SBF``, the slope of the fit of the predictions on the observations
+* pattern: ``KendallTau``
+* distribution: ``KSI``
+* overall: ``BM``
+
+The picks come from ``docs/metric-robustness.md``. The set prefers metrics that
+return one number. Spread is the one exception, because no single-number spread
+metric passed the test. A name with brackets is a component of a tuple metric,
+counting from 0. ``get_metrics`` accepts it, and so does ``rank``.
+
+Use as ``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))`` or
+``rank(obs, candidates, metrics=list(CORE_SET))``.
 """
 
 
@@ -411,33 +418,43 @@ class ErrorMetrics(
         problems give NaN plus a MetricWarning. Argument errors raise.
 
         Args:
-            metric_names: List of metric abbreviations to calculate
+            metric_names: List of metric abbreviations to calculate. A tuple
+                metric can be named with one component in square brackets,
+                counting from 0: ``"KGE[2]"`` returns that component as a
+                number under the key ``"KGE[2]"``. ``"KGE"`` and ``"KGE[2]"``
+                together compute KGE once.
             round_factor: None for full precision, or an int >= 0 giving the
                 number of decimal places for float results
             params: Optional {abbreviation: {keyword: value}}; each inner dict
-                is passed as keyword arguments to that metric. Every key must
-                appear in metric_names.
+                is passed as keyword arguments to that metric. Every key is a
+                base abbreviation (``"KGE"``, not ``"KGE[2]"``) and must be the
+                base of a name in metric_names.
 
         Returns:
             Dictionary of metric abbreviations and their values
 
         Raises:
-            ValueError: unknown or removed metric name, bad round_factor, or
-                bad params.
+            ValueError: unknown or removed metric name, a component index out of
+                range or given to a metric that returns one number, bad
+                round_factor, or bad params.
         """
         if isinstance(metric_names, str):
             raise ValueError("metric_names must be a list of abbreviations, not a single string")
         metric_names = list(metric_names)
         registry = MetricRegistry.get_all_metrics()
+        parsed = {}
         for name in metric_names:
             if not isinstance(name, str):
                 raise ValueError(f"Metric names must be strings, got {type(name).__name__}.")
-            if name in _REMOVED_METRICS:
-                raise ValueError(_REMOVED_METRICS[name])
-            if name not in registry:
-                close = difflib.get_close_matches(str(name), list(registry), n=3)
+            base, index = (name, None) if name in registry else split_component(name)
+            if base in _REMOVED_METRICS:
+                raise ValueError(_REMOVED_METRICS[base])
+            if base not in registry:
+                close = difflib.get_close_matches(str(base), list(registry), n=3)
                 hint = f" Close matches: {', '.join(close)}." if close else ""
                 raise ValueError(f"Unknown metric {name!r}.{hint}")
+            parsed[name] = (base, index)
+        bases = list(dict.fromkeys(base for base, _ in parsed.values()))
         if round_factor is not None and (
                 isinstance(round_factor, (bool, np.bool_))
                 or not isinstance(round_factor, (int, np.integer))
@@ -448,8 +465,9 @@ class ErrorMetrics(
         elif not isinstance(params, dict):
             raise ValueError("params must be None or a dict of {abbreviation: dict}")
         for key, kwargs in params.items():
-            if key not in metric_names:
-                raise ValueError(f"params has a key {key!r} that is not in metric_names")
+            if key not in bases:
+                raise ValueError(f"params has a key {key!r} that is not in metric_names. Key params by the "
+                                 f"base abbreviation, for example 'KGE' for 'KGE[2]'.")
             if not isinstance(kwargs, dict):
                 raise ValueError(f"params[{key!r}] must be a dict of keyword arguments")
             accepted = [
@@ -480,9 +498,17 @@ class ErrorMetrics(
                 return round(value, int(round_factor))
             return value
 
+        computed = {base: registry[base].function(self, **params.get(base, {})) for base in bases}
         results = {}
         for name in metric_names:
-            value = registry[name].function(self, **params.get(name, {}))
+            base, index = parsed[name]
+            value = computed[base]
+            if index is not None:
+                if not isinstance(value, (tuple, list)):
+                    raise ValueError(f"{base} returns one number, so {name!r} is not a valid component name.")
+                if index >= len(value):
+                    raise ValueError(f"{name!r}: {base} has components 0 to {len(value) - 1}.")
+                value = value[index]
             results[name] = _round(value)
         return results
 

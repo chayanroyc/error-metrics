@@ -41,7 +41,7 @@ The former grouping left 114 runnable outputs unassigned. These 41 metrics had *
 
 ## Running the experiment
 
-The tracked evaluation summary describes 500 seeds in the previous 40 cells. Its pattern winner, BDSdecomposition[3], failed one cell. Every other question tied. The new probes require fresh raw output.
+The tracked `results/summary.json` holds the 500-seed evaluation (seeds 1000 to 1499) on the 45 cells. `docs/metric-robustness.md` reports its winners and the `CORE_SET` picks.
 
 Rerun (needs numpy, scipy, pandas):
 

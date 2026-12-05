@@ -194,3 +194,59 @@ def test_non_string_names_raise_value_error(em):
         em.get_metrics(["MAE", ["x"]])
     with pytest.raises(ValueError, match="got int"):
         em.get_metrics([1])
+
+
+def test_component_name_returns_one_scalar_under_its_own_key(em):
+    full = em.get_metrics(["KGE"])["KGE"]
+    out = em.get_metrics(["KGE[2]", "KGE[0]"])
+    assert list(out) == ["KGE[2]", "KGE[0]"]
+    assert out["KGE[2]"] == full[2] and out["KGE[0]"] == full[0]
+    assert isinstance(out["KGE[2]"], float)
+
+
+def test_base_and_component_compute_the_base_once(em, monkeypatch):
+    calls = []
+    original = MetricRegistry.get_all_metrics()["KGE"].function
+
+    def counted(self, **kwargs):
+        calls.append(1)
+        return original(self, **kwargs)
+
+    monkeypatch.setattr(MetricRegistry.get_all_metrics()["KGE"], "function", counted)
+    out = em.get_metrics(["KGE", "KGE[1]", "KGE[3]"])
+    assert len(calls) == 1
+    assert out["KGE[1]"] == out["KGE"][1] and out["KGE[3]"] == out["KGE"][3]
+
+
+def test_component_rounding_and_params_use_the_base_name(em):
+    out = em.get_metrics(["MSPAEF[0]"], round_factor=2)
+    assert out["MSPAEF[0]"] == round(em.get_metrics(["MSPAEF"])["MSPAEF"][0], 2)
+    rng = np.random.default_rng(0)
+    obs = rng.normal(size=40)
+    big = ErrorMetrics(obs + rng.normal(size=40), obs)
+    out = big.get_metrics(["SPAEF[3]", "SPAEF"], params={"SPAEF": {"n_bins": 8}})
+    default = big.get_metrics(["SPAEF[3]"])
+    assert out["SPAEF[3]"] == out["SPAEF"][3]
+    assert out["SPAEF[3]"] != default["SPAEF[3]"]
+
+
+def test_params_keyed_by_a_component_name_raise(em):
+    with pytest.raises(ValueError, match="base abbreviation"):
+        em.get_metrics(["KGE[2]"], params={"KGE[2]": {}})
+    with pytest.raises(ValueError, match="base abbreviation"):
+        em.get_metrics(["MAE"], params={"RMSE": {}})
+
+
+def test_component_index_out_of_range_raises(em):
+    with pytest.raises(ValueError, match=r"'KGE\[9\]': KGE has components 0 to 3"):
+        em.get_metrics(["KGE[9]"])
+
+
+def test_component_of_a_scalar_metric_raises(em):
+    with pytest.raises(ValueError, match=r"MB returns one number, so 'MB\[0\]'"):
+        em.get_metrics(["MB[0]"])
+
+
+def test_component_of_unknown_metric_raises_with_matches(em):
+    with pytest.raises(ValueError, match="Unknown metric 'NOPE"):
+        em.get_metrics(["NOPE[1]"])

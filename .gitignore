@@ -109,3 +109,6 @@ experiments/spatial_behaviour/results/raw.csv
 experiments/spatial_behaviour/__pycache__/
 experiments/error_sources/__pycache__/
 experiments/metric_selection/results/*.log
+
+# Local session handoff notes
+handoff.txt

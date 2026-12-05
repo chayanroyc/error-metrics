@@ -121,13 +121,15 @@ def _abs_product_pair_sum(x, y):
     return 2 * less_total - all_pairs
 
 
-def _dcov2_numerators(x, y):
+def _dcov2_numerators(x, y, row_x=None, row_y=None):
     """Return n^4 * dCov^2(x, y) as S1 + S2 - 2 * S3 pieces (n^2 * cross, (sum a)(sum b), n * sum_i a_i b_i), where
-    cross = sum over all ordered pairs of |dx||dy|."""
+    cross = sum over all ordered pairs of |dx||dy|. Row sums already computed by _abs_row_sums can be passed in."""
     n = x.size
     cross = 2 * (_abs_product_pair_sum(x, y) if x is not y else n * np.sum(x * x) - np.sum(x) ** 2)
-    row_x = _abs_row_sums(x)
-    row_y = row_x if y is x else _abs_row_sums(y)
+    if row_x is None:
+        row_x = _abs_row_sums(x)
+    if row_y is None:
+        row_y = row_x if y is x else _abs_row_sums(y)
     return n * n * cross, np.sum(row_x) * np.sum(row_y), n * np.sum(row_x * row_y)
 
 
@@ -393,8 +395,9 @@ class _CorrelationMetrics:
         n = x.size
         dcov2 = []
         worst = 0.0  # largest (sum of the absolute pieces) / (their signed sum): how much rounding error is amplified
-        for a, b in ((x, y), (x, x), (y, y)):
-            s1, s2, s3 = _dcov2_numerators(a, b)
+        rows_x, rows_y = _abs_row_sums(x), _abs_row_sums(y)  # shared by the three covariance terms
+        for a, b, row_a, row_b in ((x, y, rows_x, rows_y), (x, x, rows_x, rows_x), (y, y, rows_y, rows_y)):
+            s1, s2, s3 = _dcov2_numerators(a, b, row_a, row_b)
             total = s1 + s2 - 2.0 * s3
             dcov2.append(max(total, 0.0) / float(n) ** 4)
             worst = max(worst, (abs(s1) + abs(s2) + 2.0 * abs(s3)) / total) if total > 0 else np.inf

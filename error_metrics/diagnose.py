@@ -47,6 +47,7 @@ _ACCEPT_GAIN = 0.05      # a shift must cut the mean-removed MSE by this fractio
 _RANGE_LOW, _RANGE_HIGH = 0.05, 0.95  # the lag range is the 5th to 95th percentile of the bootstrap lags
 _SHAPE_MIN_SHARE = 0.05  # nonlinearity share of the MSE needed before a shape phrase is given
 _NORMAL_RATIO = math.sqrt(math.pi / 2.0)  # RMSE / MAE for normal errors, 1.2533
+_GATHER_ELEMENTS = 1 << 22  # the lag bootstrap gathers at most this many block sums at once
 _PARTS = ("timing", "bias", "amplitude", "nonlinearity", "random")
 
 
@@ -95,24 +96,29 @@ def _line_fit(x: np.ndarray, y: np.ndarray) -> Tuple[float, float]:
     return my - slope * mx, slope
 
 
-def _bootstrap_lags(centred_sq, lags, block_length, n_boot, rng):
-    """Moving block bootstrap of the best lag.
+def _bootstrap_starts(N, block_length, n_boot, rng):
+    """Start indices of the moving blocks of every resample: (n_boot, ceil(N / block_length)), drawn in one call."""
+    return rng.integers(0, N - block_length + 1, size=(n_boot, -(-N // block_length)))
 
-    ``centred_sq`` is (n_lags, N): the squared mean-centred error of every window index at every lag.
-    Blocks of ``block_length`` consecutive window indices are drawn with replacement until N points
-    are covered; the best lag of each resample is the one with the smallest mean (near-ties go to
-    the smaller |lag|, as for the full window). Returns the best lag of every resample.
+
+def _resample_totals(squared_error, block_length, starts):
+    """Total of the squared error of every resample at one lag: shape (n_boot,).
+
+    ``squared_error`` is the squared mean-centred error of every window index at that lag. A resample
+    is the blocks of ``block_length`` consecutive window indices that begin at its row of ``starts``.
+    The rows are gathered in batches, so the temporary array stays small.
     """
-    n_lags, N = centred_sq.shape
-    n_starts = N - block_length + 1
-    n_draw = -(-N // block_length)
-    starts = rng.integers(0, n_starts, size=(n_boot, n_draw))
-    total = np.empty((n_boot, n_lags))
-    zero = np.zeros((n_lags, 1))
-    cum = np.concatenate((zero, np.cumsum(centred_sq, axis=1)), axis=1)
-    for j in range(n_lags):
-        block_sums = cum[j, block_length:] - cum[j, :n_starts]
-        total[:, j] = block_sums[starts].sum(axis=1)
+    cum = np.concatenate(([0.0], np.cumsum(squared_error)))
+    block_sums = cum[block_length:] - cum[:cum.size - block_length]
+    total = np.empty(starts.shape[0])
+    batch = max(1, _GATHER_ELEMENTS // max(starts.shape[1], 1))
+    for a in range(0, starts.shape[0], batch):
+        total[a:a + batch] = block_sums[starts[a:a + batch]].sum(axis=1)
+    return total
+
+
+def _best_lags(total, lags):
+    """Best lag of every resample from its (n_boot, n_lags) totals; near-ties go to the smaller |lag|, as for the full window."""
     best = total.min(axis=1)
     near = total <= (best + 1e-12 * np.abs(best))[:, None]
     return lags[np.argmin(np.where(near, np.abs(lags)[None, :], np.iinfo(np.int64).max), axis=1)]
@@ -383,24 +389,27 @@ def _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes):
     lags = np.arange(-L, L + 1)
     centred = np.empty(lags.size)
     raw = np.empty(lags.size)
-    centred_sq = np.empty((lags.size, N)) if n_boot > 0 else None
+    blen, starts, totals = None, None, None
+    if n_boot > 0:
+        blen = block_length if block_length is not None else min(max(2 * L + 1, int(round(N ** (1.0 / 3.0)))), max(N // 2, 1))
+        if blen > N:
+            raise ValueError(f"block_length must be at most the number of points on the window, {N}, got {blen}.")
+        starts = _bootstrap_starts(N, blen, n_boot, rng)
+        totals = np.empty((lags.size, n_boot))
     for j, k in enumerate(lags):
         d = p_all[idx + k] - o
         centred[j] = np.var(d)
         raw[j] = np.mean(d * d)
-        if centred_sq is not None:
-            centred_sq[j] = (d - np.mean(d)) ** 2
+        if totals is not None:
+            totals[j] = _resample_totals((d - np.mean(d)) ** 2, blen, starts)
     lag_curve = {"lags": lags, "centred_mse": centred, "mse": raw}
     j0 = L
     jbest = _argmin_near_zero(centred, lags)
     kstar = int(lags[jbest])
     lag_gain = float(1.0 - centred[jbest] / centred[j0]) if centred[j0] > 0 else 0.0
-    lo_hi, sign_share, blen = None, None, None
-    if centred_sq is not None:
-        blen = block_length if block_length is not None else min(max(2 * L + 1, int(round(N ** (1.0 / 3.0)))), max(N // 2, 1))
-        if blen > N:
-            raise ValueError(f"block_length must be at most the number of points on the window, {N}, got {blen}.")
-        boot = _bootstrap_lags(centred_sq, lags, blen, n_boot, rng)
+    lo_hi, sign_share = None, None
+    if totals is not None:
+        boot = _best_lags(totals.T, lags)
         ordered = np.sort(boot)
         lo_hi = (int(ordered[int(math.floor(_RANGE_LOW * (n_boot - 1)))]), int(ordered[int(math.ceil(_RANGE_HIGH * (n_boot - 1)))]))
         sign_share = float(np.mean(np.sign(boot) == np.sign(kstar)))

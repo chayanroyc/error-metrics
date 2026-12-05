@@ -1,6 +1,7 @@
 """Distribution and summary-statistic metrics."""
 
 import numpy as np
+from functools import cached_property
 from typing import Tuple
 
 from .._helpers import (
@@ -11,6 +12,24 @@ from .._registry import MetricRegistry, NO_IDEAL, _few_points_note, _negative_va
 
 class _DistributionMetrics:
     """Distribution and summary-statistic metrics."""
+
+    @cached_property
+    def _ecdf_areas(self):
+        """(raw KSI, raw OVER, value range) from one pooled ECDF comparison, built once for KSI, OVER and CPI.
+
+        With D(x) = |F_obs - F_pred| at the sorted pooled values x and dx the gaps between neighbouring values,
+        raw KSI = sum(D * dx) and raw OVER = sum(max(D - Vc, 0) * dx) with Vc = 1.63 / sqrt(N). The value range
+        is the largest minus the smallest pooled value.
+        """
+        x = np.unique(np.concatenate((self.observations, self.predictions)))
+        D = np.abs(_ecdf(self.observations, x) - _ecdf(self.predictions, x))
+        dx = np.diff(x)
+        Vc = 1.63 / np.sqrt(len(self.observations))
+        ksi = np.sum(D[:-1] * dx)
+        over = np.sum(np.where(D > Vc, D - Vc, 0.0)[:-1] * dx)
+        with np.errstate(over="ignore"):
+            value_range = x.max() - x.min()
+        return ksi, over, value_range
 
     @MetricRegistry.register(
         "Kolmogorov-Smirnov Test Integral", "KSI", "Measure of distribution similarity",
@@ -36,16 +55,10 @@ class _DistributionMetrics:
         _reject_complex(normed, "normed")
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
-        x = np.unique(np.concatenate((self.observations, self.predictions)))
-        y_o = _ecdf(self.observations, x)
-        y_f = _ecdf(self.predictions, x)
-
-        D = np.abs(y_o - y_f)
-        ksi = np.sum(D[:-1] * np.diff(x))
+        ksi = self._ecdf_areas[0]
 
         if normed:
-            with np.errstate(over="ignore"):
-                value_range = x.max() - x.min()
+            value_range = self._ecdf_areas[2]
             if not np.isfinite(value_range):
                 raise _Undefined("the value range overflows")
             Vc = _safe_divide(1.63, np.sqrt(len(self.observations)))
@@ -148,17 +161,13 @@ class _DistributionMetrics:
         _reject_complex(normed, "normed")
         if not isinstance(normed, (bool, np.bool_)):
             raise _ArgumentError("normed must be a bool")
-        x = np.unique(np.concatenate((self.observations, self.predictions)))
-        D = np.abs(_ecdf(self.observations, x) - _ecdf(self.predictions, x))
-        Vc = 1.63 / np.sqrt(len(self.observations))
-        Dstar = np.where(D > Vc, D - Vc, 0.0)
-        over = np.sum(Dstar[:-1] * np.diff(x))
+        over = self._ecdf_areas[1]
 
         if normed:
-            with np.errstate(over="ignore"):
-                value_range = x.max() - x.min()
+            value_range = self._ecdf_areas[2]
             if not np.isfinite(value_range):
                 raise _Undefined("the value range overflows")
+            Vc = 1.63 / np.sqrt(len(self.observations))
             a_critical = Vc * value_range
             if a_critical == 0:
                 raise _Undefined("all values are equal, so the critical area is 0")
@@ -356,25 +365,17 @@ class _DistributionMetrics:
         """
         if self.N == 0:
             return np.nan
-            
-        # Sort by predictions in descending order
-        sort_indices = np.argsort(-self.predictions)
-        
-        population_delta = 1.0 / self.N
-        accumulated_population_percentage_sum = 0.0
-        accumulated_loss_percentage_sum = 0.0
-        score = 0.0
+
         total_losses = bn.nansum(self.observations)
-        
+
         if _sum_is_zero(self.observations):
             raise _Undefined("the observations sum to 0")
         if not np.isfinite(total_losses):
             raise _Undefined("the observation sum overflows")
-            
-        for i in range(self.N):
-            loc = sort_indices[i]
-            accumulated_loss_percentage_sum += self.observations[loc] / total_losses
-            accumulated_population_percentage_sum += population_delta
-            score += accumulated_loss_percentage_sum - accumulated_population_percentage_sum
-            
-        return score / self.N
+
+        # Sort by predictions in descending order, then score = (1 / N) * sum_k (L_k - k / N).
+        sort_indices = np.argsort(-self.predictions)
+        accumulated_loss = np.cumsum(self.observations[sort_indices] / total_losses)
+        accumulated_population = np.cumsum(np.full(self.N, 1.0 / self.N))
+        # A sequential cumulative sum keeps the order of additions of a plain loop, so the result is unchanged.
+        return np.cumsum(accumulated_loss - accumulated_population)[-1] / self.N

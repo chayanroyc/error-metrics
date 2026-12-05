@@ -157,6 +157,8 @@ Each metric now computes its published formula. Example values are old -> new.
 
 ### Changed
 
+- Faster metrics, same results (bit-identical to the earlier code on random tests). At 100,000 points: `KSI`, `OVER` and `CPI` share one empirical distribution, so `get_metrics(["KSI", "OVER", "CPI"])` builds it once (161 to 44 ms); `Gini` uses cumulative sums (34 to 9 ms); `PeakTiming` searches all peak windows in one pass (17 to 9 ms); `dCor` computes its row sums once (184 to 144 ms). All metrics that need no extra argument: 729 to 569 ms.
+- `error_sources` runs its lag bootstrap one lag at a time, so memory no longer grows with `max_lag` times N (100,000 points with `max_lag=1000`: 4.5 GB to 18 MB). The same seed gives the same results.
 - One edge-case rule applies to every registered metric. The outermost registered metric call applies it, so direct calls and `get_metrics` behave the same.
   1. A perfect forecast (exact equality after preprocessing) returns the metric's best value, with a `MetricWarning` when the formula does not give that value.
   2. Otherwise, a defined formula returns its number.

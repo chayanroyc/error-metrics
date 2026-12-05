@@ -10,6 +10,50 @@ from .._helpers import (
 )
 from .._registry import MetricRegistry, _negative_values_note
 
+_PEAK_BATCH_ELEMENTS = 1 << 22  # PeakTiming gathers at most this many prediction values at once
+_PEAK_ROLLING_RATIO = 5  # PeakTiming uses the rolling maximum when the windows to search hold more than this many times the series length
+
+
+def _window_first_argmax(values, centres, window):
+    """Index of the highest value in values[c - window : c + window + 1] for every c, the first one when values tie.
+
+    Every window must lie inside the series. Where the windows are few, each is searched on its own, in batches that
+    bound the memory. Where they hold many more points than the series, a rolling maximum is used: the series is cut
+    into blocks of the window length, and a window is the end of one block joined to the start of the next, whose
+    running maxima and their first positions are computed once for the whole series (van Herk and Gil-Werman).
+    """
+    size = 2 * window + 1
+    if centres.size * size <= _PEAK_ROLLING_RATIO * values.size:
+        span = np.arange(-window, window + 1)
+        found = np.empty(centres.size, dtype=np.int64)
+        batch = max(1, _PEAK_BATCH_ELEMENTS // size)
+        for start in range(0, centres.size, batch):
+            chunk = centres[start:start + batch]
+            found[start:start + batch] = chunk - window + np.argmax(values[chunk[:, None] + span], axis=1)
+        return found
+    blocks = -(-values.size // size)
+    padded = np.full(blocks * size, -np.inf)
+    padded[:values.size] = values
+    padded = padded.reshape(blocks, size)
+    column = np.arange(size)
+    # Left to right: the running maximum, and the column where it was first reached.
+    prefix = np.maximum.accumulate(padded, axis=1)
+    reached = np.ones(padded.shape, dtype=bool)
+    reached[:, 1:] = padded[:, 1:] > prefix[:, :-1]
+    prefix_at = np.maximum.accumulate(np.where(reached, column, 0), axis=1)
+    # Right to left: the same, where a tie moves the position to the left.
+    reverse = padded[:, ::-1]
+    suffix = np.maximum.accumulate(reverse, axis=1)
+    reached = np.ones(padded.shape, dtype=bool)
+    reached[:, 1:] = reverse[:, 1:] >= suffix[:, :-1]
+    suffix_at = (size - 1) - np.maximum.accumulate(np.where(reached, column, 0), axis=1)
+    prefix, suffix = prefix.ravel(), suffix[:, ::-1].ravel()
+    prefix_at, suffix_at = prefix_at.ravel(), suffix_at[:, ::-1].ravel()
+    first, last = centres - window, centres + window
+    from_start = (first // size) * size + suffix_at[first]
+    from_end = (last // size) * size + prefix_at[last]
+    return np.where(suffix[first] >= prefix[last], from_start, from_end)
+
 
 class _DiagnosticMetrics:
     """Diagnostic metrics: tolerance indices, uncertainty, trend and direction."""
@@ -289,15 +333,12 @@ class _DiagnosticMetrics:
             raise _Undefined("the observation spread is too large to store", value=nothing)
         from scipy.signal import find_peaks
         peaks, _ = find_peaks(obs, distance=distance, prominence=threshold)
-        offsets = []
-        for i in peaks:
-            if i - window < 0 or i + window >= self.N:
-                continue
-            if pred[i] > pred[i - 1] and pred[i] > pred[i + 1]:
-                offsets.append(0)
-            else:
-                offsets.append(int(np.argmax(pred[i - window:i + window + 1])) - window)
-        if not offsets:
+        peaks = peaks[(peaks - window >= 0) & (peaks + window < self.N)]
+        if not peaks.size:
             raise _Undefined("no observed peak passes the filters", value=nothing)
-        offsets = np.asarray(offsets, dtype=float)
+        # Offset 0 where pred[i] is larger than both neighbours; elsewhere the first highest prediction in the window.
+        offsets = np.zeros(peaks.size)
+        search = np.flatnonzero(~((pred[peaks] > pred[peaks - 1]) & (pred[peaks] > pred[peaks + 1])))
+        if search.size:
+            offsets[search] = _window_first_argmax(pred, peaks[search], window) - peaks[search]
         return (float(np.mean(np.abs(offsets))), len(offsets))

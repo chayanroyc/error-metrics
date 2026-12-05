@@ -4,22 +4,22 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 100
-- Completed: 100
+- Total registered metrics: 113
+- Completed: 113
 - Pending: 0
 
 ### Metrics by category
 
 | Category | Metrics | Findings |
 | --- | ---: | ---: |
-| bias | 8 | 9 |
-| core error | 10 | 11 |
-| correlation and agreement | 11 | 11 |
+| bias | 9 | 10 |
+| core error | 14 | 15 |
+| correlation and agreement | 14 | 14 |
 | diagnostic and decomposition | 11 | 11 |
 | distribution and statistical comparison | 11 | 10 |
-| efficiency and environmental evaluation | 22 | 20 |
-| normalized and relative error | 20 | 20 |
-| percentage error | 5 | 5 |
+| efficiency and environmental evaluation | 24 | 22 |
+| normalized and relative error | 21 | 21 |
+| percentage error | 7 | 7 |
 | trend and direction | 2 | 2 |
 
 ### Findings by type
@@ -29,12 +29,12 @@ Priority groups the finding types. It does not change any finding.
 | Finding type | Count | Review priority |
 | --- | ---: | --- |
 | `possible-defect` | 0 | High |
-| `definition-variant` | 21 | Medium |
+| `definition-variant` | 28 | Medium |
 | `validation-gap` | 0 | Medium |
-| `duplicate-or-overlap` | 2 | Low |
+| `duplicate-or-overlap` | 4 | Low |
 | `test-gap` | 0 | Low |
-| `documentation-gap` | 0 | Low |
-| `consistent` | 76 | Low |
+| `documentation-gap` | 1 | Low |
+| `consistent` | 79 | Low |
 
 ## bias
 
@@ -48,6 +48,7 @@ Priority groups the finding types. It does not change any finding.
 | [`TS`](#metric-ts) | t-Statistic | `t_statistic` | complete |
 | [`MBF`](#metric-mbf) | Mean Bias Factor | `mean_bias_factor` | complete |
 | [`NMBF`](#metric-nmbf) | Normalized Mean Bias Factor | `nmbf` | complete |
+| [`FBmean`](#metric-fbmean) | Fractional Bias of the Means | `fractional_bias_of_means` | complete |
 
 ## core error
 
@@ -63,6 +64,10 @@ Priority groups the finding types. It does not change any finding.
 | [`CRMSE`](#metric-crmse) | Centered Root Mean Square | `centered_root_mean_square` | complete |
 | [`MSLE`](#metric-msle) | Mean Squared Logarithmic Error | `mean_squared_logarithmic_error` | complete |
 | [`PinballLoss`](#metric-pinballloss) | Pinball Loss | `pinball_loss` | complete |
+| [`MSE`](#metric-mse) | Mean Squared Error | `mean_squared_error` | complete |
+| [`SSE`](#metric-sse) | Sum of Squared Errors | `sum_of_squared_errors` | complete |
+| [`GMAE`](#metric-gmae) | Geometric Mean Absolute Error | `geometric_mean_absolute_error` | complete |
+| [`GRMSE`](#metric-grmse) | Geometric Root Mean Squared Error | `geometric_root_mean_squared_error` | complete |
 
 ## correlation and agreement
 
@@ -79,6 +84,9 @@ Priority groups the finding types. It does not change any finding.
 | [`lambda`](#metric-lambda) | Duveiller Agreement Coefficient | `duveiller_agreement_coefficient` | complete |
 | [`TSS`](#metric-tss) | Taylor Skill Score | `taylor_skill_score` | complete |
 | [`Gini`](#metric-gini) | Gini Coefficient | `gini_coefficient` | complete |
+| [`RD`](#metric-rd) | Relative Index of Agreement | `relative_index_of_agreement` | complete |
+| [`GTcriteria`](#metric-gtcriteria) | Golbraikh-Tropsha Criteria | `golbraikh_tropsha_criteria` | complete |
+| [`Rm`](#metric-rm) | Modified Squared Correlation | `modified_squared_correlation` | complete |
 
 ## efficiency and environmental evaluation
 
@@ -106,6 +114,8 @@ Priority groups the finding types. It does not change any finding.
 | [`SPAEF`](#metric-spaef) | Spatial Efficiency | `spatial_efficiency` | complete |
 | [`Esp`](#metric-esp) | Spatial Pattern Efficiency | `spatial_pattern_efficiency` | complete |
 | [`WASPAEF`](#metric-waspaef) | Wasserstein Spatial Efficiency | `wasserstein_spatial_efficiency` | complete |
+| [`RelSE`](#metric-relse) | Relative Squared Error | `relative_squared_error` | complete |
+| [`RRSE`](#metric-rrse) | Root Relative Squared Error | `root_relative_squared_error` | complete |
 
 ## normalized and relative error
 
@@ -131,6 +141,7 @@ Priority groups the finding types. It does not change any finding.
 | [`NMAEp`](#metric-nmaep) | Normalized Mean Absolute p-Error | `nmaep` | complete |
 | [`AIndex`](#metric-aindex) | A-Index | `a_index` | complete |
 | [`A20`](#metric-a20) | A20 Index | `a20_index` | complete |
+| [`MRAE`](#metric-mrae) | Mean Relative Absolute Error | `mean_relative_absolute_error` | complete |
 
 ## percentage error
 
@@ -141,6 +152,8 @@ Priority groups the finding types. It does not change any finding.
 | [`MPE`](#metric-mpe) | Mean Percentage Error | `mean_percentage_error` | complete |
 | [`MAPE`](#metric-mape) | Mean Absolute Percentage Error | `mean_absolute_percentage_error` | complete |
 | [`sMAPE`](#metric-smape) | Symmetric Mean Absolute Percentage Error | `symmetric_mean_absolute_percentage_error` | complete |
+| [`MSPE`](#metric-mspe) | Mean Square Percentage Error | `mean_square_percentage_error` | complete |
+| [`RMSPE`](#metric-rmspe) | Root Mean Square Percentage Error | `root_mean_square_percentage_error` | complete |
 
 ## distribution and statistical comparison
 
@@ -6238,3 +6251,786 @@ No public parameters.
   - Evidence: tests/test_pinball_loss.py checks the direction of the weights, the MAE identities, the best constant, scikit-learn on 200 random cases, the argument checks, dropped NaN pairs, all_metrics and the ranking path.
   - Impact: The loss can be read against Koenker and Bassett (1978) and Gneiting and Raftery (2007).
   - Recommended future action: None.
+
+<a id="metric-mse"></a>
+### `MSE`: Mean Squared Error
+
+- Registered method: `mean_squared_error`
+- Category: core error
+- Return shape: scalar
+- Implemented range: [0, infinity), or NaN when squaring overflows
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: mean((observations - predictions)^2)
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation. Finite residuals large enough to overflow during squaring return NaN with a MetricWarning, never infinity.
+- Zero inputs or denominators: No denominator; exact agreement returns 0.
+- Negative inputs: Accepted because residuals are squared.
+- Constant series: Defined as the squared difference between the constants.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The arithmetic mean of squared paired residuals; a nonnegative loss minimized at zero.
+- References:
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 12. MSE as the mean of the squares of the errors.
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Section 2.1 defines MSE = mean(e_t^2) and RMSE as its square root.
+- Known variants:
+  - The sign convention of the residual does not matter because the residual is squared.
+
+#### Characterization and tests
+
+- Ordinary case: Errors [1, -1, -1, 3] have squares [1, 1, 1, 9], so MSE is 3.
+- Edge case: Exact agreement returns 0; residuals too large to square return NaN.
+- Existing tests:
+  - tests/test_review_metrics.py::test_mse_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_mse_sse_relations
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The implementation evaluates the unweighted mean of squared residuals.
+  - Impact: MSE equals RMSE squared and SSE divided by N.
+  - Recommended future action: None.
+
+<a id="metric-sse"></a>
+### `SSE`: Sum of Squared Errors
+
+- Registered method: `sum_of_squared_errors`
+- Category: core error
+- Return shape: scalar
+- Implemented range: [0, infinity), or NaN when squaring or summing overflows
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: sum((observations - predictions)^2)
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation. Overflow during squaring or summing returns NaN with a MetricWarning, never infinity.
+- Zero inputs or denominators: No denominator; exact agreement returns 0.
+- Negative inputs: Accepted because residuals are squared.
+- Constant series: Defined as N times the squared difference between the constants.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The total of squared paired residuals; a nonnegative loss minimized at zero that grows with the number of points.
+- References:
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 14. SSE as the sum of squared errors. The review's definition text (squared differences between each observation and its mean) does not match its own formula; the formula is used.
+- Known variants:
+  - The sum of squared differences between observations and their mean is the total sum of squares, not the SSE.
+
+#### Characterization and tests
+
+- Ordinary case: Errors [1, -1, -1, 3] have squares [1, 1, 1, 9], so SSE is 12.
+- Edge case: Exact agreement returns 0; SSE equals N times MSE.
+- Existing tests:
+  - tests/test_review_metrics.py::test_sse_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_mse_sse_relations
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `documentation-gap`
+  - Evidence: The review words the SSE definition as squared differences from the observation mean, which contradicts its formula.
+  - Impact: The formula (squared prediction errors) is implemented, and the docstring says why the review text is not followed.
+  - Recommended future action: None. The docstring Notes record the discrepancy.
+
+<a id="metric-relse"></a>
+### `RelSE`: Relative Squared Error
+
+- Registered method: `relative_squared_error`
+- Category: efficiency and environmental evaluation
+- Return shape: scalar
+- Implemented range: [0, infinity); NaN for constant observations
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: sum((observations - predictions)^2) / sum((observations - mean(observations))^2)
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation. A ratio above about 1e308 returns NaN with a MetricWarning, never infinity.
+- Zero inputs or denominators: Constant observations make the denominator 0 and give NaN; exact agreement returns 0 even then.
+- Negative inputs: Accepted because residuals are squared.
+- Constant series: NaN unless the predictions equal the observations.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: Squared error of the predictions relative to the squared error of the observation mean as predictor. 0 is perfect and 1 equals the observation-mean predictor.
+- References:
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 15. Relative squared error (the review calls it RSE). The review writes the sum in the wrong place; the ratio of two sums is used.
+- Known variants:
+  - Equals 1 - NSE.
+  - The review abbreviates it RSE, which this library uses for the Residual Standard Error.
+
+#### Characterization and tests
+
+- Ordinary case: Errors [1, -1, -1, 3] have squares summing to 12, and the observations sum to 32.75 around their mean 6.25, so RelSE is 12 / 32.75.
+- Edge case: Constant observations give NaN with a MetricWarning; exact agreement returns 0.
+- Existing tests:
+  - tests/test_review_metrics.py::test_relse_rrse_hand_computed
+  - tests/test_review_metrics.py::test_relse_is_one_minus_nse
+- Characterization tests:
+  - tests/test_review_metrics.py::test_relse_rrse_undefined_cases
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The ratio is formed directly after scaling by the largest absolute value, so it keeps its digits where 1 - NSE would round to 0.
+  - Impact: RelSE = 1 - NSE holds to rounding.
+  - Recommended future action: None.
+
+<a id="metric-rrse"></a>
+### `RRSE`: Root Relative Squared Error
+
+- Registered method: `root_relative_squared_error`
+- Category: efficiency and environmental evaluation
+- Return shape: scalar
+- Implemented range: [0, infinity); NaN for constant observations
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: sqrt(sum((observations - predictions)^2) / sum((observations - mean(observations))^2))
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation. A ratio above about 1e308 returns NaN with a MetricWarning, never infinity.
+- Zero inputs or denominators: Constant observations make the denominator 0 and give NaN; exact agreement returns 0 even then.
+- Negative inputs: Accepted because residuals are squared.
+- Constant series: NaN unless the predictions equal the observations.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: Square root of the relative squared error. 0 is perfect and 1 equals the observation-mean predictor.
+- References:
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 16. Root relative squared error, the square root of the ratio in row 15.
+- Known variants:
+  - Equals sqrt(1 - NSE).
+
+#### Characterization and tests
+
+- Ordinary case: RelSE is 12 / 32.75, so RRSE is its square root, 0.6053.
+- Edge case: Constant observations give NaN with a MetricWarning; exact agreement returns 0.
+- Existing tests:
+  - tests/test_review_metrics.py::test_relse_rrse_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_relse_rrse_undefined_cases
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `consistent`
+  - Evidence: The value is the square root of the RelSE ratio computed by the same engine.
+  - Impact: RRSE^2 equals RelSE exactly.
+  - Recommended future action: None.
+
+<a id="metric-gmae"></a>
+### `GMAE`: Geometric Mean Absolute Error
+
+- Registered method: `geometric_mean_absolute_error`
+- Category: core error
+- Return shape: scalar
+- Implemented range: [0, infinity)
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: exp(mean(log(abs(observations - predictions)))), equal to (prod(abs(observations - predictions)))^(1/N); 0 when any error is exactly 0
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- Zero inputs or denominators: An error of exactly 0 gives 0 for the whole metric, not NaN and not a warning.
+- Negative inputs: Accepted because absolute errors are used.
+- Constant series: Defined as the absolute difference between the constants.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The N-th root of the product of the absolute errors, the geometric mean of the absolute errors.
+- References:
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 10. Geometric mean absolute error as the N-th root of the product of the absolute errors.
+- Known variants:
+  - GRMSE (row 17) is the same value.
+  - Hyndman and Koehler (2006) use geometric means of relative errors (GMRAE), a different measure.
+
+#### Characterization and tests
+
+- Ordinary case: Absolute errors [1, 1, 1, 3] have product 3, so GMAE is 3^(1/4) = 1.3161.
+- Edge case: One exactly zero error gives 0 even for an imperfect forecast.
+- Existing tests:
+  - tests/test_review_metrics.py::test_gmae_grmse_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_gmae_equals_grmse
+  - tests/test_review_metrics.py::test_gmae_zero_error_gives_zero
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `definition-variant`
+  - Evidence: One exact zero error sets the value to 0, the best value, for an imperfect forecast.
+  - Impact: Users must not read GMAE = 0 as a perfect forecast. The docstring says so.
+  - Recommended future action: None. The docstring Notes state the zero rule.
+
+<a id="metric-grmse"></a>
+### `GRMSE`: Geometric Root Mean Squared Error
+
+- Registered method: `geometric_root_mean_squared_error`
+- Category: core error
+- Return shape: scalar
+- Implemented range: [0, infinity)
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: exp(mean(log(abs(observations - predictions)))), equal to (prod((observations - predictions)^2))^(1/(2N)); 0 when any error is exactly 0
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- Zero inputs or denominators: An error of exactly 0 gives 0 for the whole metric, not NaN and not a warning.
+- Negative inputs: Accepted because errors are squared.
+- Constant series: Defined as the absolute difference between the constants.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The 2N-th root of the product of the squared errors. It equals the geometric mean of the absolute errors.
+- References:
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 17. Geometric root mean squared error as the 2N-th root of the product of the squared errors.
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Section 1 notes Fildes (1992) used the name GRMSE for the geometric mean of relative absolute errors, a different measure.
+- Known variants:
+  - Equals GMAE exactly.
+  - The name GRMSE was used by Fildes (1992) for a relative error measure.
+
+#### Characterization and tests
+
+- Ordinary case: Squared errors [1, 1, 1, 9] have product 9, so GRMSE is 9^(1/8) = 3^(1/4) = 1.3161.
+- Edge case: One exactly zero error gives 0 even for an imperfect forecast.
+- Existing tests:
+  - tests/test_review_metrics.py::test_gmae_grmse_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_gmae_equals_grmse
+  - tests/test_review_metrics.py::test_gmae_zero_error_gives_zero
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `duplicate-or-overlap`
+  - Evidence: The formula reduces to GMAE, and both metrics call one engine so they are exactly equal.
+  - Impact: GRMSE adds no information beyond GMAE.
+  - Recommended future action: None. Both names stay because the review lists both.
+
+<a id="metric-mspe"></a>
+### `MSPE`: Mean Square Percentage Error
+
+- Registered method: `mean_square_percentage_error`
+- Category: percentage error
+- Return shape: scalar
+- Implemented range: [0, infinity), or NaN when squaring overflows
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: mean(p^2) with p = 100 * (observations - predictions) / observations, over pairs where the observation is not 0
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation. Overflow during squaring returns NaN with a MetricWarning.
+- Zero inputs or denominators: A pair with an observation of 0 is skipped, and a MetricWarning says how many. If every observation is 0 the result is NaN; exact agreement returns 0.
+- Negative inputs: Accepted; the divisor is the signed observation and the square removes the sign.
+- Constant series: Defined for a constant nonzero observation series.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The mean of the squared percentage errors, the square of RMSPE (Hyndman and Koehler 2006, p_t = 100 e_t / Y_t).
+- References:
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Section 2.2 defines p_t = 100 e_t / Y_t and RMSPE = sqrt(mean(p_t^2)). MSPE is not defined there; it is mean(p_t^2).
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 18. MSPE, printed as sum((|E|/|A|)^2) / (n/100), which equals 100 * mean((E/A)^2), not the Hyndman and Koehler scale.
+- Known variants:
+  - The review's printed formula is 100 * mean((E/A)^2), 100 times smaller than mean(p^2).
+  - Units are squared percent.
+
+#### Characterization and tests
+
+- Ordinary case: Percentage errors 33.33, -25, -12.5 and 30 have squares averaging 698.09.
+- Edge case: Pairs with an observation of 0 are skipped with a MetricWarning; all-zero observations give NaN.
+- Existing tests:
+  - tests/test_review_metrics.py::test_mspe_rmspe_hand_computed
+  - tests/test_review_metrics.py::test_mspe_review_factor
+- Characterization tests:
+  - tests/test_review_metrics.py::test_mspe_rmspe_skip_zero_observations
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `definition-variant`
+  - Evidence: The review's printed MSPE differs from the Hyndman and Koehler scale by a factor of 100, and Hyndman and Koehler do not define MSPE.
+  - Impact: The library uses mean(p_t^2) and states the difference.
+  - Recommended future action: None. The docstring Notes state the difference.
+
+<a id="metric-rmspe"></a>
+### `RMSPE`: Root Mean Square Percentage Error
+
+- Registered method: `root_mean_square_percentage_error`
+- Category: percentage error
+- Return shape: scalar
+- Implemented range: [0, infinity), or NaN when squaring overflows
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: sqrt(mean(p^2)) with p = 100 * (observations - predictions) / observations, over pairs where the observation is not 0
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation. Overflow during squaring returns NaN with a MetricWarning.
+- Zero inputs or denominators: A pair with an observation of 0 is skipped, and a MetricWarning says how many. If every observation is 0 the result is NaN; exact agreement returns 0.
+- Negative inputs: Accepted; the divisor is the signed observation and the square removes the sign.
+- Constant series: Defined for a constant nonzero observation series.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The square root of the mean of the squared percentage errors (Hyndman and Koehler 2006).
+- References:
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Section 2.2 defines p_t = 100 e_t / Y_t and RMSPE = sqrt(mean(p_t^2)).
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 19. RMSPE, printed as sqrt(sum((|E|/|A|)^2) / (n/100)), which equals 10 * sqrt(mean((E/A)^2)), not the Hyndman and Koehler scale.
+- Known variants:
+  - The review's printed formula is 10 * sqrt(mean((E/A)^2)), 10 times smaller than the Hyndman and Koehler value.
+
+#### Characterization and tests
+
+- Ordinary case: MSPE is 698.09, so RMSPE is its square root, 26.42 percent.
+- Edge case: Pairs with an observation of 0 are skipped with a MetricWarning; all-zero observations give NaN.
+- Existing tests:
+  - tests/test_review_metrics.py::test_mspe_rmspe_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_mspe_rmspe_skip_zero_observations
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `definition-variant`
+  - Evidence: The review's printed RMSPE differs from the Hyndman and Koehler scale by a factor of 10.
+  - Impact: The library follows Hyndman and Koehler and states the difference.
+  - Recommended future action: None. The docstring Notes state the difference.
+
+<a id="metric-mrae"></a>
+### `MRAE`: Mean Relative Absolute Error
+
+- Registered method: `mean_relative_absolute_error`
+- Category: normalized and relative error
+- Return shape: scalar
+- Implemented range: [0, infinity); NaN for constant observations
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: mean(abs(observations - predictions) / abs(observations - mean(observations))), over pairs where the observation differs from the observation mean by more than rounding error
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- Zero inputs or denominators: A pair whose observation equals the observation mean up to rounding is skipped, and a MetricWarning says how many. If every pair is skipped the result is NaN; exact agreement returns 0.
+- Negative inputs: Accepted because absolute values are used.
+- Constant series: NaN unless the predictions equal the observations, because every observation equals the mean.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: The mean of each absolute error divided by the absolute distance of its observation from the observation mean (the review's row 9 formula).
+- References:
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 9. MRAE = sum(|E_i| / |A_i - A_mean|) / n, attributed in the review to Ferreira (2001).
+  - [Gene expression programming: a new adaptive algorithm for solving problems](https://arxiv.org/abs/cs/0102027), Ferreira (2001), secondary. Supports: Complex Systems 13(2):87-129. The review's reference 50 for MRAE; the formula itself was not checked in this paper.
+  - [Error measures for generalizing about forecasting methods: empirical comparisons](https://doi.org/10.1016/0169-2070(92)90008-W), Armstrong and Collopy (1992), primary. Supports: Defines a different MRAE that divides by the error of a benchmark forecast. Listed to prevent confusion.
+- Known variants:
+  - Armstrong and Collopy (1992) MRAE divides by a benchmark forecast's error and is a different metric.
+  - The review divides the sum by n for all points; this library divides by the number of points that are not skipped, as MAPE does.
+
+#### Characterization and tests
+
+- Ordinary case: Absolute errors [1, 1, 1, 3] over distances [3.25, 2.25, 1.75, 3.75] from the mean 6.25 average to 0.5309.
+- Edge case: Observations equal to the mean are skipped with a MetricWarning; constant observations give NaN.
+- Existing tests:
+  - tests/test_review_metrics.py::test_mrae_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_mrae_skips_observations_at_the_mean
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `definition-variant`
+  - Evidence: The review's MRAE is not the Armstrong and Collopy MRAE, and the library uses the review's formula under the review's name.
+  - Impact: Users who expect the benchmark-relative MRAE get a different number. The docstring says so.
+  - Recommended future action: None. The docstring Notes state the difference.
+
+<a id="metric-rd"></a>
+### `RD`: Relative Index of Agreement
+
+- Registered method: `relative_index_of_agreement`
+- Category: correlation and agreement
+- Return shape: scalar
+- Implemented range: (-infinity, 1]; NaN when an observation or the observation mean is 0
+- Ideal value: 1
+
+#### Implemented behavior
+
+- Formula: 1 - sum(((observations - predictions) / observations)^2) / sum(((abs(predictions - mean(observations)) + abs(observations - mean(observations))) / mean(observations))^2)
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation. Overflow during squaring returns NaN with a MetricWarning.
+- Zero inputs or denominators: Any observation of 0, an observation mean of 0 (up to rounding) or a zero denominator gives NaN; exact agreement returns 1 even then.
+- Negative inputs: Accepted; the observation mean may be negative.
+- Constant series: Defined for a constant nonzero observation series with nonzero errors.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: Krause et al. (2005) Eq. 8: Willmott's index of agreement with each deviation divided by the observation (numerator) or the observation mean (denominator).
+- References:
+  - [Comparison of different efficiency criteria for hydrological model assessment](https://doi.org/10.5194/adgeo-5-89-2005), Krause, Boyle and Bäse (2005), primary. Supports: Eq. 8 defines d_rel. The paper states no range for d_rel.
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 36. RD as the relative index of agreement. The review prints the formula wrongly and cites Willmott (1981).
+  - [On the validation of models](https://doi.org/10.1080/02723646.1981.10642213), Willmott (1981), primary. Supports: Defines the index of agreement d that d_rel modifies; cited by the review for RD.
+- Known variants:
+  - The review cites Willmott (1981) for RD, but the relative form is Krause et al. (2005).
+  - Unlike WIA, the value is not limited to 0 to 1.
+
+#### Characterization and tests
+
+- Ordinary case: The numerator terms sum to 0.2792 and the denominator terms to 2.7904, so RD is 1 - 0.2792 / 2.7904 = 0.8999.
+- Edge case: An observation of 0 or an observation mean of 0 gives NaN with a MetricWarning; exact agreement returns 1.
+- Existing tests:
+  - tests/test_review_metrics.py::test_rd_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_rd_can_be_below_zero
+  - tests/test_review_metrics.py::test_rd_undefined_cases
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `definition-variant`
+  - Evidence: Because the numerator divides by each observation and the denominator by the mean, RD is not bounded below.
+  - Impact: Obs 10, 0.1, 9.9, 3, 4 with pred 10, 5, 9.9, 3, 4 give a large negative value. The docstring states the range.
+  - Recommended future action: None. The docstring Notes state the range.
+
+<a id="metric-fbmean"></a>
+### `FBmean`: Fractional Bias of the Means
+
+- Registered method: `fractional_bias_of_means`
+- Category: bias
+- Return shape: scalar
+- Implemented range: [-2, 2] for values of 0 or more, otherwise unbounded; NaN when the two means sum to 0
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: (mean(observations) - mean(predictions)) / (0.5 * (mean(observations) + mean(predictions)))
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- Zero inputs or denominators: NaN when the observation mean plus the prediction mean is 0 (up to rounding); exact agreement returns 0 even then.
+- Negative inputs: Accepted but flagged with a MetricWarning; the range of -2 to 2 holds only for values of 0 or more.
+- Constant series: Defined as the difference of the constants over their average.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: Chang and Hanna (2004) Eq. 1: the difference of the observation and prediction means over half their sum. Positive means underprediction.
+- References:
+  - [Air quality model performance evaluation](https://doi.org/10.1007/s00703-003-0070-7), Chang and Hanna (2004), primary. Supports: Eq. 1 defines FB = (mean Co - mean Cp) / (0.5 (mean Co + mean Cp)), with Co the observations and Cp the predictions.
+  - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 35. FB as the shift between observed and predicted values.
+- Known variants:
+  - The registered metric FB averages the pointwise ratio 2 * (pred - obs) / (pred + obs) (Yu et al. 2006) and has the opposite sign.
+  - MFB also uses pred - obs, so its sign is opposite to FBmean.
+
+#### Characterization and tests
+
+- Ordinary case: Means 6.25 (observations) and 5.75 (predictions) give 0.5 / 6 = 0.0833, so the model underpredicts.
+- Edge case: Means summing to 0 give NaN with a MetricWarning; exact agreement returns 0.
+- Existing tests:
+  - tests/test_review_metrics.py::test_fbmean_hand_computed
+  - tests/test_review_metrics.py::test_fbmean_sign_and_swap
+- Characterization tests:
+  - tests/test_review_metrics.py::test_fbmean_undefined_and_negative
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `duplicate-or-overlap`
+  - Evidence: The abbreviation FB is already registered for the pointwise Yu et al. (2006) formula with the opposite sign, so the Chang and Hanna form is registered as FBmean.
+  - Impact: Users get both forms under different names.
+  - Recommended future action: Decide the final abbreviation.
+
+<a id="metric-gtcriteria"></a>
+### `GTcriteria`: Golbraikh-Tropsha Criteria
+
+- Registered method: `golbraikh_tropsha_criteria`
+- Category: correlation and agreement
+- Return shape: scalar
+- Implemented range: Tuple (R^2, k, k', R0^2, R0'^2). R^2 in [0, 1]; k and k' unbounded; R0^2 and R0'^2 in (-infinity, 1]. NaN in the affected components when a series is constant or all 0
+- Ideal value: (1, 1, 1, 1, 1)
+
+#### Implemented behavior
+
+- Formula: (R^2, k, k', R0^2, R0'^2) with R^2 = Pearson r^2 of observations y and predictions yt, k = sum(y*yt)/sum(yt^2), k' = sum(y*yt)/sum(y^2), R0^2 = 1 - sum((y - k*yt)^2)/sum((y - mean(y))^2), R0'^2 = 1 - sum((yt - k'*y)^2)/sum((yt - mean(yt))^2)
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- Zero inputs or denominators: Constant observations give NaN for R^2 and R0^2. Constant predictions give NaN for R^2 and R0'^2. All-zero predictions give NaN for k and R0^2. All-zero observations give NaN for k' and R0'^2. Exact agreement returns the best tuple even then.
+- Negative inputs: Accepted; k and k' can be negative.
+- Constant series: NaN components as listed; k and k' stay defined for a constant nonzero series.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: Golbraikh and Tropsha (2002) statistics for external predictivity: the squared correlation, the slopes of the two regression lines through the origin, and their determination coefficients. The acceptance thresholds are listed in the docstring and are not applied.
+- References:
+  - [Beware of q2!](https://doi.org/10.1016/S1093-3263(01)00123-1), Golbraikh and Tropsha (2002), primary. Supports: Eqs. 4, 5a, 5b, 6a, 6b define R, k, k', R0^2 and R0'^2 (p. 271-272). Page 273 gives the acceptance thresholds. Eq. 6a and 6b as printed are not self-consistent.
+  - [Rational selection of training and test sets for the development of validated QSAR models](https://doi.org/10.1023/A:1025386326946), Golbraikh, Shen, Xiao, Xiao, Lee and Tropsha (2003), primary. Supports: Eqs. 11 to 15 (p. 245) list the acceptance conditions, including |R0^2 - R0'^2| < 0.3 (Eq. 15).
+- Known variants:
+  - Eq. 6a and 6b are printed with the roles of observations and predictions mixed up (6a compares the predictions with k times themselves). The self-consistent forms that match Fig. 1 are implemented.
+  - Golbraikh et al. (2003) name the two directions the other way round.
+  - q^2 > 0.5 needs leave-one-out cross-validation on the training set and is not computed.
+
+#### Characterization and tests
+
+- Ordinary case: Sums 168, 159 and 189 give k = 168/159 and k' = 168/189 = 8/9. With SST(obs) 32.75 and SST(pred) 26.75, R0^2 = 1 - (189 - 168^2/159)/32.75 = 0.6491 and R0'^2 = 1 - (159 - 168^2/189)/26.75 = 0.6386. R^2 = 24.25^2/(32.75*26.75) = 0.6713.
+- Edge case: Constant series and all-zero series give NaN in the affected components with one MetricWarning; exact agreement returns (1, 1, 1, 1, 1).
+- Existing tests:
+  - tests/test_review_metrics.py::test_gtcriteria_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_gtcriteria_swap_and_scale
+  - tests/test_review_metrics.py::test_gtcriteria_undefined_components
+  - tests/test_review_metrics.py::test_gtcriteria_printed_equation_differs
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `definition-variant`
+  - Evidence: Eq. 6a and 6b of Golbraikh and Tropsha (2002) are not self-consistent as printed, and the 2003 paper names the two directions the other way round.
+  - Impact: The library implements the forms that match Fig. 1 of the 2002 paper. Values differ from a literal reading of the printed equations. The docstring Notes say how.
+  - Recommended future action: None. The docstring Notes state the difference.
+
+<a id="metric-rm"></a>
+### `Rm`: Modified Squared Correlation
+
+- Registered method: `modified_squared_correlation`
+- Category: correlation and agreement
+- Return shape: scalar
+- Implemented range: (-infinity, 1]; NaN when r^2 or r0^2 is undefined
+- Ideal value: 1
+
+#### Implemented behavior
+
+- Formula: r^2 * (1 - sqrt(|r^2 - r0^2|)), with r^2 the squared Pearson correlation and r0^2 the R0^2 of GTcriteria
+- Preprocessing:
+  - Convert both inputs to float arrays and require equal shapes.
+  - Flatten inputs and drop every pair containing NaN or infinity.
+  - Raise ValueError when no finite pair remains.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy
+  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- Zero inputs or denominators: Constant observations, constant predictions or all-zero predictions give NaN; exact agreement returns 1 even then.
+- Negative inputs: Accepted.
+- Constant series: NaN unless the predictions equal the observations.
+- No data after preprocessing: ErrorMetrics construction raises ValueError before evaluation.
+
+#### Scientific basis
+
+- Canonical or reference definition: Roy and Roy (2008): the squared correlation reduced by the square root of its distance from the squared correlation of the line through the origin.
+- References:
+  - [On some aspects of variable selection for partial least squares regression models](https://doi.org/10.1002/qsar.200710043), Roy and Roy (2008), primary. Supports: p. 312 defines r_m^2 = r^2 (1 - sqrt(|r^2 - r0^2|)) and takes r_m^2 > 0.5 as good external predictability. The paper gives no formula for r0^2, only r^2 with the intercept set to zero.
+  - [Beware of q2!](https://doi.org/10.1016/S1093-3263(01)00123-1), Golbraikh and Tropsha (2002), primary. Supports: Eqs. 4, 5a, 5b, 6a, 6b define R, k, k', R0^2 and R0'^2 (p. 271-272). Page 273 gives the acceptance thresholds. Eq. 6a and 6b as printed are not self-consistent.
+- Known variants:
+  - r0^2 is not defined by a formula in Roy and Roy (2008). The library uses the Golbraikh and Tropsha R0^2 (observations fitted on predictions through the origin); the other direction gives R0'^2 and a different value.
+  - Roy and Roy state the range as 0 to r^2, but the value is negative when |r^2 - r0^2| exceeds 1.
+
+#### Characterization and tests
+
+- Ordinary case: r^2 = 0.6713 and r0^2 = 0.6491 differ by 0.0222, so r_m^2 = 0.6713 * (1 - sqrt(0.0222)) = 0.5714.
+- Edge case: Undefined r^2 or r0^2 gives NaN with a MetricWarning; exact agreement returns 1.
+- Existing tests:
+  - tests/test_review_metrics.py::test_rm_hand_computed
+- Characterization tests:
+  - tests/test_review_metrics.py::test_rm_undefined_and_best
+  - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+
+#### Findings and recommended future action
+
+- `definition-variant`
+  - Evidence: Roy and Roy (2008) do not give a formula for r0^2, so the direction of the regression through the origin is an assumption.
+  - Impact: Rm can differ from published values that used the other direction.
+  - Recommended future action: None. The docstring Notes state the assumption.

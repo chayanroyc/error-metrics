@@ -454,3 +454,38 @@ class _EfficiencyMetrics:
             4 * (1 + r)**4,
             (_safe_divide(1, std_ratio) + std_ratio)**2 * (1 + 1)**4,
         )
+
+    @MetricRegistry.register("Relative Squared Error", "RelSE", "Relative squared error", best=0.0)
+    def relative_squared_error(self) -> float:
+        """Relative Squared Error (RelSE).
+
+        Squared error of the predictions divided by the squared error of always predicting the observation mean. A value of 1 means no better than the observation mean.
+
+        Formula: sum((obs - pred)^2) / sum((obs - mean(obs))^2)
+        Range: 0 and above. Best value: 0. Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, or the observations vary so little against the errors that the ratio is above about 1e308 and cannot be stored as a float. If pred equals obs exactly, the result is 0 even for constant series.
+        Names: RSE in the review. This library uses RSE for the Residual Standard Error, so this metric is RelSE.
+        Notes: RelSE = 1 - NSE. The review (row 15) writes the sum in the wrong place. The formula here is the ratio of two sums. Both series are divided by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.3664 (12 / 32.75).
+
+        References:
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 15. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        return self._squared_error_ratio()
+
+    @MetricRegistry.register("Root Relative Squared Error", "RRSE", "Root relative squared error", best=0.0)
+    def root_relative_squared_error(self) -> float:
+        """Root Relative Squared Error (RRSE).
+
+        Square root of RelSE. A value of 1 means no better than always predicting the observation mean.
+
+        Formula: sqrt(sum((obs - pred)^2) / sum((obs - mean(obs))^2))
+        Range: 0 and above. Best value: 0. Units: none.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, or the observations vary so little against the errors that the ratio is above about 1e308 and cannot be stored as a float. If pred equals obs exactly, the result is 0 even for constant series.
+        Notes: RRSE = sqrt(1 - NSE). Both series are divided by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.6053 (the square root of 12 / 32.75).
+
+        References:
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 16. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        return float(np.sqrt(self._squared_error_ratio()))

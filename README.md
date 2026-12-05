@@ -5,12 +5,12 @@
 Compute error metrics for predictions against observations through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![100 metrics](https://img.shields.io/badge/metrics-100-blue)
+![113 metrics](https://img.shields.io/badge/metrics-113-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares a series of predictions with a series of observations of the same length. It has 100 metrics as of now, and perhaps more to come 🙂. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
+Error Metrics compares a series of predictions with a series of observations of the same length. It has 113 metrics as of now, and perhaps more to come 🙂. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -415,7 +415,7 @@ To read the printout:
 
 ![Rank grid for the example above](docs/figures/rank_grid_example.png)
 
-The `method` argument takes `"mean_rank"` (default), `"topsis"`, or `"distance_to_perfect"`. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
+The `method` argument takes `"mean_rank"` (default), `"topsis"`, `"distance_to_perfect"`, or `"syi"` (the synthesis index of Chou et al. 2014). `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
 
 ## Where does the error come from?
 
@@ -458,17 +458,17 @@ To read the printout, note that each component line ends with its share of the M
 
 ## Metric families
 
-The table groups the 100 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
+The table groups the 113 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
 
 | Family | Relevant abbreviations |
 | --- | --- |
-| Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS`, `PinballLoss` |
-| Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2` |
-| Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF` |
-| Correlation and agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `BM`, `dCor`, `lambda` |
-| Efficiency and environmental scores | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS` |
+| Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS`, `PinballLoss`, `MSE`, `SSE`, `GMAE`, `GRMSE` |
+| Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2`, `MRAE` |
+| Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF`, `FBmean` |
+| Correlation and agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `RD`, `GTcriteria`, `Rm`, `BM`, `dCor`, `lambda` |
+| Efficiency and environmental scores | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS`, `RelSE`, `RRSE` |
 | Distribution and statistics | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
-| Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE` |
+| Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE`, `MSPE`, `RMSPE` |
 | Trend and direction | `PCD`, `PeakTiming`, `SBF` |
 | Spatial pattern | `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF` |
 | Binary events | `EventScores` |
@@ -479,7 +479,7 @@ The table groups the 100 metrics by what they measure. A decomposition splits on
 The table lists every metric in the registry, in registry order. "Method" is the method name on `ErrorMetrics`. "Range" is the set of possible values, and "Ideal" is the value for a perfect match. "Context-dependent" means that no single value applies. In the table, OLS is an ordinary least-squares straight-line fit, SD is the standard deviation, and CV is the coefficient of variation. The Lp-norm in the `NMAEp` row is `mean(abs(error) ** p) ** (1 / p)`. With `p=2` it is the RMSE, and with `p=1` it is the MAE.
 
 <details>
-<summary>Show the table of all 100 metrics</summary>
+<summary>Show the table of all 113 metrics</summary>
 
 <!-- metric-reference:start -->
 | Abbreviation | Metric | Method | Purpose | Range | Ideal |
@@ -584,6 +584,19 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `INE` | Information and Noise Error | `information_noise` | Splits the forecast error into an information error along the observed anomaly and a noise error at right angles to it (Bonavita and Geer 2026). `climatology` is None, a number or an array, and is needed when `subtract_mean=False`. `subtract_mean` is True or False. `weights` is None (equal weights) or an array of non-negative point weights, such as cos(latitude), with the shape of the inputs or the same number of values flattened. Returns (total, IE, NE, FI, ACC, SDAF/SDAV), where FI is the forecast information, ACC is the anomaly correlation and SDAF/SDAV is the activity ratio | total, IE, NE [0, ∞); FI any real; ACC [-1, 1]; ratio [0, ∞) | `(0, 0, 0, 1, 1, 1)` |
 | `EventScores` | Event Scores | `event_scores` | Scores of the 2x2 table of hits, false alarms, misses and correct negatives, where an event is a value at or above `threshold` (above it when `inclusive=False`) in both series (Hogan and Mason 2012; Peirce 1884; Gilbert 1884; Heidke 1926; Ferro and Stephenson 2011). `threshold` is required and `inclusive` is True or False. `contingency_table(threshold, inclusive)` returns the counts (a, b, c, d). `all_metrics()` skips it unless `params` has an `EventScores` entry with a threshold. Returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI) | FBI [0, ∞); POD, FAR, POFD, CSI [0, 1]; ETS [-1/3, 1]; HSS, PSS, SEDI [-1, 1] | `(1, 1, 0, 0, 1, 1, 1, 1, 1)` |
 | `PinballLoss` | Pinball Loss | `pinball_loss` | Mean pinball (quantile) loss at quantile level `alpha`: under-prediction costs `alpha` per unit and over-prediction costs `1 - alpha` (Koenker and Bassett 1978; Gneiting and Raftery 2007; Gneiting 2011). `alpha` is required and is a finite number strictly between 0 and 1. `alpha = 0.5` gives `MAE / 2`. `all_metrics()` skips it unless `params` has a `PinballLoss` entry with `alpha` | [0, ∞) | `0` |
+| `MSE` | Mean Squared Error | `mean_squared_error` | Mean of the squared errors | [0, ∞) | `0` |
+| `SSE` | Sum of Squared Errors | `sum_of_squared_errors` | Sum of the squared errors | [0, ∞) | `0` |
+| `RelSE` | Relative Squared Error | `relative_squared_error` | Squared error relative to predicting the observation mean (1 - NSE) | [0, ∞) | `0` |
+| `RRSE` | Root Relative Squared Error | `root_relative_squared_error` | Square root of RelSE | [0, ∞) | `0` |
+| `GMAE` | Geometric Mean Absolute Error | `geometric_mean_absolute_error` | Geometric mean of the absolute errors | [0, ∞) | `0` |
+| `GRMSE` | Geometric Root Mean Squared Error | `geometric_root_mean_squared_error` | Same value as GMAE, written with squared errors | [0, ∞) | `0` |
+| `MSPE` | Mean Square Percentage Error | `mean_square_percentage_error` | Mean of the squared percentage errors | [0, ∞) | `0` |
+| `RMSPE` | Root Mean Square Percentage Error | `root_mean_square_percentage_error` | Square root of MSPE, in percent | [0, ∞) | `0` |
+| `MRAE` | Mean Relative Absolute Error | `mean_relative_absolute_error` | Absolute error relative to the distance of each observation from the observation mean | [0, ∞) | `0` |
+| `RD` | Relative Index of Agreement | `relative_index_of_agreement` | Willmott's index of agreement on relative deviations (Krause et al. 2005) | (-∞, 1] | `1` |
+| `FBmean` | Fractional Bias of the Means | `fractional_bias_of_means` | Mean difference over the mean of the two means, positive for underprediction (Chang and Hanna 2004) | [-2, 2] for values of 0 or more | `0` |
+| `GTcriteria` | Golbraikh-Tropsha Criteria | `golbraikh_tropsha_criteria` | Five statistics for external predictivity: R^2, the slopes k and k' through the origin, and R0^2 and R0'^2 (Golbraikh and Tropsha 2002). Compare them with the thresholds in the docstring. | Context-dependent | `(1, 1, 1, 1, 1)` |
+| `Rm` | Modified Squared Correlation | `modified_squared_correlation` | Squared correlation reduced by its gap to the through-origin R0^2 (Roy and Roy 2008) | (-∞, 1] | `1` |
 <!-- metric-reference:end -->
 
 </details>

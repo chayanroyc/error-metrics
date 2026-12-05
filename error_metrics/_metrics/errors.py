@@ -276,3 +276,75 @@ class _ErrorMetrics:
         log_pred = np.log1p(self.predictions)
         log_obs = np.log1p(self.observations)
         return bn.nanmean((log_pred - log_obs) ** 2)
+
+    @MetricRegistry.register("Mean Squared Error", "MSE", "Mean squared error", best=0.0)
+    def mean_squared_error(self) -> float:
+        """Mean Squared Error (MSE).
+
+        Average of the squared differences between predictions and observations. Large errors count more than in MAE.
+
+        Formula: mean((obs - pred)^2)
+        Range: 0 and above. Best value: 0. Units: squared data units.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Notes: RMSE is the square root of this value. The squares make the sign of the error irrelevant, so obs - pred and pred - obs give the same value.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 3 (errors 1, -1, -1, 3).
+
+        References:
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 12. https://doi.org/10.1007/s44150-021-00015-8
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688. https://doi.org/10.1016/j.ijforecast.2006.03.001
+        """
+        return bn.nanmean(self.diff ** 2)
+
+    @MetricRegistry.register("Sum of Squared Errors", "SSE", "Sum of squared errors", best=0.0)
+    def sum_of_squared_errors(self) -> float:
+        """Sum of Squared Errors (SSE).
+
+        Total of the squared differences between predictions and observations. It grows with the number of points.
+
+        Formula: sum((obs - pred)^2)
+        Range: 0 and above. Best value: 0. Units: squared data units.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154, and the sum overflows near 1e308.
+        Notes: The review (row 14) defines SSE in words as the squared differences between each observation and its mean. That text is wrong for this formula, which uses the squared differences between each observation and its prediction. SSE equals N * MSE. The observation version is the total sum of squares used in NSE.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 12 (errors 1, -1, -1, 3).
+
+        References:
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 14. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        return bn.nansum(self.diff ** 2)
+
+    @MetricRegistry.register("Geometric Mean Absolute Error", "GMAE", "Geometric mean absolute error", best=0.0)
+    def geometric_mean_absolute_error(self) -> float:
+        """Geometric Mean Absolute Error (GMAE).
+
+        N-th root of the product of the absolute errors. It averages relative sizes of errors and large errors move it less than they move MAE.
+
+        Formula: (prod(|obs - pred|))^(1/N), computed as exp(mean(log|obs - pred|)). The result is 0 when any error is exactly 0.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data.
+        Notes: One error of exactly 0 makes the product 0, so GMAE is 0 even when the other errors are large. Errors that are close to 0 pull the value toward 0 in the same way. GRMSE gives the same value. The geometric mean never exceeds the arithmetic mean, so GMAE is at most MAE.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.316 (the fourth root of 1 * 1 * 1 * 3).
+
+        References:
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 10. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        return self._geometric_mean_absolute_error()
+
+    @MetricRegistry.register(
+        "Geometric Root Mean Squared Error", "GRMSE", "Geometric root mean squared error", best=0.0,
+    )
+    def geometric_root_mean_squared_error(self) -> float:
+        """Geometric Root Mean Squared Error (GRMSE).
+
+        The 2N-th root of the product of the squared errors. It is the geometric mean of the absolute errors.
+
+        Formula: (prod((obs - pred)^2))^(1/(2N)), computed as exp(mean(log|obs - pred|)). The result is 0 when any error is exactly 0.
+        Range: 0 and above. Best value: 0. Units: same as the data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data.
+        Notes: GRMSE equals GMAE exactly, because the 2N-th root of the product of E^2 is the N-th root of the product of |E|. One error of exactly 0 gives 0. Hyndman and Koehler (2006) note that Fildes (1992) used the name geometric root mean square error for a different measure, the geometric mean of relative absolute errors.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.316.
+
+        References:
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 17. https://doi.org/10.1007/s44150-021-00015-8
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688, Sect. 1. https://doi.org/10.1016/j.ijforecast.2006.03.001
+        """
+        return self._geometric_mean_absolute_error()

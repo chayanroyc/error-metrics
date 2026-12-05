@@ -13,12 +13,13 @@ VARYING = np.random.default_rng(7).uniform(1, 10, 20)
 
 NEG_TEXT = {
     "FB": "FB got negative values. FB is meant for values of 0 or more, where it lies in [-2, 2].",
+    "FBmean": "FBmean got negative values. FBmean is meant for values of 0 or more, where it lies in [-2, 2].",
     "FAE": "FAE got negative values. FAE is meant for values of 0 or more, where it lies in [0, 2].",
     "FAC2": "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
     "FoM": "FoM got negative values. FoM is meant for values of 0 or more, where it lies in [0, 100].",
     "KLD": "KLD got negative values. KLD uses their absolute values, so the signs are lost.",
 }
-SKIP_ABBRS = ("MAPE", "RE", "MNAE", "MPE", "MNB")
+SKIP_ABBRS = ("MAPE", "RE", "MNAE", "MPE", "MNB", "MSPE", "RMSPE")
 
 
 def _run(abbr, pred, obs, **kwargs):
@@ -41,7 +42,7 @@ def _only(messages, text):
 
 
 def test_table_names_exactly_the_approved_metrics():
-    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", "PHI", "QuantileDecomposition", "DE", *SKIP_ABBRS}
+    assert set(_DOMAIN_NOTES) == set(NEG_TEXT) | {"NMSE", "RMSD", "MAD", "SD", "SUSE", "PHI", "QuantileDecomposition", "DE", "MRAE", *SKIP_ABBRS}
 
 
 # Negative values: FB, FAE, FAC2, FoM, KLD.
@@ -149,7 +150,7 @@ def test_sd_of_constant_offset_with_negative_mean_gives_no_warning():
     assert abs(value) < 1e-9
 
 
-# Skipped zero observations: MAPE, RE, MNAE, MPE, MNB.
+# Skipped zero observations: MAPE, RE, MNAE, MPE, MNB, MSPE, RMSPE.
 @pytest.mark.parametrize("abbr", SKIP_ABBRS)
 def test_skipped_zero_observations_warn_and_keep_the_value(abbr):
     pred, obs = np.r_[1.0, 2.0, 3.0, 5.0], np.r_[0.0, 0.0, 2.0, 4.0]
@@ -159,7 +160,12 @@ def test_skipped_zero_observations_warn_and_keep_the_value(abbr):
     ratio = (pred[keep] - obs[keep]) / obs[keep]
     scale = 100 if abbr in ("MAPE", "MPE") else 1
     ratio = np.abs(ratio) if abbr in ("MAPE", "RE", "MNAE") else ratio
-    assert value == pytest.approx(scale * ratio.mean())
+    expected = scale * ratio.mean()
+    if abbr == "MSPE":
+        expected = 1e4 * (ratio ** 2).mean()
+    elif abbr == "RMSPE":
+        expected = 100 * np.sqrt((ratio ** 2).mean())
+    assert value == pytest.approx(expected)
     assert value == _run_silent(abbr, pred, obs)
 
 

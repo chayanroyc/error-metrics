@@ -4,7 +4,7 @@ import numpy as np
 import warnings
 from typing import Tuple
 
-from .._helpers import MetricWarning, _Undefined, _points, _safe_divide, bn
+from .._helpers import MetricWarning, _Undefined, _points, _safe_divide, _sum_is_zero, bn
 from .._registry import MetricRegistry, _negative_values_note, _skipped_zero_note
 
 
@@ -280,3 +280,29 @@ class _BiasMetrics:
         else:
             divisor = abs(bn.nansum(self.predictions))
         return nmbf, _safe_divide(sum_abs_error, divisor)
+
+    @MetricRegistry.register(
+        "Fractional Bias of the Means", "FBmean", "Fractional bias from the two means (Chang and Hanna 2004)",
+        best=0.0,
+        domain_note=_negative_values_note(
+            "FBmean is meant for values of 0 or more, where it lies in [-2, 2]."),
+    )
+    def fractional_bias_of_means(self) -> float:
+        """Fractional Bias of the Means (FBmean).
+
+        Difference of the observation mean and the prediction mean, divided by half of their sum.
+
+        Formula: (mean(obs) - mean(pred)) / (0.5 * (mean(obs) + mean(pred)))
+        Range: -2 to 2 for values of 0 or more. No bound with negative values, which also trigger a MetricWarning. Best value: 0. Units: none.
+        Needs: values of 0 or more, and means that do not sum to 0.
+        Undefined (NaN with a MetricWarning) when: mean(obs) + mean(pred) is 0 (up to rounding). If the predictions equal the observations, the result is 0, also in that case. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: Positive means the model underpredicts (mean(obs) above mean(pred)). This is the sign of Chang and Hanna (2004). MFB and FB in this library use pred - obs, so their sign is the opposite. FB is also a different formula: it averages the pointwise ratio 2 * (pred - obs) / (pred + obs), while this metric forms one ratio from the two means. Positive and negative errors can cancel in the means.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.0833 (mean(obs) 6.25, mean(pred) 5.75).
+
+        References:
+            Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196, Eq. 1. https://doi.org/10.1007/s00703-003-0070-7
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 35. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        if _sum_is_zero(np.array([self.obs_mean, self.pred_mean])):
+            raise _Undefined("the observation mean plus the prediction mean is 0")
+        return (self.obs_mean - self.pred_mean) / (0.5 * (self.obs_mean + self.pred_mean))

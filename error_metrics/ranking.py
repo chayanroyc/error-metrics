@@ -5,7 +5,7 @@
 ``RankResult``. See docs/ranking.md for how to choose a method and how to read
 the stability checks.
 
-Three methods are offered, all on the distance of each metric value from its
+Four methods are offered, all on the distance of each metric value from its
 perfect value (lower is better):
 
 * ``"mean_rank"``: rank the candidates on each metric, then take the weighted
@@ -13,6 +13,9 @@ perfect value (lower is better):
   the others together.
 * ``"topsis"``: discrete TOPSIS of Hwang and Yoon (1981).
 * ``"distance_to_perfect"``: weighted L-p distance from the perfect point.
+* ``"syi"``: synthesis index of Chou et al. (2014), Eq. 18. Each metric's
+  distances are min-max scaled across the candidates (0 best, 1 worst), then
+  averaged over the metrics with the weights.
 """
 
 import math
@@ -58,7 +61,16 @@ def _align_per_point(metric_params, mask, bases):
     return out
 
 
-_METHODS = ("mean_rank", "topsis", "distance_to_perfect")
+# The three methods that every result compares in method_ranks, the rank grid and the stability
+# report. "syi" is added to those comparisons only when it is the chosen method.
+_COMPARED = ("mean_rank", "topsis", "distance_to_perfect")
+_METHODS = _COMPARED + ("syi",)
+
+
+def _methods_for(method):
+    """The methods a result with this chosen method compares."""
+    return _COMPARED + (("syi",) if method == "syi" else ())
+
 _NORMALIZATIONS = ("vector", "max", "minmax")
 _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
 
@@ -109,7 +121,8 @@ def _list(names, limit=5, word="and"):
     return ", ".join(names[:-1]) + f" {word} " + names[-1]
 
 
-_METHOD_LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_perfect": "distance to perfect"}
+_METHOD_LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_perfect": "distance to perfect",
+                  "syi": "SyI"}
 
 
 class RankGrid:
@@ -117,7 +130,8 @@ class RankGrid:
 
     Attributes:
         candidates: row labels, best first by the result's own method.
-        columns: metric names, then "mean rank", "TOPSIS", "distance to perfect".
+        columns: metric names, then "mean rank", "TOPSIS", "distance to perfect"
+            (and "SyI" when the result was made with ``method="syi"``).
         ranks: 2-D integer array (candidates x columns), 1 is best, ties share the
             lower rank. Read-only.
         n_metrics: how many leading columns are metrics.
@@ -166,14 +180,14 @@ class RankResult:
     Attributes:
         order: candidate names, best first (ties keep the input order).
         scores: the method's score per candidate. Lower is better when
-            ``higher_is_better`` is False (mean rank, distance to perfect), higher is
+            ``higher_is_better`` is False (mean rank, distance to perfect, SyI), higher is
             better for TOPSIS closeness.
         ranks: rank per candidate, 1 is best; tied candidates share the lower
             rank (1, 1, 3).
         higher_is_better: direction of ``scores``.
-        method: ``"mean_rank"``, ``"topsis"`` or ``"distance_to_perfect"``.
+        method: ``"mean_rank"``, ``"topsis"``, ``"distance_to_perfect"`` or ``"syi"``.
         normalization: ``"vector"``, ``"max"``, ``"minmax"``, or None for mean
-            rank, which does not use one.
+            rank and SyI, which do not use one.
         weights: weight per metric actually used (sum 1). Metrics dropped for
             NaN or for being constant are absent.
         raw: {candidate: {metric: value}}, the single numbers that were ranked.
@@ -187,8 +201,9 @@ class RankResult:
         stability: None unless requested, else a nested read-only mapping.
         notes: plain-English remarks about choices made and data dropped.
         p: the exponent used by ``"distance_to_perfect"``, else None.
-        method_ranks: {method: {candidate: rank}} for all three methods
-            (``"mean_rank"``, ``"topsis"``, ``"distance_to_perfect"``), computed with this
+        method_ranks: {method: {candidate: rank}} for the three methods
+            (``"mean_rank"``, ``"topsis"``, ``"distance_to_perfect"``), plus ``"syi"`` when
+            it is the chosen method, computed with this
             result's weights, normalization and p. ``method_ranks[method]``
             equals ``ranks``. None only if the result was built by hand.
     """
@@ -213,7 +228,8 @@ class RankResult:
 
         Rows follow ``order`` (best first). Columns are the metrics (those in
         ``weights``, including any with weight 0), then ``"mean rank"``,
-        ``"TOPSIS"`` and ``"distance to perfect"``. In every column 1 is best
+        ``"TOPSIS"`` and ``"distance to perfect"`` (and ``"SyI"`` when the result was
+        made with ``method="syi"``). In every column 1 is best
         and tied candidates share the lower rank (1, 1, 3). A metric column
         ranks candidates by distance from the perfect value on that metric
         alone. See ``plot_ranks`` to draw it.
@@ -226,11 +242,12 @@ class RankResult:
         for mn in metrics:
             d = np.array([self.distances[c][mn] for c in cands])
             cols.append(_rank_min(d, False))
-        for meth in _METHODS:
+        shown = [m for m in _METHODS if m in self.method_ranks]
+        for meth in shown:
             cols.append(np.array([self.method_ranks[meth][c] for c in cands], dtype=int))
         grid = np.column_stack(cols).astype(int)
         return RankGrid(candidates=cands,
-                        columns=metrics + tuple(_METHOD_LABELS[m] for m in _METHODS),
+                        columns=metrics + tuple(_METHOD_LABELS[m] for m in shown),
                         ranks=grid, n_metrics=len(metrics))
 
     def __repr__(self) -> str:
@@ -595,6 +612,9 @@ def _scorer(D: np.ndarray, method: str, normalization: str, p: float):
     if method == "mean_rank":
         R = _avg_ranks(D)
         return (lambda w: R @ w), False
+    if method == "syi":
+        scaled = _normalize(D, "minmax")  # 0 for the best candidate on a metric, 1 for the worst
+        return (lambda w: scaled @ w), False
     N = _normalize(D, normalization)
     if method == "distance_to_perfect":
         if np.isinf(p):
@@ -726,12 +746,13 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
 
     # 2. method agreement
     good = {}
-    for meth in _METHODS:
+    compared = _methods_for(method)
+    for meth in compared:
         s, h = _evaluate(D, w, meth, normalization, p)
         good[meth] = None if s is None else (s if h else -s)
     spearman = {}
-    for i, a in enumerate(_METHODS):
-        for b in _METHODS[i + 1:]:
+    for i, a in enumerate(compared):
+        for b in compared[i + 1:]:
             if good[a] is None or good[b] is None:
                 rho = float("nan")
             else:
@@ -739,7 +760,7 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
                 rho = float("nan") if ra.std() == 0 or rb.std() == 0 else float(np.corrcoef(ra, rb)[0, 1])
             spearman[f"{a} vs {b}"] = rho
     first = {}
-    for meth in _METHODS:
+    for meth in compared:
         if good[meth] is None:
             first[meth] = ()
         else:
@@ -747,7 +768,7 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
             first[meth] = tuple(c for c, rk in zip(names, r) if rk == 1)
     out["method_agreement"] = {
         "spearman": spearman, "first_by_method": first,
-        "note": ("The three methods are related (all use distances from perfect), so agreement is "
+        "note": (f"The {'four' if method == 'syi' else 'three'} methods are related (all use distances from perfect), so agreement is "
                  "weaker evidence than agreement of independent methods. Spearman is the rank "
                  "correlation of the candidate orders."),
     }
@@ -846,9 +867,10 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
             and the total-first decompositions). The last element of
             ``PeakTiming`` is a count and is rejected. Metrics without a perfect value (STD, MEAN,
             MEDIAN, IQR, Gini) and custom metrics need ``ideals``.
-        method: ``"mean_rank"`` (default), ``"topsis"`` or ``"distance_to_perfect"``.
+        method: ``"mean_rank"`` (default), ``"topsis"``, ``"distance_to_perfect"`` or
+            ``"syi"``.
         normalization: ``"vector"`` (default), ``"max"`` or ``"minmax"``, used by
-            TOPSIS and distance to perfect. Mean rank does not use it.
+            TOPSIS and distance to perfect. Mean rank and SyI do not use it.
         weights: None for equal weights, or {metric: weight >= 0} for every
             metric; they are scaled to sum to 1.
         ideals: {metric: perfect value} to supply or override perfect values.
@@ -979,6 +1001,8 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
     cols = np.where(~const)[0]
     if len(cols) == 0:
         raise ValueError("No metric is left: every metric gives all candidates the same distance from perfect.")
+    # SyI gives a metric with equal distances for all candidates a scaled distance of 0, so it keeps its weight.
+    constant_share = float(w_full[const].sum() / w_full.sum()) if w_full.sum() > 0 else 0.0
     specs = [specs[j] for j in cols]
     w_full = w_full[cols]
     raw, D = raw[:, cols], D[:, cols]
@@ -988,6 +1012,8 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
     metric_names = [s.name for s in specs]
 
     scores_arr, higher = _evaluate(D, w, method, normalization, p)
+    if method == "syi":
+        scores_arr = scores_arr * (1.0 - constant_share)
     ranks = _rank_min(scores_arr, higher)
     good = scores_arr if higher else -scores_arr
     order = tuple(names[i] for i in np.argsort(-good, kind="stable"))
@@ -1002,12 +1028,19 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
     notes.extend(_redundancy_notes(specs))
     if method == "mean_rank":
         notes.append("Mean rank ignores how far apart candidates are; normalization is not used.")
+    elif method == "syi":
+        notes.append("SyI scales each metric between the best and the worst candidate, so adding or removing a "
+                     "candidate (especially a very bad one) can change the order of the others. Normalization is "
+                     "not used.")
+        if constant_share > 0:
+            notes.append("A metric with the same distance for every candidate scores 0 for all candidates in SyI "
+                         "and still counts in the average, so it lowers every SyI score.")
     elif method in ("topsis", "distance_to_perfect"):
         notes.append("TOPSIS and distance to perfect scale each metric by the candidate pool, so adding or removing a "
                      "candidate (especially a very bad one) can change the order of the others.")
 
     method_ranks = {}
-    for meth in _METHODS:
+    for meth in _methods_for(method):
         if meth == method:
             method_ranks[meth] = {c: int(ranks[i]) for i, c in enumerate(names)}
         else:
@@ -1028,7 +1061,7 @@ def rank_table(scores, metrics=None, method="mean_rank", normalization="vector",
         ranks=_freeze({c: int(ranks[i]) for i, c in enumerate(names)}),
         higher_is_better=bool(higher),
         method=method,
-        normalization=None if method == "mean_rank" else normalization,
+        normalization=None if method in ("mean_rank", "syi") else normalization,
         weights=_freeze({mn: float(w[j]) for j, mn in enumerate(metric_names)}),
         raw=_freeze(table(raw)),
         distances=_freeze(table(D)),

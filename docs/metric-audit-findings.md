@@ -1,6 +1,6 @@
 # Metric Audit Findings
 
-This page is generated from the 100 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.
+This page is generated from the 113 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.
 
 ## Review priority
 
@@ -9,8 +9,8 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 | Priority | Findings |
 | --- | ---: |
 | High | 0 |
-| Medium | 21 |
-| Low | 78 |
+| Medium | 28 |
+| Low | 84 |
 
 ## Possible defects
 
@@ -42,6 +42,13 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 | [ `MBF` ](metric-audit.md#metric-mbf) | Runtime computes prediction mean divided by observation mean; the cited MBF source uses the reciprocal orientation. The docstring gives the ratio of means, says the cited precipitation paper uses the reciprocal, and says the result is NaN when either mean is 0 or negative. | Over- and underprediction interpretation reverses across otherwise recognizable MBF definitions. | None. Both forms are documented in the 0.2.0 docstring. |
 | [ `CPI` ](metric-audit.md#metric-cpi) | Gueymard 2014 eq 16 expresses KSI, OVER and RMSE in percent; runtime requests raw KSI and raw OVER and uses raw RMSE (Solar Forecast Arbiter form). | Runtime CPI has data units and is not comparable to the all-percent index. | Document the raw-unit variant (done in the docstring). Any change to the percent form needs separate approval. |
 | [ `Gini` ](metric-audit.md#metric-gini) | Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. The docstring says the score is unnormalized, not in [0, 1], depends on the observations, and depends on input order for tied predictions. | Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative. | None. Documented in the 0.2.0 docstring. |
+| [ `GMAE` ](metric-audit.md#metric-gmae) | One exact zero error sets the value to 0, the best value, for an imperfect forecast. | Users must not read GMAE = 0 as a perfect forecast. The docstring says so. | None. The docstring Notes state the zero rule. |
+| [ `MSPE` ](metric-audit.md#metric-mspe) | The review's printed MSPE differs from the Hyndman and Koehler scale by a factor of 100, and Hyndman and Koehler do not define MSPE. | The library uses mean(p_t^2) and states the difference. | None. The docstring Notes state the difference. |
+| [ `RMSPE` ](metric-audit.md#metric-rmspe) | The review's printed RMSPE differs from the Hyndman and Koehler scale by a factor of 10. | The library follows Hyndman and Koehler and states the difference. | None. The docstring Notes state the difference. |
+| [ `MRAE` ](metric-audit.md#metric-mrae) | The review's MRAE is not the Armstrong and Collopy MRAE, and the library uses the review's formula under the review's name. | Users who expect the benchmark-relative MRAE get a different number. The docstring says so. | None. The docstring Notes state the difference. |
+| [ `RD` ](metric-audit.md#metric-rd) | Because the numerator divides by each observation and the denominator by the mean, RD is not bounded below. | Obs 10, 0.1, 9.9, 3, 4 with pred 10, 5, 9.9, 3, 4 give a large negative value. The docstring states the range. | None. The docstring Notes state the range. |
+| [ `GTcriteria` ](metric-audit.md#metric-gtcriteria) | Eq. 6a and 6b of Golbraikh and Tropsha (2002) are not self-consistent as printed, and the 2003 paper names the two directions the other way round. | The library implements the forms that match Fig. 1 of the 2002 paper. Values differ from a literal reading of the printed equations. The docstring Notes say how. | None. The docstring Notes state the difference. |
+| [ `Rm` ](metric-audit.md#metric-rm) | Roy and Roy (2008) do not give a formula for r0^2, so the direction of the regression through the origin is an assumption. | Rm can differ from published values that used the other direction. | None. The docstring Notes state the assumption. |
 
 ## Validation gaps
 
@@ -54,6 +61,8 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 | --- | --- | --- | --- |
 | [ `EC` ](metric-audit.md#metric-ec) | EC, NSE and SS share one engine and return identical values. The EC, NSE and SS docstrings each name the shared engine. | Three identities return the same number. | None. The overlap is documented in the 0.2.0 docstrings. |
 | [ `NMBF` ](metric-audit.md#metric-nmbf) | For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. The NMBF docstring gives the formula, the sign rule and the NaN domain. It calls NMBF a symmetric bias factor but does not name MBF. | NMBF and MBF carry related information with different symmetry and domain handling. | None. Documented in the 0.2.0 docstring. |
+| [ `GRMSE` ](metric-audit.md#metric-grmse) | The formula reduces to GMAE, and both metrics call one engine so they are exactly equal. | GRMSE adds no information beyond GMAE. | None. Both names stay because the review lists both. |
+| [ `FBmean` ](metric-audit.md#metric-fbmean) | The abbreviation FB is already registered for the pointwise Yu et al. (2006) formula with the opposite sign, so the Chang and Hanna form is registered as FBmean. | Users get both forms under different names. | Decide the final abbreviation. |
 
 ## Test gaps
 
@@ -64,6 +73,7 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 
 | Metric record | Evidence | Impact | Recommended action |
 | --- | --- | --- | --- |
+| [ `SSE` ](metric-audit.md#metric-sse) | The review words the SSE definition as squared differences from the observation mean, which contradicts its formula. | The formula (squared prediction errors) is implemented, and the docstring says why the review text is not followed. | None. The docstring Notes record the discrepancy. |
 
 ## Open work by tier
 

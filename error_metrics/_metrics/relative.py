@@ -7,7 +7,9 @@ from .._checks import is_real_number as _is_real_number, to_float as _to_float
 from .._helpers import (
     MetricWarning, _ArgumentError, _Undefined, _points, _reject_complex, _safe_divide, _steps, bn,
 )
-from .._registry import MetricRegistry, _negative_value_note, _negative_values_note, _skipped_zero_note
+from .._registry import (
+    MetricRegistry, _negative_value_note, _negative_values_note, _skipped_mean_note, _skipped_zero_note,
+)
 
 
 class _RelativeMetrics:
@@ -443,3 +445,78 @@ class _RelativeMetrics:
             raise _Undefined("the observation mean is 0")
         lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
         return float(lp_norm / np.abs(self.obs_mean))
+
+    @MetricRegistry.register(
+        "Mean Square Percentage Error", "MSPE", "Mean square percentage error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
+    def mean_square_percentage_error(self) -> float:
+        """Mean Square Percentage Error (MSPE).
+
+        Average of the squared percentage errors. It is the square of RMSPE.
+
+        Formula: mean(p^2), with p = 100 * (obs - pred) / obs, over the pairs where obs is not 0.
+        Range: 0 and above. Best value: 0. Units: squared percent.
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: squares overflow.
+        Notes: Hyndman and Koehler (2006) define p_t and RMSPE but not MSPE. This metric is mean(p_t^2), the square of their RMSPE. The review (row 18) prints sum((|E|/|A|)^2) / (n/100). That is 100 * mean((E/A)^2), which is 100 times smaller than mean(p^2) and is not squared percent. This library follows Hyndman and Koehler.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 698.09 (percentage errors 33.33, -25, -12.5, 30).
+
+        References:
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688, Sect. 2.2. https://doi.org/10.1016/j.ijforecast.2006.03.001
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 18. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        return bn.nanmean(self._percentage_errors() ** 2)
+
+    @MetricRegistry.register(
+        "Root Mean Square Percentage Error", "RMSPE", "Root mean square percentage error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+    )
+    def root_mean_square_percentage_error(self) -> float:
+        """Root Mean Square Percentage Error (RMSPE).
+
+        Square root of the average squared percentage error. Large percentage errors count more than in MAPE.
+
+        Formula: sqrt(mean(p^2)), with p = 100 * (obs - pred) / obs, over the pairs where obs is not 0.
+        Range: 0 and above. Best value: 0. Units: percent.
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: squares overflow.
+        Notes: The review (row 19) prints sqrt(sum((|E|/|A|)^2) / (n/100)). That is 10 * sqrt(mean((E/A)^2)), which is 10 times smaller than the Hyndman and Koehler (2006) value 100 * sqrt(mean((E/A)^2)). This library follows Hyndman and Koehler.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 26.42.
+
+        References:
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688, Sect. 2.2. https://doi.org/10.1016/j.ijforecast.2006.03.001
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 19. https://doi.org/10.1007/s44150-021-00015-8
+        """
+        return float(np.sqrt(bn.nanmean(self._percentage_errors() ** 2)))
+
+    @MetricRegistry.register(
+        "Mean Relative Absolute Error", "MRAE", "Mean absolute error relative to the spread of the observations",
+        best=0.0,
+        domain_note=_skipped_mean_note,
+    )
+    def mean_relative_absolute_error(self) -> float:
+        """Mean Relative Absolute Error (MRAE).
+
+        Average of each absolute error divided by how far that observation lies from the observation mean.
+
+        Formula: mean(|obs - pred| / |obs - mean(obs)|), over the pairs where obs differs from mean(obs) by more than rounding error.
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: observations that differ from their mean. A pair with obs equal to mean(obs), up to rounding, is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation equals the observation mean up to rounding (constant observations, or one point). If the predictions equal the observations, the result is 0, also in that case. Extreme values also give NaN: sums overflow near 1e308.
+        Notes: This is NOT the MRAE of Armstrong and Collopy (1992), which divides each error by the error of a benchmark forecast. The formula here is the one in the review (row 9), which cites Ferreira (2001). Observations close to their mean give very large terms. The review divides the sum by n for all points. This library divides by the number of points that are not skipped, as MAPE does.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.5309 (mean(obs) = 6.25).
+
+        References:
+            Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 9. https://doi.org/10.1007/s44150-021-00015-8
+            Ferreira, C. (2001). Gene expression programming: a new adaptive algorithm for solving problems. Complex Systems 13(2):87-129. As cited in the review as its reference 50. https://arxiv.org/abs/cs/0102027
+            Armstrong, J. S. and Collopy, F. (1992). Error measures for generalizing about forecasting methods: empirical comparisons. International Journal of Forecasting 8:69-80 (a different MRAE). https://doi.org/10.1016/0169-2070(92)90008-W
+        """
+        deviation = np.abs(self.observations - self.obs_mean)
+        safe = np.where(self._obs_at_mean, np.nan, deviation)
+        ratio = np.abs(self.diff) / safe
+        if np.isnan(ratio).all():
+            raise _Undefined("every observation equals the observation mean")
+        return bn.nanmean(ratio)

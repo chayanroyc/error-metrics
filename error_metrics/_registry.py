@@ -166,6 +166,14 @@ def _skipped_zero_note(self, value, args, kwargs, abbr):
     return None
 
 
+def _skipped_mean_note(self, value, args, kwargs, abbr):
+    """Domain check for MRAE: observations equal to the observation mean are skipped."""
+    equal = int(self._obs_at_mean.sum())
+    if 0 < equal < self.N:
+        return f"{abbr} skipped {_points(equal)} where the observation equals the observation mean."
+    return None
+
+
 def _nonpositive_obs_note(self, value, args, kwargs, abbr):
     """Domain check for DE: observations of 0 or below are left out of the flow duration components."""
     dropped = int((self.observations <= 0).sum())

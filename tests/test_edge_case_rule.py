@@ -46,19 +46,24 @@ DEGENERATE_CASES = {
 
 
 _SKIP = "{} skipped 1 point where the observation is 0."
+_MRAE_SKIP = "MRAE skipped 1 point where the observation equals the observation mean."
 # Defined results that carry exactly one domain warning (see _DOMAIN_NOTES in core.py).
 DOMAIN_WARNINGS = {
     ("FAC2", "zero_mean_obs"): "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
     ("DE", "zero_mean_obs"): "DE left out 11 points with an observation of 0 or below from its bias components. The correlation component still uses them.",
     ("FAC2", "negative"): "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
     ("FAE", "zero_mean_obs"): "FAE got negative values. FAE is meant for values of 0 or more, where it lies in [0, 2].",
+    ("FBmean", "zero_mean_obs"): "FBmean got negative values. FBmean is meant for values of 0 or more, where it lies in [-2, 2].",
+    ("MRAE", "overflow"): _MRAE_SKIP,
+    ("MRAE", "zero_mean_obs"): _MRAE_SKIP,
+    ("MRAE", "huge_299"): _MRAE_SKIP,
     ("FB", "zero_mean_obs"): "FB got negative values. FB is meant for values of 0 or more, where it lies in [-2, 2].",
     ("FoM", "zero_mean_obs"): "FoM got negative values. FoM is meant for values of 0 or more, where it lies in [0, 100].",
     ("FoM", "negative"): "FoM got negative values. FoM is meant for values of 0 or more, where it lies in [0, 100].",
     ("KLD", "zero_mean_obs"): "KLD got negative values. KLD uses their absolute values, so the signs are lost.",
     ("KLD", "negative"): "KLD got negative values. KLD uses their absolute values, so the signs are lost.",
     ("NMSE", "negative"): "NMSE is negative because the prediction and observation means have opposite signs.",
-    **{(a, "zero_mean_obs"): _SKIP.format(a) for a in ("MAPE", "RE", "MNAE", "MPE", "MNB")},
+    **{(a, "zero_mean_obs"): _SKIP.format(a) for a in ("MAPE", "RE", "MNAE", "MPE", "MNB", "MSPE", "RMSPE")},
     ("PHI", "single_point"): "PHI has 1 point but 10 bins, so at least 9 bins are empty.",
     ("PHI", "two_points"): "PHI has 2 points but 10 bins, so at least 8 bins are empty.",
     ("PHI", "overflow"): "PHI has 3 points but 10 bins, so at least 7 bins are empty.",

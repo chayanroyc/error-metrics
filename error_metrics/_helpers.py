@@ -122,6 +122,7 @@ def _reject_complex(value, name: str) -> None:
 _SPATIAL_TOO_EXTREME = ("the ratio of the standard deviations (or of the coefficients of variation) is too extreme "
                      "to store the score as a float")
 _SKILL_TOO_NEGATIVE = "the skill score is below about -1e308, too large to store as a float"
+_RATIO_TOO_LARGE = "the ratio is above about 1e308, too large to store as a float"
 
 
 def _safe_divide(numerator: float, denominator: float) -> float:

@@ -2,7 +2,7 @@
 
 ## Unreleased (0.2.0)
 
-The package version is `0.2.0.dev0`. The registry has 100 metrics. Read "Breaking changes" first when you upgrade from 0.1.x.
+The package version is `0.2.0.dev0`. The registry has 113 metrics. Read "Breaking changes" first when you upgrade from 0.1.x.
 
 ### Breaking changes
 
@@ -62,6 +62,15 @@ Each metric now computes its published formula. Example values are old -> new.
 
 #### Metrics
 
+- Eleven metrics from the review by Naser and Alavi (2023, Table 1), each with its source in the docstring: `MSE`, `SSE`, `RelSE` (relative squared error, equal to 1 - `NSE`, so called `RelSE` because `RSE` is the Residual Standard Error), `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD` and `FBmean`.
+  - `GMAE` and `GRMSE` are the same value, exp(mean(log|error|)). One error of exactly 0 gives 0.
+  - `MSPE` and `RMSPE` follow Hyndman and Koehler (2006), p = 100 * error / obs. The review prints scales that are 100 and 10 times smaller. Pairs with obs = 0 are skipped with a `MetricWarning`.
+  - `MRAE` is mean(|error| / |obs - mean(obs)|) as in the review. It is not the Armstrong and Collopy (1992) `MRAE`. Observations equal to the observation mean, up to rounding, are skipped with a `MetricWarning`.
+  - `RD` is Eq. 8 of Krause et al. (2005), not bounded below. Any observation of 0 gives NaN.
+  - `FBmean` is Eq. 1 of Chang and Hanna (2004) from the two means, positive for underprediction. The registered `FB` is a different formula (pointwise, Yu et al. 2006) with the opposite sign and is unchanged.
+- `GTcriteria` (`golbraikh_tropsha_criteria()`): the five statistics of Golbraikh and Tropsha (2002) for external predictivity, (R^2, k, k', R0^2, R0'^2). The docstring lists the acceptance thresholds of Golbraikh et al. (2003), Eqs. 11 to 15. The function does not test them, and q^2 needs training-set cross-validation, so it is not computed. Eq. 6a and 6b are not self-consistent as printed. The library uses R0^2 = 1 - sum((y - k y~)^2) / sum((y - mean(y))^2) and R0'^2 = 1 - sum((y~ - k' y)^2) / sum((y~ - mean(y~))^2).
+- `Rm` (`modified_squared_correlation()`): r_m^2 = r^2 (1 - sqrt(|r^2 - r0^2|)) of Roy and Roy (2008). Roy and Roy give no formula for r0^2. The library uses the R0^2 of `GTcriteria`. A value above 0.5 is their threshold for good external predictability.
+- `rank` and `rank_table` take `method="syi"`: the synthesis index of Chou et al. (2014), Eq. 18. Each metric's distances from perfect are min-max scaled across the candidates (0 best, 1 worst) and averaged with the weights. `normalization` and `p` are not used. The `RI` of Cheng et al. (2014), Eqs. 11 and 12, is 1 - SyI for the same measures. The registry grows to 113 metrics.
 - `PinballLoss` (`pinball_loss(alpha=None)`): mean pinball (quantile) loss, mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)). Under-prediction costs `alpha` per unit and over-prediction costs `1 - alpha`. `alpha` is required and must be a finite real number strictly between 0 and 1. `alpha = 0.5` gives `MAE / 2`, and `PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE`. Values agree with scikit-learn `mean_pinball_loss`. Sources: Koenker and Bassett (1978), doi 10.2307/1913643; Gneiting and Raftery (2007), doi 10.1198/016214506000001437; Gneiting (2011), doi 10.1198/jasa.2011.r10138.
 - `EventScores` (`event_scores(threshold=None, inclusive=True)`) and `contingency_table(threshold, inclusive=True)`: binary event scores from a 2x2 table of hits (a), false alarms (b), misses (c) and correct negatives (d). An event is a value >= `threshold` (> when `inclusive=False`) in both series, after non-finite pairs are dropped. `threshold` is required.
   - `event_scores` returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI). Only the components with a zero denominator are NaN. SEDI is also NaN when the hit rate or the false alarm rate is 0 or 1.
@@ -114,10 +123,11 @@ Each metric now computes its published formula. Example values are old -> new.
 
 - `MetricWarning` (a `RuntimeWarning` subclass) is exported from `error_metrics`.
 - A metric warns when it gets data it is not made for. Values are unchanged. Example: `FB` with obs 1, pred -0.5 still gives -6.0, now with a warning.
-  - Negative values: `FB`, `FAE`, `FAC2`, `FoM`, `KLD`.
+  - Negative values: `FB`, `FBmean`, `FAE`, `FAC2`, `FoM`, `KLD`.
   - Opposite-sign means: `NMSE`.
   - A negative observation mean: `RMSD`, `MAD`, `SD`.
-  - Skipped zero observations: `MAPE`, `RE`, `MNAE`, `MPE`, `MNB`.
+  - Skipped zero observations: `MAPE`, `RE`, `MNAE`, `MPE`, `MNB`, `MSPE`, `RMSPE`.
+  - Observations equal to the observation mean left out: `MRAE`.
   - Observations of 0 or below left out of the bias components: `DE` (the correlation component still uses every pair).
   - Fewer points than bins: `SUSE`, `PHI`.
 

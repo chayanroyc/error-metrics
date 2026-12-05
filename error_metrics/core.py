@@ -10,7 +10,7 @@ from typing import Any, Dict, List, Tuple, Union, Optional
 # The helpers, registry and facts moved to _helpers.py and _registry.py; the names stay importable here.
 from ._helpers import (  # noqa: F401
     MetricWarning, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
-    _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
+    _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
     _ecdf, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
     _sum_is_zero, bn,
 )
@@ -280,6 +280,81 @@ class ErrorMetrics(
         safe_obs = np.where(self.observations == 0, np.nan, self.observations)
         return scale * bn.nanmean(np.abs(self.diff / safe_obs))
 
+    def _squared_error_ratio(self) -> float:
+        """sum((pred - obs)^2) / sum((obs - mean(obs))^2); shared by RelSE and RRSE.
+
+        Both series are divided by the largest absolute value first, as NSE does. The ratio is
+        formed directly, not as 1 - NSE, so a small ratio keeps its digits.
+        """
+        scale = self._common_scale
+        raw_obs = self.observations
+        if scale == 0 or np.all(raw_obs == raw_obs[0]):
+            raise _Undefined("the observations are constant")
+        pred = self.predictions / scale
+        obs = raw_obs / scale
+        ss_res = bn.nansum((pred - obs) ** 2)
+        ss_tot = bn.nansum((obs - _mean(obs)) ** 2)
+        with np.errstate(over="ignore", divide="ignore"):
+            ratio = ss_res / ss_tot if ss_tot > 0 else np.inf
+        if not np.isfinite(ratio):
+            raise _Undefined(_RATIO_TOO_LARGE)
+        return float(ratio)
+
+    def _origin_regression_scores(self):
+        """(R^2, k, k', R0^2, R0'^2) and the causes of NaN; shared by GTcriteria and Rm.
+
+        y is the observation and yt the prediction. k = sum(y yt) / sum(yt^2) and k' = sum(y yt) / sum(y^2)
+        are the slopes of y = k yt and yt = k' y through the origin. R0^2 = 1 - sum((y - k yt)^2) / sum((y - mean y)^2)
+        and R0'^2 = 1 - sum((yt - k' y)^2) / sum((yt - mean yt)^2). All five are unchanged by
+        multiplying both series by one number, so both are divided by the largest absolute value first.
+        causes is a list of (text, indices of the components that are NaN because of it), with text a clause that completes "because ...".
+        """
+        nan = float("nan")
+        scale = self._common_scale
+        y = self.observations / scale
+        yt = self.predictions / scale
+        sxy, syy, stt = bn.nansum(y * yt), bn.nansum(y ** 2), bn.nansum(yt ** 2)
+        s_y = bn.nansum((y - _mean(y)) ** 2) if not np.all(self.observations == self.observations[0]) else 0.0
+        s_t = bn.nansum((yt - _mean(yt)) ** 2) if not np.all(self.predictions == self.predictions[0]) else 0.0
+        causes = []
+        if s_y == 0:
+            causes.append(("the observations are constant", (0, 3)))
+        if s_t == 0:
+            causes.append(("the predictions are constant", (0, 4)))
+        if stt == 0:
+            causes.append(("every prediction is 0", (1, 3)))
+        if syy == 0:
+            causes.append(("every observation is 0", (2, 4)))
+        with np.errstate(all="ignore"):
+            r2 = (bn.nansum((y - _mean(y)) * (yt - _mean(yt))) ** 2 / (s_y * s_t)) if s_y > 0 and s_t > 0 else nan
+            k = sxy / stt if stt > 0 else nan
+            k_prime = sxy / syy if syy > 0 else nan
+            r0 = 1 - bn.nansum((y - k * yt) ** 2) / s_y if s_y > 0 and stt > 0 else nan
+            r0_prime = 1 - bn.nansum((yt - k_prime * y) ** 2) / s_t if s_t > 0 and syy > 0 else nan
+        values = tuple(float(v) if np.isfinite(v) else nan for v in (r2, k, k_prime, r0, r0_prime))
+        return values, causes
+
+    @cached_property
+    def _obs_at_mean(self) -> np.ndarray:
+        """True where an observation equals the observation mean up to rounding (4*sqrt(n)*eps*max|obs|); used by MRAE."""
+        tolerance = 4 * np.sqrt(self.N) * _EPS * np.max(np.abs(self.observations))
+        return np.abs(self.observations - self.obs_mean) <= tolerance
+
+    def _geometric_mean_absolute_error(self) -> float:
+        """exp(mean(log|pred - obs|)), or 0 when any error is exactly 0; shared by GMAE and GRMSE."""
+        absolute = np.abs(self.diff)
+        if np.any(absolute == 0):
+            return 0.0
+        return float(np.exp(bn.nanmean(np.log(absolute))))
+
+    def _percentage_errors(self) -> np.ndarray:
+        """100 * (obs - pred) / obs with obs = 0 as NaN; shared by MSPE and RMSPE."""
+        safe_obs = np.where(self.observations == 0, np.nan, self.observations)
+        percentage = -100.0 * self.diff / safe_obs
+        if np.isnan(percentage).all():
+            raise _Undefined("every observation is 0")
+        return percentage
+
     def _bias_over_obs_mean(self, scale: float, same_sign_means: bool) -> float:
         """scale * mean(pred - obs) / mean(obs); shared by MBD (100) and CRM (1).
 
@@ -465,6 +540,9 @@ _ORDER = (
     'A20', 'BVdecomposition', 'BDSdecomposition', 'QuantileDecomposition', 'MAEdecomposition', 'MSEsystematic',
     'KSdecomposition', 'NSEdecomposition', 'PeakTiming', 'MSPAEF', 'SPAEF', 'Esp',
     'WASPAEF', 'INE', 'EventScores', 'PinballLoss',
+    'MSE', 'SSE', 'RelSE', 'RRSE', 'GMAE', 'GRMSE',
+    'MSPE', 'RMSPE', 'MRAE', 'RD', 'FBmean',
+    'GTcriteria', 'Rm',
 )
 
 # The family classes are an implementation detail: report each metric as a method of ErrorMetrics.

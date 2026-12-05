@@ -37,7 +37,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 
 ## Metrics by aspect
 
-### Accuracy (39)
+### Accuracy (49)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -80,8 +80,18 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`A20`](metric-audit.md#metric-a20) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | [`EventScores`](metric-audit.md#metric-eventscores) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
 | [`PinballLoss`](metric-audit.md#metric-pinballloss) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | no | no |
+| [`MSE`](metric-audit.md#metric-mse) | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | yes | yes |
+| [`SSE`](metric-audit.md#metric-sse) | `paired_point` | `squared` | `none` | `not_applicable` | `sum` | yes | yes |
+| [`RelSE`](metric-audit.md#metric-relse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| [`RRSE`](metric-audit.md#metric-rrse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| [`GMAE`](metric-audit.md#metric-gmae) | `paired_point` | `absolute` | `none` | `not_applicable` | `geometric_mean` | yes | yes |
+| [`GRMSE`](metric-audit.md#metric-grmse) | `paired_point` | `squared` | `none` | `not_applicable` | `geometric_mean` | yes | yes |
+| [`MSPE`](metric-audit.md#metric-mspe) | `paired_point` | `squared` | `observations` | `per_point` | `mean` | no | yes |
+| [`RMSPE`](metric-audit.md#metric-rmspe) | `paired_point` | `squared` | `observations` | `per_point` | `mean` | no | yes |
+| [`MRAE`](metric-audit.md#metric-mrae) | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `per_point` | `mean` | no | yes |
+| [`RD`](metric-audit.md#metric-rd) | `paired_point` | `squared` | `observations` | `per_point` | `sum` | no | no |
 
-### Bias (11)
+### Bias (12)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -96,6 +106,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`MBF`](metric-audit.md#metric-mbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`NMBF`](metric-audit.md#metric-nmbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`MPE`](metric-audit.md#metric-mpe) | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
+| [`FBmean`](metric-audit.md#metric-fbmean) | `unpaired` | `signed` | `pred_plus_obs` | `after_aggregation` | `not_applicable` | no | no |
 
 ### Spread (4)
 
@@ -135,7 +146,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`PeakTiming`](metric-audit.md#metric-peaktiming) | `sequential` | `absolute` | `none` | `not_applicable` | `not_applicable` | no | no |
 
-### Composite (18)
+### Composite (20)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -157,6 +168,8 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`SPAEF`](metric-audit.md#metric-spaef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 | [`Esp`](metric-audit.md#metric-esp) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 | [`WASPAEF`](metric-audit.md#metric-waspaef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| [`GTcriteria`](metric-audit.md#metric-gtcriteria) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| [`Rm`](metric-audit.md#metric-rm) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 
 ### Decomposed (10)
 
@@ -196,27 +209,31 @@ The metrics in each group share one computation engine, as their docstrings stat
 - [`MNB`](metric-audit.md#metric-mnb), [`MPE`](metric-audit.md#metric-mpe)
 - [`FAE`](metric-audit.md#metric-fae), [`MFE`](metric-audit.md#metric-mfe)
 - [`KGE`](metric-audit.md#metric-kge), [`RED`](metric-audit.md#metric-red)
+- [`GMAE`](metric-audit.md#metric-gmae), [`GRMSE`](metric-audit.md#metric-grmse)
 
 ## Candidate duplicates
 
 Each group lists metrics that are not `univariate` and have the same label on coupling, error_form, scaling, scaling_order, aggregation, swap_invariant and penalty_symmetric. Groups that share one engine are left out. Equal labels do not mean equal values. The groups are unconfirmed and mark metrics to compare.
 
+- [`RMSE`](metric-audit.md#metric-rmse), [`MSE`](metric-audit.md#metric-mse) (coupling `paired_point`, error form `squared`, scaling `none`)
 - [`R`](metric-audit.md#metric-r), [`R2`](metric-audit.md#metric-r2) (coupling `paired_pattern`, error form `moments`, scaling `dimensionless_by_construction`)
 - [`SpearmanR`](metric-audit.md#metric-spearmanr), [`KendallTau`](metric-audit.md#metric-kendalltau) (coupling `paired_pattern`, error form `rank`, scaling `dimensionless_by_construction`)
 - [`LCCC`](metric-audit.md#metric-lccc), [`lambda`](metric-audit.md#metric-lambda), [`TSS`](metric-audit.md#metric-tss) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
 - [`RE`](metric-audit.md#metric-re), [`MAAPE`](metric-audit.md#metric-maape), [`MNAE`](metric-audit.md#metric-mnae), [`MAPE`](metric-audit.md#metric-mape) (coupling `paired_point`, error form `absolute`, scaling `observations`)
-- [`EC`](metric-audit.md#metric-ec), [`NSE`](metric-audit.md#metric-nse), [`NNSE`](metric-audit.md#metric-nnse), [`SS`](metric-audit.md#metric-ss) (coupling `paired_point`, error form `squared`, scaling `obs_spread_or_mean_baseline`)
+- [`EC`](metric-audit.md#metric-ec), [`NSE`](metric-audit.md#metric-nse), [`NNSE`](metric-audit.md#metric-nnse), [`SS`](metric-audit.md#metric-ss), [`RelSE`](metric-audit.md#metric-relse), [`RRSE`](metric-audit.md#metric-rrse) (coupling `paired_point`, error form `squared`, scaling `obs_spread_or_mean_baseline`)
 - [`CI`](metric-audit.md#metric-ci), [`DE`](metric-audit.md#metric-de), [`RNP`](metric-audit.md#metric-rnp) (coupling `mixed`, error form `not_applicable`, scaling `dimensionless_by_construction`)
 - [`FB`](metric-audit.md#metric-fb), [`MFB`](metric-audit.md#metric-mfb) (coupling `paired_point`, error form `signed`, scaling `pred_plus_obs`)
 - [`FAE`](metric-audit.md#metric-fae), [`MFE`](metric-audit.md#metric-mfe), [`sMAPE`](metric-audit.md#metric-smape) (coupling `paired_point`, error form `absolute`, scaling `pred_plus_obs`)
 - [`RMSD`](metric-audit.md#metric-rmsd), [`U95`](metric-audit.md#metric-u95) (coupling `paired_point`, error form `squared`, scaling `observations`)
 - [`MAD`](metric-audit.md#metric-mad), [`NMAEp`](metric-audit.md#metric-nmaep) (coupling `paired_point`, error form `absolute`, scaling `observations`)
 - [`RAE`](metric-audit.md#metric-rae), [`WIAr`](metric-audit.md#metric-wiar), [`LCE`](metric-audit.md#metric-lce) (coupling `paired_point`, error form `absolute`, scaling `obs_spread_or_mean_baseline`)
-- [`KGE`](metric-audit.md#metric-kge), [`KGE2012`](metric-audit.md#metric-kge2012), [`KGEdp`](metric-audit.md#metric-kgedp), [`LME`](metric-audit.md#metric-lme), [`LCEf`](metric-audit.md#metric-lcef), [`RED`](metric-audit.md#metric-red), [`SPAEF`](metric-audit.md#metric-spaef), [`Esp`](metric-audit.md#metric-esp), [`WASPAEF`](metric-audit.md#metric-waspaef) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
+- [`RSE`](metric-audit.md#metric-rse), [`SSE`](metric-audit.md#metric-sse) (coupling `paired_point`, error form `squared`, scaling `none`)
+- [`KGE`](metric-audit.md#metric-kge), [`KGE2012`](metric-audit.md#metric-kge2012), [`KGEdp`](metric-audit.md#metric-kgedp), [`LME`](metric-audit.md#metric-lme), [`LCEf`](metric-audit.md#metric-lcef), [`RED`](metric-audit.md#metric-red), [`SPAEF`](metric-audit.md#metric-spaef), [`Esp`](metric-audit.md#metric-esp), [`WASPAEF`](metric-audit.md#metric-waspaef), [`GTcriteria`](metric-audit.md#metric-gtcriteria), [`Rm`](metric-audit.md#metric-rm) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
 - [`KSI`](metric-audit.md#metric-ksi), [`PHI`](metric-audit.md#metric-phi), [`SUSE`](metric-audit.md#metric-suse), [`AD`](metric-audit.md#metric-ad) (coupling `unpaired`, error form `distribution_distance`, scaling `dimensionless_by_construction`)
 - [`MBF`](metric-audit.md#metric-mbf), [`NMBF`](metric-audit.md#metric-nmbf) (coupling `unpaired`, error form `moments`, scaling `observations`)
 - [`MSDdecomposition`](metric-audit.md#metric-msddecomposition), [`SMAdecomposition`](metric-audit.md#metric-smadecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
 - [`BDSdecomposition`](metric-audit.md#metric-bdsdecomposition), [`KSdecomposition`](metric-audit.md#metric-ksdecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
+- [`MSPE`](metric-audit.md#metric-mspe), [`RMSPE`](metric-audit.md#metric-rmspe) (coupling `paired_point`, error form `squared`, scaling `observations`)
 
 ### Known algebraic relations
 

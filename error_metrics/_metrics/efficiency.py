@@ -118,6 +118,12 @@ class _EfficiencyMetrics:
     @MetricRegistry.register(
         "Kling-Gupta Efficiency", "KGE", "Kling-Gupta Efficiency (2009 version)",
         best=(1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("KGE", "score"),
+            ("r", "Pearson correlation"),
+            ("alpha", "ratio of standard deviations"),
+            ("beta", "ratio of means"),
+        ),
         overall_first=True,
         ratio=frozenset([2, 3]),
     )
@@ -143,6 +149,12 @@ class _EfficiencyMetrics:
     @MetricRegistry.register(
         "Modified Kling-Gupta Efficiency", "KGE2012", "Kling-Gupta Efficiency (2012 version)",
         best=(1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("KGE2012", "score"),
+            ("r", "Pearson correlation"),
+            ("alpha", "ratio of coefficients of variation"),
+            ("beta", "ratio of means"),
+        ),
         overall_first=True,
         ratio=frozenset([2, 3]),
     )
@@ -176,6 +188,12 @@ class _EfficiencyMetrics:
     @MetricRegistry.register(
         "Kling-Gupta Efficiency Double Prime", "KGEdp", "Kling-Gupta Efficiency (Tang et al. 2021)",
         best=(1.0, 1.0, 1.0, 0.0),
+        components=(
+            ("KGEdp", "score"),
+            ("r", "Pearson correlation"),
+            ("alpha", "ratio of standard deviations"),
+            ("beta_n", "normalized bias"),
+        ),
         overall_first=True,
         ratio=frozenset([2]),
     )
@@ -206,6 +224,12 @@ class _EfficiencyMetrics:
     @MetricRegistry.register(
         "Diagnostic Efficiency", "DE", "Diagnostic Efficiency (Schwemmle et al. 2021)",
         best=(0.0, 1.0, 0.0, 0.0),
+        components=(
+            ("DE", "score"),
+            ("r", "Pearson correlation (timing)"),
+            ("B_area", "dynamic bias"),
+            ("B_rel_mean", "constant bias"),
+        ),
         overall_first=True,
         domain_note=_nonpositive_obs_note,
     )
@@ -269,6 +293,13 @@ class _EfficiencyMetrics:
     @MetricRegistry.register(
         "Liu Model Efficiency", "LME", "Liu Model Efficiency (Liu 2020)",
         best=(1.0, 1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("LME", "score"),
+            ("r", "Pearson correlation"),
+            ("alpha", "ratio of standard deviations"),
+            ("beta", "ratio of means"),
+            ("r * alpha", "slope term"),
+        ),
         overall_first=True,
         ratio=frozenset([2, 3]),
     )
@@ -307,6 +338,14 @@ class _EfficiencyMetrics:
     @MetricRegistry.register(
         "Least-squares Combined Efficiency", "LCEf", "Least-squares Combined Efficiency (Lee & Choi 2022)",
         best=(1.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("LCEf", "score"),
+            ("r", "Pearson correlation"),
+            ("alpha", "ratio of standard deviations"),
+            ("beta", "ratio of means"),
+            ("r * alpha", "forward slope"),
+            ("r / alpha", "reverse slope"),
+        ),
         overall_first=True,
         ratio=frozenset([2, 3]),
     )
@@ -388,6 +427,12 @@ class _EfficiencyMetrics:
     @MetricRegistry.register(
         "Non-parametric KGE", "RNP", "Non-parametric Kling-Gupta efficiency",
         best=(1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("RNP", "score"),
+            ("r", "rank correlation"),
+            ("alpha", "FDC match"),
+            ("beta", "ratio of means"),
+        ),
         overall_first=True,
         ratio=frozenset([3]),
     )

@@ -14,13 +14,43 @@ from ._taxonomy import TAXONOMY as _TAXONOMY
 from ._taxonomy_vocab import TAXONOMY_AXES as _TAXONOMY_AXES
 
 
-@dataclass
+@dataclass(repr=False)
 class MetricInfo:
-    """Information about a metric including its name, function, and description."""
+    """Information about a metric including its name, function, and description.
+
+    ``repr`` gives one line: the abbreviation, the name, the method of ``ErrorMetrics`` and the
+    perfect value. In Jupyter the object shows as a small table that adds the description and,
+    for a tuple metric, its components.
+    """
     name: str
     function: Callable
     description: str
     abbreviation: str
+
+    def __repr__(self) -> str:
+        method = getattr(self.function, "__name__", None) or "?"
+        return (f"MetricInfo({self.abbreviation}, {self.name!r}, method={method}, "
+                f"perfect={_perfect_text(_spec(self.abbreviation))})")
+
+    def _repr_html_(self) -> str:
+        """The metric as an HTML table for Jupyter."""
+        from html import escape as e
+        facts = _spec(self.abbreviation)
+        method = getattr(self.function, "__name__", None) or "?"
+        rows = [("abbreviation", self.abbreviation), ("name", self.name), ("method", f"ErrorMetrics.{method}"),
+                ("description", self.description), ("perfect", _perfect_text(facts))]
+        out = ["<table class='metric-info'><tbody>"]
+        out.extend(f"<tr><th style='text-align:left'>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in rows)
+        out.append("</tbody></table>")
+        if facts.components:
+            out.append("<table class='metric-components'><thead><tr><th>component</th><th>name</th>"
+                       "<th>perfect</th><th>meaning</th></tr></thead><tbody>")
+            for i in range(len(facts.components) if facts.per_bin_default is None else 2):
+                name, meaning = _component_label(self.abbreviation, i)
+                out.append(f"<tr><td style='text-align:right'>{i}</td><td>{e(name)}</td>"
+                           f"<td>{e(_perfect_cell(_ideal_at(self.abbreviation, i)))}</td><td>{e(meaning)}</td></tr>")
+            out.append("</tbody></table>")
+        return "".join(out)
 # Report the public classes under their historical module path.
 MetricInfo.__module__ = "error_metrics.core"
 
@@ -61,6 +91,13 @@ class _MetricFacts:
         outside the intended domain of the metric. The value is never changed.
     per_point: names of the array arguments with one value per observation (INE). Ranking
         cuts them to the kept pairs.
+    components: for a tuple metric, one (name, meaning) pair of text per entry of the result, in
+        order. The name is the one in the "Returns:" tuple of the docstring and the meaning is
+        what the docstring says about it ("" when it says nothing). A per-bin metric
+        (per_bin_default) lists entry 0 and one template pair for the others, in which "{k}"
+        stands for the number of the entry (QuantileDecomposition: "share_{k}"). The printout of
+        get_metrics labels the component rows with it. None for a scalar metric and for a custom
+        tuple metric registered without labels, whose components then print as "[0]", "[1]", ...
     """
     best: Any = None
     per_bin_default: Optional[int] = None
@@ -71,6 +108,7 @@ class _MetricFacts:
     ratio: Any = False
     domain_note: Optional[Callable] = None
     per_point: Tuple[str, ...] = ()
+    components: Optional[Tuple[Tuple[str, str], ...]] = None
 
     @property
     def ideal(self):
@@ -90,6 +128,52 @@ _NO_FACTS = _MetricFacts()
 def _spec(abbr: str) -> _MetricFacts:
     """Facts of one metric. A metric registered without facts gets empty facts (no fixed ideal)."""
     return MetricRegistry._facts.get(abbr, _NO_FACTS)
+
+
+def _ideal_at(abbr: str, index: Optional[int]):
+    """Perfect value of a scalar metric (index None) or of one component, or None when there is no fixed ideal.
+
+    A per-bin metric has 0 for every component. A count after the ideal entries (PeakTiming) has none.
+    """
+    best = _spec(abbr).ideal
+    if best is None:
+        return None
+    if not isinstance(best, tuple):
+        return best if index is None else None
+    if _spec(abbr).per_bin_default is not None:
+        return 0.0
+    if index is None or index >= len(best):
+        return None
+    return best[index]
+
+
+def _perfect_cell(value) -> str:
+    """One perfect value as text; "none" when the metric has no fixed ideal."""
+    return "none" if value is None else f"{value:g}"
+
+
+def _perfect_text(facts: "_MetricFacts") -> str:
+    """The perfect value of a metric as text: a number, a tuple of numbers, or "none"."""
+    best = facts.ideal
+    if best is None:
+        return "none"
+    if isinstance(best, tuple):
+        items = [f"{b:g}" for b in best] + (["none"] if facts.trailing_count else [])
+        return "(" + ", ".join(items) + ("" if facts.per_bin_default is None else ", ...") + ")"
+    return f"{best:g}"
+
+
+def _component_label(abbr: str, index: int) -> Tuple[str, str]:
+    """(name, meaning) of component ``index`` of a tuple metric; ("[i]", "") when it has no label."""
+    labels = _spec(abbr).components
+    if not labels:
+        return f"[{index}]", ""
+    if index < len(labels) and (_spec(abbr).per_bin_default is None or index == 0):
+        return labels[index]
+    if _spec(abbr).per_bin_default is not None and index >= 1:
+        name, meaning = labels[-1]
+        return name.replace("{k}", str(index)), meaning.replace("{k}", str(index))
+    return f"[{index}]", ""
 
 
 _state = threading.local()
@@ -319,6 +403,24 @@ def _validate_facts(facts_by_abbr, registry=None) -> None:
             bad("per_point must be a tuple of names")
         if facts.domain_note is not None and not callable(facts.domain_note):
             bad("domain_note must be callable")
+        labels = facts.components
+        if labels is not None:
+            if not (isinstance(labels, tuple) and all(
+                    isinstance(c, tuple) and len(c) == 2 and all(isinstance(t, str) for t in c) and c[0]
+                    for c in labels)):
+                bad("components must be a tuple of (name, meaning) pairs of text, each name not empty")
+            if is_tuple and facts.per_bin_default is not None:
+                if len(labels) != 2 or "{k}" not in labels[1][0]:
+                    bad("a per-bin metric needs components of two pairs, the second with a name that holds '{k}'")
+            elif is_tuple:
+                if len(labels) != len(best) + (1 if facts.trailing_count else 0):
+                    bad(f"components has {len(labels)} pairs but the result has "
+                        f"{len(best) + (1 if facts.trailing_count else 0)} entries")
+            elif best is NO_IDEAL and facts.nan_length is not None:
+                if len(labels) != facts.nan_length:
+                    bad(f"components has {len(labels)} pairs but the result has {facts.nan_length} entries")
+            else:
+                bad("components only applies to a tuple metric")
         if params is not None:
             for name in (*facts.requires, *facts.per_point):
                 if name not in params:
@@ -342,7 +444,7 @@ class MetricRegistry:
         """Decorator to register a new metric.
 
         Keyword-only facts (best, per_bin_default, trailing_count, nan_length, requires,
-        overall_first, ratio, domain_note, per_point) are described in _MetricFacts. A
+        overall_first, ratio, domain_note, per_point, components) are described in _MetricFacts. A
         custom metric needs none of them.
 
         The registered function is wrapped so that the edge-case rule (perfect

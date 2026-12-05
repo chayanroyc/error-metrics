@@ -464,6 +464,13 @@ class _CorrelationMetrics:
         "Golbraikh-Tropsha Criteria", "GTcriteria",
         "External predictivity statistics of Golbraikh and Tropsha (R^2, k, k', R0^2, R0'^2)",
         best=(1.0, 1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("R^2", "squared Pearson correlation"),
+            ("k", "slope of y = k y~ through the origin"),
+            ("k'", "slope of y~ = k' y through the origin"),
+            ("R0^2", "determination coefficient of y = k y~"),
+            ("R0'^2", "determination coefficient of y~ = k' y"),
+        ),
         overall_first=False,
     )
     def golbraikh_tropsha_criteria(self) -> Tuple[float, float, float, float, float]:

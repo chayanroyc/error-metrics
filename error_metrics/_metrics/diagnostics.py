@@ -232,6 +232,10 @@ class _DiagnosticMetrics:
     @MetricRegistry.register(
         "Peak Timing Error", "PeakTiming", "Mean time offset between observed peaks and the highest prediction near each (Kratzert et al. 2021)",
         best=(0.0,),
+        components=(
+            ("mean |offset|", "mean time offset of the peaks, in time steps"),
+            ("peaks used", "number of peaks used"),
+        ),
         trailing_count=True,
         overall_first=True,
     )

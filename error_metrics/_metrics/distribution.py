@@ -286,6 +286,10 @@ class _DistributionMetrics:
     @MetricRegistry.register(
         "Mean Values", "MEAN", "Mean values of observations and predictions",
         best=NO_IDEAL,
+        components=(
+            ("obs", "mean of the observations"),
+            ("pred", "mean of the predictions"),
+        ),
         nan_length=2,
     )
     def meann(self) -> Tuple[float, float]:
@@ -307,6 +311,10 @@ class _DistributionMetrics:
     @MetricRegistry.register(
         "Median Values", "MEDIAN", "Median values of observations and predictions",
         best=NO_IDEAL,
+        components=(
+            ("obs", "median of the observations"),
+            ("pred", "median of the predictions"),
+        ),
         nan_length=2,
     )
     def mediann(self) -> Tuple[float, float]:

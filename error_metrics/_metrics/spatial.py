@@ -49,6 +49,13 @@ class _SpatialMetrics:
     @MetricRegistry.register(
         "Modified Spatial Efficiency", "MSPAEF", "Modified Spatial Efficiency (Karpasitis et al. 2026)",
         best=(1.0, 1.0, 0.0, 0.0, 0.0),
+        components=(
+            ("MSPAEF", "score"),
+            ("r", "Pearson correlation"),
+            ("NRMSE", "RMSE divided by the IQR of the observations"),
+            ("G", "absolute mean difference divided by the IQR of the observations"),
+            ("D", "standard deviation ratio term"),
+        ),
         overall_first=True,
     )
     def modified_spatial_efficiency(self) -> Tuple[float, float, float, float, float]:
@@ -90,6 +97,12 @@ class _SpatialMetrics:
     @MetricRegistry.register(
         "Spatial Efficiency", "SPAEF", "Spatial Efficiency (Demirel et al. 2018)",
         best=(1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("SPAEF", "score"),
+            ("a", "Pearson correlation"),
+            ("b", "ratio of coefficients of variation"),
+            ("g", "histogram overlap of the z-scores"),
+        ),
         overall_first=True,
         ratio=frozenset([2]),
     )
@@ -137,6 +150,12 @@ class _SpatialMetrics:
     @MetricRegistry.register(
         "Spatial Pattern Efficiency", "Esp", "Spatial Pattern Efficiency (Dembélé et al. 2020)",
         best=(1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("Esp", "score"),
+            ("rs", "Spearman rank correlation"),
+            ("g", "ratio of coefficients of variation"),
+            ("a", "one minus the RMS difference of the z-scores"),
+        ),
         overall_first=True,
         ratio=frozenset([2]),
     )
@@ -172,6 +191,12 @@ class _SpatialMetrics:
     @MetricRegistry.register(
         "Wasserstein Spatial Efficiency", "WASPAEF", "Wasserstein Spatial Efficiency (Gomez et al. 2024)",
         best=(0.0, 1.0, 1.0, 0.0),
+        components=(
+            ("WASPAEF", "score"),
+            ("r", "Pearson correlation"),
+            ("c", "ratio of standard deviations"),
+            ("phi", "Wasserstein term"),
+        ),
         overall_first=True,
         ratio=frozenset([2]),
     )

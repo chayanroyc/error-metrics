@@ -16,6 +16,7 @@ def test_package_exports_supported_api():
         "ErrorSourcesResult",
         "MetricInfo",
         "MetricRegistry",
+        "MetricResult",
         "MetricWarning",
         "RankGrid",
         "RankResult",

@@ -33,6 +33,12 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "MSD Decomposition", "MSDdecomposition", "Mean Square Deviation decomposition (Gauch, Hwang and Fick 2003)",
         best=(0.0, 0.0, 0.0, 0.0),
+        components=(
+            ("MSD", "mean square deviation"),
+            ("SB", "squared bias"),
+            ("NU", "non-unity slope"),
+            ("LC", "lack of correlation"),
+        ),
         overall_first=True,
     )
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
@@ -64,6 +70,15 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "SMA Decomposition", "SMAdecomposition", "SMA regression and error decomposition (Correndo et al. 2021)",
         best=(1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        components=(
+            ("slope", "slope of the SMA line"),
+            ("intercept", "intercept of the SMA line"),
+            ("MSE", "mean square error"),
+            ("MLA", "lack of accuracy"),
+            ("MLP", "lack of precision"),
+            ("PLA", "MLA as a percent of the MSE"),
+            ("PLP", "MLP as a percent of the MSE"),
+        ),
         overall_first=False,
     )
     def sma_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
@@ -121,6 +136,11 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "Bias-Variance Decomposition", "BVdecomposition", "Mean squared error split into squared bias and error variance (Hodson et al. 2021)",
         best=(0.0, 0.0, 0.0),
+        components=(
+            ("MSE", "mean squared error"),
+            ("Bias^2", "squared bias"),
+            ("Var(e)", "variance of the errors"),
+        ),
         overall_first=True,
     )
     def bias_variance_decomposition(self) -> Tuple[float, float, float]:
@@ -147,6 +167,12 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "Bias-Distribution-Sequence Decomposition", "BDSdecomposition", "Mean squared error split into bias, distribution and sequence components (Hodson et al. 2021)",
         best=(0.0, 0.0, 0.0, 0.0),
+        components=(
+            ("MSE", "mean squared error"),
+            ("Bias^2", "squared bias"),
+            ("Distribution", "error in the set of values, regardless of timing"),
+            ("Sequence", "error in the order or timing of the values"),
+        ),
         overall_first=True,
     )
     def bias_distribution_sequence_decomposition(self) -> Tuple[float, float, float, float]:
@@ -182,6 +208,10 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "Quantile Decomposition", "QuantileDecomposition", "Mean squared error split by observation quantile bins (Hodson et al. 2021)",
         best=(0.0, 0.0, 0.0, 0.0, 0.0),
+        components=(
+            ("MSE", "mean squared error"),
+            ("share_{k}", "share of the MSE in observation group {k}"),
+        ),
         per_bin_default=4,
         overall_first=True,
         domain_note=_few_points_note,
@@ -232,6 +262,12 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "MAE Decomposition", "MAEdecomposition", "Mean absolute error split into bias, proportionality and unsystematic components (Robeson and Willmott 2023)",
         best=(0.0, 0.0, 0.0, 0.0),
+        components=(
+            ("MAE", "mean absolute error"),
+            ("MAE_b", "overall bias"),
+            ("MAE_p", "proportionality error"),
+            ("MAE_u", "unsystematic scatter"),
+        ),
         overall_first=True,
     )
     def mae_decomposition(self) -> Tuple[float, float, float, float]:
@@ -270,6 +306,11 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "Systematic and Unsystematic MSE", "MSEsystematic", "Mean squared error split into systematic and unsystematic components (Willmott 1981)",
         best=(0.0, 0.0, 0.0),
+        components=(
+            ("MSE", "mean squared error"),
+            ("MSE_s", "systematic component"),
+            ("MSE_u", "unsystematic component"),
+        ),
         overall_first=True,
     )
     def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
@@ -296,6 +337,15 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "Kobayashi-Salam MSD Decomposition", "KSdecomposition", "Mean squared deviation split into squared bias, squared difference between standard deviations and lack of correlation (Kobayashi and Salam 2000)",
         best=(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        components=(
+            ("MSD", "mean squared deviation"),
+            ("SB", "squared bias"),
+            ("SDSD", "squared difference between the standard deviations"),
+            ("LCS", "lack of positive correlation, weighted by the standard deviations"),
+            ("SB/MSD", "share of the MSD from SB"),
+            ("SDSD/MSD", "share of the MSD from SDSD"),
+            ("LCS/MSD", "share of the MSD from LCS"),
+        ),
         overall_first=True,
     )
     def kobayashi_salam_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
@@ -357,6 +407,12 @@ class _DecompositionMetrics:
     @MetricRegistry.register(
         "Murphy NSE Decomposition", "NSEdecomposition", "Skill score against the observation mean (NSE) split into correlation, conditional bias and unconditional bias terms (Murphy 1988)",
         best=(1.0, 1.0, 0.0, 0.0),
+        components=(
+            ("SS", "skill score, equals NSE"),
+            ("A", "correlation strength"),
+            ("B", "conditional bias"),
+            ("C", "unconditional bias"),
+        ),
         overall_first=True,
     )
     def nse_decomposition(self) -> Tuple[float, float, float, float]:

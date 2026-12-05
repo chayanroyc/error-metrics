@@ -64,10 +64,13 @@ print(metrics.get_metrics(["MAE", "RMSE", "MBF"], round_factor=3))
 ```
 
 ```text
-{'MAE': 0.16, 'RMSE': 0.167, 'MBF': 1.013}
+metric  value  perfect  meaning
+MAE     0.160  0        Mean Absolute Error
+RMSE    0.167  0        Root Mean Squared Error
+MBF     1.013  1        Ratio of mean prediction to mean observation
 ```
 
-`get_metrics` returns a dictionary of plain Python floats. The keys are the abbreviations. `round_factor=3` rounds each value to 3 decimals. Without it, the values are at full precision. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
+`get_metrics` returns a `MetricResult`, a `dict` of plain Python floats (tuples of floats for tuple metrics) that prints as a table. The keys are the abbreviations. `perfect` is the value of a perfect forecast, and `none` means the metric has no fixed ideal. `round_factor=3` rounds each value to 3 decimals, and the table shows 3 decimals. Without it, the values are at full precision and the table shows 2 decimals. Use `result["MAE"]` or `dict(result)` to read the values. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
 
 <a id="choose-metrics"></a>
 <a id="which-metric-should-i-use"></a>
@@ -128,7 +131,15 @@ print(ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET), round_
 ```
 
 ```text
-{'MB': 0.04, 'MAE': 0.16, 'MRAE': 0.112, 'SMAdecomposition[0]': 0.997, 'SBF': 0.99, 'KendallTau': 1.0, 'KSI': 5.353, 'BM': 0.901}
+metric               value  perfect  meaning
+MB                   0.040  0        Mean Bias
+MAE                  0.160  0        Mean Absolute Error
+MRAE                 0.112  0        Mean absolute error relative to the spread of the observations
+SMAdecomposition[0]  0.997  1        slope of the SMA line
+SBF                  0.990  1        Slope of Best-Fit Line
+KendallTau           1.000  1        Kendall's tau rank correlation coefficient
+KSI                  5.353  0        Measure of distribution similarity
+BM                   0.901  1        Berry & Mielke's agreement score
 ```
 
 `MRAE` skips the one point where the observation equals the observation mean (3.0) and gives a `MetricWarning` that says so.
@@ -169,12 +180,21 @@ observations = [2.0, 4.1, 6.0, 7.9, 10.2, 12.0]
 model_a = [2.3, 4.0, 5.6, 8.4, 10.0, 12.5]
 model_b = [3.0, 5.2, 7.1, 9.0, 11.3, 13.1]
 for name, predictions in {"model_a": model_a, "model_b": model_b}.items():
-    print(name, ErrorMetrics(predictions, observations).get_metrics(["MAE", "RMSE", "MB"], round_factor=3))
+    print(name)
+    print(ErrorMetrics(predictions, observations).get_metrics(["MAE", "RMSE", "MB"], round_factor=3))
 ```
 
 ```text
-model_a {'MAE': 0.333, 'RMSE': 0.365, 'MB': 0.1}
-model_b {'MAE': 1.083, 'RMSE': 1.084, 'MB': 1.083}
+model_a
+metric  value  perfect  meaning
+MAE     0.333  0        Mean Absolute Error
+RMSE    0.365  0        Root Mean Squared Error
+MB      0.100  0        Mean Bias
+model_b
+metric  value  perfect  meaning
+MAE     1.083  0        Mean Absolute Error
+RMSE    1.084  0        Root Mean Squared Error
+MB      1.083  0        Mean Bias
 ```
 
 For `model_b`, `MB` equals `MAE`. This happens only when every prediction is too high.
@@ -225,7 +245,20 @@ print(metrics.get_metrics(["SPAEF", "MSPAEF", "WASPAEF"], round_factor=3))
 ```
 
 ```text
-{'SPAEF': (0.775, 0.862, 1.046, 0.828), 'MSPAEF': (0.784, 0.862, 0.382, 0.022, 0.144), 'WASPAEF': (0.221, 0.862, 1.052, 0.165)}
+metric   value  perfect  meaning
+SPAEF    0.775  1        Spatial Efficiency (Demirel et al. 2018)
+  a      0.862  1          Pearson correlation
+  b      1.046  1          ratio of coefficients of variation
+  g      0.828  1          histogram overlap of the z-scores
+MSPAEF   0.784  1        Modified Spatial Efficiency (Karpasitis et al. 2026)
+  r      0.862  1          Pearson correlation
+  NRMSE  0.382  0          RMSE divided by the IQR of the observations
+  G      0.022  0          absolute mean difference divided by the IQR of the observations
+  D      0.144  0          standard deviation ratio term
+WASPAEF  0.221  0        Wasserstein Spatial Efficiency (Gomez et al. 2024)
+  r      0.862  1          Pearson correlation
+  c      1.052  1          ratio of standard deviations
+  phi    0.165  0          Wasserstein term
 ```
 
 For `SPAEF` and `MSPAEF`, 1 is a perfect score. For `WASPAEF`, 0 is perfect.
@@ -245,7 +278,17 @@ print(metrics.contingency_table(5.0, True))
 ```
 
 ```text
-{'EventScores': (1.0, 0.75, 0.25, 0.25, 0.6, 0.333, 0.5, 0.5, 0.656)}
+metric       value  perfect  meaning
+EventScores                  Binary event scores from a 2x2 contingency table
+  FBI        1.000  1          predicted events per observed event
+  POD        0.750  1          hit rate
+  FAR        0.250  0          share of predicted events that did not occur
+  POFD       0.250  0          false alarm rate
+  CSI        0.600  1          threat score
+  ETS        0.333  1          Gilbert skill score
+  HSS        0.500  1          Heidke skill score, equals Cohen's kappa
+  PSS        0.500  1          Hanssen-Kuipers discriminant
+  SEDI       0.656  1          symmetric extremal dependence index
 (3, 1, 1, 3)
 ```
 
@@ -263,7 +306,8 @@ print(metrics.get_metrics(["PinballLoss"], params={"PinballLoss": {"alpha": 0.9}
 ```
 
 ```text
-{'PinballLoss': 0.208}
+metric       value  perfect  meaning
+PinballLoss  0.208  0        Mean pinball (quantile) loss at quantile level alpha
 ```
 
 ### Compute all metrics at once
@@ -287,7 +331,7 @@ print(results["MAE"], results["PinballLoss"])
 ```
 
 ```text
-100
+113
 0.874 0.426
 ```
 
@@ -322,7 +366,9 @@ print(metrics.get_metrics(["MAE", "RMSE"], round_factor=3))
 ```
 
 ```text
-{'MAE': 0.16, 'RMSE': 0.167}
+metric  value  perfect  meaning
+MAE     0.160  0        Mean Absolute Error
+RMSE    0.167  0        Root Mean Squared Error
 ```
 
 To pass options, use `params`, a dictionary of `{abbreviation: {keyword: value}}`. Each abbreviation in `params` must also be in the list of abbreviations. Each keyword must be an option of that metric.
@@ -332,7 +378,10 @@ print(metrics.get_metrics(["MAE", "NMAEp", "PHI"], params={"NMAEp": {"p": 2.0}, 
 ```
 
 ```text
-{'MAE': 0.15999999999999998, 'NMAEp': 0.055777335102271695, 'PHI': 0.8}
+metric  value  perfect  meaning
+MAE      0.16  0        Mean Absolute Error
+NMAEp    0.06  0        Lp-norm accuracy normalized by mean observation
+PHI      0.80  1        Histogram-overlap distribution similarity
 ```
 
 ### Pass options to a method and look up a metric in the registry
@@ -353,7 +402,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-100
+113
 mean_absolute_error
 ```
 
@@ -366,10 +415,14 @@ print(metrics.get_metrics(["RNP"]))
 ```
 
 ```text
-{'RNP': (0.9716666666666666, 0.9999999999999999, 0.975, 1.0133333333333334)}
+metric   value  perfect  meaning
+RNP       0.97  1        Non-parametric Kling-Gupta efficiency
+  r       1.00  1          rank correlation
+  alpha   0.97  1          FDC match
+  beta    1.01  1          ratio of means
 ```
 
-`get_metrics` keeps the tuple as one value under the key `RNP`.
+`get_metrics` keeps the tuple as one value under the key `RNP`: `result["RNP"]` is the tuple of four numbers. The table shows the score on the `RNP` row and one indented row per other component, labelled with the names in the docstring. A name in square brackets, such as `"RNP[2]"`, gives one row with the label of that component. A metric without an overall score, such as `SMAdecomposition` or `EventScores`, prints a heading row and every component beneath it. In Jupyter, the result and `MetricRegistry.get_metric(...)` show as HTML tables. `repr(MetricRegistry.get_metric("MAE"))` is one line: `MetricInfo(MAE, 'Mean Absolute Error', method=mean_absolute_error, perfect=0)`.
 
 ## Ranking candidates
 

@@ -20,6 +20,7 @@ from ._registry import (  # noqa: F401
     _matches_best, _negative_value_note, _negative_values_note, _skipped_zero_note, _spec, _state,
     _validate_facts, _without_infinities,
 )
+from ._report import MetricResult
 from ._taxonomy_vocab import TAXONOMY_AXES
 from ._metrics.errors import _ErrorMetrics
 from ._metrics.bias import _BiasMetrics
@@ -410,7 +411,7 @@ class ErrorMetrics(
         return _safe_divide(2 * covariance, denominator)
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
-                    params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+                    params: Optional[Dict[str, Dict[str, Any]]] = None) -> MetricResult:
         """
         Calculate specified metrics.
 
@@ -431,7 +432,11 @@ class ErrorMetrics(
                 base of a name in metric_names.
 
         Returns:
-            Dictionary of metric abbreviations and their values
+            A ``MetricResult``, a ``dict`` of metric abbreviations and their values (floats, or
+            tuples of floats for tuple metrics). ``print`` shows a table with the columns metric,
+            value, perfect and meaning, and one row per component of a tuple metric. The
+            values in the dict are at full precision unless ``round_factor`` is set. The table shows
+            ``round_factor`` decimals, or 2 when it is None.
 
         Raises:
             ValueError: unknown or removed metric name, a component index out of
@@ -510,10 +515,10 @@ class ErrorMetrics(
                     raise ValueError(f"{name!r}: {base} has components 0 to {len(value) - 1}.")
                 value = value[index]
             results[name] = _round(value)
-        return results
+        return MetricResult(results, None if round_factor is None else int(round_factor))
 
     def all_metrics(self, round_factor: Optional[int] = None,
-                    params: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
+                    params: Optional[Dict[str, Dict[str, Any]]] = None) -> MetricResult:
         """
         Calculate all available metrics.
 
@@ -528,7 +533,7 @@ class ErrorMetrics(
             params: Optional {abbreviation: {keyword: value}}
 
         Returns:
-            Dictionary of all metric abbreviations and their values
+            A ``MetricResult`` (a ``dict``) of all metric abbreviations and their values
         """
         names = list(MetricRegistry.get_all_metrics().keys())
         names = [n for n in names if not _spec(n).requires or n in (params or {})]

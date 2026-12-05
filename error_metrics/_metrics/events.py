@@ -62,6 +62,14 @@ class _EventMetrics:
     @MetricRegistry.register(
         "Information and Noise Error", "INE", "Information error and noise error (Bonavita and Geer 2026)",
         best=(0.0, 0.0, 0.0, 1.0, 1.0, 1.0),
+        components=(
+            ("total", "total error"),
+            ("IE", "information error"),
+            ("NE", "noise error"),
+            ("FI", "forecast information"),
+            ("ACC", "anomaly correlation"),
+            ("SDAF / SDAV", "forecast anomaly size over observed anomaly size"),
+        ),
         overall_first=True,
         ratio=frozenset([5]),
         per_point=("climatology", "weights"),
@@ -197,6 +205,17 @@ class _EventMetrics:
     @MetricRegistry.register(
         "Event Scores", "EventScores", "Binary event scores from a 2x2 contingency table (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)",
         best=(1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0),
+        components=(
+            ("FBI", "predicted events per observed event"),
+            ("POD", "hit rate"),
+            ("FAR", "share of predicted events that did not occur"),
+            ("POFD", "false alarm rate"),
+            ("CSI", "threat score"),
+            ("ETS", "Gilbert skill score"),
+            ('HSS', "Heidke skill score, equals Cohen's kappa"),
+            ("PSS", "Hanssen-Kuipers discriminant"),
+            ("SEDI", "symmetric extremal dependence index"),
+        ),
         requires=('threshold',),
         overall_first=False,
     )

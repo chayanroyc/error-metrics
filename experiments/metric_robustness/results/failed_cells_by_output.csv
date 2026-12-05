@@ -1,151 +1,195 @@
 question,output,failed_cells,n_na_cells
-bias,KGE[3] = KGE2012[3] = LME[3] = LCEf[3] = RNP[3],16,0
+bias,KGE[3],18,0
+bias,KGE2012[3],18,0
 bias,KGEdp[3],0,0
-bias,DE[3],40,0
-bias,SMAdecomposition[1],40,0
-bias,EventScores[0],40,0
-bias,MB,0,0
-bias,CRM,40,0
-bias,MNB,40,0
-bias,FB,40,0
-bias,MFB,40,0
-bias,GMB,40,0
-bias,MBD,16,0
-bias,TS,40,0
-bias,MBF,40,0
-bias,NMBF,40,0
-bias,MPE,40,0
-bias,FBmean,40,0
+bias,DE[3],45,0
+bias,LME[3],18,0
+bias,LCEf[3],18,0
+bias,RNP[3],18,0
+bias,SMAdecomposition[1],45,0
+bias,EventScores[0],45,0
 bias,MSDdecomposition[1],0,0
-bias,BVdecomposition[1] = BDSdecomposition[1],0,0
+bias,BVdecomposition[1],0,0
+bias,BDSdecomposition[1],0,0
 bias,KSdecomposition[1],0,0
 bias,NSEdecomposition[3],0,0
 bias,MSPAEF[3],0,0
 bias,MAEdecomposition[1],0,0
+bias,MB,0,0
+bias,CRM,45,0
+bias,MNB,45,0
+bias,FB,45,0
+bias,MFB,45,0
+bias,GMB,45,0
+bias,MBD,18,0
+bias,TS,45,0
+bias,MBF,45,0
+bias,NMBF,45,0
+bias,MPE,45,0
+bias,FBmean,45,0
 spread,SMAdecomposition[0],0,0
-spread,KGE2012[2] = SPAEF[2] = Esp[2],40,0
+spread,KGE2012[2],45,0
+spread,SPAEF[2],45,0
+spread,Esp[2],45,0
 spread,MSPAEF[4],0,0
 spread,KSdecomposition[2],0,0
-spread,BVdecomposition[2],40,0
-spread,INE[0],40,0
-spread,KGE[2] = KGEdp[2] = LME[2] = LCEf[2] = WASPAEF[2] = INE[5],0,0
-spread,EV,40,0
-spread,SD,40,0
-spread,VAF,40,0
-spread,CRMSE,40,0
-distribution,DE[2],24,0
+spread,BVdecomposition[2],45,0
+spread,INE[0],45,0
+spread,KGE[2],0,0
+spread,KGEdp[2],0,0
+spread,LME[2],0,0
+spread,LCEf[2],0,0
+spread,WASPAEF[2],0,0
+spread,INE[5],0,0
+spread,EV,45,0
+spread,SD,45,0
+spread,VAF,45,0
+spread,CRMSE,45,0
+distribution,DE[2],27,0
 distribution,RNP[2],0,0
-distribution,SPAEF[3],40,0
-distribution,WASPAEF[3],40,0
+distribution,SPAEF[3],45,0
+distribution,WASPAEF[3],45,0
 distribution,BDSdecomposition[2],0,0
 distribution,KSI,0,0
-distribution,PHI,0,0
-distribution,SUSE,5,0
-distribution,OVER,32,0
+distribution,PHI,5,0
+distribution,SUSE,10,0
+distribution,OVER,37,0
 distribution,AD,0,0
-distribution,KLD,40,0
-pattern,KGE[1] = KGE2012[1] = KGEdp[1] = DE[1] = LME[1] = LCEf[1] = SPAEF[1] = WASPAEF[1] = INE[4] = R,40,0
-pattern,RNP[1] = Esp[1] = SpearmanR,4,0
-pattern,MSPAEF[1],40,0
-pattern,Esp[3],40,0
-pattern,GTcriteria[0] = NSEdecomposition[1] = R2,40,0
-pattern,GTcriteria[3],40,0
-pattern,GTcriteria[4],40,0
-pattern,MSDdecomposition[3],40,0
-pattern,KSdecomposition[3],40,0
-pattern,SMAdecomposition[4],40,0
-pattern,BDSdecomposition[3],1,0
-pattern,PeakTiming[0],10,30
-pattern,MAEdecomposition[3],40,0
-pattern,MSEsystematic[2],40,0
-pattern,INE[2],40,0
-pattern,KendallTau,4,0
-pattern,SBF,40,0
-pattern,dCor,40,0
-pattern,PCD,10,30
-error size,MSDdecomposition[0] = SMAdecomposition[2] = BVdecomposition[0] = BDSdecomposition[0] = QuantileDecomposition[0] = MSEsystematic[0] = KSdecomposition[0] = MSE,0,0
-error size,MAEdecomposition[0] = MAE = MAGE = CRPS,0,0
+distribution,KLD,45,0
+pattern,KGE[1],45,0
+pattern,KGE2012[1],45,0
+pattern,KGEdp[1],45,0
+pattern,DE[1],45,0
+pattern,LME[1],45,0
+pattern,LCEf[1],45,0
+pattern,RNP[1],5,0
+pattern,MSPAEF[1],45,0
+pattern,SPAEF[1],45,0
+pattern,Esp[1],5,0
+pattern,Esp[3],45,0
+pattern,WASPAEF[1],45,0
+pattern,INE[4],45,0
+pattern,GTcriteria[0],45,0
+pattern,GTcriteria[3],45,0
+pattern,GTcriteria[4],45,0
+pattern,NSEdecomposition[1],45,0
+pattern,MSDdecomposition[3],45,0
+pattern,KSdecomposition[3],45,0
+pattern,SMAdecomposition[4],45,0
+pattern,BDSdecomposition[3],2,0
+pattern,PeakTiming[0],10,35
+pattern,MAEdecomposition[3],45,0
+pattern,MSEsystematic[2],45,0
+pattern,INE[2],45,0
+pattern,R,45,0
+pattern,SpearmanR,5,0
+pattern,KendallTau,5,0
+pattern,R2,45,0
+pattern,SBF,45,0
+pattern,dCor,45,0
+pattern,PCD,10,35
+error size,MSDdecomposition[0],0,0
+error size,SMAdecomposition[2],0,0
+error size,BVdecomposition[0],0,0
+error size,BDSdecomposition[0],0,0
+error size,QuantileDecomposition[0],0,0
+error size,MAEdecomposition[0],0,0
+error size,MSEsystematic[0],0,0
+error size,KSdecomposition[0],0,0
 error size,SMAdecomposition[3],0,0
 error size,MSEsystematic[1],0,0
-error size,QuantileDecomposition[1],20,0
-error size,QuantileDecomposition[2],20,0
-error size,QuantileDecomposition[3],20,0
-error size,QuantileDecomposition[4],20,0
-error size,MedAE,40,0
+error size,QuantileDecomposition[1],25,0
+error size,QuantileDecomposition[2],25,0
+error size,QuantileDecomposition[3],25,0
+error size,QuantileDecomposition[4],25,0
+error size,MAE,0,0
+error size,MedAE,45,0
 error size,RMSE,0,0
 error size,ME,0,0
+error size,MAGE,0,0
 error size,RSE,0,0
+error size,CRPS,0,0
 error size,PinballLoss,0,0
+error size,MSE,0,0
 error size,SSE,0,0
-error size,GMAE = GRMSE,40,0
-relative error size,MSPAEF[2] = iqRMSE,0,0
+error size,GMAE,45,0
+error size,GRMSE,45,0
+relative error size,MSPAEF[2],0,0
 relative error size,NMSE,0,0
-relative error size,RE = MNAE,1,0
-relative error size,MASE,0,30
-relative error size,MAAPE,1,0
-relative error size,A10,40,0
-relative error size,FAE,40,0
-relative error size,MFE,40,0
-relative error size,FAC2,40,0
+relative error size,RE,2,0
+relative error size,MASE,0,35
+relative error size,MAAPE,2,0
+relative error size,A10,45,0
+relative error size,MNAE,2,0
+relative error size,FAE,45,0
+relative error size,MFE,45,0
+relative error size,FAC2,45,0
 relative error size,RMSD,0,0
 relative error size,MAD,0,0
 relative error size,RAE,0,0
-relative error size,MAPE,1,0
-relative error size,sMAPE,7,0
-relative error size,U2,0,30
-relative error size,MSLE,40,0
+relative error size,MAPE,2,0
+relative error size,sMAPE,12,0
+relative error size,U2,0,35
+relative error size,iqRMSE,0,0
+relative error size,MSLE,45,0
 relative error size,NMAEp,0,0
-relative error size,AIndex = A20,40,0
+relative error size,AIndex,45,0
+relative error size,A20,45,0
 relative error size,RelSE,0,0
 relative error size,RRSE,0,0
-relative error size,MSPE,1,0
-relative error size,RMSPE,1,0
+relative error size,MSPE,2,0
+relative error size,RMSPE,2,0
 relative error size,MRAE,0,0
-gain,GTcriteria[1],40,0
-gain,GTcriteria[2],40,0
-gain,LME[4] = LCEf[4] = INE[3] = SBF,0,0
+gain,GTcriteria[1],45,0
+gain,GTcriteria[2],45,0
+gain,LME[4],0,0
+gain,LCEf[4],0,0
 gain,LCEf[5],0,0
-gain,MSDdecomposition[2],40,0
-gain,MAEdecomposition[2],40,0
+gain,INE[3],0,0
+gain,MSDdecomposition[2],45,0
+gain,MAEdecomposition[2],45,0
 gain,NSEdecomposition[2],0,0
-gain,INE[1],40,0
-overall,NSEdecomposition[0],0,0
-overall,EventScores[1],40,0
-overall,EventScores[2],40,0
-overall,EventScores[3],40,0
-overall,EventScores[4],35,0
-overall,EventScores[5],35,0
-overall,EventScores[6],35,0
-overall,EventScores[7],35,0
-overall,EventScores[8],40,0
-overall,LCCC,0,0
-overall,EV,40,0
-overall,EC = NSE = SS,0,0
-overall,CI,0,0
-overall,U95,0,0
-overall,NNSE,0,0
-overall,VAF,40,0
-overall,KGE[0],0,0
-overall,KGE2012[0],0,0
-overall,KGEdp[0],0,0
-overall,DE[0],13,0
-overall,LME[0],0,0
-overall,LCEf[0],0,0
-overall,WIA,0,0
-overall,WIAr,0,0
-overall,LCE,0,0
-overall,CPI,0,0
-overall,RED,0,0
-overall,FoM,7,0
-overall,BM,0,0
-overall,lambda,0,0
-overall,RNP[0],0,0
-overall,TSS,40,0
-overall,MSPAEF[0],1,0
-overall,SPAEF[0],8,0
-overall,Esp[0],8,0
-overall,WASPAEF[0],0,0
-overall,RelSE,0,0
-overall,RRSE,0,0
-overall,RD,13,0
-overall,Rm,0,0
+gain,INE[1],45,0
+gain,SBF,0,0
+overall,NSEdecomposition[0],1,0
+overall,EventScores[1],45,0
+overall,EventScores[2],45,0
+overall,EventScores[3],45,0
+overall,EventScores[4],40,0
+overall,EventScores[5],40,0
+overall,EventScores[6],40,0
+overall,EventScores[7],40,0
+overall,EventScores[8],45,0
+overall,LCCC,1,0
+overall,EV,45,0
+overall,EC,1,0
+overall,CI,1,0
+overall,U95,1,0
+overall,NSE,1,0
+overall,NNSE,1,0
+overall,VAF,45,0
+overall,KGE[0],1,0
+overall,KGE2012[0],1,0
+overall,KGEdp[0],1,0
+overall,DE[0],16,0
+overall,LME[0],1,0
+overall,LCEf[0],1,0
+overall,WIA,1,0
+overall,WIAr,1,0
+overall,LCE,1,0
+overall,CPI,1,0
+overall,RED,1,0
+overall,FoM,8,0
+overall,SS,1,0
+overall,BM,1,0
+overall,lambda,1,0
+overall,RNP[0],1,0
+overall,TSS,45,0
+overall,MSPAEF[0],2,0
+overall,SPAEF[0],10,0
+overall,Esp[0],10,0
+overall,WASPAEF[0],1,0
+overall,RelSE,1,0
+overall,RRSE,1,0
+overall,RD,14,0
+overall,Rm,1,0

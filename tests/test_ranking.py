@@ -226,8 +226,8 @@ def test_method_agreement_and_leave_one_out():
     ideals = {f"m{j}": 0.0 for j in range(4)}
     res = rank_table(table, ideals=ideals, stability=True, seed=1)
     agree = res.stability["method_agreement"]["spearman"]
-    assert set(agree) == {"mean_rank vs topsis", "mean_rank vs distance_to_perfect", "topsis vs distance_to_perfect",
-                         "mean_rank vs syi", "topsis vs syi", "distance_to_perfect vs syi"}
+    methods = ["mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "promethee"]
+    assert set(agree) == {f"{a} vs {b}" for i, a in enumerate(methods) for b in methods[i + 1:]}
     assert all(-1.0 <= v <= 1.0 for v in agree.values())
     assert set(res.stability["leave_one_metric_out"]) == {"m0", "m1", "m2", "m3"}
     assert all(len(o) == 5 for o in res.stability["leave_one_metric_out"].values())
@@ -619,9 +619,10 @@ def test_repr_verdict_no_clear_winner_lists_every_first():
 
 
 def test_repr_verdict_wins_consistently():
-    # A is best on 8 metrics and worst on the 9th, so it wins nearly every random weighting.
+    # A is best on 8 metrics and weak (not worst) on the 9th, so it wins nearly every random weighting
+    # and every method, including VIKOR, whose regret term looks at the worst metric of each candidate.
     keys = list("abcdefgh") + ["z"]
-    table = {"A": {**{k: 1.0 for k in keys[:-1]}, "z": 9.0},
+    table = {"A": {**{k: 1.0 for k in keys[:-1]}, "z": 3.0},
              "B": {**{k: 2.0 for k in keys[:-1]}, "z": 1.0},
              "C": {**{k: 3.0 for k in keys[:-1]}, "z": 5.0}}
     res = rank_table(table, ideals={k: 0.0 for k in keys}, stability=True, seed=0, n_draws=500)
@@ -630,11 +631,44 @@ def test_repr_verdict_wins_consistently():
     assert "'A' wins consistently across these checks" in _line(repr(res), "verdict")
 
 
+def test_repr_verdict_sees_a_method_that_disagrees():
+    # Same table with A worst on the 9th metric: VIKOR (regret) picks B while the other methods pick A.
+    keys = list("abcdefgh") + ["z"]
+    table = {"A": {**{k: 1.0 for k in keys[:-1]}, "z": 9.0},
+             "B": {**{k: 2.0 for k in keys[:-1]}, "z": 1.0},
+             "C": {**{k: 3.0 for k in keys[:-1]}, "z": 5.0}}
+    res = rank_table(table, ideals={k: 0.0 for k in keys}, stability=True, seed=0, n_draws=500)
+    assert res.stability["method_agreement"]["first_by_method"]["vikor"] == ("B",)
+    assert _line(repr(res), "verdict").endswith("'A' leads, but not firmly: 'B' is first under VIKOR")
+
+
+def test_repr_verdict_names_only_challengers_above_the_reporting_threshold():
+    # Challengers need 5% of the weightings or resamples (or to win under a method or a leave-out).
+    res = rank_table(MIRROR, ideals=IDL2, stability=True, seed=0)
+    st = dict(res.stability)
+    base = ["X"]
+    st["method_agreement"] = {"first_by_method": {"mean_rank": ("X",)}, "spearman": {}, "note": ""}
+    st["leave_one_metric_out_first"] = None
+    w = {"mode": "dirichlet", "n_draws": 100, "note": "", "median_rank": {}, "rank_5_95": {},
+         "p_rank1": {"X": 0.85, "Y": 0.12, "Z": 0.03}}
+    fake = RankResult(**{**res.__dict__, "stability": {**st, "weights": w}, "resampling": None,
+                         "order": ("X", "Y", "Z"), "dominance": {"non_dominated": ("X", "Y", "Z"),
+                                                                 "dominator": None, "dominated_by": {}}})
+    text = fake._verdict(fake.stability, base)
+    assert text == "'X' leads, but not firmly: 'Y' is first in 12% of the random weightings"
+    assert "'Z'" not in text
+    w["p_rank1"] = {"X": 0.85, "Y": 0.02, "Z": 0.03}
+    fake2 = RankResult(**{**fake.__dict__, "stability": {**st, "weights": w}})
+    assert fake2._verdict(fake2.stability, base) == "'X' leads, but is first in only 85% of the random weightings"
+
+
 def test_repr_verdict_low_share_is_not_consistent():
     table = {"A": {"a": 1.0, "b": 1.0, "c": 9.0}, "B": {"a": 2.0, "b": 9.0, "c": 1.0},
              "C": {"a": 9.0, "b": 2.0, "c": 2.0}}
     res = rank_table(table, ideals=IDL3, stability=True, seed=0, n_draws=300)
-    assert "no clear winner between" in _line(repr(res), "verdict")
+    verdict = _line(repr(res), "verdict")
+    assert verdict.endswith("leads, but not firmly: 'B' is first when a or b is left out and in 31% of the random "
+                            "weightings; 'C' is first when a is left out")
 
 
 def test_repr_verdict_sweep_consistent():
@@ -675,7 +709,8 @@ def test_repr_one_metric_wording():
 def test_repr_methods_grouped_in_plain_words():
     res = rank_table(MIRROR, ideals=IDL2, stability=True)
     line = _line(repr(res), "other ranking methods")
-    assert "mean rank, TOPSIS, distance to perfect and SyI all pick 'X' and 'Y'" in line
+    assert ("mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR and PROMETHEE II all pick "
+            "'X' and 'Y'") in line
     fake = _with_stability(res, method_agreement={
         "first_by_method": {"mean_rank": ("X",), "topsis": ("Y",), "distance_to_perfect": ("Y",)},
         "spearman": {}, "note": ""})

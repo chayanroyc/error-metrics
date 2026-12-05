@@ -373,71 +373,81 @@ print(metrics.get_metrics(["RNP"]))
 
 `rank` scores several sets of predictions for the same observations and combines the scores into one order. Each set is a candidate. One metric can favor one candidate and another metric a different one, so `rank` uses all the metrics you choose. Pass `list(CORE_SET)` as a start. A metric that returns a tuple takes the position of one value in square brackets, counting from 0. For example, `"KGE[2]"` is the ratio of standard deviations. A bare `"KGEdp"` ranks by its first component, the overall score.
 
-The example fits three regressions on the first 60 points and predicts the last 60 points. The first candidate uses predictor `x1`. The second uses `x1` and `x2`. The third uses all 12 predictors, and 9 of these have no relation to `y`. It ranks on `list(CORE_SET)`.
+The example is a series of 120 values `y` (a smooth signal plus noise) and four candidates, each with one kind of error. `"biased"` has the right shape and values 20% too high. `"too smooth"` has the peaks flattened halfway to the mean. `"shifted"` has the right values, 4 points late. `"noisy"` is unbiased with random scatter. It ranks on `list(CORE_SET)`, with the data-resampling check on blocks of 10 points. The autocorrelation of `y` is 0.95 at a lag of 1 point, 0.58 at 4 points and 0.24 at 6 points, so neighbouring points are strongly correlated, and a block of 10 keeps them together.
 
 ```python
 import numpy as np
 from error_metrics import CORE_SET, rank
 
 rng = np.random.default_rng(42)
-n, n_train = 120, 60
-X = rng.normal(size=(n, 12))
-y = 3 + 2 * X[:, 0] + X[:, 1] + 0.3 * X[:, 2] + rng.normal(0, 1.5, n)
-train, test = slice(0, n_train), slice(n_train, n)
+n = 120
+t = np.arange(n)
+y = 10 + 3 * np.sin(2 * np.pi * t / 40) + 2 * np.sin(2 * np.pi * t / 17 + 1) + rng.normal(0, 0.5, n)
 
-def predict(columns):  # least-squares fit on the training rows, predictions on the test rows
-    A = np.c_[np.ones(n), X[:, columns]]
-    coef = np.linalg.lstsq(A[train], y[train], rcond=None)[0]
-    return A[test] @ coef
-
-candidates = {"x1 only": predict([0]), "x1 and x2": predict([0, 1]), "all 12": predict(list(range(12)))}
-result = rank(y[test], candidates, list(CORE_SET), stability=True, seed=0)
+candidates = {
+    "biased": 1.2 * y,                                # right shape, values 20% too high
+    "too smooth": y.mean() + 0.5 * (y - y.mean()),    # peaks flattened halfway to the mean
+    "shifted": y[np.clip(t - 4, 0, n - 1)],           # right values, 4 points late
+    "noisy": y + rng.normal(0, 1.0, n),               # unbiased, random scatter
+}
+result = rank(y, candidates, list(CORE_SET), stability=True, blocks=10, seed=0)
 print(result)
 print(result.rank_grid())
 ```
 
 ```text
 RankResult(method='mean_rank', score: lower is better)
-  rank  candidate  score
-     1  x1 and x2  1.5
-     1  all 12     1.5
-     3  x1 only    3
+  rank  candidate   score
+     1  noisy       1.75
+     2  too smooth  2.3125
+     3  shifted     2.75
+     4  biased      3.1875
   metrics: MB, MAE, MRAE, SMAdecomposition[0], SBF, KendallTau, KSI, BM
-  clearly better or worse:      'x1 only' is dominated by 'x1 and x2' and 'all 12' (no better on any metric, worse on at least one)
-  if metric importance varies:  'all 12' wins 51% of the time, 'x1 and x2' 49%, 'x1 only' never  (1000 random weightings)
-  other ranking methods:        mean rank picks 'x1 and x2' and 'all 12'; TOPSIS, distance to perfect and SyI pick 'all 12'
-  if one metric is left out:    leaving out MB, SMAdecomposition[0], SBF or KSI (each on its own) makes 'x1 and x2' win; leaving out MAE, MRAE, KendallTau or BM (each on its own) makes 'all 12' win
+  clearly better or worse:      no candidate is dominated by another
+  if metric importance varies:  'noisy' wins 85% of the time, 'too smooth' 12%, 'shifted' 2%, 'biased' <1%  (1000 random weightings)
+  other ranking methods:        mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR and PROMETHEE II all pick 'noisy'
+  if one metric is left out:    the winner does not change
   if one candidate is left out: the order of the others does not change
-  verdict:                      no clear winner between 'x1 and x2' and 'all 12'
+  if the data are resampled:    'noisy' first in 100% of 1000 resamples, 'too smooth' never, 'shifted' never, 'biased' never  (blocks of 10 points)
+  verdict:                      'noisy' leads, but not firmly: 'too smooth' is first in 12% of the random weightings
   1 note(s): see .notes
-candidate  MB  MAE  MRAE  SMAdecomposition[0]  SBF  KendallTau  KSI  BM  mean rank  TOPSIS  distance to perfect  SyI
-x1 and x2   2    1     1                    2    2           1    2   1          1       2                    2    2
-all 12      1    2     2                    1    1           2    1   2          1       1                    1    1
-x1 only     3    3     3                    3    3           3    3   3          3       3                    3    3
+candidate   MB  MAE  MRAE  SMAdecomposition[0]  SBF  KendallTau  KSI  BM  mean rank  TOPSIS  TOPSIS (Kuo)  distance to perfect  SyI  VIKOR  PROMETHEE II
+noisy        2    1     2                    2    1           3    2   1          1       1             1                    1    1      1             1
+too smooth   1    2     1                    4    4           1    3   2          2       3             3                    2    2      2             2
+shifted      3    3     3                    1    3           4    1   4          3       2             2                    3    3      3             3
+biased       4    4     4                    3    2           1    4   3          4       4             4                    4    4      4             4
 ```
 
 To read the printout:
 
-- The table gives the order and the score of each candidate. With the default `method="mean_rank"`, the score is the average rank over the 8 metrics. `'x1 and x2'` and `'all 12'` both score 1.5, so both are rank 1 and `'x1 only'` is rank 3. `'x1 and x2'` is first on `MAE`, `MRAE`, `KendallTau` and `BM` and second on the other four, so its score is (4 x 1 + 4 x 2) / 8 = 1.5.
-- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. A dominated candidate cannot be first with any positive weights. Here `'x1 only'` is third on all 8 metrics.
-- The lines `if metric importance varies`, `other ranking methods`, `if one metric is left out`, and `if one candidate is left out` appear only with `stability=True`. They test how firm the order is. Here `'all 12'` is first in 51 percent of 1000 random weightings and `'x1 and x2'` in 49 percent. Mean rank ties the two. TOPSIS, distance to perfect and SyI all pick `'all 12'`. Leaving out `MB`, `SMAdecomposition[0]`, `SBF` or `KSI` makes `'x1 and x2'` win, and leaving out `MAE`, `MRAE`, `KendallTau` or `BM` makes `'all 12'` win.
-- `verdict` sums up the checks. Here neither of the two best candidates is a clear winner.
-- The last table is `result.rank_grid()`. It has one row per candidate and one column per metric and per method (mean rank, TOPSIS, distance to perfect and SyI). A cell holds a rank, and 1 is best.
+- The table gives the order and the score of each candidate. With the default `method="mean_rank"`, the score is the average rank over the 8 metrics, and a tie shares the average of its ranks. `'noisy'` is first on `MAE`, `SBF` and `BM`, second on `MB`, `MRAE`, `SMAdecomposition[0]` and `KSI`, and third on `KendallTau`, so its score is (3 x 1 + 4 x 2 + 3) / 8 = 1.75.
+- Different metrics prefer different candidates. `'too smooth'` has the smallest `MB` and `MRAE`. `'shifted'` has the same values as `y` in a different order, so it is first on `SMAdecomposition[0]` (the slope of the standardized major axis line, a measure of spread) and on `KSI` (which compares the distributions of the predictions and the observations). `'biased'` and `'too smooth'` share first place on `KendallTau` because both keep the order of the observations exactly. `'biased'` is last on `MB`, `MAE`, `MRAE` and `KSI`.
+- `clearly better or worse` lists the dominated candidates. A candidate is dominated when another candidate is no worse on every metric and better on at least one. Here no candidate is dominated.
+- The lines `if metric importance varies`, `other ranking methods`, `if one metric is left out`, `if one candidate is left out` and `if the data are resampled` appear only with `stability=True` (the last also with `n_resamples` above 0). They test how firm the order is. `'noisy'` is first in 85 percent of 1000 random weightings, `'too smooth'` in 12 percent and `'shifted'` in 2 percent. All seven methods pick `'noisy'`, and leaving out any one metric does not change the winner.
+- `if the data are resampled` draws 1000 resamples of the 120 pairs in blocks of 10 contiguous points, recomputes every metric on each resample and ranks again. `'noisy'` is first in all of them. This asks whether slightly different data would change the winner. The weight check asks whether a different choice of metric importance would.
+- `verdict` sums up the checks. A candidate that dominates all others is "the clear winner", with the added text "but it is first in only N% of M resamples" and the challengers (each first in at least 5 percent of the resamples) when the resamples put it first in under 90 percent. The resampling check alone never gives a verdict: without `stability=True` and without a dominator the line says the ranking was not checked. A single candidate "wins consistently" only when every check agrees and it is first in at least 90 percent of the random weightings and of the resamples. Otherwise the line names the leader first, then each other candidate that is first under some method, when one metric is left out, or in at least 5 percent of the weightings or resamples. The 5 percent limit is a reporting convention. Here `'noisy'` leads, and only `'too smooth'` (12 percent of the weightings) passes it. `'shifted'` (2 percent) and `'biased'` (under 1 percent) are not named. The verdict is not "wins consistently" because the weight check gives 85 percent, below the 90 percent rule.
+- The last table is `result.rank_grid()`. It has one row per candidate and one column per metric and per method. A cell holds a rank, and 1 is best. The methods agree on the winner and on last place. TOPSIS and TOPSIS (Kuo) put `'shifted'` second, and the other five methods put `'too smooth'` second. SPOTIS has no column because `MB`, `MAE`, `MRAE`, `SMAdecomposition[0]`, `SBF` and `KSI` have no fixed range.
 
 `plot_ranks(result)` draws the grid as a figure and needs `pip install "error-metrics[plot]"`. The figure for this example is below. Darker cells have better ranks.
 
 ![Rank grid for the example above](docs/figures/rank_grid_example.png)
 
+The resampling check has two arguments. `n_resamples` is the number of resamples (default 1000 with `stability=True`, 0 switches it off). `blocks` says how the pairs are resampled. With `blocks=None` single pairs are drawn with replacement, which suits independent samples. With an integer, as above, contiguous blocks of that many points are drawn (a moving-block bootstrap, Kunsch 1989). Use it when neighbouring points are correlated, as in a time series or a profile: drawing single points would treat 120 correlated points as 120 independent pieces of evidence and make the winner look firmer than it is. With an array of one label per observation, such as one label per profile, station or map tile, whole groups are drawn. The same drawn pairs score the observations and every candidate. Efron (1979) introduced the bootstrap. `docs/ranking.md` shows a comparison of the three modes and explains the output.
+
 The `method` argument selects how the metric distances become one order. Every method works on the distance of each metric value from its perfect value, and lower distance is better.
 
 | `method` | Score | Source |
 | --- | --- | --- |
-| `"mean_rank"` (default) | Weighted mean of the candidate's rank on each metric. Lower is better. Gap sizes are ignored. | n/a |
+| `"mean_rank"` (default) | Weighted mean of the candidate's rank on each metric. Lower is better. Gap sizes are ignored. PROMETHEE II with the usual criterion gives exactly this order. | Borda count (Borda 1781); average ranks (Demšar 2006) |
 | `"topsis"` | Closeness to the best candidate and distance from the worst, on normalized distances. Higher is better. | Hwang and Yoon (1981) |
-| `"distance_to_perfect"` | Weighted L-p distance from the perfect point, with `p` set by the `p` argument (default 2). Lower is better. | n/a |
+| `"distance_to_perfect"` | Weighted L-p distance from the perfect point, with `p` set by the `p` argument (default 2). Lower is better. | Compromise programming: the weighted L-p distance to the ideal point, applied to the normalized distances (Yu 1973; Zeleny 1982) |
 | `"syi"` | Synthesis index (SyI). Each metric's distances are scaled across the candidates from 0 (best) to 1 (worst), then averaged with the weights. Lower is better. The ranking index of Cheng et al. (2014), RI, is 1 - SyI for the same measures. | Chou et al. (2014), Eq. 18 |
+| `"topsis_kuo"` | TOPSIS with a different ranking index. The same separations from the best and the worst candidate as `"topsis"`, combined as `w_plus` x (separation from the worst / sum over the candidates) - (1 - `w_plus`) x (separation from the best / sum over the candidates). Higher is better, from -1 to 1. `w_plus` defaults to 0.5, a convention, not a fitted value. | Kuo (2017), Eq. 4 |
+| `"vikor"` | Compromise ranking. S is the weighted sum and R the largest weighted term of each candidate's scaled distances (as in SyI). Q = v x (S - S*) / (S- - S*) + (1 - v) x (R - R*) / (R- - R*), with `v` set by the `v` argument (default 0.5). Lower is better. S orders the candidates as SyI does. | Opricovic and Tzeng (2004), Eqs. 1-3 |
+| `"promethee"` | PROMETHEE II. For each pair of candidates, a weighted share of the metrics on which one is better. The score is the net outranking flow: how strongly a candidate beats the others minus how strongly the others beat it. Higher is better. With the default "usual" preference it gives the mean-rank order. `promethee_thresholds={metric: (q, p)}` makes a metric tolerate differences up to `q` and count differences of `p` or more as full preference. | Brans and Vincke (1985) |
+| `"spotis"` | Stable Preference Ordering Towards Ideal Solution. The score of a candidate is the weighted mean of `abs(value - perfect value) / (max - min)` over the metrics, with `max` and `min` the absolute bounds of the metric: every value it can take lies inside them. They are not acceptability limits. Lower is better. A score does not depend on the other candidates, so adding or removing a candidate cannot change the order of the others. Metrics with one fixed documented range (for example `KendallTau` and `BM` in [-1, 1]) take it automatically. Give the others in `spotis_bounds={metric: (min, max)}`. | Dezert et al. (2020), Eqs. 1-4 |
 
-Every result carries the order under all four methods in `result.method_ranks` and in `result.rank_grid()`, whichever `method` you chose. The methods can disagree, as in the example above: mean rank ties the two best candidates, and the other three methods put `'all 12'` first. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`, and accepts the output of `get_metrics` with component names such as `"KGE[2]"`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
+Every result carries the order under the seven methods that need nothing extra, and under SPOTIS when every metric has bounds, in `result.method_ranks` and in `result.rank_grid()`, whichever `method` you chose. A metric without bounds leaves SPOTIS out. A note says so only when you passed some `spotis_bounds` but not all. The methods can disagree, as in the example above, where they split on second place. VIKOR and PROMETHEE II also fill `result.method_details`: VIKOR gives S, R and Q and reports its two acceptance conditions as a note, and PROMETHEE II gives the outgoing, incoming and net flows. `rank_table` ranks metric values that you already have, in the form `{candidate: {metric: value}}`, and accepts the output of `get_metrics` with component names such as `"KGE[2]"`. Ranking over several folds, years, or sites is not available yet. [docs/ranking.md](docs/ranking.md) gives the formulas, the choice of method, weights, normalization, the handling of missing values, and more cautions.
 
 ## Where does the error come from?
 

@@ -5,9 +5,11 @@
 ```python
 rank(observations, candidates, metrics, method="mean_rank", normalization="vector", weights=None,
      metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
-     p=2.0, ideals=None)
+     p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5, promethee_thresholds=None,
+     spotis_bounds=None)
 rank_table(scores, metrics=None, method="mean_rank", normalization="vector", weights=None,
-           ideals=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None, p=2.0)
+           ideals=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None, p=2.0,
+           v=0.5, w_plus=0.5, promethee_thresholds=None, spotis_bounds=None)
 ```
 
 `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `metric_params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
@@ -30,8 +32,14 @@ Every value becomes a distance from the perfect value. Lower is better from then
 | `"topsis"` | Discrete TOPSIS (Technique for Order Preference by Similarity to Ideal Solution; Hwang and Yoon 1981). Normalizes and weights the distances. Finds the best and the worst weighted value of each metric among the candidates. The score is the distance to the worst divided by the sum of the distances to the best and to the worst (0 to 1, higher is better). | Keeps the size of the gaps. | The candidate pool is the reference, so adding or removing a candidate can change the order of the others. |
 | `"distance_to_perfect"` | Combines the normalized distances `d` with the weights `w` into `(sum of w * d^p)^(1/p)`. Lower is better. | Each step of the formula is visible. | The normalization uses the candidate pool, as in TOPSIS. |
 | `"syi"` | Synthesis index (SyI; Chou et al. 2014, Eq. 18). For each metric, scales the candidates' distances from perfect between the best candidate (0) and the worst candidate (1). The score is the weighted mean of these scaled distances. Lower is better. | Keeps the size of the gaps, and each metric counts from 0 to 1. | The scale comes from the candidate pool, as in TOPSIS. One very bad candidate squeezes the others together. |
+| `"topsis_kuo"` | TOPSIS with the ranking index of Kuo (2017). Steps 1 to 4 are those of `"topsis"` (same `normalization`, same separations D+ from the best and D- from the worst weighted value of each metric). The score is `w_plus * D-_i / sum(D-) - (1 - w_plus) * D+_i / sum(D+)`, with the sums over the candidates. Higher is better, from -1 to 1. | Separations from both references are scaled to a comparable size and weighted. | `w_plus` is a convention, not a fitted value. The candidate pool is the reference, as in TOPSIS. |
+| `"vikor"` | VIKOR (Opricovic and Tzeng 2004). On the min-max scaled distances, S is the weighted sum and R the largest weighted term. Q = `v (S - S*)/(S- - S*) + (1 - v)(R - R*)/(R- - R*)`, with * the smallest and - the largest value over the candidates. Lower is better. | Looks at both the average gap (S) and the worst single metric (R). | The candidate pool sets the scale. |
+| `"promethee"` | PROMETHEE II (Brans and Vincke 1985). For each pair of candidates, `pi(a, b)` is the weighted preference of a over b on the distances. The score is the net flow, the sum over the other candidates of `pi(a, x) - pi(x, a)`. Higher is better. | Needs no normalization, and thresholds say how big a difference must be to matter. | Without thresholds it equals mean rank. |
+| `"spotis"` | SPOTIS (Dezert et al. 2020). The score is `sum_j w_j * abs(value_j - perfect_j) / (max_j - min_j)` with the absolute bounds of each metric. Lower is better. | A score ignores the other candidates, so the method is free of rank reversal. | Needs bounds for every metric. |
 
 The exponent `p` (at least 1, default 2.0) sets how distance to perfect treats the metrics. With `p=2` the score is a weighted straight-line distance. With `p=1` it is a weighted sum. With `p=np.inf` it is the largest weighted distance, `max(w * d)`, so the worst metric decides.
+
+**Sources of the first four methods.** `"mean_rank"` is a Borda count (Borda 1781, volume printed 1784) in which the points a candidate gets on each metric are its rank on that metric, and it is the average rank over metrics that Demšar (2006) uses for classifiers over data sets. PROMETHEE II with the usual criterion and no thresholds gives exactly the mean-rank order, as the library tests show (see "Conventions of the four added methods"). `"topsis"` is Hwang and Yoon (1981). `"distance_to_perfect"` is the weighted L-p distance to the ideal point of compromise programming (Yu 1973; Zeleny 1982), applied to the normalized distances from the perfect value, and `p` is the exponent of that distance. `"syi"` is Chou et al. (2014), Eq. 18.
 
 To choose, use `"mean_rank"` when the size of a gap does not matter or one candidate is far worse than the others. Use `"topsis"` or `"distance_to_perfect"` when a candidate that is close on a metric should score almost the same as the leader. Use `p=np.inf` when one bad metric should disqualify a candidate.
 
@@ -45,6 +53,36 @@ There is no option for no normalization.
 
 Gómez et al. (2024, Sect. 2.3.1) rank models by the Euclidean (L2) norm of their criteria values as a control method. `"distance_to_perfect"` with `p=2` is a weighted L2 norm of normalized distances from the perfect value, so it differs from that control by the weights and the normalization step.
  `"mean_rank"` does not use `normalization`, and `result.normalization` is `None` for it.
+
+### Conventions of the four added methods
+
+**TOPSIS (Kuo)** (`"topsis_kuo"`, `w_plus`). The score is Eq. 4 of Kuo (2017), `w_plus * D-_i / sum(D-) - (1 - w_plus) * D+_i / sum(D+)`. Eq. 3 of the paper has `1 - D+_i / sum(D+)` in the second term, and Eq. 4 is the same index without the constant `(1 - w_plus)`, so the order is the same. `w_plus` must be from 0 to 1. Kuo (2017) derives the index for 0 < w+ < 1 (Section 4) and evaluates the endpoints (w-, w+) = (1, 0) and (0, 1) in Section 5 (pp. 158-159), so the endpoints are allowed. The default 0.5 weights the two separations equally. The library builds the separations from the normalized distances from the perfect value, as for `"topsis"`, while Section 2 of the paper normalizes the raw benefit and cost columns of a decision matrix, so scores from the same candidates can differ. The ranking index itself is Eq. 4 and is tested on the separations the paper prints in its Example 1 (p. 157). It is a convention, not a value fitted to data. The scores lie in [-1, 1] and their mean over the candidates is `(w_plus - (1 - w_plus)) / m`. With two candidates and `w_plus = 0.5` the two scores are mirror images and the order equals the order of plain TOPSIS (Propositions 5 and 6 of the paper). With more candidates the two orders can differ. A term whose sum over the candidates is 0 counts as 0 for every candidate, so no NaN appears. Through `rank` this cannot happen, because a metric on which all candidates have the same distance is dropped first. The road examples of Section 5 (Tables 5 and 6) cannot be reproduced from the printed decision matrices. With `w_plus = 1`, applying Section 2 (vector normalization of the benefit and cost columns, then weighting) and Eq. 4 gives the orders A4, A1, A2, A3 and A2, A1, A3, A4, while the paper prints A1, A4, A3, A2 and A1, A2, A4, A3. Sum, max and min-max normalization do not give the printed orders either. These two examples are therefore not used as tests. Example 1 (p. 157) is reproduced.
+
+**VIKOR** (`"vikor"`, `v`). Eqs. 1 to 3 of Opricovic and Tzeng (2004), with each metric's distance from the perfect value as the criterion (lower is better). `f*` is the smallest and `f-` the largest distance among the candidates, so the scale comes from the candidate pool. S is the weighted sum of `(d - f*) / (f- - f*)` and equals the SyI score for the same weights, so S orders the candidates as SyI does. R is the largest weighted term. Q mixes the min-max scaled S and R with weight `v` (default 0.5, the value of the paper) on S. If every candidate has the same S (or the same R), that term counts as 0 for every candidate, so there is no division by zero. "The same" means a spread below 1e-14 of the largest value, which is rounding noise, so a real but small difference such as a weight of 0.50000000000025 against 0.49999999999975 still separates the candidates. Equal Q for all candidates gives equal ranks. `result.method_details` holds `S`, `R` and `Q`. The two acceptance conditions of the paper (acceptable advantage, a gap in Q of at least `1/(J - 1)` between the first and the second candidate, and acceptable stability, the first candidate by Q is also first by S or by R) are reported in a note with the compromise set the paper proposes when one fails. They never change the order.
+
+**PROMETHEE II** (`"promethee"`, `promethee_thresholds`). The preference of candidate a over candidate b on a metric is a function of x, how much smaller the distance of a is than that of b (Brans and Vincke 1985, Eq. 3.1). The default is the usual criterion (Eq. 3.5): 1 if x is above 0, else 0. The preference index `pi(a, b)` is the weighted sum over the metrics (Eq. 4.1 with weights). The outgoing flow of a is the sum of `pi(a, x)` over the other candidates (Eq. 5.1), the incoming flow the sum of `pi(x, a)` (Eq. 5.2), and the score is the net flow, outgoing minus incoming (Eq. 5.6). These sums are not divided by the number of candidates minus 1. Some later texts, among them the Yang et al. chapter cited below, divide by it. That changes the scale, not the order. With the usual criterion on every metric, the net flow is `n + 1 - 2 * (weighted mean of the average ranks)` for n candidates, so the order is exactly the mean-rank order. `promethee_thresholds={metric: (q, p)}`, with 0 <= q <= p in the units of that metric's distance, switches a metric to the linear preference with an indifference area (Eq. 3.9 with s = q and s + r = p): no preference for a difference up to q, full preference from p, a straight line between. With q = p it is a step at q. The criteria of Type II (q = p) and Type III (q = 0) are special cases. The Level (IV) and Gaussian (VI) criteria are not offered. A metric on which every candidate has the same distance is not dropped from the score: it has P = 0 in both directions, so it adds 0 to every flow and keeps its weight in Eq. 4.1, and the flows are those of the other metrics times their share of the weight. Distances that differ only by rounding noise count as equal, as in mean rank, and so do net flows that differ by less than 1e-12 of the larger of 1 and the largest flow, so candidates with exactly equal net flows (Eq. 5.7) share a rank. Mean rank uses the same tolerance for its scores. `result.method_details` holds `phi_plus`, `phi_minus`, `net_flow` and the thresholds used.
+
+**SPOTIS** (`"spotis"`, `spotis_bounds`). The score of candidate i is `sum_j w_j * abs(value_ij - perfect_j) / (max_j - min_j)` (Dezert et al. 2020, Eqs. 2 to 4), with the perfect value of the metric as the ideal point. `min_j` and `max_j` are the absolute bounds of the metric: every value it can take lies inside them (Section II of the paper). They are not acceptability limits. Because a score uses only the candidate's own values, the weights and the bounds, adding or removing a candidate cannot change the order of the others (rank reversal free). Two things outside the formula can still change a score. A candidate or metric dropped by `nan_policy` depends on the pool. A metric on which all candidates have the same distance is not dropped from the score: its term stays in the sum (Eq. 4 sums over every criterion), so the scores are those of the formula. The note that such a metric "was dropped" refers to the other methods. Bounds are checked for every metric. If all candidates are equal on every metric (to within rounding noise of the distances), the method does not raise: the ranks come from the scores by the 1e-12 bin rule, so equal scores share rank 1, and the stability checks are skipped.
+
+- Metrics with one fixed documented range take it automatically: `R`, `SpearmanR`, `KendallTau`, `LCCC`, `WIAr` and `BM` in [-1, 1]; `A10`, `A20`, `FAC2`, `WIA`, `PHI`, `lambda`, `dCor`, `PCD`, `AIndex` and `R2` in [0, 1]; `MFB` in [-2, 2]; `MFE` in [0, 2]; `sMAPE` in [0, 200]. `spotis_bounds={metric: (min, max)}` overrides them and supplies the others. Metrics whose range depends on the data (for example `FB`, `FoM` or `TSS`) are not on the list.
+- With `method="spotis"`, a metric without bounds raises `ValueError` that names the metrics. The candidates' worst value is never used as a fallback, because that would bring back the dependence on the pool.
+- The perfect value must lie inside the bounds, a ratio metric needs a lower bound above 0, and a value outside its bounds raises `ValueError`, for example "MB = 8 for candidate 'x' exceeds the bound (-5, 5); widen the bound". A value off a bound by pure rounding noise is accepted: the tolerance is 4 machine epsilons (about 8.9e-16) times the larger absolute bound, so 1.0 + 4.4e-16 is accepted for the bound (-1, 1) and 1.0 + 1e-9 raises. No value is clamped or moved.
+- A ratio metric is taken on the log scale, as in the other methods: the value, the perfect value 1 and both bounds go through `ln` before the formula. The paper has no ratio metrics.
+- With another `method`, SPOTIS joins `method_ranks`, the rank grid, the stability line and `plot_ranks` only when every metric has bounds. When you passed `spotis_bounds` for some metrics but not all, a note says which metrics lack them. An ordinary call without `spotis_bounds` has no note. Bounds are checked for every metric that has them, also when another metric has none and when another method is chosen.
+- A value that exceeds a bound by more than the tolerance above raises. Bounds so far apart that their width overflows the float range (for example (-1e308, 1e308)) raise `ValueError`.
+- Two SPOTIS scores tie when they fall in the same bin of absolute width 1e-12 (the score is rounded to the nearest multiple of 1e-12). Whether two candidates tie therefore depends on their own scores only, never on the other candidates, so adding a third candidate cannot change the relative order or tie status of the first two. Scores in different bins that are closer than 1e-12 are ranked as different. This is also the rule when no metric separates the candidates.
+- In a resample of the resampling check, a value outside the bounds counts as undefined and follows `nan_policy`.
+
+**Tie tolerances.** Ties are decided by these rules, which differ by method.
+
+| Method | Rule |
+|---|---|
+| `"mean_rank"`, `"promethee"` | Distances in a column within a relative 1e-12 of each other count as equal before the comparison. Scores (mean rank, net flow) within 1e-12 of the larger of 1 and the largest absolute score share a rank. |
+| `"vikor"` | Q scores within 1e-12 of the larger of 1 and the largest absolute score share a rank. |
+| `"spotis"` | Scores in the same bin of absolute width 1e-12 share a rank (see the SPOTIS conventions). |
+| `"topsis"`, `"topsis_kuo"`, `"distance_to_perfect"`, `"syi"` | Scores that differ by a relative 1e-15 or less share a rank. |
+
+Two candidates whose scores differ by less than the rule's tolerance are reported as tied, and a difference above it is reported as a difference, however small.
 
 **The methods can disagree.** The choice of metrics, normalization and method changes the rankings in published climate-model evaluations (Gleckler et al. 2008, doi 10.1029/2007JD008972; Anil et al. 2021, doi 10.1002/joc.7164). Read a ranking as one summary, and check the stability report before you act on a close result.
 
@@ -64,9 +102,67 @@ Gómez et al. (2024, Sect. 2.3.1) rank models by the Euclidean (L2) norm of thei
 The report is opt-in because it costs more time and, with random weights, depends on `seed`.
 
 - **Weights** (`stability["weights"]`). With 3 or more metrics, `n_draws` weight sets are drawn uniformly from all weight sets that sum to 1 (a flat Dirichlet distribution). The draw ignores the weights you passed. The report gives each candidate's probability of rank 1, median rank, and 5th to 95th percentile rank range. With exactly 2 metrics, the weight on the first metric is swept from 0 to 1 instead, and the report gives the weight intervals where each candidate is first. For example, "'B' wins when KGEdp gets 20-100% of the weight". With 1 metric there is nothing to vary.
-- **Method agreement** (`stability["method_agreement"]`). The Spearman rank correlation (the correlation of the candidate orders) between mean rank, TOPSIS, distance to perfect and SyI, plus the first candidate under each. The four methods use the same distances, so their agreement is weaker evidence than agreement of unrelated methods.
+- **Method agreement** (`stability["method_agreement"]`). The Spearman rank correlation (the correlation of the candidate orders) between the methods, plus the first candidate under each. The methods are mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR and PROMETHEE II, and SPOTIS when every metric has bounds. They use the same distances, so their agreement is weaker evidence than agreement of unrelated methods. PROMETHEE II without thresholds gives the mean-rank order, so those two always agree then.
+- **Data resampling** (`result.resampling`, `rank` only). Whether the winner would change with slightly different data. See the next section.
 - **Leave one metric out** (3 or more metrics). The order obtained when each metric is removed in turn. A winner that changes when one metric goes depends on that metric.
 - **Leave one candidate out** (3 or more candidates). Whether the order of the remaining candidates changes after one candidate is removed. A change is a rank reversal (Wang and Triantaphyllou 2008, doi 10.1016/j.omega.2005.12.003, study it for ELECTRE methods). Mean rank can show it too, because ranks depend on the pool.
+
+## Data resampling (`n_resamples`, `blocks`)
+
+The weight, method, metric and candidate checks leave the data fixed. The resampling check (a bootstrap, Efron 1979) asks whether the winner would change if the pairs of observation and predictions were slightly different. Each resample draws pairs from the finite pairs, recomputes every metric of every candidate on the drawn pairs, and ranks the candidates again with the chosen method, weights and `nan_policy`. The same drawn pairs are used for the observations and for all candidates. `rank_table` has no data and so no such check.
+
+| Argument | Meaning |
+| --- | --- |
+| `n_resamples` | Number of resamples. `None` (default) is 1000 with `stability=True` and 0 without. 0 switches the check off. An integer of 1 or more runs it with or without `stability`. The check needs at least 10 finite pairs: by default it is skipped with a note, and an explicit `n_resamples` raises `ValueError`. |
+| `blocks=None` | Draw single pairs with replacement. For independent samples. |
+| `blocks=L` (integer) | Draw contiguous blocks of `L` points and join them (moving-block bootstrap, Kunsch 1989), cut to the original size. For ordered data such as a time series or a profile. `L` must leave at least 2 blocks, and the check notes when there are fewer than 5. The blocks are contiguous in the pairs that remain after non-finite pairs are removed. |
+| `blocks=labels` | An array with one label per observation (any numbers or strings, not NaN or None). Draw whole labelled groups with replacement, such as one label per profile, station or map tile. The points of a group stay in their order. At least 2 distinct labels among the finite pairs are needed. The resampled data can have a different size in each draw. |
+
+When to use blocks: when neighbouring points are correlated, as in a time series or a profile. Drawing single points then treats every point as an independent piece of evidence, which overstates how firm the winner is. A block should be long enough to hold the span over which neighbouring points are correlated. When the data fall into natural groups, such as profiles or stations, label them.
+
+The seed gives the same resamples every time. The resamples use their own random stream, so adding the check does not change the weight results for the same `seed`.
+
+**Result.** `result.resampling` is a read-only mapping: `n_resamples`, `n_ranked`, `n_not_ranked`, `n_with_undefined`, `n_every_metric_undefined`, `mode` (`"points"`, `"blocks"` or `"groups"`), `block_length`, `n_groups`, `n_points`, `candidates`, `p_rank1`, `median_rank`, `rank_5_95`, `n_dropped` and `ranks`. `ranks` is an array of resamples by candidates with the rank of each candidate in each resample (0 where the candidate was not ranked), so the full order of every resample is kept. `p_rank1` is the share of ranked resamples in which a candidate is first. A tie counts for each tied candidate, as in the weight check, so the shares can add to more than 1 and the printout says so.
+
+**Ties.** A resample in which no metric separates the candidates (for example all candidates are equal on the drawn pairs) is a tie: every candidate in it ranks first and counts as first, as under the existing tie convention. Such resamples are ranked, not discarded.
+
+**Resamples where every metric is undefined.** A resample in which no metric is defined for any candidate after `nan_policy` has nothing to rank. It is left out of the shares and counted: `result.resampling["n_every_metric_undefined"]` holds the count (it is also part of `n_not_ranked`), and the printout line adds `, N resamples could not be ranked and are left out` when the count is above 0. A resample with defined metrics that do not separate the candidates is still a tie and counts, as above.
+
+**What is resampled.** Only the candidates and metrics that were used for the full data are resampled. A candidate or metric dropped on the full data (for example for a NaN or a constant metric) is not brought back in a resample, and the weights are those of the full-data ranking. Within a resample, `nan_policy` applies only to undefined values. In `blocks=L` mode the last block is truncated so that the resample has exactly the original number of points, as in the standard moving-block bootstrap. Labels with a missing value (NaN, NaT, None or pandas NA, in any array type) raise `ValueError`, so identical labels are never split.
+
+**Undefined values.** A metric can be undefined in a resample (for example `R` when all predictions of a resample are equal). The resample then follows `nan_policy`: `"drop_candidate"` leaves that candidate out of that resample, `"drop_metric"` leaves the metric out, and `"raise"` raises `ValueError` that names the resample, the candidate and the metric. `n_with_undefined` counts these resamples. A resample with fewer than 2 candidates left is not ranked (`n_not_ranked`) and is left out of the shares. `MetricWarning`s inside the resamples are suppressed. A note reports the counts.
+
+**Metrics that need time order.** `MASE`, `PCD`, `PeakTiming` and `U2` carry the taxonomy flag `requires_time_order`. With `blocks=None`, resampling single pairs destroys the order they use, so `rank` warns (`MetricWarning`) and adds a note when one of them is ranked. With blocks or labels the order inside a block or group is kept, but the joins between blocks are not real neighbours, and a note says so. Whether the data are ordered is never guessed.
+
+**Cost.** Each resample recomputes every metric for every candidate. For 3 candidates on `list(CORE_SET)` and 1000 resamples, one run took about 1.3 s at 120 points and about 16 s at 10000 points against 0.03 s and 0.04 s with `n_resamples=0`. Lower `n_resamples` for large data.
+
+Example. A series of 200 points whose neighbouring values are correlated, and two candidates with slowly varying errors. The same data are resampled as single points and as blocks of 20:
+
+```python
+import numpy as np
+from error_metrics import rank
+
+def ar1(rng, n, phi, sd):  # a series whose neighbouring values are correlated
+    e = np.zeros(n)
+    for i in range(1, n):
+        e[i] = phi * e[i - 1] + rng.normal(0, sd)
+    return e
+
+rng = np.random.default_rng(3)
+n = 200
+y = 10 + ar1(rng, n, 0.95, 0.6)
+candidates = {"A": y + ar1(rng, n, 0.9, 0.25), "B": y + ar1(rng, n, 0.9, 0.3)}
+for label, blocks in [("single points", None), ("blocks of 20", 20)]:
+    res = rank(y, candidates, ["MAE", "RMSE", "MB", "R"], n_resamples=1000, blocks=blocks, seed=0)
+    print(f"{label:14}", res.resampling["p_rank1"])
+```
+
+```text
+single points  {'A': 1.0, 'B': 0.001}
+blocks of 20   {'A': 0.935, 'B': 0.101}
+```
+
+Candidate `'A'` has the smaller errors on this series. Resampling single points puts `'A'` first in every resample and `'B'` in 0.1 percent of them. Resampling blocks of 20 puts `'A'` first in 93.5 percent and `'B'` in 10.1 percent, because the errors of neighbouring points move together, so 200 points hold less independent evidence than 200 independent points. Both shares sum to more than 1 because tied candidates count for each tied candidate. This is one seeded series, not a general result. The size of the gap depends on how strongly neighbouring values are correlated.
 
 ## Reading the printout
 
@@ -76,31 +172,33 @@ The report is opt-in because it costs more time and, with random weights, depend
 
 - `clearly better or worse` lists each dominated candidate and the candidates that dominate it. If one candidate dominates every other candidate, the line says so. If no candidate is dominated, it says "no candidate is dominated by another".
 - `if metric importance varies` gives how often each candidate is first when the weights are drawn at random. Shares are whole percentages, with "<1%" and ">99%" at the extremes (rounding half up) and "never" for zero. Ties count for each tied candidate, so the shares can add to more than 100%, and the line says so. With 2 metrics it gives the share of the weight on the first metric for which each candidate wins. With 1 metric it says there is nothing to vary.
-- `other ranking methods` names the first candidate under mean rank, TOPSIS, distance to perfect and SyI.
+- `other ranking methods` names the first candidate under each method: mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR and PROMETHEE II, and SPOTIS when every metric has bounds.
 - `if one metric is left out` says whether the first place changes when each metric is removed on its own. It needs 3 or more metrics. The line names the metrics that cannot be checked.
 - `if one candidate is left out` says whether the order of the other candidates changes when each candidate is removed on its own. It needs 3 or more candidates.
+- `if the data are resampled` gives how often each candidate is first in the resamples, for example `'noisy' first in 100% of 1000 resamples, 'too smooth' never  (blocks of 10 points)`. The text in brackets gives the mode (`individual points`, `blocks of 10 points` or `12 groups`). It appears whenever the check ran, also without `stability=True`.
 - `verdict` sums up the checks in one line.
-  - A candidate that dominates all others and is alone in first place is "the clear winner". If the chosen method ties the dominator with other candidates, the line says so and recommends a finite `p` or another method.
-  - Without `stability=True`, the line says the ranking was not checked.
-  - With `stability=True`, a single candidate "wins consistently across these checks" when it is first under every method, in every checked leave-one-metric-out run, and in at least 90% of the random weightings (or over the whole weight range with 2 metrics). The 90% limit is a fixed rule, not a statistical test.
-  - Otherwise the line says "no clear winner between" and lists every candidate that came first in any check.
+  - A candidate that dominates all others and is alone in first place is "the clear winner", with or without `stability=True`. If the chosen method ties the dominator with other candidates, the line says so and recommends a finite `p` or another method.
+  - With no dominator, the line says the ranking was not checked unless `stability=True`. The resampling check alone never gives a verdict.
+  - With `stability=True`, a single candidate "wins consistently across these checks" when it is first under every method, in every checked leave-one-metric-out run, and in at least 90% of the random weightings (or over the whole weight range with 2 metrics), and in at least 90% of the resamples when the resampling check ran. The 90% limit is a fixed rule, not a statistical test.
+  - Otherwise, with one leader, the line reads `'A' leads, but not firmly:` and names each other candidate with the checks in which it is first: under some methods, when one metric is left out, in at least 5% of the random weightings (or over at least 5% of the weight range with 2 metrics), or in at least 5% of the resamples. The 5% limit is a reporting convention, not a test: a candidate that is first in only 1 or 2% of the weightings is not named, although `result.stability` still holds its share. If nobody passes the limit, the line says how often the leader is first, for example `'A' leads, but is first in only 85% of the random weightings`. When several candidates tie for first under the chosen method, the line says `no clear winner between` and lists those candidates and every challenger.
+  - A dominator that is the clear winner gets the added text `, but it is first in only N% of M resamples of the data` when the resampling check ran and shows it first in fewer than 90% of the resamples. The text then names each other candidate first in at least 5% of the resamples, for example `; 'b' is first in 18%`.
 
 Lines for checks that were not computed are left out. Lists of more than 5 names are cut to "and N more". The full numbers are in `result.stability` and `result.dominance`.
 
 ## Rank grid and figure
 
-`result.rank_grid()` returns a read-only `RankGrid`. Rows are candidates, best first (the order of the result). Columns are the metrics, then "mean rank", "TOPSIS", "distance to perfect" and "SyI". `grid.ranks` is a 2-D integer array. The layout follows Figure 8 of Gómez et al. (2024, Int. J. Climatol. 44:4907, doi 10.1002/joc.8619), which shows per-metric ranks next to the overall rank from each combining method.
+`result.rank_grid()` returns a read-only `RankGrid`. Rows are candidates, best first (the order of the result). Columns are the metrics, then "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect", "SyI", "VIKOR" and "PROMETHEE II", and "SPOTIS" when every metric has bounds. `grid.ranks` is a 2-D integer array. The layout follows Figure 8 of Gómez et al. (2024, Int. J. Climatol. 44:4907, doi 10.1002/joc.8619), which shows per-metric ranks next to the overall rank from each combining method.
 
 - 1 is best in every column. Tied candidates share the lower rank (1, 1, 3), with the same relative tolerance as the main ranking.
 - A metric column ranks the candidates by their distance from the perfect value on that metric alone. The metric weights do not enter it, so a metric with weight 0 still has a column. A metric dropped for being constant has no column, and `result.notes` says so.
-- A method column is the full overall rank of that method, computed with the weights, normalization and `p` of the result. The column of the method you chose equals `result.ranks`. The ranks of all four methods are in `result.method_ranks` on every result, with or without `stability=True`.
+- A method column is the full overall rank of that method, computed with the weights, normalization and `p` of the result. The column of the method you chose equals `result.ranks`. The ranks of the methods are in `result.method_ranks` on every result, with or without `stability=True`. SPOTIS is in `method_ranks` and the grid only when every metric has bounds.
 - Save the grid with `grid.to_csv("ranks.csv")`, or with `np.savetxt("ranks.csv", grid.ranks, fmt="%d", delimiter=",")` for the numbers alone. `grid.as_rows()` gives a header row and one list per candidate.
 
 `plot_ranks(result, ax=None, cmap="Blues_r", annotate=True)` draws the grid as a heatmap and returns the matplotlib Axes. `result` can be a `RankResult` or a `RankGrid`. Rank 1 is darkest, each cell shows its rank number when `annotate=True`, a gap separates the metric columns from the method columns, and the colourbar is labelled "rank (1 = best)". The function never calls `plt.show()`. matplotlib is optional (`pip install "error-metrics[plot]"`). Without it the call raises `ImportError`, and `import error_metrics` never loads matplotlib.
 
 ![Rank grid for the README example](figures/rank_grid_example.png)
 
-The figure shows the README example (data from `default_rng(42)`, ranked on `list(CORE_SET)`).
+The figure shows the README example: four candidates with one kind of error each (data from `default_rng(42)`), ranked on `list(CORE_SET)` with `blocks=10`. SPOTIS is absent because most of those metrics have no fixed range.
 
 ## Not supported
 
@@ -108,6 +206,18 @@ Ranking over repeats (cross-validation folds, years, sites) is not supported.
 
 ## References
 
+- Borda, J.-C. de (1781). Mémoire sur les élections au scrutin. Histoire de l'Académie Royale des Sciences, Paris. The volume is dated 1781 and was printed in 1784 (Brian 2008). No DOI. Library record: Gallica, ark:/12148/bpt6k35800
+- Brian, E. (2008). Condorcet and Borda in 1784. Misfits and documents. Electronic Journal for History of Probability and Statistics 4(1). https://www.jehps.net/juin2008/Brian.pdf
+- Demšar, J. (2006). Statistical comparisons of classifiers over multiple data sets. J. Mach. Learn. Res. 7:1-30. No DOI. https://jmlr.org/papers/v7/demsar06a.html
+- Yu, P. L. (1973). A class of solutions for group decision problems. Manage. Sci. 19(8):936-946. doi 10.1287/mnsc.19.8.936
+- Zeleny, M. (1982). Multiple Criteria Decision Making. McGraw-Hill, New York (as cited by Opricovic and Tzeng 2004)
+- Efron, B. (1979). Bootstrap methods: another look at the jackknife. Ann. Statist. 7(1):1-26. doi 10.1214/aos/1176344552
+- Kunsch, H. R. (1989). The jackknife and the bootstrap for general stationary observations. Ann. Statist. 17(3):1217-1241. doi 10.1214/aos/1176347265
+- Kuo, T. (2017). A modified TOPSIS with a different ranking index. Eur. J. Oper. Res. 260:152-160, Eqs. 3-4 and Propositions 5-6 (read in the original paper). doi 10.1016/j.ejor.2016.11.052
+- Opricovic, S. and Tzeng, G.-H. (2004). Compromise solution by MCDM methods: a comparative analysis of VIKOR and TOPSIS. Eur. J. Oper. Res. 156:445-455, Eqs. 1-3 and the acceptance conditions on p. 448 (read in the original paper). doi 10.1016/S0377-2217(03)00020-1
+- Brans, J. P. and Vincke, P. (1985). A preference ranking organisation method (the PROMETHEE method for multiple criteria decision-making). Manage. Sci. 31(6):647-656, Eqs. 3.1, 3.5, 3.9, 4.1, 5.1, 5.2 and 5.6 (read in the original paper). doi 10.1287/mnsc.31.6.647
+- Yang, Z., Wang, W., Chen, Y. and Deveci, M. (2026). PROMETHEE II: the preference ranking organization method for enrichment evaluation II for multi-attribute decision-making. Chapter 98 in Encyclopedia of Multi-Attribute Decision-Making (MADM), Elsevier, from p. 1359. doi 10.1016/B978-0-443-33275-3.00036-1 (worked example used as a test)
+- Dezert, J., Tchamova, A., Han, D. and Tacnet, J.-M. (2020). The SPOTIS rank reversal free method for multi-criteria decision-making support. 23rd International Conference on Information Fusion (FUSION), IEEE. doi 10.23919/FUSION45008.2020.9190347 (read as the preprint; Eqs. 1-4 and the Section IV examples are used as tests)
 - Chou, J.-S., Tsai, C.-F., Pham, A.-D. and Lu, Y.-H. (2014). Machine learning in concrete strength simulations: multi-nation data analytics. Constr. Build. Mater. 73:771-780, Eq. 18. doi 10.1016/j.conbuildmat.2014.09.054
 - Cheng, M.-Y., Firdausi, P. M. and Prayogo, D. (2014). High-performance concrete compressive strength prediction using Genetic Weighted Pyramid Operation Tree (GWPOT). Eng. Appl. Artif. Intell. 29:104-113, Eqs. 11-12. doi 10.1016/j.engappai.2013.11.014
 - Hwang, C.-L. and Yoon, K. (1981). Multiple Attribute Decision Making: Methods and Applications. Lecture Notes in Economics and Mathematical Systems 186, Springer. doi 10.1007/978-3-642-48318-9

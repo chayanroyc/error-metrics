@@ -28,12 +28,13 @@ def test_grid_values_by_hand():
     grid = rank_table(TABLE).rank_grid()
     assert isinstance(grid, RankGrid)
     assert grid.candidates == ("B", "A", "C")
-    assert grid.columns == ("MAE", "RMSE", "mean rank", "TOPSIS", "distance to perfect", "SyI")
+    assert grid.columns == ("MAE", "RMSE", "mean rank", "TOPSIS", "TOPSIS (Kuo)", "distance to perfect", "SyI", "VIKOR",
+                            "PROMETHEE II")
     assert grid.n_metrics == 2
     assert col(grid, "MAE") == {"A": 1, "B": 2, "C": 3}
     assert col(grid, "RMSE") == {"A": 3, "B": 1, "C": 2}
     assert col(grid, "mean rank") == {"B": 1, "A": 2, "C": 3}
-    assert grid.ranks.shape == (3, 6)
+    assert grid.ranks.shape == (3, 9)
     assert grid.ranks.dtype.kind == "i"
 
 
@@ -72,7 +73,7 @@ def test_method_columns_match_rank_table(main, normalization):
 def test_method_ranks_stored_without_stability():
     res = rank_table(TABLE)
     assert res.stability is None
-    assert set(res.method_ranks) == {"mean_rank", "topsis", "distance_to_perfect", "syi"}
+    assert set(res.method_ranks) == {"mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "promethee"}
 
 
 def test_zero_weight_metric_keeps_its_column_but_not_the_ranking():
@@ -136,7 +137,7 @@ def test_plot_ranks_cells_and_labels():
     try:
         grid = res.rank_grid()
         assert isinstance(ax, matplotlib.axes.Axes)
-        assert len(ax.texts) == grid.ranks.size == 18
+        assert len(ax.texts) == grid.ranks.size == 27
         assert sorted(t.get_text() for t in ax.texts) == sorted(str(v) for v in grid.ranks.ravel())
         assert [t.get_text() for t in ax.get_yticklabels()] == list(grid.candidates)
         assert [t.get_text() for t in ax.get_xticklabels()] == list(grid.columns)

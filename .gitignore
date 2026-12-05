@@ -112,3 +112,7 @@ experiments/metric_selection/results/*.log
 
 # Local session handoff notes
 handoff.txt
+
+# metric-robustness raw simulation output (regenerate with experiments/metric_robustness/run.py)
+experiments/metric_robustness/results/*.csv.gz
+experiments/metric_robustness/__pycache__/

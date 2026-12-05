@@ -37,16 +37,18 @@ from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here
 
 _TAXONOMY_AXES = TAXONOMY_AXES
 
-CORE_SET = ("KGEdp", "KendallTau")
-"""Default starting set of metrics: ``KGEdp`` and ``KendallTau``.
+CORE_SET = ("MB", "MAE", "SpearmanR", "AD", "LCE")
+"""Default starting set of five scalar metrics, one per question, in this order.
 
-``KGEdp`` responds to offset, amplitude and pairing errors; ``KendallTau`` is a
-rank correlation that responds to timing, noise and outliers. Both stay defined
-on zero-mean data. The result is partial: noise, outliers and shape were not
-recovered by any metric subset tested, and timing is recovered better by a
-peak cross-correlation lag, which this library does not have. Evidence, method
-and limits: ``docs/metric-selection.md``. Use as
-``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))``.
+``MB`` answers the bias question, ``MAE`` the error size, ``SpearmanR`` the
+pattern, ``AD`` the distribution, and ``LCE`` the overall score. Each passed all
+40 kinds of synthetic paired data in ``docs/metric-robustness.md``. ``MB`` and
+``AD`` were the only passing metrics of their questions. ``MAE`` was tied with
+``MAGE`` and ``CRPS``, ``SpearmanR`` with ``KendallTau``, and ``LCE`` with
+``CPI``. README order broke those ties. Spread is not in the set, because the
+winner is component ``[2]`` of the tuple metric ``KGEdp``. Add it with
+``"KGEdp[2]"`` in ``rank``, or read component ``[2]`` of ``KGEdp`` from
+``get_metrics``. Use as ``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))``.
 """
 
 

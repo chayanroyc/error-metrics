@@ -1,6 +1,8 @@
 # Choosing a default metric set
 
-The default set is `CORE_SET = ("KGEdp", "KendallTau")`. It recovers offset, amplitude and timing errors. It does not recover noise, outliers or distribution shape, and no feature set tested did. Timing is recovered better by a measure this library lacks: the lag of the peak cross-correlation. The result is partial.
+`CORE_SET` is now chosen by [docs/metric-robustness.md](metric-robustness.md). This page records the earlier study, which used time series only and chose the pair `KGEdp` and `KendallTau`.
+
+That pair recovers offset, amplitude and timing errors. It does not recover noise, outliers or distribution shape, and no feature set tested did. Timing is recovered better by a measure this library lacks: the lag of the peak cross-correlation. The result is partial.
 
 The experiment is in `experiments/metric_selection/`. The numbers below come from `results/summary.json` (main run) and `results/followup_summary.json` (follow-up). Both files are in git. The raw simulation outputs are not. The README in that folder says how to regenerate them.
 
@@ -27,9 +29,9 @@ The pass criteria are thresholds at the top of `analyse.py`:
 - Cinkus test: an overall pass rate of at least 0.9 and a pass rate of at least 0.8 for every ordered pair of errors.
 - Cover rule: from clusters of metrics with similar responses (response profiles), choose at most one metric per cluster so that every error type is covered.
 
-The cover rule selects only `A10` (the share of points whose observation-to-prediction ratio lies within 10% of 1). Nearly every metric responds to every error, so the "responds" label does not discriminate between metrics. `A10` recovers almost nothing: R^2 is at most 0.48, and near zero or negative for the other factors. Its worst-pair Cinkus pass rate is 0. The cover rule therefore does not select the default set.
+The cover rule selects only `A10` (the share of points whose observation-to-prediction ratio lies within 10% of 1). Nearly every metric responds to every error, so the "responds" label does not discriminate between metrics. `A10` recovers almost nothing: R^2 is at most 0.48, and near zero or negative for the other factors. Its worst-pair Cinkus pass rate is 0. The cover rule therefore does not select the pair.
 
-Two exploratory steps select the default set. Neither is a pass criterion.
+Two exploratory steps select the pair. Neither is a pass criterion.
 
 1. Forward selection on cross-validated recovery R^2. It adds the metric with the largest gain and stops when the gain is below 0.02. It chooses `KGEdp`, `KendallTau`, `PHI`, `GMB`.
 2. The checks in `followup.py`: a ceiling (all 143 outputs), oracle features, and a comparison of six candidate sets.
@@ -82,7 +84,7 @@ Type P (positive, skewed; recipes preserve mean and standard deviation on the lo
 | MAE + RMSE + MB + R | 0.53 | 0.52 | 0.18 | -0.02 | 0.04 | 0.03 | 0.21 |
 | RMSE alone | 0.04 | 0.06 | 0.00 | -0.01 | -0.01 | 0.00 | 0.01 |
 
-On type P the four-metric set (adding `PHI` and `GMB`) recovers more than the pair (mean 0.43 against 0.30), mainly on offset and amplitude. The core set is therefore not final for positive, skewed data. On type A the two sets are equal within 0.01.
+On type P the four-metric set (adding `PHI` and `GMB`) recovers more than the pair (mean 0.43 against 0.30), mainly on offset and amplitude. The pair is therefore not final for positive, skewed data. On type A the two sets are equal within 0.01.
 
 Cinkus test (distance to ideal value, mean overall pass rate over the three lengths; worst pair is the minimum over lengths and ordered pairs):
 

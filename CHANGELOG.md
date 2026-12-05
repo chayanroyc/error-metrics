@@ -100,7 +100,7 @@ Each metric now computes its published formula. Example values are old -> new.
   - Amplitude follows Hoffman et al. (1995). Bias plus amplitude and the linear residual equal the two components of `MSEsystematic` (Willmott 1981).
   - The nonlinearity step (a cross-validated isotonic curve against a straight line) and the outlier indicator are this library's own methods.
   - Validation: 119 of 120 checks pass on 60-day synthetic hourly series.
-- `CORE_SET = ("KGEdp", "KendallTau")`: a default starting pair chosen by a known-truth simulation experiment (`experiments/metric_selection/`, `docs/metric-selection.md`). The result is partial. The page lists what the set does not recover.
+- `CORE_SET = ("MB", "MAE", "SpearmanR", "AD", "LCE")`: a starting set of five scalar metrics for the questions bias, error size, pattern, distribution, and overall. Each passed all 40 kinds of synthetic paired data (`experiments/metric_robustness/`, `docs/metric-robustness.md`). `MAE`, `SpearmanR`, and `LCE` were tied with other passing metrics and chosen by README order. Spread is the add-on `"KGEdp[2]"`, because a bare `"KGEdp"` ranks by its overall component. The earlier pair `("KGEdp", "KendallTau")` came from a time-series-only study, which is still in `docs/metric-selection.md`.
 
 #### Registry and taxonomy
 

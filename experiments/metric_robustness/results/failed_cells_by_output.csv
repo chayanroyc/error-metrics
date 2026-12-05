@@ -1,0 +1,63 @@
+question,output,failed_cells,n_na_cells
+bias,MB,0,0
+bias,CRM,16,0
+bias,MNB,40,0
+bias,FB,16,0
+bias,MFB,16,0
+bias,GMB,12,0
+bias,MBD,16,0
+bias,TS,40,0
+bias,MBF,16,0
+bias,NMBF,16,0
+bias,MPE,40,0
+spread,EV,40,0
+spread,SD,40,0
+spread,VAF,40,0
+spread,CRMSE,40,0
+spread,KGE[2],0,0
+spread,KGE2012[2],9,0
+spread,KGEdp[2],0,0
+distribution,KSI,11,0
+distribution,PHI,22,0
+distribution,SUSE,1,0
+distribution,OVER,39,0
+distribution,AD,0,0
+distribution,KLD,40,0
+pattern,R,40,0
+pattern,SpearmanR,0,0
+pattern,KendallTau,0,0
+pattern,R2,40,0
+pattern,SBF,40,0
+pattern,dCor,40,0
+error size,MAE,0,0
+error size,MedAE,1,0
+error size,RMSE,0,0
+error size,ME,0,0
+error size,MAGE,0,0
+error size,RSE,0,0
+error size,CRPS,0,0
+overall,LCCC,0,0
+overall,EV,8,0
+overall,EC,0,0
+overall,CI,0,0
+overall,U95,14,0
+overall,NSE,0,0
+overall,NNSE,0,0
+overall,VAF,8,0
+overall,KGE[0],13,0
+overall,KGE2012[0],14,0
+overall,KGEdp[0],0,0
+overall,DE[0],2,0
+overall,LME[0],17,0
+overall,LCEf[0],13,0
+overall,LCE,0,0
+overall,CPI,0,0
+overall,RED,13,0
+overall,SS,0,0
+overall,lambda,0,0
+overall,RNP[0],15,0
+overall,TSS,8,0
+overall,MSPAEF[0],0,0
+overall,SPAEF[0],24,0
+overall,Esp[0],22,0
+overall,WASPAEF[0],0,0

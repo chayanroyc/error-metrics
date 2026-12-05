@@ -1048,9 +1048,10 @@ def rank(observations, candidates, metrics, method="mean_rank", normalization="v
     Args:
         observations: array-like of observed values.
         candidates: {name: predictions}, each the same size as the observations.
-        metrics: required list of metric names, for example ``["KGEdp", "KendallTau"]``
+        metrics: required list of metric names, for example ``["MAE", "SpearmanR"]``
             (``CORE_SET`` is a reasonable start). Tuple metrics take a component such
-            as ``"KGE[2]"``; see ``rank_table``.
+            as ``"KGE[2]"``; a bare ``"KGEdp"`` ranks by its first component, the
+            overall score, so name ``"KGEdp[2]"`` to rank by spread. See ``rank_table``.
         method, normalization, weights, nan_policy, stability, n_draws, seed, p:
             as in ``rank_table``.
         ideals: {metric: perfect value} as in ``rank_table``, to rank metrics

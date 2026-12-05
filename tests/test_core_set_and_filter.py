@@ -68,7 +68,7 @@ def _flatten(value):
 
 
 def test_core_set_is_defined_and_runs_on_zero_mean_data():
-    assert CORE_SET == ("KGEdp", "KendallTau")
+    assert CORE_SET == ("MB", "MAE", "SpearmanR", "AD", "LCE")
     assert all(name in MetricRegistry.get_all_metrics() for name in CORE_SET)
     rng = np.random.default_rng(3)
     obs = rng.normal(size=300)

@@ -1,0 +1,7 @@
+bias: 11 candidates, 1 with 0 failed cells, winner=MB tie=[] by fewest failed cells
+spread: 7 candidates, 2 with 0 failed cells, winner=KGEdp[2] tie=[] by fewest requires_* flags
+distribution: 6 candidates, 1 with 0 failed cells, winner=AD tie=[] by fewest failed cells
+pattern: 6 candidates, 2 with 0 failed cells, winner=SpearmanR tie=[] by README order
+error size: 7 candidates, 6 with 0 failed cells, winner=MAE tie=[] by README order
+overall: 25 candidates, 12 with 0 failed cells, winner=LCE tie=[] by README order
+{'wall_seconds': 66.3, 'workers': 14, 'seeds': 40, 'cpu_seconds_per_cell_mean': 16.83605, 'projected_wall_seconds_40_seeds': 66.3}

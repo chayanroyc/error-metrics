@@ -389,3 +389,65 @@ def test_ranking_diagnostic_ratios_needs_an_ideal():
     assert result.order[0] == "good"
     with pytest.raises(ValueError):
         rank(obs, {"good": good, "bad": bad}, ["DiagRatios[1]"], metric_params={"DiagRatios": {"threshold": 6.0}})
+
+
+def test_direction_below_hand_worked_example():
+    # Threshold 2, direction="below", inclusive=True: an event is a value <= 2 in both series.
+    # obs  = [1, 2, 2, 5, 9, 2, 8, 3] is an event at pairs 0, 1, 2, 5.
+    # pred = [1, 3, 2, 2, 7, 4, 2, 1] is an event at pairs 0, 2, 3, 6, 7.
+    # Pairs 0 and 2 are hits (a = 2). Pairs 3, 6 and 7 are false alarms (b = 3).
+    # Pairs 1 and 5 are misses (c = 2). Pair 4 is a correct negative (d = 1). T = 8.
+    obs = np.array([1.0, 2.0, 2.0, 5.0, 9.0, 2.0, 8.0, 3.0])
+    pred = np.array([1.0, 3.0, 2.0, 2.0, 7.0, 4.0, 2.0, 1.0])
+    m = ErrorMetrics(pred, obs)
+    assert m.contingency_table(2.0, direction="below") == (2, 3, 2, 1)
+    # TNR = 1/4, NPV = 1/3, FOR = 2/3, LR- = (2/4) / (1/4) = 2, ACC = 3/8, F1 = 4/9, F2 = 10/21,
+    # MCC = (2 * 1 - 3 * 2) / sqrt(5 * 4 * 4 * 3) = -4 / sqrt(240), MK = 2/5 + 1/3 - 1 = -4/15, BA = (1/2 + 1/4) / 2 = 3/8.
+    expected = (1 / 4, 1 / 3, 2 / 3, 2.0, 3 / 8, 4 / 9, 10 / 21, -4 / math.sqrt(240), -4 / 15, 3 / 8)
+    assert m.class_scores(2.0, direction="below") == pytest.approx(expected, rel=1e-12)
+    # LR+ = a (b + d) / [b (a + c)] = 2 * 4 / (3 * 4) = 2/3 and DOR = ad / (bc) = 2 / 6 = 1/3.
+    assert m.diagnostic_ratios(2.0, direction="below") == pytest.approx((2 / 3, 1 / 3), rel=1e-12)
+    # inclusive=False: an event is a value < 2. Only pair 0 of obs, and pairs 0 and 7 of pred: (a, b, c, d) = (1, 1, 0, 6).
+    assert m.contingency_table(2.0, False, direction="below") == (1, 1, 0, 6)
+    # ACC = 7/8 and BA = (1 + 6/7) / 2 = 13/14. LR+ = 1 * 7 / (1 * 1) = 7 and DOR has c = 0, so it is NaN.
+    exclusive = dict(zip(NAMES, m.class_scores(2.0, False, direction="below")))
+    assert exclusive["ACC"] == pytest.approx(7 / 8) and exclusive["BA"] == pytest.approx(13 / 14)
+    with pytest.warns(MetricWarning):
+        lr_pos, dor = m.diagnostic_ratios(2.0, False, direction="below")
+    assert lr_pos == pytest.approx(7.0) and math.isnan(dor)
+
+
+def test_direction_below_matches_above_on_negated_data():
+    rng = np.random.default_rng(11)
+    for _ in range(50):
+        obs = rng.integers(0, 7, 40).astype(float)
+        pred = rng.integers(0, 7, 40).astype(float)
+        for inclusive in (True, False):
+            below = ErrorMetrics(pred, obs)
+            above = ErrorMetrics(-pred, -obs)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                assert below.class_scores(3.0, inclusive, direction="below") == pytest.approx(
+                    above.class_scores(-3.0, inclusive), nan_ok=True, rel=1e-12)
+                assert below.diagnostic_ratios(3.0, inclusive, direction="below") == pytest.approx(
+                    above.diagnostic_ratios(-3.0, inclusive), nan_ok=True, rel=1e-12)
+
+
+def test_direction_flows_through_get_metrics_for_class_scores_and_diag_ratios():
+    pred, obs = table(50, 20, 10, 120)
+    m = ErrorMetrics(pred, obs)
+    params = {"ClassScores": {"threshold": 5, "direction": "below"},
+              "DiagRatios": {"threshold": 5, "inclusive": False, "direction": "below"}}
+    out = m.get_metrics(["ClassScores", "DiagRatios"], params=params)
+    assert out["ClassScores"] == pytest.approx(m.class_scores(5.0, direction="below"))
+    assert out["DiagRatios"] == pytest.approx(m.diagnostic_ratios(5.0, False, direction="below"))
+    assert out["ClassScores"] != pytest.approx(m.class_scores(5.0))
+    component = m.get_metrics(["ClassScores[7]"], params={"ClassScores": {"threshold": 5, "direction": "below"}})
+    assert component["ClassScores[7]"] == pytest.approx(m.class_scores(5.0, direction="below")[7])
+
+
+@pytest.mark.parametrize("name", ["class_scores", "diagnostic_ratios"])
+@pytest.mark.parametrize("direction", ["Below", "up", None, 1, True])
+def test_bad_direction_raises(name, direction):
+    with pytest.raises(ValueError, match="direction"):
+        getattr(ErrorMetrics([1.0, 6.0], [2.0, 7.0]), name)(5.0, direction=direction)

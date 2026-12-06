@@ -169,8 +169,8 @@ class _EventMetrics:
         return value
 
     @staticmethod
-    def _event_arguments(threshold, inclusive) -> Tuple[float, bool]:
-        """Validate the threshold and inclusive arguments of the event scores."""
+    def _event_arguments(threshold, inclusive, direction="above") -> Tuple[float, bool, str]:
+        """Validate the threshold, inclusive and direction arguments of the event scores."""
         message = "threshold must be a finite real number in the units of the data"
         if threshold is None:
             raise _ArgumentError(message + "; None is not accepted.")
@@ -182,20 +182,23 @@ class _EventMetrics:
             raise _ArgumentError(message)
         if not isinstance(inclusive, (bool, np.bool_)):
             raise _ArgumentError("inclusive must be True or False.")
-        return value, bool(inclusive)
+        if not isinstance(direction, str) or direction not in ("above", "below"):
+            raise _ArgumentError(f'direction must be the string "above" or "below", got {direction!r}.')
+        return value, bool(inclusive), direction
 
-    def contingency_table(self, threshold, inclusive: bool = True) -> Tuple[int, int, int, int]:
+    def contingency_table(self, threshold, inclusive: bool = True, *, direction: str = "above") -> Tuple[int, int, int, int]:
         """2x2 contingency table of events. Not a registered metric.
 
-        An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions, after pairs with a NaN or an infinity were dropped.
+        With direction="above" (default) an event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). With direction="below" an event is a value <= threshold (inclusive=True) or < threshold (inclusive=False), a direct comparison and not a negation of the data. The rule applies to the observations and to the predictions, after pairs with a NaN or an infinity were dropped.
         Returns: the tuple (a, b, c, d) of ints. a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither). Their sum is the number of kept pairs.
-        Arguments: threshold is a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive must be True or False.
+        Arguments: threshold is a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive must be True or False. direction must be the string "above" (default) or "below", given by keyword.
         """
-        value, inclusive = self._event_arguments(threshold, inclusive)
-        if inclusive:
-            obs_event, pred_event = self.observations >= value, self.predictions >= value
+        value, inclusive, direction = self._event_arguments(threshold, inclusive, direction)
+        obs, pred = self.observations, self.predictions
+        if direction == "above":
+            obs_event, pred_event = (obs >= value, pred >= value) if inclusive else (obs > value, pred > value)
         else:
-            obs_event, pred_event = self.observations > value, self.predictions > value
+            obs_event, pred_event = (obs <= value, pred <= value) if inclusive else (obs < value, pred < value)
         a = int(np.count_nonzero(obs_event & pred_event))
         b = int(np.count_nonzero(~obs_event & pred_event))
         c = int(np.count_nonzero(obs_event & ~pred_event))
@@ -219,10 +222,10 @@ class _EventMetrics:
         requires=('threshold',),
         overall_first=False,
     )
-    def event_scores(self, threshold=None, inclusive: bool = True) -> Tuple[float, float, float, float, float, float, float, float, float]:
+    def event_scores(self, threshold=None, inclusive: bool = True, *, direction: str = "above") -> Tuple[float, float, float, float, float, float, float, float, float]:
         """Binary event scores (EventScores).
 
-        Turns each pair into an event or a non-event and scores the 2x2 contingency table, which counts hits, false alarms, misses and correct negatives. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions.
+        Turns each pair into an event or a non-event and scores the 2x2 contingency table, which counts hits, false alarms, misses and correct negatives. With direction="above" (default) an event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). With direction="below" an event is a value <= threshold (inclusive=True) or < threshold (inclusive=False), a direct comparison and not a negation of the data. The rule applies to the observations and to the predictions.
 
         Formula: with a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither) and T = a + b + c + d. H = a / (a + c) is the hit rate and F = b / (b + d) is the false alarm rate.
             FBI = (a + b) / (a + c)
@@ -236,12 +239,13 @@ class _EventMetrics:
             SEDI = [ln F - ln H - ln(1 - F) + ln(1 - H)] / [ln F + ln H + ln(1 - F) + ln(1 - H)]
         Returns: the tuple (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI).
         Range: FBI is 0 and above, where 1 means as many predicted events as observed ones. POD, FAR, POFD and CSI are 0 to 1. ETS is -1/3 to 1. HSS, PSS and SEDI are -1 to 1, where 0 means no skill. Best value: (1, 1, 0, 0, 1, 1, 1, 1, 1). Units: none.
-        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. Any other value raises ValueError.
+        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. direction is "above" (default) or "below", given by keyword. Any other value of inclusive or direction raises ValueError.
         Needs: threshold, which has no default.
-        Undefined (NaN with a MetricWarning, only the affected components) when: a + c = 0 (no observed event), which gives NaN for FBI, POD, PSS and SEDI. b + d = 0 (every observation is an event) gives NaN for POFD, PSS and SEDI. a + b = 0 (no predicted event) gives NaN for FAR. a + b + c = 0 (no event in either series) gives NaN for CSI, ETS and HSS. A zero denominator of ETS or HSS gives NaN for that score, which happens when every pair is a hit or every pair is a correct negative. SEDI is also NaN when H or F is 0 or 1, because a logarithm of 0 appears. The other components are returned.
-            A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning always accompanies it, because b = c = 0 makes F = 0 and H = 1 or leaves a ratio empty, so the formulas alone give NaN for SEDI.
+        Undefined (NaN with a MetricWarning, only the affected components) when: a + c = 0 (no observed event), which gives NaN for FBI, POD, PSS and SEDI. b + d = 0 (every observation is an event) gives NaN for POFD, PSS and SEDI. a + b = 0 (no predicted event) gives NaN for FAR. a + b + c = 0 (no event in either series) gives NaN for CSI, ETS and HSS. A zero denominator of ETS or HSS gives NaN for that score, which happens when every pair is a hit or every pair is a correct negative. SEDI is also NaN when H or F is 0 or 1, because a logarithm of 0 appears, except that SEDI is 1 when b = c = 0 with a > 0 and d > 0 (see Notes). The other components are returned.
+            A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning accompanies it only when the series hold no event or only events, because then b = c = 0 leaves a ratio empty. With events and non-events in the data no warning is given.
         Names: CSI is also called the threat score. ETS is also called the Gilbert skill score. PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score. HSS equals Cohen's kappa for a 2x2 table.
-        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips EventScores unless params has an "EventScores" entry that supplies the threshold, for example params={"EventScores": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d). When both series hold only 0 and 1 and the threshold is above 0 and at most 1, CSI equals FoM / 100.
+        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips EventScores unless params has an "EventScores" entry that supplies the threshold, for example params={"EventScores": {"threshold": 5}}, and params={"EventScores": {"threshold": 5, "direction": "below"}} counts values at or below 5. contingency_table(threshold, inclusive, direction="above") returns the counts (a, b, c, d). With direction="above", when both series hold only 0 and 1 and the threshold is above 0 and at most 1, CSI equals FoM / 100. This does not hold for direction="below".
+            SEDI for b = c = 0: the formula has ln F = ln 0 and ln(1 - H) = ln 0 there, so it has no value. For a table with b = c = 0, a > 0 and d > 0 this library returns SEDI = 1, the same value a perfect forecast returns. That is the library's convention for a table without misses or false alarms, not a value of the formula. verif and MET return NaN for this table. A table with b = 0 and c > 0, or c = 0 and b > 0, stays NaN.
         Example: obs [5, 5, 5, 0, 0, 0], pred [5, 5, 0, 5, 0, 0] and threshold 2.5 give a = 2, b = 1, c = 1, d = 2 and (1.0, 0.6667, 0.3333, 0.3333, 0.5, 0.2, 0.3333, 0.3333, 0.4608).
 
         References:
@@ -251,7 +255,7 @@ class _EventMetrics:
             Ferro and Stephenson (2011). Extremal dependence indices: improved verification measures for deterministic forecasts of rare binary events. Weather and Forecasting 26:699-713 (SEDI). https://doi.org/10.1175/WAF-D-10-05030.1
             Hogan and Mason (2012). Deterministic forecasts of binary events. In Jolliffe and Stephenson (eds), Forecast Verification: A Practitioner's Guide in Atmospheric Science, 2nd ed., Wiley (definitions). https://doi.org/10.1002/9781119960003.ch3
         """
-        a, b, c, d = self.contingency_table(threshold, inclusive)
+        a, b, c, d = self.contingency_table(threshold, inclusive, direction=direction)
         total = a + b + c + d
         nan = float("nan")
         hit_rate = a / (a + c) if a + c else nan
@@ -269,6 +273,8 @@ class _EventMetrics:
             ln_f, ln_h = math.log(b / (b + d)), math.log(a / (a + c))
             ln_nf, ln_nh = math.log(d / (b + d)), math.log(c / (a + c))
             sedi = (ln_f - ln_h - ln_nf + ln_nh) / (ln_f + ln_h + ln_nf + ln_nh)
+        elif b == 0 and c == 0 and a and d:
+            sedi = 1.0
         else:
             sedi = nan
         value = (fbi, hit_rate, far, false_rate, csi, ets, hss, pss, sedi)
@@ -285,7 +291,7 @@ class _EventMetrics:
             causes.append("neither series has an event (a + b + c = 0), so CSI, ETS and HSS have a zero denominator")
         elif ets_den == 0:
             causes.append("every pair is a hit (b = c = d = 0), so ETS and HSS have a zero denominator")
-        if a + c and b + d and not (a and b and c and d):
+        if a + c and b + d and not (a and b and c and d) and (b or c):
             causes.append("the hit rate or the false alarm rate is 0 or 1 (a, b, c or d is 0), so SEDI needs the logarithm of 0")
         raise _Undefined("some components have a zero denominator or need a logarithm of 0. " + ". Also, ".join(
             c[0].upper() + c[1:] for c in causes), value=value)
@@ -309,10 +315,10 @@ class _EventMetrics:
         requires=('threshold',),
         overall_first=False,
     )
-    def class_scores(self, threshold=None, inclusive: bool = True) -> Tuple[float, float, float, float, float, float, float, float, float, float]:
+    def class_scores(self, threshold=None, inclusive: bool = True, *, direction: str = "above") -> Tuple[float, float, float, float, float, float, float, float, float, float]:
         """Binary classification scores (ClassScores).
 
-        Turns each pair into an event or a non-event and scores the same 2x2 contingency table as EventScores, with the scores that are named in the classification literature instead of the forecast verification literature. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions.
+        Turns each pair into an event or a non-event and scores the same 2x2 contingency table as EventScores, with the scores that are named in the classification literature instead of the forecast verification literature. With direction="above" (default) an event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). With direction="below" an event is a value <= threshold (inclusive=True) or < threshold (inclusive=False), a direct comparison and not a negation of the data. The rule applies to the observations and to the predictions.
 
         Formula: with a = hits (event in both), b = false alarms (event in the predictions only), c = misses (event in the observations only), d = correct negatives (event in neither) and T = a + b + c + d.
             TNR = d / (b + d)
@@ -327,12 +333,12 @@ class _EventMetrics:
             BA = [a / (a + c) + d / (b + d)] / 2
         Returns: the tuple (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA).
         Range: TNR, NPV, FOR, ACC, F1 and F2 are 0 to 1. LR- is 0 and above. MCC and MK are -1 to 1. BA is 0 to 1. Best value: (1, 1, 0, 0, 1, 1, 1, 1, 1, 1). Units: none.
-        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. Any other value raises ValueError.
+        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. direction is "above" (default) or "below", given by keyword. Any other value of inclusive or direction raises ValueError.
         Needs: threshold, which has no default.
         Undefined (NaN with a MetricWarning, only the affected components) when: a + c = 0 (no observed event) gives NaN for LR-, MCC and BA. b + d = 0 (every observation is an event) gives NaN for TNR, LR-, MCC and BA. a + b = 0 (no predicted event) gives NaN for MCC and MK. c + d = 0 (no predicted non-event) gives NaN for NPV, FOR, MCC and MK. d = 0 gives NaN for LR-, because its denominator is the specificity. a + b + c = 0 (no event in either series) gives NaN for F1 and F2. ACC is always defined. The other components are returned.
             A perfect forecast (predictions equal to observations) returns the best tuple. A MetricWarning accompanies it only when the series hold no event or only events, because then b = c = 0 leaves a ratio empty. With events and non-events in the data no warning is given.
         Names: TNR is also called specificity and selectivity, and equals 1 - POFD of EventScores. NPV and FOR add to 1. ACC is also called the Rand accuracy or the fraction correct. F1 is the harmonic mean of precision (1 - FAR of EventScores) and recall (POD of EventScores). MK is also called markedness (Powers 2011), and MK = 1 - FAR - FOR. MCC is also called the phi coefficient. BA is also called balanced accuracy and equals (POD + TNR) / 2 and (PSS + 1) / 2. The average class accuracy of Bhowan et al. (2012), W * TPR + (1 - W) * TNR, is BA for the weight W = 0.5. Other weights are not computed here, because W is chosen by the user and is not a property of the data. Hamming loss for one binary label is the share of wrong pairs, (b + c) / T, which is 1 - ACC. EventScores already holds TPR (POD), FPR (POFD), PPV (1 - FAR), FDR (FAR), informedness (PSS, also called Youden's J and the bookmaker informedness) and Cohen's kappa (HSS).
-        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips ClassScores unless params has a "ClassScores" entry that supplies the threshold, for example params={"ClassScores": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d). F1 and F2 are written with the counts, so they are NaN only when a + b + c = 0. The form 2 * PPV * TPR / (PPV + TPR) is undefined whenever PPV or TPR is, which is more often. MCC squared equals PSS * MK of Powers (2011). LR+ and the diagnostic odds ratio have no finite best value and are in DiagRatios.
+        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips ClassScores unless params has a "ClassScores" entry that supplies the threshold, for example params={"ClassScores": {"threshold": 5}}. contingency_table(threshold, inclusive, direction="above") returns the counts (a, b, c, d). F1 and F2 are written with the counts, so they are NaN only when a + b + c = 0. The form 2 * PPV * TPR / (PPV + TPR) is undefined whenever PPV or TPR is, which is more often. MCC squared equals PSS * MK of Powers (2011). LR+ and the diagnostic odds ratio have no finite best value and are in DiagRatios.
         Example: obs [5, 5, 5, 0, 0, 0], pred [5, 5, 0, 5, 0, 0] and threshold 2.5 give a = 2, b = 1, c = 1, d = 2 and (0.6667, 0.6667, 0.3333, 0.5, 0.6667, 0.6667, 0.6667, 0.3333, 0.3333, 0.6667).
 
         References:
@@ -344,7 +350,7 @@ class _EventMetrics:
             Destercke, S. (2014). Multilabel prediction with probability sets: the Hamming loss case. Communications in Computer and Information Science, 496-505 (Hamming loss). https://doi.org/10.1007/978-3-319-08855-6_50
             Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 2, rows 2, 4, 7, 9, 11, 12, 13, 15, 16, 34, 37 and 39. The paper prints FOR with the label FDR and the denominator FN + TPN, MCC with TN + PN, F_beta without brackets around 1 + beta^2, and the first term of ACA as TP / (TP + FP). This code follows the original sources, which give FN / (FN + TN), (TN + FN), (1 + beta^2) times the ratio, and TP / (TP + FN). https://doi.org/10.1007/s44150-021-00015-8
         """
-        a, b, c, d = self.contingency_table(threshold, inclusive)
+        a, b, c, d = self.contingency_table(threshold, inclusive, direction=direction)
         total = a + b + c + d
         nan = float("nan")
         tnr = d / (b + d) if b + d else nan
@@ -388,28 +394,28 @@ class _EventMetrics:
         nan_length=2,
         requires=('threshold',),
     )
-    def diagnostic_ratios(self, threshold=None, inclusive: bool = True) -> Tuple[float, float]:
+    def diagnostic_ratios(self, threshold=None, inclusive: bool = True, *, direction: str = "above") -> Tuple[float, float]:
         """Positive likelihood ratio and diagnostic odds ratio (DiagRatios).
 
-        Scores the same 2x2 contingency table as EventScores and ClassScores. Both ratios grow without bound as the forecast improves and become infinite for a forecast without false alarms, so they have no finite best value and are kept apart from ClassScores, which holds every score that has one. An event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). The rule applies to the observations and to the predictions.
+        Scores the same 2x2 contingency table as EventScores and ClassScores. Both ratios grow without bound as the forecast improves and become infinite for a forecast without false alarms, so they have no finite best value and are kept apart from ClassScores, which holds every score that has one. With direction="above" (default) an event is a value >= threshold (inclusive=True) or > threshold (inclusive=False). With direction="below" an event is a value <= threshold (inclusive=True) or < threshold (inclusive=False), a direct comparison and not a negation of the data. The rule applies to the observations and to the predictions.
 
         Formula: with a = hits, b = false alarms, c = misses and d = correct negatives as in ClassScores.
             LR+ = [a / (a + c)] / [b / (b + d)] = a (b + d) / [b (a + c)]
             DOR = ad / (bc)
         Returns: the tuple (LR+, DOR).
         Range: 0 and above for both. Best value: none, because both are infinite for b = 0 (LR+) and for b = 0 or c = 0 (DOR). Units: none.
-        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. Any other value raises ValueError.
+        Arguments: threshold is required, a finite real number in the units of the data. None, bool, complex, non-finite values and other types raise ValueError. inclusive is True (default) or False. direction is "above" (default) or "below", given by keyword. Any other value of inclusive or direction raises ValueError.
         Needs: threshold, which has no default.
         Undefined (NaN with a MetricWarning, only the affected components) when: a + c = 0 (no observed event) or b = 0 (no false alarm) gives NaN for LR+. b = 0 or c = 0 (no miss) gives NaN for DOR. A perfect forecast has b = c = 0, so both components are NaN with a MetricWarning, and it does not return a best tuple.
         Names: LR+ is also called the positive likelihood ratio, the ratio of POD to POFD of EventScores. DOR is also called the diagnostic odds ratio. DOR equals LR+ divided by LR- (LR- is in ClassScores), but it is written with the counts, so DOR is defined also when d = 0 and LR- is not. DOR is 1 when the forecast has no skill and is unchanged when predictions and observations swap.
-        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips DiagRatios unless params has a "DiagRatios" entry that supplies the threshold, for example params={"DiagRatios": {"threshold": 5}}. contingency_table(threshold, inclusive) returns the counts (a, b, c, d). The library never returns an infinity, so an infinite ratio is NaN with a MetricWarning.
+        Notes: Pairs with a NaN or an infinity are dropped before counting. all_metrics() skips DiagRatios unless params has a "DiagRatios" entry that supplies the threshold, for example params={"DiagRatios": {"threshold": 5}}. contingency_table(threshold, inclusive, direction="above") returns the counts (a, b, c, d). The library never returns an infinity, so an infinite ratio is NaN with a MetricWarning.
         Example: obs [5, 5, 5, 0, 0, 0], pred [5, 5, 0, 5, 0, 0] and threshold 2.5 give a = 2, b = 1, c = 1, d = 2 and (2.0, 4.0).
 
         References:
             Glas, A. S., Lijmer, J. G., Prins, M. H., Bonsel, G. J. and Bossuyt, P. M. M. (2003). The diagnostic odds ratio: a single indicator of test performance. Journal of Clinical Epidemiology 56(11):1129-1135 (DOR, and its relation to LR+ and LR-). https://doi.org/10.1016/S0895-4356(03)00177-X
             Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 2, rows 8 and 10. https://doi.org/10.1007/s44150-021-00015-8
         """
-        a, b, c, d = self.contingency_table(threshold, inclusive)
+        a, b, c, d = self.contingency_table(threshold, inclusive, direction=direction)
         nan = float("nan")
         lr_pos = a * (b + d) / (b * (a + c)) if b and a + c else nan
         dor = a * d / (b * c) if b and c else nan

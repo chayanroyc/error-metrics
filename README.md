@@ -90,7 +90,7 @@ Find the question that matches your goal. Then check the third column against yo
 | Do predictions and observations have the same distribution of values? | `KLD`, `PHI`, `SUSE`, `AD` | `PHI`, `SUSE`, and `AD` compare the sets of values and ignore which prediction goes with which observation. `KLD` divides each series by the sum of its absolute values and compares them entry by entry, so the order of the values matters and both sums must be nonzero. `PHI` and `SUSE` depend on the number of histogram bins. |
 | Are my maps similar? | `SPAEF`, `MSPAEF`, `WASPAEF`, `Esp` | Pass each map as an array. `ErrorMetrics` flattens it and drops pairs with a NaN, so the position of a cell is not used and cells are not weighted by area. `SPAEF` and `Esp` use the coefficient of variation, which is the standard deviation divided by the mean, so means near zero or of opposite sign make them unstable. `MSPAEF` needs a nonzero interquartile range of the observations. `SPAEF` depends on the number of histogram bins. For `WASPAEF`, 0 is best. For the other three, 1 is best. A constant map makes all four undefined. |
 | Does the model get the direction of change or the time of peaks right? | `PCD`, `PeakTiming` | `PCD` counts only whether each step goes up or down, not by how much. `PeakTiming` measures only the time offset at observed peaks. Its defaults, a window of 3 steps and at least 100 steps between peaks, come from daily streamflow. Both need values in time order. |
-| Do I catch the events above a threshold? | `EventScores`, `ClassScores`, `DiagRatios` | `threshold` is required. An event is a value at or above the threshold. `EventScores` returns the scores of forecast verification (nine scores), `ClassScores` returns the scores of classification (ten scores, such as `MCC`, `F1` and `BA`), and `DiagRatios` returns the two ratios that have no finite best value (`LR+`, `DOR`). A score is `NaN` when its denominator is zero, for example `POD` when the observations hold no event. `DOR` and `LR+` are `NaN` for a forecast without false alarms, also for a perfect forecast. |
+| Do I catch the events above or below a threshold? | `EventScores`, `ClassScores`, `DiagRatios` | `threshold` is required. An event is a value at or above the threshold, or at or below it with `direction="below"`. `EventScores` returns the scores of forecast verification (nine scores), `ClassScores` returns the scores of classification (ten scores, such as `MCC`, `F1` and `BA`), and `DiagRatios` returns the two ratios that have no finite best value (`LR+`, `DOR`). A score is `NaN` when its denominator is zero, for example `POD` when the observations hold no event. `DOR` and `LR+` are `NaN` for a forecast without false alarms, also for a perfect forecast. |
 | Is my quantile forecast good? | `PinballLoss` | `alpha` is required and must be strictly between 0 and 1. Lower is better. With `alpha=0.5`, the loss is `MAE / 2`. |
 | Where does the error come from (timing, bias, amplitude)? | `error_sources`, `INE` | `error_sources` is a function. It splits the mean squared error of one series into five components. See [Where does the error come from?](#where-does-the-error-come-from). `INE` splits the error into an information error along the observed anomaly and a noise error at right angles to it. It is undefined when the observed anomaly is 0 or negligible. |
 | Which of several models is best? | `rank` | `rank` is a function. It needs at least 2 candidates. See [Ranking candidates](#ranking-candidates). |
@@ -263,9 +263,9 @@ WASPAEF  0.221  0        Wasserstein Spatial Efficiency (Gomez et al. 2024)
 
 For `SPAEF` and `MSPAEF`, 1 is a perfect score. For `WASPAEF`, 0 is perfect.
 
-### Score events above a threshold
+### Score events above or below a threshold
 
-`threshold` is required. `EventScores` returns `(FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)`. `ClassScores` scores the same table with the scores of classification and returns `(TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)`. `DiagRatios` returns `(LR+, DOR)`, which are kept apart because they are infinite for a forecast without false alarms and have no finite best value. `contingency_table` returns the counts of hits, false alarms, misses, and correct negatives.
+`threshold` is required, and an event is a value at or above it. `EventScores` returns `(FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)`. `ClassScores` scores the same table with the scores of classification and returns `(TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)`. `DiagRatios` returns `(LR+, DOR)`, which are kept apart because they are infinite for a forecast without false alarms and have no finite best value. `contingency_table` returns the counts of hits, false alarms, misses, and correct negatives.
 
 ```python
 from error_metrics import ErrorMetrics
@@ -318,6 +318,34 @@ DiagRatios                   Positive likelihood and diagnostic odds ratios from
 ```
 
 ACA with the weight 0.5 is `BA`, and Hamming loss for one binary label is `1 - ACC`. The other identities are listed under Names in the docstring of `class_scores`.
+
+To score low values, pass `direction="below"`. An event is then a value at or below the threshold, in both series. With the data above and `threshold=1.0`, the observations 0.0 and 0.5 are events and so are the predictions 0.4 and 0.9, which gives 1 hit, 1 false alarm, 1 miss and 5 correct negatives.
+
+```python
+print(metrics.contingency_table(1.0, True, direction="below"))
+print(metrics.contingency_table(1.2, True, direction="below"))
+print(metrics.contingency_table(1.2, False, direction="below"))
+print(metrics.get_metrics(["EventScores"], params={"EventScores": {"threshold": 1.0, "direction": "below"}}, round_factor=3))
+```
+
+```text
+(1, 1, 1, 5)
+(2, 0, 1, 5)
+(1, 1, 1, 5)
+metric       value  perfect  meaning
+EventScores                  Binary event scores from a 2x2 contingency table
+  FBI        1.000  1          predicted events per observed event
+  POD        0.500  1          hit rate
+  FAR        0.500  0          share of predicted events that did not occur
+  POFD       0.167  0          false alarm rate
+  CSI        0.333  1          threat score
+  ETS        0.200  1          Gilbert skill score
+  HSS        0.333  1          Heidke skill score, equals Cohen's kappa
+  PSS        0.333  1          Hanssen-Kuipers discriminant
+  SEDI       0.479  1          symmetric extremal dependence index
+```
+
+In the second and third calls the threshold 1.2 equals one observation. That value is an event when `inclusive=True` and a non-event when `inclusive=False`.
 
 ### Score a quantile forecast
 
@@ -707,9 +735,9 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `Esp` | Spatial Pattern Efficiency | `spatial_pattern_efficiency` | One minus a distance built from Spearman correlation, ratio of coefficients of variation and the RMS difference of z-scores (Dembélé et al. 2020); returns (Esp, rs, CV ratio, z-score term) | Esp (-∞, 1]; rs [-1, 1] | `(1, 1, 1, 1)` |
 | `WASPAEF` | Wasserstein Spatial Efficiency | `wasserstein_spatial_efficiency` | Distance built from correlation, SD ratio and a Wasserstein distance of the values centred and scaled to SD 1 plus the mean gap in observation SD units, for maps passed flattened (Gómez et al. 2024); lower is better; returns (WASPAEF, r, SD ratio, Wasserstein term) | WASPAEF [0, ∞); r [-1, 1] | `(0, 1, 1, 0)` |
 | `INE` | Information and Noise Error | `information_noise` | Splits the forecast error into an information error along the observed anomaly and a noise error at right angles to it (Bonavita and Geer 2026). `climatology` is None, a number or an array, and is needed when `subtract_mean=False`. `subtract_mean` is True or False. `weights` is None (equal weights) or an array of non-negative point weights, such as cos(latitude), with the shape of the inputs or the same number of values flattened. Returns (total, IE, NE, FI, ACC, SDAF/SDAV), where FI is the forecast information, ACC is the anomaly correlation and SDAF/SDAV is the activity ratio | total, IE, NE [0, ∞); FI any real; ACC [-1, 1]; ratio [0, ∞) | `(0, 0, 0, 1, 1, 1)` |
-| `EventScores` | Event Scores | `event_scores` | Scores of the 2x2 table of hits, false alarms, misses and correct negatives, where an event is a value at or above `threshold` (above it when `inclusive=False`) in both series (Hogan and Mason 2012; Peirce 1884; Gilbert 1884; Heidke 1926; Ferro and Stephenson 2011). `threshold` is required and `inclusive` is True or False. `contingency_table(threshold, inclusive)` returns the counts (a, b, c, d). `all_metrics()` skips it unless `params` has an `EventScores` entry with a threshold. Returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI) | FBI [0, ∞); POD, FAR, POFD, CSI [0, 1]; ETS [-1/3, 1]; HSS, PSS, SEDI [-1, 1] | `(1, 1, 0, 0, 1, 1, 1, 1, 1)` |
-| `ClassScores` | Classification Scores | `class_scores` | Scores of the same 2x2 table as `EventScores` with the names of classification, where an event is a value at or above `threshold` (above it when `inclusive=False`) in both series (Matthews 1975; van Rijsbergen 1979; Powers 2011; Brodersen et al. 2010; Naser and Alavi 2023, Table 2). `threshold` is required and `inclusive` is True or False. ACA with weight 0.5 is `BA` and Hamming loss for one binary label is `1 - ACC`, so neither is a component. `all_metrics()` skips it unless `params` has a `ClassScores` entry with a threshold. Returns (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA) | TNR, NPV, FOR, ACC, F1, F2, BA [0, 1]; LR- [0, ∞); MCC, MK [-1, 1] | `(1, 1, 0, 0, 1, 1, 1, 1, 1, 1)` |
-| `DiagRatios` | Diagnostic Ratios | `diagnostic_ratios` | Positive likelihood ratio and diagnostic odds ratio of the same 2x2 table (Glas et al. 2003; Naser and Alavi 2023, Table 2). Both are infinite for a forecast without false alarms, so they are `NaN` with a `MetricWarning` there, also for a perfect forecast, and they have no best value. `threshold` is required and `inclusive` is True or False. `all_metrics()` skips it unless `params` has a `DiagRatios` entry with a threshold. Returns (LR+, DOR) | [0, ∞) | No fixed ideal |
+| `EventScores` | Event Scores | `event_scores` | Scores of the 2x2 table of hits, false alarms, misses and correct negatives, where an event is a value at or above `threshold` in both series, or at or below it with `direction="below"`, and `inclusive=False` leaves out values equal to `threshold` (Hogan and Mason 2012; Peirce 1884; Gilbert 1884; Heidke 1926; Ferro and Stephenson 2011). `threshold` is required, `inclusive` is True or False and `direction` is `"above"` or `"below"`. `contingency_table(threshold, inclusive, direction="above")` returns the counts (a, b, c, d). `all_metrics()` skips it unless `params` has an `EventScores` entry with a threshold. Returns (FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI) | FBI [0, ∞); POD, FAR, POFD, CSI [0, 1]; ETS [-1/3, 1]; HSS, PSS, SEDI [-1, 1] | `(1, 1, 0, 0, 1, 1, 1, 1, 1)` |
+| `ClassScores` | Classification Scores | `class_scores` | Scores of the same 2x2 table as `EventScores` with the names of classification, where an event is a value at or above `threshold` in both series, or at or below it with `direction="below"`, and `inclusive=False` leaves out values equal to `threshold` (Matthews 1975; van Rijsbergen 1979; Powers 2011; Brodersen et al. 2010; Naser and Alavi 2023, Table 2). `threshold` is required, `inclusive` is True or False and `direction` is `"above"` or `"below"`. ACA with weight 0.5 is `BA` and Hamming loss for one binary label is `1 - ACC`, so neither is a component. `all_metrics()` skips it unless `params` has a `ClassScores` entry with a threshold. Returns (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA) | TNR, NPV, FOR, ACC, F1, F2, BA [0, 1]; LR- [0, ∞); MCC, MK [-1, 1] | `(1, 1, 0, 0, 1, 1, 1, 1, 1, 1)` |
+| `DiagRatios` | Diagnostic Ratios | `diagnostic_ratios` | Positive likelihood ratio and diagnostic odds ratio of the same 2x2 table (Glas et al. 2003; Naser and Alavi 2023, Table 2). Both are infinite for a forecast without false alarms, so they are `NaN` with a `MetricWarning` there, also for a perfect forecast, and they have no best value. `threshold` is required, `inclusive` is True or False and `direction` is `"above"` or `"below"`. `all_metrics()` skips it unless `params` has a `DiagRatios` entry with a threshold. Returns (LR+, DOR) | [0, ∞) | No fixed ideal |
 | `PinballLoss` | Pinball Loss | `pinball_loss` | Mean pinball (quantile) loss at quantile level `alpha`: under-prediction costs `alpha` per unit and over-prediction costs `1 - alpha` (Koenker and Bassett 1978; Gneiting and Raftery 2007; Gneiting 2011). `alpha` is required and is a finite number strictly between 0 and 1. `alpha = 0.5` gives `MAE / 2`. `all_metrics()` skips it unless `params` has a `PinballLoss` entry with `alpha` | [0, ∞) | `0` |
 | `MSE` | Mean Squared Error | `mean_squared_error` | Mean of the squared errors | [0, ∞) | `0` |
 | `SSE` | Sum of Squared Errors | `sum_of_squared_errors` | Sum of the squared errors | [0, ∞) | `0` |

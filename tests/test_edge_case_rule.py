@@ -20,7 +20,7 @@ from error_metrics.core import _BEST_THEN_COUNT, _BEST_VALUES, _sum_is_zero
 
 ROOT = Path(__file__).resolve().parents[1]
 # Metrics whose formula is itself undefined for a perfect varying forecast.
-UNDEFINED_ON_PERFECT_VARYING = {"TS", "EventScores"}  # EventScores: SEDI is NaN when b = c = 0
+UNDEFINED_ON_PERFECT_VARYING = {"TS"}
 # Metrics with no best value whose natural value is NaN for a perfect forecast (LR+ and DOR are infinite for b = 0).
 UNDEFINED_NATURAL_ON_PERFECT = {"DiagRatios"}
 

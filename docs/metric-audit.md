@@ -6134,12 +6134,12 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives, T = a+b+c+d, H = a/(a+c), F = b/(b+d). FBI = (a+b)/(a+c), POD = H, FAR = b/(a+b), POFD = F, CSI = a/(a+b+c), ETS = (a - a_r)/(a+b+c - a_r) with a_r = (a+b)(a+c)/T, HSS = 2(ad - bc)/[(a+c)(c+d) + (a+b)(b+d)], PSS = H - F, SEDI = [ln F - ln H - ln(1-F) + ln(1-H)] / [ln F + ln H + ln(1-F) + ln(1-H)].
+- Formula: Event with direction above (default) = value >= threshold (inclusive=True) or > threshold (inclusive=False). Event with direction below = value <= threshold (inclusive=True) or < threshold (inclusive=False). The rule applies to both series. a = hits, b = false alarms, c = misses, d = correct negatives, T = a+b+c+d, H = a/(a+c), F = b/(b+d). FBI = (a+b)/(a+c), POD = H, FAR = b/(a+b), POFD = F, CSI = a/(a+b+c), ETS = (a - a_r)/(a+b+c - a_r) with a_r = (a+b)(a+c)/T, HSS = 2(ad - bc)/[(a+c)(c+d) + (a+b)(b+d)], PSS = H - F, SEDI = [ln F - ln H - ln(1-F) + ln(1-H)] / [ln F + ln H + ln(1-F) + ln(1-H)].
 - Preprocessing:
   - Convert both inputs to float arrays and require equal shapes.
   - Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.
   - Classify each kept observation and prediction as event or non-event against the threshold. No rescaling is applied, because the threshold is in data units.
-  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple, with a MetricWarning when the formulas give NaN, which they always do for SEDI; otherwise an undefined component is NaN with one MetricWarning and the defined components are returned.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the ideal tuple, with a MetricWarning only when the series hold no event or only events; otherwise an undefined component is NaN with one MetricWarning and the defined components are returned.
 - Dependencies:
   - NumPy
   - math
@@ -6149,12 +6149,13 @@ No public parameters.
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
 | `threshold` | `None` | finite real number in data units | Required. bool, complex, non-finite values, other types and None are rejected. | Raises ValueError. |
-| `inclusive` | `True` | bool | True: event is value >= threshold. False: event is value > threshold. | Raises ValueError for a non-bool. |
+| `inclusive` | `True` | bool | True: event is value >= threshold (direction="above") or value <= threshold (direction="below"). False: event is value > threshold (above) or value < threshold (below). | Raises ValueError for a non-bool. |
+| `direction` | `above` | str | Keyword-only. Exactly "above" or "below". "below" is a direct comparison, not a negation of the data. | Raises ValueError for any other value, including None, a wrong case and a non-str. |
 
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed before the events are counted.
-- Zero inputs or denominators: a+c = 0 gives NaN for FBI, POD, PSS and SEDI. b+d = 0 gives NaN for POFD, PSS and SEDI. a+b = 0 gives NaN for FAR. a+b+c = 0 gives NaN for CSI and ETS. A zero ETS or HSS denominator (every pair a hit, or every pair a correct negative) gives NaN for that score. SEDI is NaN when H or F is 0 or 1. The other components are returned.
+- Zero inputs or denominators: a+c = 0 gives NaN for FBI, POD, PSS and SEDI. b+d = 0 gives NaN for POFD, PSS and SEDI. a+b = 0 gives NaN for FAR. a+b+c = 0 gives NaN for CSI and ETS. A zero ETS or HSS denominator (every pair a hit, or every pair a correct negative) gives NaN for that score. SEDI is NaN when H or F is 0 or 1, except that SEDI is 1 when b = c = 0 with a > 0 and d > 0 (the library convention for a table without misses or false alarms; verif and MET return NaN there). The other components are returned.
 - Negative inputs: Accepted. The threshold may be negative.
 - Constant series: A constant series is all events or all non-events, so several components are NaN.
 - No data after preprocessing: Construction raises ValueError.
@@ -6176,7 +6177,7 @@ No public parameters.
 #### Characterization and tests
 
 - Ordinary case: For a = 50, b = 20, c = 10, d = 120: FBI = 7/6, POD = 5/6, FAR = 2/7, POFD = 1/7, CSI = 5/8, ETS = 29/59, HSS = 29/44, PSS = 29/42, SEDI = 0.8348. The values agree with the scores package (version 2.7.0) to 3e-16 on 600 random tables.
-- Edge case: With no observed event, FBI, POD, PSS and SEDI are NaN with a MetricWarning and the other components are returned. Identical series return the ideal tuple by rule.
+- Edge case: With no observed event, FBI, POD, PSS and SEDI are NaN with a MetricWarning and the other components are returned. Identical series with events and non-events return the ideal tuple without a warning. Identical series with no event or only events return it with a MetricWarning.
 - Existing tests:
   - tests/test_event_scores.py::test_hand_computed_table
 - Characterization tests:
@@ -6201,7 +6202,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives, T = a+b+c+d. TNR = d/(b+d), NPV = d/(c+d), FOR = c/(c+d), LR- = [c/(a+c)]/[d/(b+d)], ACC = (a+d)/T, F1 = 2a/(2a+b+c), F2 = 5a/(5a+4c+b) (F_beta = (1+beta^2)a/[(1+beta^2)a+beta^2 c+b] with beta = 2), MCC = (ad-bc)/sqrt[(a+b)(a+c)(b+d)(c+d)], MK = a/(a+b) + d/(c+d) - 1, BA = [a/(a+c) + d/(b+d)]/2.
+- Formula: Event with direction above (default) = value >= threshold (inclusive=True) or > threshold (inclusive=False). Event with direction below = value <= threshold (inclusive=True) or < threshold (inclusive=False). The rule applies to both series. a = hits, b = false alarms, c = misses, d = correct negatives, T = a+b+c+d. TNR = d/(b+d), NPV = d/(c+d), FOR = c/(c+d), LR- = [c/(a+c)]/[d/(b+d)], ACC = (a+d)/T, F1 = 2a/(2a+b+c), F2 = 5a/(5a+4c+b) (F_beta = (1+beta^2)a/[(1+beta^2)a+beta^2 c+b] with beta = 2), MCC = (ad-bc)/sqrt[(a+b)(a+c)(b+d)(c+d)], MK = a/(a+b) + d/(c+d) - 1, BA = [a/(a+c) + d/(b+d)]/2.
 - Preprocessing:
   - Convert both inputs to float arrays and require equal shapes.
   - Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.
@@ -6216,7 +6217,8 @@ No public parameters.
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
 | `threshold` | `None` | finite real number in data units | Required. bool, complex, non-finite values, other types and None are rejected. | Raises ValueError. |
-| `inclusive` | `True` | bool | True: event is value >= threshold. False: event is value > threshold. | Raises ValueError for a non-bool. |
+| `inclusive` | `True` | bool | True: event is value >= threshold (direction="above") or value <= threshold (direction="below"). False: event is value > threshold (above) or value < threshold (below). | Raises ValueError for a non-bool. |
+| `direction` | `above` | str | Keyword-only. Exactly "above" or "below". "below" is a direct comparison, not a negation of the data. | Raises ValueError for any other value, including None, a wrong case and a non-str. |
 
 #### Edge cases
 
@@ -6273,7 +6275,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: Event = value >= threshold (inclusive=True) or > threshold, in both series. a = hits, b = false alarms, c = misses, d = correct negatives. LR+ = [a/(a+c)]/[b/(b+d)] = a(b+d)/[b(a+c)]. DOR = ad/(bc), which equals LR+/LR- where both are defined.
+- Formula: Event with direction above (default) = value >= threshold (inclusive=True) or > threshold (inclusive=False). Event with direction below = value <= threshold (inclusive=True) or < threshold (inclusive=False). The rule applies to both series. a = hits, b = false alarms, c = misses, d = correct negatives. LR+ = [a/(a+c)]/[b/(b+d)] = a(b+d)/[b(a+c)]. DOR = ad/(bc), which equals LR+/LR- where both are defined.
 - Preprocessing:
   - Convert both inputs to float arrays and require equal shapes.
   - Drop every pair containing NaN or infinity; raise ValueError when no finite pair remains.
@@ -6287,7 +6289,8 @@ No public parameters.
 | Name | Default | Accepted types | Validation | Invalid behavior |
 | --- | --- | --- | --- | --- |
 | `threshold` | `None` | finite real number in data units | Required. bool, complex, non-finite values, other types and None are rejected. | Raises ValueError. |
-| `inclusive` | `True` | bool | True: event is value >= threshold. False: event is value > threshold. | Raises ValueError for a non-bool. |
+| `inclusive` | `True` | bool | True: event is value >= threshold (direction="above") or value <= threshold (direction="below"). False: event is value > threshold (above) or value < threshold (below). | Raises ValueError for a non-bool. |
+| `direction` | `above` | str | Keyword-only. Exactly "above" or "below". "below" is a direct comparison, not a negation of the data. | Raises ValueError for any other value, including None, a wrong case and a non-str. |
 
 #### Edge cases
 

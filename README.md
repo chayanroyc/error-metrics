@@ -265,7 +265,7 @@ For `SPAEF` and `MSPAEF`, 1 is a perfect score. For `WASPAEF`, 0 is perfect.
 
 ### Score events above or below a threshold
 
-`threshold` is required, and an event is a value at or above it. `EventScores` returns `(FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)`. `ClassScores` scores the same table with the scores of classification and returns `(TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)`. `DiagRatios` returns `(LR+, DOR)`, which are kept apart because they are infinite for a forecast without false alarms and have no finite best value. `contingency_table` returns the counts of hits, false alarms, misses, and correct negatives.
+`threshold` is required. An event is a value at or above it, or at or below it with `direction="below"`. `EventScores` returns `(FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)`. `ClassScores` scores the same table with the scores of classification and returns `(TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)`. `DiagRatios` returns `(LR+, DOR)`, which are kept apart because they are infinite for a forecast without false alarms and have no finite best value. `contingency_table` returns the counts of hits, false alarms, misses, and correct negatives.
 
 ```python
 from error_metrics import ErrorMetrics

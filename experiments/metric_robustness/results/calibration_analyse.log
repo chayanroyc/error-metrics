@@ -1,10 +1,23 @@
-Excluded outputs: 13
-bias: 28 candidates, 9 with 0 failed cells, winner=KGEdp[3] / MB tie=[] by lowest worst contamination response; by construction: ['KGEdp[3]', 'MB']
+Excluded outputs: 15
+bias: 27 candidates, 9 with 0 failed cells, winner=KGEdp[3] / MB tie=[] by lowest worst contamination response; by construction: ['KGEdp[3]', 'MB']
 spread: 18 candidates, 9 with 0 failed cells, winner=None tie=['INE[5] / KGE[2] / KGEdp[2] / LCEf[2] / LME[2] / WASPAEF[2]', 'SMAdecomposition[0]'] by TIE on the evidence: the user decides; by construction: ['MSPAEF[4]', 'KSdecomposition[2]', 'KGE[2]', 'KGEdp[2]', 'LME[2]', 'LCEf[2]', 'WASPAEF[2]', 'INE[5]']
 distribution: 11 candidates, 3 with 0 failed cells, winner=None tie=['BDSdecomposition[2]', 'KSI'] by TIE on the evidence: the user decides; by construction: []
 pattern: 32 candidates, 0 with 0 failed cells, winner=KendallTau tie=[] by lowest worst contamination response; by construction: ['RNP[1]', 'Esp[1]', 'SpearmanR', 'KendallTau']
 error size: 26 candidates, 19 with 0 failed cells, winner=SMAdecomposition[3] tie=[] by lowest worst contamination response; by construction: ['MAE', 'RMSE', 'ME', 'RSE', 'PinballLoss', 'MSE', 'SSE']
 relative error size: 26 candidates, 12 with 0 failed cells, winner=None tie=['MRAE', 'MSPAEF[2] / iqRMSE', 'RAE', 'RRSE / RelSE'] by TIE on the evidence: the user decides; by construction: ['MSPAEF[2]', 'MASE', 'RMSD', 'MAD', 'RAE', 'iqRMSE', 'NMAEp', 'RelSE', 'RRSE']
 gain: 11 candidates, 6 with 0 failed cells, winner=None tie=['INE[3] / LCEf[4] / LME[4] / SBF', 'LCEf[5]'] by TIE on the evidence: the user decides; by construction: ['LME[4]', 'LCEf[4]', 'LCEf[5]', 'INE[3]', 'SBF']
-overall: 42 candidates, 25 with 0 failed cells, winner=BM tie=[] by lowest worst contamination response; by construction: []
-{'wall_seconds': 50.3, 'workers': 14, 'seeds': 10, 'cpu_seconds_per_cell_mean': 4.824357777777777, 'projected_wall_seconds_500_seeds': 2515.0}
+overall: 34 candidates, 25 with 0 failed cells, winner=BM tie=[] by lowest worst contamination response; by construction: []
+event frequency: 1 candidates, 0 with 0 failed cells, winner=EventScores[0] tie=[] by one information family; by construction: []
+event agreement: 10 candidates, 0 with 0 failed cells, winner=ClassScores[9] / EventScores[7] tie=[] by fewest failed cells; by construction: []
+event frequency: cells evaluated by cutoff {'p10below': 40, 'p25below': 50, 'p50above': 47, 'p75above': 49, 'p90above': 50, 'p1below': 8, 'p99above': 10}; skipped chains by reason {'table changed in under 90 % of seeds': 337, 'realized share outside 0.5x to 2x of intended': 84, 'no target chain left': 16}
+event agreement: cells evaluated by cutoff {'p10below': 40, 'p25below': 50, 'p50above': 47, 'p75above': 49, 'p90above': 50, 'p1below': 8, 'p99above': 10}; skipped chains by reason {'table changed in under 90 % of seeds': 789, 'realized share outside 0.5x to 2x of intended': 153, 'no target chain left': 16}
+reported only (scored under event agreement, never ranked):
+  EventScores[1]: 250 failed of 254 units, worst R2 share 0.000
+  EventScores[2]: 247 failed of 254 units, worst R2 share 0.000
+  EventScores[3]: 247 failed of 254 units, worst R2 share 0.000
+  EventScores[8]: 254 failed of 254 units, worst R2 share 0.000
+  ClassScores[0]: 247 failed of 254 units, worst R2 share 0.000
+  ClassScores[1]: 249 failed of 254 units, worst R2 share 0.000
+  ClassScores[2]: 249 failed of 254 units, worst R2 share 0.000
+  ClassScores[3]: 249 failed of 254 units, worst R2 share 0.000
+{'wall_seconds': 41.4, 'workers': 14, 'seeds': 10, 'cpu_seconds_per_cell_mean': 3.1398220000000006, 'projected_wall_seconds_500_seeds': 2070.0}

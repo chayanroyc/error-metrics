@@ -8,9 +8,9 @@ The core set takes the test winner when the winner can be called by a plain metr
 
 ## The test
 
-The test covers 45 cells. Each cell is one combination of arrangement, size and marginal distribution.
+The test covers 50 cells. Each cell is one combination of arrangement, size and marginal distribution.
 
-- Arrangement and size: unordered samples (10, 30, 300 values), time series (50, 365 steps), vertical profiles (20, 60 levels), and 2-D maps (10 by 10, 32 by 32).
+- Arrangement and size: unordered samples (10, 30, 300, 1,000 values), time series (50, 365 steps), vertical profiles (20, 60 levels), and 2-D maps (10 by 10, 32 by 32).
 - Marginal distribution: normal, skewed, heavy-tailed, zero-inflated, and bounded between 0 and 1.
 - Seeds: 500 per cell, seeds 1000 to 1499. Seeds 100 to 109 form a separate calibration run.
 
@@ -24,9 +24,24 @@ Three rules apply to every metric output. The thresholds 0.99, 0.9 and 0.1 are c
 - R2, reacts: the output moves away from its perfect value at two damage levels in at least 90 % of the seeds. A signed bias output must also have the right sign.
 - R3, ignores: under a damage that the question must ignore, the median shift of the output is at most 0.1 times its shift under the largest target damage.
 
-Each of the eight questions has its own target and ignored damages. Only outputs that apply to all four arrangements can win. Outputs that need time order, such as `MASE`, are scored on series only and cannot win.
+Each of the ten questions has its own target and ignored damages. Only outputs that apply to all four arrangements can win. Outputs that need time order, such as `MASE`, are scored on series only and cannot win.
 
 Outlier probes add spikes of 5 to 10 observed standard deviations with alternating signs to 1 %, 5 % or 20 % of the points. They are added once to the observations and once to the predictions. The test also runs samples of 2 and 5 points, a constant observation series, a plateau, 10 % missing pairs, and observation means of -1e-8, 0 and +1e-8. Each probe score is converted to a rank among the scores of the target damage levels, and the outlier rank shift is the worst median change of that rank (0 to 1, lower is better).
+
+## Event questions
+
+`EventScores` and `ClassScores` score a 2x2 table of events and need a cutoff. The test uses seven cutoffs taken from the observations of each pair: at or below the 1st, 10th and 25th percentiles, and at or above the 50th, 75th, 90th and 99th. The 1st and 99th apply only to cells with at least 1,000 points. Each (cell, cutoff) pair is one unit, and a unit fails when any rule fails.
+
+Two questions use these units.
+
+- Event frequency has one output, `EventScores[0]` (FBI, predicted events per observed event). It must react to offset, local and unbalanced damage and must ignore noise. The sign of FBI - 1 is checked for offset and local damage only. Unbalanced damage moves 60 % of the points up and 40 % down, which widens both tails, so FBI can rise on both sides and the check has no expected sign there. For a cutoff below, a positive offset gives fewer events, so FBI falls under 1 and the expected sign flips. With one output, the test lists it as the answer and runs no contest.
+- Event agreement has ten outputs: CSI, ETS, HSS, PSS, ACC, F1, F2, MCC, MK and BA. It uses the targets of the overall question.
+
+POD, FAR, POFD, TNR, NPV, FOR, LR- and SEDI are scored and reported, never ranked. One-sided scores cannot react on both sides of a perfect value, and SEDI is undefined when a table cell is 0. LR+ and DOR have no fixed ideal and are excluded.
+
+A damage chain (one damage, one side) is skipped in a unit in two cases. A target chain is skipped when its smallest level changes the table in fewer than 90 % of the seeds. Any chain is skipped when the median realized event share at its neutral pair is more than twice or less than half of the intended share. In the zero-inflated marginal 40 % of the values are 0, so the 10th percentile is 0 and "at or below 0" holds for 40 % of the points. That is four times the intended 10 %, so the 10th-percentile cutoff is skipped there. `summary.json` lists every skipped chain with its reason.
+
+In the 500-seed run, 253 units count for each event question. The cutoffs p10below, p25below, p75above, p90above, p50above, p1below and p99above are evaluated in 40, 50, 50, 50, 45, 8 and 10 cells. The table rule skips 416 chains for event frequency and 952 for event agreement. The share rule skips 84 and 152 chains, all in zero-inflated cells. For event agreement that is 126 chains at p10below, 25 at p1below and 1 at p25below. 17 units have no target chain left and are skipped whole. Neither question changes `CORE_SET`.
 
 ## How winners are decided
 
@@ -44,7 +59,7 @@ An output that is the property of its question passes by algebra. `MB` passes th
 
 ## Results by question
 
-| Question | Test winner | Core-set pick | Failed cells of the pick (of 45) |
+| Question | Test winner | Core-set pick | Failed cells of the pick (of 50) |
 | --- | --- | --- | ---: |
 | Bias | `KGEdp[3]` and `MB` (one family) | `MB` | 0 |
 | Error size | `SMAdecomposition[3]` | `MAE` | 0 |
@@ -55,14 +70,17 @@ An output that is the property of its question passes by algebra. `MB` passes th
 | Distribution | tie of `KSI` and `BDSdecomposition[2]` | `KSI` | 0 |
 | Overall | `BM` | `BM` | 1 |
 
-- **Bias.** `KGEdp[3]` is `MB` divided by the observed standard deviation, so both are one family, and `MB` is the plain name. 9 of 28 outputs have 0 failed cells. `CRM`, `FB`, `MFB`, `GMB`, `MNB` and `MPE` fail all 45 cells.
+- **Bias.** `KGEdp[3]` is `MB` divided by the observed standard deviation, so both are one family, and `MB` is the plain name. 9 of 27 outputs have 0 failed cells. `CRM`, `FB`, `MFB`, `GMB`, `MNB` and `MPE` fail all 50 cells.
 - **Error size.** `SMAdecomposition[3]` wins at step 4 with an outlier rank shift of 0.94. `MAE`, `MAGE` and `CRPS` give identical results, with 0 failed cells and a shift of 0.97. The core set takes `MAE`, because `MAE` is a standalone metric and its shift is 0.03 higher. 19 of 26 outputs have 0 failed cells.
 - **Relative error size.** `MRAE` has 0 failed cells and an outlier rank shift of 0.84. `MASE` and `U2` need time order and cannot win. 12 of 26 outputs have 0 failed cells.
-- **Spread.** `SMAdecomposition[0]`, the slope of the standardized major axis line, has 0 failed cells. `SD`, `EV`, `VAF` and `CRMSE` fail all 45 cells, so no standalone metric in the candidate list passed. The core set therefore uses the component.
+- **Spread.** `SMAdecomposition[0]`, the slope of the standardized major axis line, has 0 failed cells. `SD`, `EV`, `VAF` and `CRMSE` fail all 50 cells, so no standalone metric in the candidate list passed. The core set therefore uses the component.
 - **Gain.** `LCEf[5]` wins with an outlier rank shift of 0.43. `SBF` has 0 failed cells and a shift of 0.57. The core set takes `SBF` as the standalone metric. It is 0.14 less robust to outliers than the winner. `LME[4]`, `LCEf[4]` and `INE[3]` share the shift of `SBF`.
 - **Pattern.** No output passed all cells. `BDSdecomposition[3]` fails 2 cells (`unordered-10-zeros` and `profile-20-zeros`). `KendallTau` and `SpearmanR` fail 5 cells each. `KendallTau` has a worst-case R2 share of 0.814 against 0.806 for `SpearmanR`, a difference of about 4 seeds in 500. The edge is weak. The core set takes `KendallTau` because it is a standalone name, so the pattern pick fails 5 cells while the spread pick fails none.
 - **Distribution.** `KSI` and `BDSdecomposition[2]` tie on all five steps (0 failed cells, worst R2 share 1.0, outlier rank shift 0.94). The core set takes `KSI` because it can be called by name. The measurements do not prefer `KSI`.
 - **Overall.** `BM` wins. No output has 0 failed cells. `BM` and `LCEf[0]` both fail 1 cell (`unordered-10-zeros`), reach a worst R2 share of 0.814, and have an outlier rank shift of 0.86. Step 3 separates them. The minimum finite share is 1.0 for `BM` and 0.0 for `LCEf[0]`, which gives no value for constant observations, for an observation mean of 0, and for some 2-point and 5-point samples (finite shares 0.632 and 0.616). The `decided_by` field in `summary.json` reads "lowest worst contamination response". It names the step that separates `BM` (0.86) from the nearest other family, `Rm` (0.94). It does not name the step that separates `BM` from `LCEf[0]`.
+- **Event frequency.** `EventScores[0]` (FBI) is the only output, so it is the answer. It fails 184 of 253 units, all by R2. In 114 of them the first failure is a largest-versus-smallest comparison under offset or local damage. In 70 it is a smallest-versus-neutral comparison under unbalanced damage. FBI is 1 whenever predicted and observed event counts match, so it can stay at 1 while the table changes.
+- **Event agreement.** `ClassScores[4]` (ACC) wins at step 1 with 154 failed units of 253. ETS and HSS fail 157, CSI and F1 fail 158, PSS and BA fail 158, and F2 fails 164. MCC and MK fail 243. The lead of ACC over the next family is 3 units. No output reaches a worst R2 share above 0.
+- **Reported only.** POD fails 246 of 253 units, FAR 235, POFD 236, SEDI 253, TNR 236, NPV 246, FOR 246 and LR- 246.
 
 ## Limits
 
@@ -71,5 +89,5 @@ An output that is the property of its question passes by algebra. `MB` passes th
 - In the skewed, zero-inflated and bounded marginals, damaged values can leave the natural range of the data. In these cells the stress probes are diagnostic and do not enter the decision.
 - The thresholds 0.99, 0.9 and 0.1 and the 500-seed rule are choices of the test. A different threshold can change which outputs pass.
 - A pass means the metric reacted to its target damage and ignored the others in these cells. It does not say how large a value is in practice.
-- 13 of 202 outputs, from 113 metrics, are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them. These counts come from the committed run. `ClassScores` and `DiagRatios` were added after it and are not in its results; with them the code assigns 214 outputs from 115 metrics, 199 tested and 15 excluded, which takes effect at the next run.
+- The code assigns 214 outputs from 115 metrics. 191 enter a question, 8 are reported only and 15 are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them.
 - The earlier study, [docs/metric-selection.md](metric-selection.md), covers time series only.

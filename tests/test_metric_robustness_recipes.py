@@ -1,4 +1,5 @@
 """Each damage of the metric-robustness experiment must do only what it says."""
+import json
 from pathlib import Path
 
 import numpy as np
@@ -19,8 +20,9 @@ def pairs(cell, seed=3):
 
 
 def test_cell_count():
-    assert len(G.cells()) == 45
+    assert len(G.cells()) == 50
     assert {("unordered", 10, m) for m in MARGS} <= set(G.cells())
+    assert {("unordered", 1000, m) for m in MARGS} <= set(G.cells())
 
 
 @pytest.mark.parametrize("cell", ALL_CELLS)
@@ -344,12 +346,19 @@ def test_registry_output_coverage(monkeypatch):
     assert groups.keys() == A.QUESTIONS.keys()
     for col, rec in inventory.items():
         assert rec["questions"] == [q for q, cols in groups.items() if col in cols]
-        assert bool(rec["questions"]) != bool(rec.get("excluded"))
+        assert bool(rec["questions"]) + ("excluded" in rec) + ("reported_only" in rec) == 1
     assert all(inventory[c]["questions"] == ["relative error size"] for c in ["MAPE", "sMAPE", "MRAE", "MSPE", "RMSPE"])
     assert inventory["PeakTiming[0]"]["arrangements"] == ["series"]
-    assert inventory["EventScores[0]"]["questions"] == ["bias"]
-    assert all(inventory[f"EventScores[{i}]"]["questions"] == ["overall"] for i in range(1, 9))
-    assert all(inventory[f"ClassScores[{i}]"]["questions"] == ["overall"] for i in range(10))
+    assert inventory["EventScores[0]"]["questions"] == ["event frequency"]
+    assert [c for c, r in inventory.items() if r["questions"] == ["event agreement"]] == (
+        [f"EventScores[{i}]" for i in range(4, 8)] + [f"ClassScores[{i}]" for i in range(4, 10)])
+    reported = ["EventScores[1]", "EventScores[2]", "EventScores[3]", "EventScores[8]"] + [f"ClassScores[{i}]" for i in range(4)]
+    assert set(reported) == set(A.REPORTED_ONLY)
+    for col in reported:
+        assert inventory[col]["questions"] == [] and "excluded" not in inventory[col]
+        assert inventory[col]["scored_under"] == "event agreement" and "reported_only" in inventory[col]
+        assert not any(col in cols for cols in groups.values())
+    assert not any(c.startswith(("EventScores@", "ClassScores@")) for c in inventory)
     assert all(inventory[f"DiagRatios[{i}]"]["excluded"] == "no fixed ideal" for i in range(2))
     assert inventory["PinballLoss"]["questions"] == ["error size"]
     assert sum("excluded" in r for r in inventory.values()) == 15
@@ -512,6 +521,9 @@ def test_stress_evidence_and_decision(monkeypatch):
     assert result["winner"] is None and "30 cells" in result["dropped_outputs"]["ME"]
 
 
+EVENT_MEMBERS = {"ClassScores[9]", "ClassScores[5]", "EventScores[5]", "ClassScores[0]", "ClassScores[2]"}
+
+
 def test_formula_families_on_shared_domain(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
     import analyse as A
@@ -531,8 +543,14 @@ def test_formula_families_on_shared_domain(monkeypatch):
                       "VAF": 100 * raw["EV"], "MAPE": 100 * raw["RE"]}
         for c in ["NSE", "EC", "SS", "NSEdecomposition[0]"]:
             normalised[c] = 1 - raw["RelSE"]
+        csi, hss, pss, pofd, npv = (raw[k] for k in ("EventScores[4]", "EventScores[6]", "EventScores[7]",
+                                                     "EventScores[3]", "ClassScores[1]"))
+        normalised.update({"ClassScores[9]": (pss + 1) / 2, "ClassScores[5]": 2 * csi / (1 + csi),
+                           "EventScores[5]": hss / (2 - hss), "ClassScores[0]": 1 - pofd, "ClassScores[2]": 1 - npv})
         for ref in A.FAMILIES:
             for c in A.FAMILIES[ref].split():
+                if c in EVENT_MEMBERS and not (np.isfinite(raw[c]) and np.isfinite(normalised[c])):
+                    continue  # a table cell of 0 leaves the score undefined; test_event_formula_families covers finite tables
                 assert raw[c] == pytest.approx(normalised.get(c, raw[ref])), c
         assert raw["LCEf[5]"] != pytest.approx(raw["SBF"])
 
@@ -556,38 +574,59 @@ def test_decision_uses_evidence_in_declared_order(monkeypatch):
     assert A.decide(records, "relative error size")["tie"] == ["RMSD", "RRSE", "iqRMSE"]
 
 
-@pytest.mark.parametrize("calibration", [False, True])
-def test_main_writes_summary_from_synthetic_raw(tmp_path, monkeypatch, calibration):
-    import json
-    import sys
+def write_fake_raw(tmp_path, A, cells, seeds, prefix, share=None):
+    """Raw output whose every metric is its ideal plus the damage level. share(tag) is the realized share."""
     import pandas as pd
 
-    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
-    cells = [("unordered", 10, "normal"), ("unordered", 10, "bounded")]
-    monkeypatch.setattr(A.G, "cells", lambda: cells)
-    monkeypatch.setattr(A, "RESULTS", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["analyse.py"] + (["--calibration"] if calibration else []))
-    # Exercise chunk boundaries both inside and between cells.
-    reader = A.raw_cells
-    monkeypatch.setattr(A, "raw_cells", lambda path: reader(path, chunksize=53))
-    seeds = list(G.CALIBRATION_SEEDS) if calibration else [1000]
-    prefix = "calibration_" if calibration else ""
+    import run
     data = []
+    rare = [c for c, (p, _, _) in zip(A.NAMES, A.COLS) if p in A.THRESHOLD_VARIANTS and p.split("@")[1] in run.MIN_N]
     for arr, size, marginal in cells:
-        keys = [(d, lv) for d, lv, _, _ in pairs((arr, size, marginal))]
+        keys = [(d, lv) for d, lv, _, _ in pairs((arr, size, marginal))] if size < 1000 else \
+            [(d, lv) for d, lv, _, _ in pairs((arr, size, marginal), seed=1)]
         for seed in seeds:
             for damage, level in keys:
                 metrics = dict(zip(A.NAMES, A.IDEAL + level))
+                small = size * (size if arr == "map" else 1) < 1000
+                shares = {c: (share or (lambda t: run.CUTOFFS[t][2]))(c.split("@")[1]) for c in run.SHARE_COLS}
+                if small:
+                    metrics.update(dict.fromkeys(rare, np.nan))
+                    shares.update({f"share@{t}": np.nan for t in run.MIN_N})
                 if marginal == "bounded" and damage in ("mean_sd", "outlier_obs"):
                     metrics["MB"] = np.nan
                 data.append(dict(arr=arr, size=size, marginal=marginal, seed=seed, damage=damage,
-                                 level=level, geff=level, outside=.25, **metrics))
+                                 level=level, geff=level, outside=.25, **metrics, **shares))
     pd.DataFrame(data).to_csv(tmp_path / (prefix + "raw.csv.gz"), index=False)
-    (tmp_path / (prefix + "timing.csv")).write_text("cell,seconds\nfake,1\n")
+    (tmp_path / (prefix + "timing.csv")).write_text("cell,seconds\n" + "".join(f"{G.cell_name(c)},1\n" for c in cells))
     (tmp_path / (prefix + "wall_seconds.txt")).write_text(f"1 1 {len(seeds)}")
+
+
+def run_main(tmp_path, monkeypatch, cells, calibration, extra=()):
+    import json
+    import sys
+
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    monkeypatch.setattr(A.G, "cells", lambda: cells)
+    monkeypatch.setattr(A, "RESULTS", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["analyse.py"] + (["--calibration"] if calibration else []) + list(extra))
+    # Exercise chunk boundaries both inside and between cells.
+    reader = getattr(A.raw_cells, "original", A.raw_cells)
+    chunked = lambda path: reader(path, chunksize=53)
+    chunked.original = reader
+    monkeypatch.setattr(A, "raw_cells", chunked)
+    seeds = list(G.CALIBRATION_SEEDS) if calibration else [1000]
+    prefix = "calibration_" if calibration else ""
+    write_fake_raw(tmp_path, A, cells, seeds, prefix)
     A.main()
-    summary = json.loads((tmp_path / (prefix + "summary.json")).read_text())
+    infix = "old45_" if "old45" in extra else ""
+    return A, seeds, prefix, json.loads((tmp_path / (prefix + infix + "summary.json")).read_text())
+
+
+@pytest.mark.parametrize("calibration", [False, True])
+def test_main_writes_summary_from_synthetic_raw(tmp_path, monkeypatch, calibration):
+    cells = [("unordered", 10, "normal"), ("unordered", 10, "bounded")]
+    A, seeds, prefix, summary = run_main(tmp_path, monkeypatch, cells, calibration)
     assert ("calibration_checks" in summary) == calibration
     assert summary["seeds"] == seeds
     assert set(summary["questions"]) == set(A.QUESTIONS)
@@ -598,6 +637,62 @@ def test_main_writes_summary_from_synthetic_raw(tmp_path, monkeypatch, calibrati
     assert mb["finite_share"] == 1 and mb["outlier_rank_shift"] is not None
     assert mb["restricted_probe_rank_shifts"][G.cell_name(cells[1])]["outlier_rank_shift"] is None
     assert (tmp_path / (prefix + "failed_cells_by_output.csv")).is_file()
+
+
+def test_event_units_and_absent_rare_cutoffs(tmp_path, monkeypatch):
+    # Two 10-point cells have five cutoffs each: p1below and p99above are absent, not undefined.
+    cells = [("unordered", 10, "normal"), ("unordered", 10, "bounded")]
+    A, seeds, prefix, summary = run_main(tmp_path, monkeypatch, cells, False)
+    for q in A.EVENT_QUESTIONS:
+        out = summary["questions"][q]
+        assert out["dropped_outputs"] == {}
+        for rec in out["outputs"].values():
+            assert rec["n_na"] == 0 and rec["n_units"] == 10
+        assert set(summary["event_cutoffs"]["cells_evaluated_by_cutoff"][q]) == {"p10below", "p25below", "p50above", "p75above", "p90above"}
+    assert summary["questions"]["event frequency"]["winner"] == "EventScores[0]"
+    assert summary["questions"]["event frequency"]["decided_by"] == "one information family"
+    assert set(summary["questions"]["event agreement"]["outputs"]) == {
+        f"EventScores[{i}]" for i in range(4, 8)} | {f"ClassScores[{i}]" for i in range(4, 10)}
+    assert set(summary["event_cutoffs"]["realized_share_undamaged"][G.cell_name(cells[0])]) == {
+        "p10below", "p25below", "p50above", "p75above", "p90above"}
+    # Fake ACC is 1 + level, so only negative levels change the table: positive chains are skipped with the reason.
+    reasons = summary["event_cutoffs"]["skipped_by_reason"]["event agreement"]
+    assert reasons["table changed in under 90 % of seeds"] > 0 and "realized share outside 0.5x to 2x of intended" not in reasons
+    # Frequency bias fakes 1 + level: the sign is right for "above" and wrong for "below".
+    # The fake also moves under the must-ignore noise, so every unit fails R3.
+    fbi = summary["questions"]["event frequency"]["outputs"]["EventScores[0]"]
+    assert fbi["failed_cells"] == 10
+    for f in fbi["failures"]:
+        assert ("R2 reacts (sign)" in f["rules"]) == f["cutoff"].endswith("below")
+
+
+def test_reported_only_outputs_are_scored_never_ranked(tmp_path, monkeypatch):
+    cells = [("unordered", 10, "normal")]
+    A, seeds, prefix, summary = run_main(tmp_path, monkeypatch, cells, False)
+    reported = summary["reported_only"]["outputs"]
+    assert set(reported) == set(A.REPORTED_ONLY)
+    assert all({"failed_cells", "n_units", "worst_r2_share", "failures"} <= set(r) and r["n_units"] == 5 for r in reported.values())
+    assert not any(c in q["outputs"] for q in summary["questions"].values() for c in reported)
+    named = [w for q in summary["questions"].values() for w in (q["winner"] or "").split(" / ") + q["tie"]]
+    assert not set(named) & set(reported) and not set(summary["core_set"].values()) & set(reported)
+    import pandas as pd
+    table = pd.read_csv(tmp_path / "failed_cells_by_output.csv")
+    assert set(table[table.question == "reported only"].output) == set(A.REPORTED_ONLY)
+    assert "reported_only" in summary["coverage"]["ClassScores[0]"] and not summary["coverage"]["ClassScores[0]"]["questions"]
+
+
+def test_cells_subset_old45_drops_the_1000_point_cells(tmp_path, monkeypatch):
+    cells = [("unordered", 10, "normal"), ("unordered", 1000, "normal")]
+    A, seeds, prefix, full = run_main(tmp_path, monkeypatch, cells, False)
+    assert full["cells"] == [G.cell_name(c) for c in cells]
+    assert full["questions"]["event frequency"]["outputs"]["EventScores[0]"]["n_units"] == 5 + 7
+    assert set(full["event_cutoffs"]["realized_share_undamaged"][G.cell_name(cells[1])]) == set(A.CUTOFFS)
+    A, seeds, prefix, subset = run_main(tmp_path, monkeypatch, cells, False, extra=("--cells-subset", "old45"))
+    assert subset["cells"] == [G.cell_name(cells[0])]
+    assert subset["questions"]["event frequency"]["outputs"]["EventScores[0]"]["n_units"] == 5
+    assert (tmp_path / "old45_failed_cells_by_output.csv").is_file()
+    assert json.loads((tmp_path / "summary.json").read_text())["cells"] == full["cells"]  # the full files stay untouched
+    assert subset["questions"]["bias"]["outputs"]["MB"]["failed_cells"] <= full["questions"]["bias"]["outputs"]["MB"]["failed_cells"]
 
 
 @pytest.mark.parametrize("target", ["scaling", "units"])
@@ -613,3 +708,311 @@ def test_r3_target_uses_undamaged_baseline(monkeypatch, target):
     matrices["offset", .25][:] = .5
     _, _, _, ratios = A.evaluate_cell(matrices, "series", "test", [0])
     assert ratios[0] == pytest.approx(.05)
+
+
+def contingency(pred, obs, thr, direction):
+    """Hits a, false alarms b, misses c and correct negatives d from a direct inclusive comparison."""
+    ev = (lambda x: x >= thr) if direction == "above" else (lambda x: x <= thr)
+    po, pp = ev(obs), ev(pred)
+    return (int((po & pp).sum()), int((~po & pp).sum()), int((po & ~pp).sum()), int((~po & ~pp).sum()))
+
+
+CUTOFF_CASES = [("p1below", .01, "below"), ("p10below", .10, "below"), ("p25below", .25, "below"),
+                ("p75above", .75, "above"), ("p90above", .90, "above"), ("p99above", .99, "above")]
+
+
+def tied_pair(n=40):
+    """Observations with 40 % zeros (ties at the low end) and repeated values; predictions are a noisy copy."""
+    rng = np.random.default_rng(11)
+    obs = np.concatenate([np.zeros(int(.4 * n)), np.round(rng.gamma(2, 2, n - int(.4 * n)), 0)])
+    rng.shuffle(obs)
+    return obs + rng.normal(0, .8, n) * (obs > 0), obs
+
+
+def test_cutoff_columns_follow_the_threshold_and_direction(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import run
+    pred, obs = tied_pair()
+    out = run.compute(pred, obs, "unordered")
+    for tag, quantile, direction in CUTOFF_CASES:
+        thr = np.quantile(obs, quantile)
+        a, b, c, d = contingency(pred, obs, thr, direction)
+        assert run.CUTOFFS[tag][:2] == (quantile, direction)
+        assert out[f"EventScores@{tag}[0]"] == pytest.approx((a + b) / (a + c) if a + c else np.nan, nan_ok=True)
+        assert out[f"EventScores@{tag}[1]"] == pytest.approx(a / (a + c) if a + c else np.nan, nan_ok=True)
+        assert out[f"ClassScores@{tag}[4]"] == pytest.approx((a + d) / (a + b + c + d))
+        assert out[f"share@{tag}"] == pytest.approx((a + c) / obs.size)
+    # Ties: the zeros make p10 and p25 equal 0 and "at or below 0" is every zero; "at or above" 0 is every point.
+    assert np.quantile(obs, .1) == np.quantile(obs, .25) == 0
+    assert out["share@p10below"] == out["share@p25below"] == pytest.approx((obs == 0).mean())
+    assert (obs <= 0).sum() == (obs == 0).sum() > .25 * obs.size
+    # "below" is a direct comparison, not the complement of "above": the cutoff point itself is an event in both.
+    assert contingency(pred, obs, 0.0, "below")[0] + contingency(pred, obs, 0.0, "below")[2] == (obs == 0).sum()
+    assert (obs >= 0).all()
+    # The median cutoff keeps the original columns: median of the observations, direction above.
+    em_scores = ErrorMetrics_event_scores(pred, obs, np.median(obs), "above")
+    np.testing.assert_allclose([out[f"EventScores[{i}]"] for i in range(9)], em_scores, equal_nan=True)
+    assert out["share@p50above"] == pytest.approx(np.mean(obs >= np.median(obs)))
+
+
+def ErrorMetrics_event_scores(pred, obs, thr, direction):
+    from error_metrics import ErrorMetrics
+    return ErrorMetrics(pred, obs).event_scores(threshold=thr, direction=direction)
+
+
+def test_new_columns_follow_the_original_ones(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import run
+    names = [c for _, c, _ in run.COLS]
+    old = [c for p, c, _ in run.COLS if p not in run.THRESHOLD_VARIANTS]
+    assert names[:len(old)] == old and len(names) == len(old) + 6 * 19
+    assert names[len(old):len(old) + 19] == [f"EventScores@p1below[{i}]" for i in range(9)] + [f"ClassScores@p1below[{i}]" for i in range(10)]
+    assert not set(run.SHARE_COLS) & set(names) and len(run.SHARE_COLS) == 7
+    assert [p for p, _, _ in run.COLS[len(old):] if "@p50above" in p] == []  # the median cutoff has no duplicate columns
+    out = run.compute(*tied_pair(), "unordered")
+    assert list(out)[:len(names)] == names and list(out)[len(names):] == run.SHARE_COLS
+    # Existing outputs are the old call, not a quantile of the same value.
+    from error_metrics import ErrorMetrics
+    pred, obs = tied_pair()
+    assert out["EventScores[1]"] == ErrorMetrics(pred, obs).event_scores(threshold=np.median(obs))[1]
+
+
+def test_rare_cutoffs_need_a_cell_of_1000_points(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    import run
+    rng = np.random.default_rng(3)
+    obs = rng.gamma(2, 1, 1000)
+    pred = obs + rng.normal(0, .5, obs.size)
+    rare = ("p1below", "p99above")
+    for cell_n, present in [(999, False), (1000, True), (None, True)]:
+        out = run.compute(pred, obs, "unordered", cell_n)
+        for tag in run.CUTOFFS:
+            expect = present or tag not in rare
+            assert np.isfinite(out[f"share@{tag}"]) == expect, (cell_n, tag)
+            assert np.isfinite(out[f"EventScores@{tag}[1]" if tag != "p50above" else "EventScores[1]"]) == expect
+    assert [c for c in A.unit_tags(("unordered", 300, "normal"))] == [t for t in run.CUTOFFS if t not in rare]
+    for cell in [("unordered", 1000, "zeros"), ("map", 32, "normal")]:
+        assert A.unit_tags(cell) == list(run.CUTOFFS)
+    for cell in [("series", 365, "normal"), ("profile", 60, "heavy"), ("map", 10, "normal"), ("unordered", 10, "normal")]:
+        assert set(A.unit_tags(cell)) == set(run.CUTOFFS) - set(rare)
+    # cell_job passes the cell size: a 10-point cell leaves both rare cutoffs NaN.
+    rows, _ = run.cell_job((("unordered", 10, "normal"), 100))
+    assert all(np.isnan(r[c]) for r in rows for c in ("share@p1below", "share@p99above", "EventScores@p99above[0]", "ClassScores@p1below[4]"))
+    assert all(np.isfinite(r["share@p10below"]) for r in rows if r["damage"] == "undamaged")
+
+
+def test_shift_pairs_take_the_cutoff_from_the_overlap(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import run
+    cell = ("series", 50, "normal")
+    rows = {(d, lv): (o, p) for d, lv, o, p in pairs(cell)}
+    o, p = rows["shift", 2]
+    assert o.size == 45
+    out = run.compute(p, o, "series", 50)
+    assert out["share@p90above"] == pytest.approx(np.mean(o >= np.quantile(o, .9)))
+    assert np.isnan(out["share@p99above"]) and np.isnan(out["EventScores@p1below[0]"])  # 50-point cell: rare cutoffs absent
+    # The cell size decides, not the pair size: the 32 x 32 map has 1,024 points but its shift overlap only 864.
+    big = run.compute(p, o, "series", 1024)
+    assert big["share@p99above"] == pytest.approx(np.mean(o >= np.quantile(o, .99)))
+    assert big["share@p1below"] == pytest.approx(np.mean(o <= np.quantile(o, .01)))
+
+
+def screen_fixture(A, tag, neutral_share, changed, seeds=20):
+    """Matrices over every chain of the event agreement question with a chosen neutral share and ACC change."""
+    M = {("undamaged", 0.0): np.zeros((seeds, len(A.NAMES)))}
+    shares = {("undamaged", 0.0): np.full((seeds, len(A.SHARE_COLS)), neutral_share)}
+    acc = A.NAMES.index(A.cutoff_column("ClassScores[4]", tag))
+    tch, ich = A.question_chains("unordered", "event agreement")
+    for _, _, keys in tch + ich:
+        for k in keys:
+            M.setdefault(k, np.zeros((seeds, len(A.NAMES))))
+            shares.setdefault(k, np.full((seeds, len(A.SHARE_COLS)), neutral_share))
+    for _, _, keys in tch:
+        M[keys[1]][:, acc] = np.where(np.arange(seeds) < changed, .9, 1.0)
+    return M, shares
+
+
+def test_table_change_gate_is_ninety_percent_of_seeds_on_targets_only(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    assert A.TABLE_CHANGE_MIN == .9
+    for changed, kept in [(18, True), (19, True), (20, True), (17, False), (0, False)]:
+        M, shares = screen_fixture(A, "p50above", .5, changed)
+        tch, ich, skipped = A.screen_chains(M, shares, "unordered", "event agreement", "p50above")
+        all_t, all_i = A.question_chains("unordered", "event agreement")
+        assert len(tch) == (len(all_t) if kept else 0)
+        assert len(ich) == len(all_i) == 0  # the question has no must-ignore damage
+        assert [x["reason"] for x in skipped] == ([] if kept else ["table changed in under 90 % of seeds"] * len(all_t))
+    # A table change of NaN counts as unchanged, and ignore chains are never gated by the table.
+    M, shares = screen_fixture(A, "p50above", .5, 20)
+    acc = A.NAMES.index("ClassScores[4]")
+    M[("offset", .25)][:, acc] = np.nan
+    tch, _, skipped = A.screen_chains(M, shares, "unordered", "event agreement", "p50above")
+    assert [(x["damage"], x["side"]) for x in skipped] == [("offset", "pos")]
+    monkeypatch.setitem(A.QUESTIONS, "gate test", (["offset"], ["noise"]))
+    M, shares = screen_fixture(A, "p50above", .5, 20)
+    M.update({k: np.zeros((20, len(A.NAMES))) for _, keys in A.chains("noise", "unordered") for k in keys})
+    shares.update({k: np.full((20, len(A.SHARE_COLS)), .5) for _, keys in A.chains("noise", "unordered") for k in keys})
+    tch, ich, skipped = A.screen_chains(M, shares, "unordered", "gate test", "p50above")
+    assert len(ich) == 1 and not skipped  # noise never changes the table in the fixture and is still kept
+
+
+@pytest.mark.parametrize("tag,intended,kept,skipped", [
+    ("p10below", .10, [.05, .1, .2], [.0499, .2001, .4]),
+    ("p25below", .25, [.125, .4, .5], [.1249, .5001, 1.0]),
+    ("p90above", .10, [.05, .2], [.04, .21]),
+    ("p99above", .01, [.005, .02], [.0049, .0201]),
+])
+def test_share_skip_is_strictly_outside_half_to_double(monkeypatch, tag, intended, kept, skipped):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    assert A.CUTOFFS[tag][2] == intended
+    for share, expect_kept in [(v, True) for v in kept] + [(v, False) for v in skipped]:
+        M, shares = screen_fixture(A, tag, share, 20)
+        tch, _, skip = A.screen_chains(M, shares, "unordered", "event agreement", tag)
+        assert bool(tch) == expect_kept, (tag, share)
+        if not expect_kept:
+            assert {x["reason"] for x in skip} == {"realized share outside 0.5x to 2x of intended"}
+
+
+def test_share_skip_uses_the_median_over_seeds_at_the_neutral_pair(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    # Zero-inflated data: p10 is 0 and "at or below 0" holds for 40 % of the points, four times the intended 10 %.
+    M, shares = screen_fixture(A, "p10below", .4, 20)
+    assert not A.screen_chains(M, shares, "unordered", "event agreement", "p10below")[0]
+    # The same data at p25below is kept: 0.4 is 1.6 times the intended 25 %.
+    M, shares = screen_fixture(A, "p25below", .4, 20)
+    assert A.screen_chains(M, shares, "unordered", "event agreement", "p25below")[0]
+    # A few seeds with the wrong share do not matter; the median decides.
+    M, shares = screen_fixture(A, "p10below", .1, 20)
+    for k in shares:
+        shares[k][:9, A.SHARE_COLS.index("share@p10below")] = .5
+    assert A.screen_chains(M, shares, "unordered", "event agreement", "p10below")[0]
+    for k in shares:
+        shares[k][:11, A.SHARE_COLS.index("share@p10below")] = .5
+    assert not A.screen_chains(M, shares, "unordered", "event agreement", "p10below")[0]
+    # Shift chains take the share of their own neutral pair (the overlap), not of the undamaged pair.
+    M, shares = screen_fixture(A, "p10below", .1, 20)
+    tch, _ = A.question_chains("series", "event agreement")
+    for _, _, keys in tch:
+        for k in keys:
+            M.setdefault(k, np.zeros((20, len(A.NAMES))))
+            shares.setdefault(k, np.full((20, len(A.SHARE_COLS)), .1))
+    shares[("shift_ref", 0.0)][:] = .4
+    acc = A.NAMES.index(A.cutoff_column("ClassScores[4]", "p10below"))
+    for _, _, keys in tch:
+        M[keys[1]][:, acc] = .9
+    kept, _, skipped = A.screen_chains(M, shares, "series", "event agreement", "p10below")
+    assert [x["damage"] for x in skipped] == ["shift"]
+
+
+def fbi_matrices(A, slope):
+    """FBI = 1 + slope * level on every chain of the event frequency question; zero shift under noise."""
+    fbi = A.NAMES.index("EventScores[0]")
+    M = {("undamaged", 0.0): np.tile(A.IDEAL, (20, 1))}
+    tch, ich = A.question_chains("unordered", "event frequency")
+    for _, _, keys in tch + ich:
+        for k in keys:
+            M[k] = np.tile(A.IDEAL, (20, 1))
+    for dmg, _, keys in tch:
+        for k in keys:
+            M[k][:, fbi] = 1 + slope * k[1]
+    return M, fbi
+
+
+@pytest.mark.parametrize("direction,slope,passes", [("above", .1, True), ("above", -.1, False),
+                                                    ("below", -.1, True), ("below", .1, False)])
+def test_frequency_bias_sign_flips_for_cutoffs_below(monkeypatch, direction, slope, passes):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    M, fbi = fbi_matrices(A, slope)
+    fails, _, worst, _ = A.evaluate_cell(M, "unordered", "event frequency", [fbi], direction=direction)
+    assert (not fails[fbi]) == passes
+    if not passes:
+        assert {r for r, _ in fails[fbi]} == {"R2 reacts (sign)"} and worst[fbi] == 0.0
+    # Bias is untouched: the default direction keeps the sign of the level, and FBI is not a bias candidate.
+    assert "EventScores[0]" not in A.candidates([])["bias"]
+    assert A.candidates([])["event frequency"] == ["EventScores[0]"]
+
+
+def test_fbi_sign_check_covers_offset_and_local_but_not_unbalanced(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    assert set(A.SIGNED) == {"offset", "local", "unbalanced"}  # the bias question keeps all three
+    assert set(A.EVENT_SIGNED) == {"offset", "local"}
+    assert A.QUESTIONS["event frequency"] == (["offset", "local", "unbalanced"], ["noise"])
+    assert A.QUESTIONS["event agreement"] == A.QUESTIONS["overall"]
+    M, fbi = fbi_matrices(A, .1)
+    for direction, wrong_slope in (("above", -.1), ("below", .1)):
+        for dmg in ("offset", "local", "unbalanced"):
+            wrong = {k: v.copy() for k, v in M.items()}
+            for _, keys in A.chains(dmg, "unordered"):
+                for k in keys[1:]:
+                    # Offset and local: FBI moves against the expected sign. Unbalanced: FBI rises on both sides.
+                    wrong[k][:, fbi] = 1 + (.1 * abs(k[1]) if dmg == "unbalanced" else wrong_slope * k[1])
+            fails, *_ = A.evaluate_cell(wrong, "unordered", "event frequency", [fbi], direction=direction)
+            of_dmg = [(r, d) for r, d in fails[fbi] if d["damage"] == dmg]
+            if dmg == "unbalanced":
+                assert not of_dmg, (direction, dmg)
+            else:
+                assert {r for r, _ in of_dmg} == {"R2 reacts (sign)"}, (direction, dmg)
+    # Offset and local are signed and flip for "below"; the bias question still checks unbalanced with its sign.
+    right = {k: v.copy() for k, v in M.items()}
+    for dmg in ("offset", "local"):
+        for _, keys in A.chains(dmg, "unordered"):
+            for k in keys[1:]:
+                right[k][:, fbi] = 1 - .1 * k[1]
+    assert not A.evaluate_cell(right, "unordered", "event frequency", [fbi], direction="below")[0][fbi]
+    assert A.evaluate_cell(right, "unordered", "event frequency", [fbi], direction="above")[0][fbi]
+    bias = A.NAMES.index("MB")
+    Mb = {k: np.tile(A.IDEAL, (20, 1)) for dmg in A.QUESTIONS["bias"][0] + A.QUESTIONS["bias"][1] for _, ks in A.chains(dmg, "unordered") for k in ks}
+    for _, keys in A.chains("unbalanced", "unordered"):
+        for k in keys[1:]:
+            Mb[k][:, bias] = A.IDEAL[bias] + abs(k[1])  # wrong sign on the negative side
+    fails, *_ = A.evaluate_cell(Mb, "unordered", "bias", [bias])
+    assert any(r == "R2 reacts (sign)" and d["damage"] == "unbalanced" for r, d in fails[bias])
+
+
+def test_stress_evidence_reads_the_column_of_the_cutoff(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    cols = ["EventScores[4]", "ClassScores[5]"]
+    M = {k: np.ones((3, len(A.NAMES))) for k in A.STRESS_KEYS}
+    for _, _, keys in sum(A.question_chains("series", "event agreement"), []):
+        for k in keys:
+            M.setdefault(k, np.ones((3, len(A.NAMES))))
+    for k in M:
+        M[k][:, A.NAMES.index("EventScores@p10below[4]")] = np.nan
+    cell = ("series", 50, "normal")
+    finite, _, _ = A.stress_evidence(M, cell, "event agreement", cols, "p10below")
+    np.testing.assert_array_equal(finite, [0, 1])
+    finite, _, _ = A.stress_evidence(M, cell, "event agreement", cols)
+    np.testing.assert_array_equal(finite, [1, 1])
+    finite, _, _ = A.stress_evidence(M, cell, "event agreement", cols, "p50above")
+    np.testing.assert_array_equal(finite, [1, 1])
+
+
+def test_event_formula_families(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
+    import analyse as A
+    import run
+    assert {A.FAMILY[c] for c in EVENT_MEMBERS} == {"EventScores[7]", "EventScores[4]", "EventScores[6]", "EventScores[3]", "ClassScores[1]"}
+    rng = np.random.default_rng(4)
+    for n in (40, 200):
+        obs = rng.normal(0, 1, n)
+        pred = obs + rng.normal(0, 1, n)
+        raw = run.compute(pred, obs, "unordered")
+        a, b, c, d = contingency(pred, obs, np.median(obs), "above")
+        pod, pofd = a / (a + c), b / (b + d)
+        assert min(a, b, c, d) > 0
+        assert raw["EventScores[7]"] == pytest.approx(pod - pofd)
+        assert raw["ClassScores[9]"] == pytest.approx((raw["EventScores[7]"] + 1) / 2)
+        assert raw["ClassScores[5]"] == pytest.approx(2 * raw["EventScores[4]"] / (1 + raw["EventScores[4]"]))
+        assert raw["EventScores[5]"] == pytest.approx(raw["EventScores[6]"] / (2 - raw["EventScores[6]"]))
+        assert raw["ClassScores[0]"] == pytest.approx(1 - raw["EventScores[3]"])
+        assert raw["ClassScores[2]"] == pytest.approx(1 - raw["ClassScores[1]"])
+        for col, value in A.event_transforms(raw).items():
+            assert raw[col] == pytest.approx(value)
+    A.check_formula_families()

@@ -3,6 +3,9 @@
 Usage: python run.py [--seeds 500] [--seed-start 1000] [--workers N] [--calibration]
 Evaluation seeds are seed-start to seed-start + seeds - 1 (default 1000 to 1499).
 --calibration uses seeds 100-109 and writes results/calibration_*.csv.gz and calibration_timing.csv.
+
+EventScores and ClassScores need an event cutoff. They are computed at seven cutoffs taken from the
+observations of each pair (see CUTOFFS), and the realized event share of every cutoff is stored next to them.
 """
 import argparse
 import gzip
@@ -46,13 +49,68 @@ def metric_columns():
     return cols
 
 
-COLS = metric_columns()
+# Event cutoffs of EventScores and ClassScores: tag -> (quantile of the observations, direction, intended event share).
+# The median cutoff "p50above" keeps the original columns (np.median), the others add columns named
+# like "EventScores@p10below[2]". Cutoffs with min_n above 0 run only in cells with at least that many points.
+MEDIAN_TAG = "p50above"
+CUTOFFS = {
+    "p1below": (0.01, "below", 0.01), "p10below": (0.10, "below", 0.10), "p25below": (0.25, "below", 0.25),
+    "p50above": (0.50, "above", 0.50), "p75above": (0.75, "above", 0.25), "p90above": (0.90, "above", 0.10),
+    "p99above": (0.99, "above", 0.01),
+}
+MIN_N = {"p1below": 1000, "p99above": 1000}
+EVENT_PARENTS = ("EventScores", "ClassScores")
+# Column-parent name of a variant -> (registry metric, cutoff tag). The median cutoff has no variant.
+THRESHOLD_VARIANTS = {f"{base}@{tag}": (base, tag) for tag in CUTOFFS if tag != MEDIAN_TAG for base in EVENT_PARENTS}
+SHARE_COLS = [f"share@{tag}" for tag in CUTOFFS]
+
+
+def base_parent(parent):
+    """Registry name behind a parent, which may be a cutoff variant."""
+    return THRESHOLD_VARIANTS[parent][0] if parent in THRESHOLD_VARIANTS else parent
+
+
+def cutoff_column(col, tag):
+    """Column of the same event output at a cutoff; the median cutoff and other metrics keep their column."""
+    parent = col.split("[")[0]
+    if tag is None or tag == MEDIAN_TAG or parent not in EVENT_PARENTS:
+        return col
+    return f"{parent}@{tag}{col[len(parent):]}"
+
+
+def event_threshold(obs, tag):
+    """Cutoff value of the observations. The median cutoff uses np.median as the original columns do."""
+    return np.median(obs) if tag == MEDIAN_TAG else float(np.quantile(obs, CUTOFFS[tag][0]))
+
+
+def event_share(obs, threshold, direction):
+    """Share of the observations that are events under the inclusive cutoff rule."""
+    return float(np.mean(obs >= threshold if direction == "above" else obs <= threshold))
+
+
+def variant_columns():
+    """Event outputs at the cutoffs other than the median, appended after the original columns."""
+    cols = []
+    for tag in CUTOFFS:
+        if tag == MEDIAN_TAG:
+            continue
+        for base in EVENT_PARENTS:
+            cols.extend((f"{base}@{tag}", f"{base}@{tag}[{i}]", float(b)) for i, b in enumerate(_core._BEST_VALUES[base]))
+    return cols
+
+
+COLS = metric_columns() + variant_columns()
 REG = MetricRegistry.get_all_metrics()
 
 
-def metric_value(parent, em, obs):
-    metric = REG[parent].function
-    if parent in ("EventScores", "ClassScores"):
+def metric_value(parent, em, obs, threshold=None):
+    """One metric on one pair. Event metrics use the median cutoff unless parent is a cutoff variant."""
+    metric = REG[base_parent(parent)].function
+    if parent in THRESHOLD_VARIANTS:
+        tag = THRESHOLD_VARIANTS[parent][1]
+        thr = event_threshold(em.observations, tag) if threshold is None else threshold
+        return metric(em, threshold=thr, direction=CUTOFFS[tag][1])
+    if parent in EVENT_PARENTS:
         return metric(em, threshold=np.median(em.observations))
     if parent == "PinballLoss":
         return metric(em, alpha=0.5)
@@ -60,23 +118,44 @@ def metric_value(parent, em, obs):
 
 
 def needs_order(parent):
-    return TAXONOMY[parent]["properties"]["requires_time_order"]
+    return TAXONOMY[base_parent(parent)]["properties"]["requires_time_order"]
 
 
-def compute(pred, obs, arr):
-    """Dict column -> value for one pair; NaN where a metric fails, is undefined or not applicable."""
+def compute(pred, obs, arr, cell_n=None):
+    """Dict column -> value for one pair; NaN where a metric fails, is undefined or not applicable.
+
+    The result holds every column of COLS and then one realized event share per cutoff (SHARE_COLS).
+    cell_n is the number of points of the cell: cutoffs with a minimum size above it are left NaN.
+    The default None computes every cutoff.
+    """
     out = {c: np.nan for _, c, _ in COLS}
+    out.update({c: np.nan for c in SHARE_COLS})
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
             em = ErrorMetrics(pred, obs)
         except Exception:
             return out
+        absent = {tag for tag, n in MIN_N.items() if cell_n is not None and cell_n < n}
+        thresholds = {}
+        for tag, (_, direction, _) in CUTOFFS.items():
+            if tag in absent:
+                continue
+            try:
+                thresholds[tag] = event_threshold(em.observations, tag)
+                out[f"share@{tag}"] = event_share(em.observations, thresholds[tag], direction)
+            except Exception:
+                pass
         for parent in dict.fromkeys(p for p, _, _ in COLS):
             if needs_order(parent) and arr != "series":
                 continue
+            thr = None
+            if parent in THRESHOLD_VARIANTS:
+                thr = thresholds.get(THRESHOLD_VARIANTS[parent][1])
+                if thr is None:
+                    continue
             try:
-                v = metric_value(parent, em, obs)
+                v = metric_value(parent, em, obs, thr)
             except Exception:
                 continue
             if isinstance(v, tuple):
@@ -91,11 +170,12 @@ def compute(pred, obs, arr):
 def cell_job(args):
     cell, seed = args
     t = time.perf_counter()
+    cell_n = int(np.prod(G.shape_of(cell[0], cell[1])))
     rows = [{"arr": cell[0], "size": cell[1], "marginal": cell[2], "seed": seed,
              "damage": dmg, "level": float(lv),
              "geff": G.shape_geff(obs, lv) if dmg == "shape" else np.nan,
              "outside": G.outside_share(cell, seed, pred / lv if dmg == "units" else pred),
-             **compute(pred, obs, cell[0])}
+             **compute(pred, obs, cell[0], cell_n)}
             for dmg, lv, obs, pred in G.make_pairs(cell, seed)]
     return rows, {"cell": G.cell_name(cell), "seed": seed, "seconds": time.perf_counter() - t}
 

@@ -1,17 +1,19 @@
 # Metric-robustness experiment
 
-Screens metric outputs on 45 synthetic cells. Each question can produce a winner or an evidence tie. Counts below are individual outputs before equivalence grouping. Some outputs answer two questions.
+Screens metric outputs on 50 synthetic cells. Each question can produce a winner or an evidence tie. Counts below are individual outputs before equivalence grouping. Some outputs answer two questions.
 
 | Question | Outputs | Target damages | Must-ignore damages |
 | --- | ---: | --- | --- |
-| Bias (direction or magnitude) | 28 | offset, local, unbalanced | noise, amplitude, shape, mixed |
+| Bias (direction or magnitude) | 27 | offset, local, unbalanced | noise, amplitude, shape, mixed |
 | Spread (change in variability) | 18 | amplitude | noise, offset, shape |
 | Distribution (marginal values) | 11 | shape, amplitude | noise |
 | Pattern (paired ordering) | 32 | noise, shift | offset, amplitude, shape |
 | Error size (data or squared data units) | 26 | scaling, offset, local, mixed, unbalanced | none |
 | Relative error size (proportional and heterogeneous errors) | 26 | proportional, local, mixed | units |
 | Gain (multiplicative calibration) | 11 | proportional | offset, units |
-| Overall (agreement and efficiency) | 42 | offset, amplitude, shape, noise, shift, local, mixed, unbalanced | none |
+| Overall (agreement and efficiency) | 34 | offset, amplitude, shape, noise, shift, local, mixed, unbalanced | none |
+| Event frequency (events predicted per observed event) | 1 | offset, local, unbalanced | noise |
+| Event agreement (hits and misses of events) | 10 | offset, amplitude, shape, noise, shift, local, mixed, unbalanced | none |
 
 Proportional damage multiplies the prediction by 0.92, 0.78 or 0.4 on the low side and 1.12, 1.3 or 1.6 on the high side, starting from perfect predictions. Both the gains and their reciprocals avoid the A10, A20 and FAC2 cutoffs. The units control multiplies **both** arrays by 0.1 or 10, starting from the imperfect proportional pair with gain 1.3. R3 measures movement from that same pair. This catches metrics whose apparent invariance holds only at perfect agreement. The existing scaling damage multiplies residuals while holding observations fixed.
 
@@ -19,7 +21,7 @@ Only series cells test time-dependent outputs (MASE, U2, PCD and the first PeakT
 
 ## Coverage
 
-The analysis writes one entry per registered default output to `summary.json` under `coverage`, including its ideal, all assigned questions, any series restriction, and a reason for each exclusion. It prints the excluded output count. A missing assignment raises an error before ranking. The code assigns 214 outputs from 115 metrics. Of these, 199 enter at least one question and 15 are excluded (the two `DiagRatios` outputs join the 13 below). The committed `results/summary.json` comes from a run before `ClassScores` and `DiagRatios` were added and holds 202 outputs, 189 tested and 13 excluded.
+The analysis writes one entry per registered default output to `summary.json` under `coverage`, including its ideal, all assigned questions, any series restriction, and a reason for each exclusion. It prints the excluded output count. A missing assignment raises an error before ranking. The code assigns 214 outputs from 115 metrics. Of these, 191 enter at least one question, 8 are reported only (see Event cutoffs) and 15 are excluded (the two `DiagRatios` outputs join the 13 below).
 
 | Excluded outputs | Reason |
 | ---: | --- |
@@ -29,7 +31,7 @@ The analysis writes one entry per registered default output to `summary.json` un
 
 Seven bias components measure magnitude: MSDdecomposition[1], BVdecomposition[1], BDSdecomposition[1], KSdecomposition[1], NSEdecomposition[3], MSPAEF[3] and MAEdecomposition[1]. R2 checks distance from ideal on both sides of each signed target. Only signed outputs also undergo the sign check. Both modes use the same R3 controls. Equivalence grouping is separate for each mode.
 
-EventScores uses the observed median of each pair, including the cropped observations for shifts. Values at or above the threshold count as events. Frequency bias (FBI) enters signed bias. POD, FAR, POFD, CSI, ETS, HSS, PSS and SEDI enter overall as measures of event agreement. ClassScores uses the same threshold and event rule as EventScores. Its ten components (TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK and BA) enter overall for the same reason as the EventScores components, because each scores the agreement of the events. DiagRatios (LR+ and DOR) is excluded with the reason "no fixed ideal", because both ratios are infinite for a forecast without false alarms and the library gives it no finite best value. PinballLoss uses alpha = 0.5 and enters error size because it equals half the MAE.
+EventScores and ClassScores need an event cutoff, so they have their own section below. DiagRatios (LR+ and DOR) is excluded with the reason "no fixed ideal", because both ratios are infinite for a forecast without false alarms and the library gives it no finite best value. PinballLoss uses alpha = 0.5 and enters error size because it equals half the MAE.
 
 The four quantile subtotals enter error size because residual scaling multiplies each bin's squared-error sum by the same squared factor. SMA's lack of accuracy and systematic MSE also enter error size because offsets produce fitted error. Gain tests the nonunity-slope, proportional MAE, conditional NSE bias and INE information-error terms. Pattern tests unsystematic MAE, unsystematic MSE and INE noise error because re-pairing can introduce residuals around the fitted line.
 
@@ -41,7 +43,7 @@ The former grouping left 114 runnable outputs unassigned. These 41 metrics had *
 
 ## Running the experiment
 
-The tracked `results/summary.json` holds the 500-seed evaluation (seeds 1000 to 1499) on the 45 cells. `docs/metric-robustness.md` reports its winners and the `CORE_SET` picks.
+The tracked `results/summary.json` holds the 500-seed evaluation (seeds 1000 to 1499) on the 50 cells. `docs/metric-robustness.md` reports its winners and the `CORE_SET` picks.
 
 Rerun (needs numpy, scipy, pandas):
 
@@ -50,20 +52,51 @@ Rerun (needs numpy, scipy, pandas):
     python analyse.py              # writes results/summary.json, failed_cells_by_output.csv
     python run.py --calibration    # seeds 100-109, files prefixed calibration_
     python analyse.py --calibration
+    python analyse.py --calibration --cells-subset old45   # the original 45 cells; writes old45_summary.json and old45_failed_cells_by_output.csv
 
 Options for run.py: `--seeds 500 --seed-start 1000 --workers N --calibration`. All draws are seeded, so reruns give identical numbers. Seeds 0-39 belong to the earlier version and are not reused.
 
 This is an elimination screen. An output that is the property a question defines (MB for mean bias, an SD ratio for spread, a rank correlation for order) passes by algebra; `passes_by_construction` in `summary.json` lists them. The screen shows which other candidates are undefined, have the wrong sign, or move under damages they should ignore.
 
 Design:
-- The original 40 cells cross 4 arrangements (unordered, series, profile, map), 2 sizes each and 5 marginals (normal, skewed, heavy, zeros, bounded). A latent Gaussian field is mapped to the marginal (Cario and Nelson 1997); map and profile fields use a Matern nu = 1.5 correlation (Gomez et al. 2024, https://doi.org/10.1002/joc.8619). A seeded affine map follows: scale 10^U(-2,2); centre s*U(-3,3) for normal and heavy, 0 for the others.
+- The 50 cells cross 4 arrangements and 5 marginals (normal, skewed, heavy, zeros, bounded). Sizes: unordered 10, 30, 300 and 1,000 points; series 50 and 365; profile 20 and 60; map 10 by 10 and 32 by 32. A latent Gaussian field is mapped to the marginal (Cario and Nelson 1997); map and profile fields use a Matern nu = 1.5 correlation (Gomez et al. 2024, https://doi.org/10.1002/joc.8619). A seeded affine map follows: scale 10^U(-2,2); centre s*U(-3,3) for normal and heavy, 0 for the others.
 - Each target damage varies one raw-space recipe parameter (x observed, m mean, sd population SD): offset (mean, b*sd), amplitude (SD only), shape (skew with mean, SD and ranks kept; the skew parameter is capped per pair at 3/max|z|), noise (observed values reassigned by the rank of a noisy latent field, fresh noise for every level), shift (one common overlap for all lags and the reference), local (10 % of points get L*sd), unbalanced (60 % of points +M*sd, 40 % -M*sd, net 0.2*M*sd), mixed (half +M*sd, half -M*sd, mean kept), error scaling (errors of the noise 0.6 pair). Predictions may leave the natural support of the marginal; `summary.json` gives the share.
 - Rules R1 (finite in 99 % of pairs at every damage level), R2 (two-point reaction in 90 % of seeds; signed bias also checks the sign at every signed level), R3 (median over seeds of the ratio of the shift under each level of a must-ignore damage to the shift under the largest target level is at most 0.1; NaN or no target movement fails). For the R3 denominator, shift uses its overlap-matched reference and every other target uses the undamaged pair. The units control compares against the proportional pair before rescaling. The thresholds 0.99, 0.90 and 0.1 are choices, not literature values.
 - Spread candidates include every tuple component that is an SD ratio, checked numerically. Formula families and the evidence used to rank candidates are described below.
 
+## Event cutoffs
+
+EventScores and ClassScores score a 2x2 table of events, so each needs a cutoff. The experiment takes the cutoff from the observations of each pair, with the cutoff value fixed per pair. The cutoff of a shift pair comes from its overlap observations, and the cutoff of a units pair comes from the rescaled observations. An event is a value at or above the cutoff (direction "above") or at or below it (direction "below"). The rule applies to observations and predictions.
+
+| Cutoff | Rule | Intended event share | Cells |
+| --- | --- | ---: | --- |
+| p1below | at or below the 1st percentile | 0.01 | 1,000 points or more |
+| p10below | at or below the 10th percentile | 0.10 | all |
+| p25below | at or below the 25th percentile | 0.25 | all |
+| p50above | at or above the median | 0.50 | all |
+| p75above | at or above the 75th percentile | 0.25 | all |
+| p90above | at or above the 90th percentile | 0.10 | all |
+| p99above | at or above the 99th percentile | 0.01 | 1,000 points or more |
+
+The median cutoff keeps the original columns (`EventScores[i]`, `ClassScores[i]`). The other cutoffs add columns such as `EventScores@p10below[2]`, written after all original columns. Each row also holds `share@<cutoff>`, the realized share of observations that are events. The cells with 1,000 points or more are the unordered 1,000-point cells and the 32 by 32 maps (1,024 points). In smaller cells the p1 and p99 columns are NaN. The analysis does not run those cutoffs there, so they are absent, not undefined.
+
+The scores answer two questions:
+
+- Event frequency has one output, the frequency bias (FBI) of EventScores. It targets offset, local and unbalanced damage and ignores noise. FBI is signed for offset and local damage, and the R2 sign check covers those two. Unbalanced damage moves 60 % of the points up and 40 % down, which widens both tails, so FBI can rise on both sides and its sign is not the sign of the level. Unbalanced gets the R2 reaction check without the sign check. For a "below" cutoff a positive offset gives fewer predicted events, so the expected sign of FBI - 1 flips.
+- Event agreement has ten outputs: CSI, ETS, HSS and PSS from EventScores, and ACC, F1, F2, MCC, MK and BA from ClassScores. It uses the targets and ignores of the overall question.
+
+POD, FAR, POFD, TNR, NPV, FOR, LR- and SEDI are scored under the event agreement rules and reported in `summary.json` under `reported_only`. They never compete. One-sided scores cannot react on both sides of a perfect value, and SEDI is undefined whenever a table cell is 0. LR+ and DOR (DiagRatios) stay excluded.
+
+Each (cell, cutoff) is one unit, and every unit counts once in `failed_cells`. A chain is one damage on one side. A chain is skipped, and listed in `summary.json` under `event_cutoffs.skipped` with its reason, in two cases:
+
+- Table gate (target chains only): the smallest level changes the contingency table (ACC below 1) in fewer than 90 % of seeds.
+- Share gate (target and ignore chains): the median over seeds of the realized event share at the neutral pair of the chain is more than twice or less than half of the intended share. Example: in the zero-inflated marginal 40 % of the values are 0, so the 10th percentile is 0 and "at or below 0" holds for 40 % of the points. That is four times the intended 0.10, so p10below is skipped there. At p25below the share is 1.6 times the intended 0.25, so the chain stays.
+
+A unit with no target chain left is skipped as a whole. Ties between families use the worst value over all units of an output. The families PSS = 2 BA - 1, F1 = 2 CSI / (1 + CSI) and ETS = HSS / (2 - HSS) group redundant event agreement outputs. TNR = 1 - POFD and FOR = 1 - NPV group reported-only outputs. `--cells-subset old45` restricts the analysis to the original 45 cells, which leaves out the unordered 1,000-point cells.
+
 Files: `generate.py` (cells, latent fields, marginals, damages), `run.py` (every metric output with an ideal value for every pair), `analyse.py` (rules and winners). Recipe tests: `tests/test_metric_robustness_recipes.py`.
 
-Raw outputs are not in git (`results/*.csv.gz`). Tracked: `summary.json`, `failed_cells_by_output.csv`, `timing.csv`, `wall_seconds.txt` and the calibration versions of the same files.
+Raw outputs are not in git (`results/*.csv.gz`). Tracked: `summary.json`, `failed_cells_by_output.csv`, `timing.csv`, `wall_seconds.txt` and the calibration versions of the same files. The `old45_` files are regenerated on demand and are not tracked.
 
 
 ## Coverage audit and controls
@@ -75,7 +108,7 @@ Raw outputs are not in git (`results/*.csv.gz`). Tracked: `summary.json`, `faile
 | Heavy contamination | Extend the same ladder to at least 20% so sparse and widespread faults are distinguishable. |
 | Small samples | Five extra unordered cells at n = 10 exercise every applicable target. Contiguous slices of 2 and 5 pairs in all cells probe definedness. |
 | Ties and plateaus | The zero-inflated marginal gives repeated zeros. Flatten half the observations in storage order and preserve the good prediction's residuals to test a long plateau. Also test fully constant observations with imperfect predictions. |
-| Missing pairs | The library drops a pair when either side is nonfinite. Place NaNs on alternating sides at disjoint random locations covering 10% (at least two points). Event thresholds use the median of retained observations. |
+| Missing pairs | The library drops a pair when either side is nonfinite. Place NaNs on alternating sides at disjoint random locations covering 10% (at least two points). Event cutoffs use the retained observations. |
 | Near-zero means | Translate both arrays together, preserving residuals and spread. Test observation means of -1e-8, 0 and +1e-8 clean SD to rounding, against a mean of one SD. |
 
 Exclude all-missing samples because they contain no pairs. Exclude interpolation, informative missingness, unequal spatial weights and irregular time intervals because each needs a sampling or weighting model. A flattened map tests pooled paired values. Its lag tests one grid axis. The plateau in a map follows scan order. Five marginals and these stress tests cannot establish a guarantee for every distribution or dependence structure.
@@ -84,7 +117,7 @@ Exclude all-missing samples because they contain no pairs. Exclude interpolation
 
 The good prediction adds independent normal noise of SD 0.05 times the clean observed SD. For level index i = 0, 1, 2 and shares 1%, 5%, 20%, take max(i+2, ceiling(n times share)) points from one seeded permutation. Their additive spikes have fixed magnitudes drawn uniformly between 5 and 10 clean observed SD, with alternating signs. Only the count changes within a ladder. The same spikes are added separately to observations and predictions. Counts at n = 10, 20, 300 and 1024 are respectively (2,3,4), (2,3,4), (3,15,60) and (11,52,205). The 2- and 5-pair slices are separate domain probes.
 
-All eight questions report contamination influence. For error size, relative error size and overall agreement a response to genuine large errors is desirable. Their existing R2 targets still require that response. The separate tie-break asks how much incidental bad data distort the assessment once competing metrics meet the same reaction standard.
+All ten questions report contamination influence. For error size, relative error size and overall agreement a response to genuine large errors is desirable. Their existing R2 targets still require that response. The separate tie-break asks how much incidental bad data distort the assessment once competing metrics meet the same reaction standard.
 
 Only outputs applicable to all four arrangements can win. The decision uses the following order.
 
@@ -115,9 +148,9 @@ These relations follow from the library formulas on their common finite domain. 
 | Overall | Let Q = RelSE. EC = NSE = SS = NSEdecomposition[0] = 1-Q, RRSE = sqrt(Q), and NNSE = 1/(1+Q). Across questions LCE = 1-RAE. LCCC and lambda can separate when covariance is negative. |
 | Distribution and pattern | The four distribution finalists have distinct formulas. The previous pattern winner measures sequence error. SpearmanR, RNP[1] and Esp[1] measure the same rank correlation. KendallTau counts concordant pairs and is distinct. |
 
-The prior 14-worker generation took 1,418.8 seconds. Scaling by the number of evaluated pairs (40 cells averaging 64.75 pairs per seed, plus 16 probes per cell and five small cells) projects about 33 minutes for generation at 500 seeds. Analysis adds unmeasured time. Small samples, CSV compression, machine load and available memory affect the estimate.
+The 500-seed generation with 14 workers wrote 2,000,000 rows in 1,301 s (about 22 minutes). The 10-seed calibration run takes 41 s with 14 workers. The analysis of the 500-seed file takes about 67 s.
 
 
-### Analysis memory estimate
+### Analysis memory
 
-The reader projects the metric and bookkeeping columns and consumes the gzip stream in 2,048-row chunks. The generator writes consecutive rows for each cell. Analysis retains float64 precision for the strict R2 comparisons and releases each cell before processing the next. At 500 seeds, 82 rows per seed and 194 metric columns, the largest cell holds about 61 MiB of metric values. Allow roughly 0.3 to 0.6 GiB peak for the process, including pandas grouping and concatenation copies, seed matrices, accumulated diagnostics and Python libraries. This is a planning estimate, independent of the full compressed file size, and has not been benchmarked on the evaluation data.
+The reader projects the metric and bookkeeping columns and consumes the gzip stream in 2,048-row chunks. The generator writes consecutive rows for each cell. Analysis retains float64 precision for the strict R2 comparisons and releases each cell before processing the next. At 500 seeds, 82 rows per seed and 318 metric columns, the largest cell holds about 100 MiB of metric values. The measured peak resident memory of `analyse.py` on the 500-seed file is 2.1 GiB (`/usr/bin/time -l` on macOS). That figure includes pandas grouping and concatenation copies, seed matrices, accumulated diagnostics and Python libraries.

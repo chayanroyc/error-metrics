@@ -26,7 +26,7 @@ from scipy import stats
 
 ARRANGEMENTS = ("unordered", "series", "profile", "map")
 ORDERED = ("series", "profile", "map")
-SIZES = {"unordered": (10, 30, 300), "series": (50, 365), "profile": (20, 60), "map": (10, 32)}
+SIZES = {"unordered": (10, 30, 300, 1000), "series": (50, 365), "profile": (20, 60), "map": (10, 32)}
 MARGINALS = ("normal", "skewed", "heavy", "zeros", "bounded")
 
 ZERO_FRACTION = 0.4
@@ -62,7 +62,7 @@ _BETA = stats.beta(2, 5)
 
 
 def cells():
-    """All (arrangement, size, marginal) cells, 45 in total."""
+    """All (arrangement, size, marginal) cells, 50 in total."""
     return [(a, n, m) for a in ARRANGEMENTS for n in SIZES[a] for m in MARGINALS]
 
 

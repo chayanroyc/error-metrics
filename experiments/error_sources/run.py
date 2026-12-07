@@ -49,7 +49,7 @@ def run_case(name, spec):
         p = spec["build"](o, rng, float(o.std()), seed=seed) if spec.get("needs_seed") else spec["build"](o, rng, float(o.std()))
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            r = error_sources(o, p, max_lag=MAX_LAG if spec["n"] > 100 else 4, seed=seed)
+            r = error_sources(p, o, max_lag=MAX_LAG if spec["n"] > 100 else 4, seed=seed)
         total = sum(r.components.values())
         rows.append(dict(case=name, seed=seed, lag=r.lag, best_lag=r.best_lag, at_edge=int(r.lag_at_edge), offset=phase_offset_steps(seed) if spec.get("trap") == "phase_error" else float("nan"), lag_gain=r.lag_gain, mse=r.mse,
                          sum_error=abs(total - r.mse) / r.mse if r.mse > 0 else 0.0,

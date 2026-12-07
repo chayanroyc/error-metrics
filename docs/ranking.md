@@ -3,7 +3,7 @@
 `rank` scores each candidate with library metrics and orders the candidates. A candidate is one set of predictions, for example one model. `rank_table` orders a table `{candidate: {metric: value}}` that you already have, the shape `get_metrics` returns. Both return a `RankResult`.
 
 ```python
-rank(observations, candidates, metrics, method="promethee", normalization="vector", weights=None,
+rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
      metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
      p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5, promethee_thresholds=None,
      spotis_bounds=None)
@@ -155,7 +155,7 @@ n = 200
 y = 10 + ar1(rng, n, 0.95, 0.6)
 candidates = {"A": y + ar1(rng, n, 0.9, 0.25), "B": y + ar1(rng, n, 0.9, 0.3)}
 for label, blocks in [("single points", None), ("blocks of 20", 20)]:
-    res = rank(y, candidates, ["MAE", "RMSE", "MB", "R"], n_resamples=1000, blocks=blocks, seed=0)
+    res = rank(candidates, y, ["MAE", "RMSE", "MB", "R"], n_resamples=1000, blocks=blocks, seed=0)
     print(f"{label:14}", res.resampling["p_rank1"])
 ```
 

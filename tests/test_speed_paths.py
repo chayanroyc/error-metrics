@@ -276,7 +276,7 @@ def test_error_sources_lag_range_equals_the_stored_bootstrap(seed):
     t = np.arange(n)
     obs = np.sin(t / 9) + 0.2 * rng.normal(size=n)
     pred = np.roll(obs, 4) + 0.3 * rng.normal(size=n)
-    result = error_sources(obs, pred, max_lag=L, n_boot=n_boot, seed=seed, block_length=2 * L + 1)
+    result = error_sources(pred, obs, max_lag=L, n_boot=n_boot, seed=seed, block_length=2 * L + 1)
     idx = np.arange(L, n - L)
     scale = max(np.max(np.abs(obs[idx])), max(np.max(np.abs(pred[idx + k])) for k in range(-L, L + 1)))
     o, p_all = obs[idx] / scale, pred / scale

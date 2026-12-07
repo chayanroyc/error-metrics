@@ -55,7 +55,7 @@ DOMAIN_WARNINGS = {
     ("DE", "zero_mean_obs"): "DE left out 11 points with an observation of 0 or below from its bias components. The correlation component still uses them.",
     ("FAC2", "negative"): "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
     ("FAE", "zero_mean_obs"): "FAE got negative values. FAE is meant for values of 0 or more, where it lies in [0, 2].",
-    ("FBmean", "zero_mean_obs"): "FBmean got negative values. FBmean is meant for values of 0 or more, where it lies in [-2, 2].",
+    ("FBCH", "zero_mean_obs"): "FBCH got negative values. FBCH is meant for values of 0 or more, where it lies in [-2, 2].",
     ("MRAE", "overflow"): _MRAE_SKIP,
     ("MRAE", "zero_mean_obs"): _MRAE_SKIP,
     ("MRAE", "huge_299"): _MRAE_SKIP,

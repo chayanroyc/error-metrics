@@ -13,19 +13,19 @@ def _cands():
 def test_rank_rejects_transposed_candidate():
     a23 = np.arange(6.0).reshape(2, 3)
     with pytest.raises(ValueError, match=r"candidate 'x' has shape \(3, 2\) but the observations have shape \(2, 3\)"):
-        rank(a23, {"x": a23.T, "y": a23}, ["MAE", "RMSE"])
+        rank({"x": a23.T, "y": a23}, a23, ["MAE", "RMSE"])
 
 
 def test_rank_rejects_1d_candidate_for_2d_observations():
     o2d = np.arange(6.0).reshape(2, 3) + np.arange(6.0).reshape(2, 3) ** 2
     with pytest.raises(ValueError, match=r"candidate 'x' has shape \(6,\) but the observations have shape \(2, 3\)"):
-        rank(o2d, {"x": o2d.ravel() + 0.1, "y": o2d.T.ravel()}, ["MAE", "RMSE"])
+        rank({"x": o2d.ravel() + 0.1, "y": o2d.T.ravel()}, o2d, ["MAE", "RMSE"])
 
 
 def test_rank_n_versus_n_by_1_raises_like_error_metrics():
     obs = np.arange(1.0, 7.0)
     with pytest.raises(ValueError, match=r"has shape \(6, 1\) but the observations have shape \(6,\)"):
-        rank(obs, {"x": (obs + 0.1).reshape(-1, 1), "y": obs + 0.2}, ["MAE", "RMSE"])
+        rank({"x": (obs + 0.1).reshape(-1, 1), "y": obs + 0.2}, obs, ["MAE", "RMSE"])
     with pytest.raises(ValueError, match="same shape"):
         ErrorMetrics(obs.reshape(-1, 1), obs)
 
@@ -33,9 +33,9 @@ def test_rank_n_versus_n_by_1_raises_like_error_metrics():
 def test_rank_same_shape_2d_and_plain_lists_still_work():
     rng = np.random.default_rng(0)
     obs = rng.normal(size=(4, 5))
-    res = rank(obs, {"x": obs + 0.1, "y": obs + rng.normal(size=(4, 5))}, ["MAE", "RMSE"])
+    res = rank({"x": obs + 0.1, "y": obs + rng.normal(size=(4, 5))}, obs, ["MAE", "RMSE"])
     assert res.order[0] == "x"
-    res = rank([1, 2, 3, 4], {"x": [1.1, 2.1, 3.1, 4.1], "y": [2, 3, 4, 5]}, ["MAE"])
+    res = rank({"x": [1.1, 2.1, 3.1, 4.1], "y": [2, 3, 4, 5]}, [1, 2, 3, 4], ["MAE"])
     assert res.order[0] == "x"
 
 
@@ -51,11 +51,11 @@ def test_rank_per_point_and_blocks_shape():
         cands = {"a": obs + 0.5, "b": obs + 1.0}
         w = np.arange(1.0, 7.0)
         for ok in (w.reshape(2, 3), w):  # shape of the observations, or 1-D with one value per observation
-            rank(obs, cands, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": ok}})
+            rank(cands, obs, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": ok}})
         with pytest.raises(ValueError, match=r"ShapeProbeZ w has shape \(3, 2\) but the observations have shape \(2, 3\)"):
-            rank(obs, cands, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": w.reshape(3, 2)}})
+            rank(cands, obs, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": w.reshape(3, 2)}})
         with pytest.raises(ValueError, match=r"ShapeProbeZ w has shape \(6, 1\) but the observations have shape \(6,\)"):
-            rank(w, {"a": w + 0.5, "b": w + 1.0}, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": w.reshape(-1, 1)}})
+            rank({"a": w + 0.5, "b": w + 1.0}, w, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": w.reshape(-1, 1)}})
     finally:
         MetricRegistry._unregister("ShapeProbeZ")
 
@@ -65,10 +65,10 @@ def test_rank_blocks_labels_shape():
     obs = rng.normal(size=(4, 5))
     cands = {"a": obs + 0.1 * rng.normal(size=(4, 5)), "b": obs + 0.5 * rng.normal(size=(4, 5))}
     labels = np.repeat(np.arange(4), 5)
-    rank(obs, cands, ["MAE"], blocks=labels, n_resamples=20, seed=0)
-    rank(obs, cands, ["MAE"], blocks=labels.reshape(4, 5), n_resamples=20, seed=0)
+    rank(cands, obs, ["MAE"], blocks=labels, n_resamples=20, seed=0)
+    rank(cands, obs, ["MAE"], blocks=labels.reshape(4, 5), n_resamples=20, seed=0)
     with pytest.raises(ValueError, match=r"blocks has shape \(5, 4\) but the observations have shape \(4, 5\)"):
-        rank(obs, cands, ["MAE"], blocks=labels.reshape(5, 4), n_resamples=20, seed=0)
+        rank(cands, obs, ["MAE"], blocks=labels.reshape(5, 4), n_resamples=20, seed=0)
 
 
 # ---- pandas -------------------------------------------------------------------------------------
@@ -93,8 +93,8 @@ def test_rank_rejects_mismatched_pandas_index():
     good = obs + 0.1
     bad = pd.Series(good.to_numpy(), index=list("fedcba"))
     with pytest.raises(ValueError, match=r"indexes of the observations and candidate 'y' differ"):
-        rank(obs, {"x": good, "y": bad}, ["MAE", "RMSE"])
-    assert rank(obs, {"x": good, "y": bad.reindex(obs.index) + 1}, ["MAE", "RMSE"]).order[0] == "x"
+        rank({"x": good, "y": bad}, obs, ["MAE", "RMSE"])
+    assert rank({"x": good, "y": bad.reindex(obs.index) + 1}, obs, ["MAE", "RMSE"]).order[0] == "x"
 
 
 def test_equal_pandas_index_and_one_sided_index_work():
@@ -125,8 +125,8 @@ def test_error_sources_rejects_mismatched_pandas_index():
     p = o + 0.3 * rng.normal(size=60)
     obs = pd.Series(o, index=range(60))
     with pytest.raises(ValueError, match="indexes of the observations and the predictions differ"):
-        error_sources(obs, pd.Series(p, index=range(1, 61)))
-    error_sources(obs, pd.Series(p, index=range(60)))
+        error_sources(pd.Series(p, index=range(1, 61)), obs)
+    error_sources(pd.Series(p, index=range(60)), obs)
 
 
 # ---- xarray, by duck typing (xarray is not a dependency) ------------------------------------------
@@ -153,8 +153,8 @@ def test_fake_dataarray_dims_and_coords_must_match():
     with pytest.raises(ValueError, match=r"coordinate 'x' differs between the observations and the predictions"):
         ErrorMetrics(_FakeDataArray(v + 1, ("y", "x"), {"y": [0, 1], "x": [10, 20, 31]}), obs)
     with pytest.raises(ValueError, match=r"coordinate 'y' differs between the observations and candidate 'b'"):
-        rank(obs, {"a": _FakeDataArray(v + 1, ("y", "x"), coords),
-                   "b": _FakeDataArray(v + 2, ("y", "x"), {"y": [1, 0], "x": [10, 20, 30]})}, ["MAE"])
+        rank({"a": _FakeDataArray(v + 1, ("y", "x"), coords),
+                   "b": _FakeDataArray(v + 2, ("y", "x"), {"y": [1, 0], "x": [10, 20, 30]})}, obs, ["MAE"])
     # One side without coordinates pairs by position.
     ErrorMetrics(_FakeDataArray(v + 1, ("y", "x"), {}), obs)
 
@@ -170,6 +170,6 @@ def test_real_dataarray_when_xarray_is_installed():
     with pytest.raises(ValueError, match="coordinate 'x' differs"):
         ErrorMetrics(obs.assign_coords(x=[10, 20, 31]), obs)
     with pytest.raises(ValueError, match="coordinate 'y' differs"):
-        rank(obs, {"a": obs + 1, "b": obs.assign_coords(y=[1, 0])}, ["MAE"])
+        rank({"a": obs + 1, "b": obs.assign_coords(y=[1, 0])}, obs, ["MAE"])
     ErrorMetrics(obs.reindex_like(obs), obs)
     ErrorMetrics(xr.DataArray(v + 1, dims=("y", "x")), obs)  # no coordinates on one side: by position

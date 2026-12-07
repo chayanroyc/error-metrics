@@ -21,10 +21,18 @@ def _late(x, k):
     return np.roll(x, k)
 
 
+def test_error_sources_takes_the_predictions_first():
+    o, rng = _series(n=400)
+    p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
+    first = error_sources(p, o, max_lag=6, seed=0)
+    assert first.bias == error_sources(predictions=p, observations=o, max_lag=6, seed=0).bias
+    assert first.bias != error_sources(o, p, max_lag=6, seed=0).bias
+
+
 def test_parts_sum_to_mse_exactly():
     o, rng = _series()
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
-    r = error_sources(o, p, max_lag=6)
+    r = error_sources(p, o, max_lag=6)
     assert r.lag == 2
     assert sum(r.components.values()) == pytest.approx(r.mse, rel=1e-9)
     assert sum(r.shares.values()) == pytest.approx(1.0, rel=1e-9)
@@ -37,7 +45,7 @@ def test_sum_identity_without_time_order_and_with_curve():
     rng = np.random.default_rng(1)
     o = rng.uniform(0, 10, 600)
     p = np.minimum(o, 6) + rng.normal(0, 0.3, 600)
-    r = error_sources(o, p)
+    r = error_sources(p, o)
     assert r.lag == 0 and r.max_lag is None and r.lag_curve is None
     assert r.components["timing"] == 0
     assert sum(r.components.values()) == pytest.approx(r.mse, rel=1e-9)
@@ -50,7 +58,7 @@ def test_bias_and_amplitude_match_mse_systematic_on_aligned_data():
     rng = np.random.default_rng(2)
     o = rng.normal(5, 2, 400)
     p = 1 + 0.7 * o + rng.normal(0, 1, 400)
-    r = error_sources(o, p)
+    r = error_sources(p, o)
     total, systematic, unsystematic = ErrorMetrics(observations=o, predictions=p).mse_systematic_unsystematic()
     assert r.mse == pytest.approx(total, rel=1e-12)
     assert r.components["bias"] + r.components["amplitude"] == pytest.approx(systematic, rel=1e-9)
@@ -60,24 +68,24 @@ def test_bias_and_amplitude_match_mse_systematic_on_aligned_data():
 def test_pure_lag_recovered_with_right_sign():
     o, _ = _series(seed=3)
     for k in (1, 3, -2, -4):
-        r = error_sources(o, _late(o, k), max_lag=6, time_step="1 h")
+        r = error_sources(_late(o, k), o, max_lag=6, time_step="1 h")
         assert r.lag == k
         assert r.shares["timing"] > 0.9
         assert r.lag_label == f"{k} h"
         assert r.lag_gain > 0.9
-    text = repr(error_sources(o, _late(o, 2), max_lag=6, time_step="30 min"))
+    text = repr(error_sources(_late(o, 2), o, max_lag=6, time_step="30 min"))
     assert "model 60 min late (bootstrap range 60 min)" in text
-    assert "model 3 steps early" in repr(error_sources(o, _late(o, -3), max_lag=6))
+    assert "model 3 steps early" in repr(error_sources(_late(o, -3), o, max_lag=6))
 
 
 def test_pure_bias_pure_amplitude():
     o, _ = _series(seed=4)
-    r = error_sources(o, o + 2.5, max_lag=4)
+    r = error_sources(o + 2.5, o, max_lag=4)
     assert r.lag == 0
     assert r.bias == pytest.approx(2.5)
     assert r.shares["bias"] == pytest.approx(1.0)
     assert r.slope == pytest.approx(1.0)
-    r = error_sources(o, o.mean() + 0.6 * (o - o.mean()), max_lag=4)
+    r = error_sources(o.mean() + 0.6 * (o - o.mean()), o, max_lag=4)
     assert r.slope == pytest.approx(0.6)
     assert r.shares["amplitude"] == pytest.approx(1.0, abs=1e-4)  # window mean differs slightly from the whole-series mean
     assert abs(r.bias) < 0.01
@@ -87,7 +95,7 @@ def test_lag_rejected_when_only_part_of_the_series_is_shifted():
     o, rng = _series(n=1500, seed=5)
     p = o.copy()
     p[:450] = _late(o, 3)[:450]  # shifted in the first 30% only: the bootstrap range reaches 0
-    r = error_sources(o, p, max_lag=6)
+    r = error_sources(p, o, max_lag=6)
     assert r.lag == 0
     assert r.components["timing"] == 0
     assert any("rejected" in n and "bootstrap range" in n for n in r.notes)
@@ -96,14 +104,14 @@ def test_lag_rejected_when_only_part_of_the_series_is_shifted():
 
 def test_best_shift_at_search_edge_is_flagged_not_accepted():
     o, _ = _series(seed=6)
-    r = error_sources(o, _late(o, 4), max_lag=4, seed=0)
+    r = error_sources(_late(o, 4), o, max_lag=4, seed=0)
     assert r.lag == 0 and r.lag_at_edge and r.best_lag == 4
     assert r.components["timing"] == 0
     assert any("widen max_lag" in n for n in r.notes)
     assert "lag at the search edge" in repr(r) and "widen max_lag" in repr(r)
-    r2 = error_sources(o, _late(o, -6), max_lag=6, seed=0)
+    r2 = error_sources(_late(o, -6), o, max_lag=6, seed=0)
     assert r2.lag_at_edge and r2.best_lag == -6
-    ok = error_sources(o, _late(o, 4), max_lag=6, seed=0)
+    ok = error_sources(_late(o, 4), o, max_lag=6, seed=0)
     assert ok.lag == 4 and not ok.lag_at_edge and ok.best_lag == 4
 
 
@@ -112,7 +120,7 @@ def test_trend_does_not_fake_a_lag():
     t = np.arange(800)
     o = 0.02 * t + rng.normal(0, 1, 800)
     p = o + 3 + rng.normal(0, 1, 800)  # bias plus trend, no shift
-    r = error_sources(o, p, max_lag=5)
+    r = error_sources(p, o, max_lag=5)
     assert r.lag == 0
 
 
@@ -150,7 +158,7 @@ def test_cv_clamps_linear_data_has_no_nonlinearity_and_random_nonnegative():
     rng = np.random.default_rng(9)
     o = rng.uniform(0, 10, 900)
     p = 2 + 0.9 * o + rng.normal(0, 1, 900)
-    r = error_sources(o, p)
+    r = error_sources(p, o)
     assert r.shares["nonlinearity"] < 0.02
     assert r.components["random"] >= 0 and r.components["nonlinearity"] >= 0
     assert r.shape is None
@@ -160,13 +168,13 @@ def test_curve_step_skipped_for_short_series_and_block_reduction():
     rng = np.random.default_rng(10)
     o = rng.normal(size=50)
     p = o + rng.normal(size=50)
-    r = error_sources(o, p)
+    r = error_sources(p, o)
     assert not r.nonlinearity_estimated
     assert r.components["nonlinearity"] == 0
     assert any("Nonlinearity not estimated" in n for n in r.notes)
     assert "not estimated" in repr(r)
     o = rng.normal(size=100)
-    r = error_sources(o, o + rng.normal(size=100))
+    r = error_sources(o + rng.normal(size=100), o)
     assert r.nonlinearity_estimated
     assert any("3 time blocks" in n for n in r.notes)
 
@@ -174,11 +182,11 @@ def test_curve_step_skipped_for_short_series_and_block_reduction():
 def test_outlier_indicator():
     rng = np.random.default_rng(11)
     o = rng.normal(size=4000)
-    r = error_sources(o, o + rng.normal(size=4000))
+    r = error_sources(o + rng.normal(size=4000), o)
     assert r.outlier_ratio == pytest.approx(1.2533, abs=0.05)
     spikes = rng.normal(size=4000)
     spikes[rng.choice(4000, 40, replace=False)] *= 30
-    r2 = error_sources(o, o + spikes)
+    r2 = error_sources(o + spikes, o)
     assert r2.outlier_ratio > 1.7
     assert "large errors dominate" in r2.outlier_text
 
@@ -189,19 +197,19 @@ def test_missing_values_share_one_window():
     o2, p2 = o.copy(), p.copy()
     p2[300] = np.nan
     o2[100] = np.nan
-    r = error_sources(o2, p2, max_lag=4)
+    r = error_sources(p2, o2, max_lag=4)
     assert r.lag == 2
     # index 300 is a missing partner for indices 296..304; 100 for itself
     assert r.n_used == 600 - 8 - 1 - 9
     assert any("dropped" in n for n in r.notes)
-    r0 = error_sources(o2, p2)
+    r0 = error_sources(p2, o2)
     assert r0.n_used == 600 - 2
 
 
 def test_constant_observations_warn_and_nan():
     p = np.arange(30.0)
     with pytest.warns(MetricWarning, match="constant"):
-        r = error_sources(np.full(30, 4.0), p, max_lag=3)
+        r = error_sources(p, np.full(30, 4.0), max_lag=3)
     assert np.isnan(r.components["amplitude"]) and np.isnan(r.components["random"]) and np.isnan(r.slope)
     assert r.components["bias"] > 0 and r.lag == 0
     assert "undefined" in repr(r)
@@ -209,7 +217,7 @@ def test_constant_observations_warn_and_nan():
 
 def test_perfect_prediction_gives_zeros():
     o, _ = _series(n=200)
-    r = error_sources(o, o.copy(), max_lag=3)
+    r = error_sources(o.copy(), o, max_lag=3)
     assert r.mse == 0 and all(v == 0 for v in r.components.values())
 
 
@@ -228,7 +236,7 @@ def test_perfect_prediction_gives_zeros():
 def test_argument_errors(kwargs, text):
     x = np.random.default_rng(0).normal(size=100)
     with pytest.raises(ValueError, match=text):
-        error_sources(x, x + 1, **kwargs)
+        error_sources(x + 1, x, **kwargs)
 
 
 def test_data_errors_and_minimum_length():
@@ -236,12 +244,12 @@ def test_data_errors_and_minimum_length():
     with pytest.raises(ValueError, match="1-D"):
         error_sources(x.reshape(4, 10), x.reshape(4, 10))
     with pytest.raises(ValueError, match="same length"):
-        error_sources(x, x[:-1])
+        error_sources(x[:-1], x)
     with pytest.raises(ValueError, match="numeric"):
-        error_sources(["a"] * 30, x[:30])
+        error_sources(x[:30], ["a"] * 30)
     with pytest.raises(ValueError, match="At least 20"):
-        error_sources(x[:19], x[:19] + 1)
-    assert isinstance(error_sources(x[:20], x[:20] + 1), ErrorSourcesResult)
+        error_sources(x[:19] + 1, x[:19])
+    assert isinstance(error_sources(x[:20] + 1, x[:20]), ErrorSourcesResult)
 
 
 def test_too_few_points_after_nan():
@@ -250,25 +258,25 @@ def test_too_few_points_after_nan():
     y[::2] = np.nan
     y[1] = np.nan
     with pytest.raises(ValueError, match="At least 20"):
-        error_sources(x, y)
+        error_sources(y, x)
     y = x.copy()
     y[[10, 20]] = np.nan
     with pytest.raises(ValueError, match="At least 20"):
-        error_sources(x, y, max_lag=9)  # each missing value removes 19 indices from the window
+        error_sources(y, x, max_lag=9)  # each missing value removes 19 indices from the window
 
 
 def test_time_step_labels():
     o, _ = _series(n=300, seed=13)
     p = _late(o, 2)
-    assert error_sources(o, p, max_lag=4, time_step="1 h").lag_label == "2 h"
-    assert error_sources(o, p, max_lag=4, time_step="0.5 d").lag_label == "1 d"
-    assert error_sources(o, p, max_lag=4, time_step=15).lag_label == "30 time units"
-    assert error_sources(o, p, max_lag=4).lag_label is None
+    assert error_sources(p, o, max_lag=4, time_step="1 h").lag_label == "2 h"
+    assert error_sources(p, o, max_lag=4, time_step="0.5 d").lag_label == "1 d"
+    assert error_sources(p, o, max_lag=4, time_step=15).lag_label == "30 time units"
+    assert error_sources(p, o, max_lag=4).lag_label is None
 
 
 def test_result_is_read_only():
     o, _ = _series(n=300, seed=14)
-    r = error_sources(o, _late(o, 1), max_lag=3)
+    r = error_sources(_late(o, 1), o, max_lag=3)
     with pytest.raises(AttributeError):
         r.lag = 5
     with pytest.raises(TypeError):
@@ -282,10 +290,10 @@ def test_result_is_read_only():
 def test_shares_invariant_to_scale(scale):
     o, rng = _series(n=600, seed=15)
     p = 0.8 * _late(o, 2) + 1 + rng.normal(0, 0.5, o.size)
-    ref = error_sources(o, p, max_lag=5)
+    ref = error_sources(p, o, max_lag=5)
     with warnings.catch_warnings():
         warnings.simplefilter("error", MetricWarning)
-        big = error_sources(o * scale, p * scale, max_lag=5)
+        big = error_sources(p * scale, o * scale, max_lag=5)
     assert big.lag == ref.lag
     for k in KEYS:
         assert big.shares[k] == pytest.approx(ref.shares[k], rel=1e-9, abs=1e-12)
@@ -297,7 +305,7 @@ def test_shares_invariant_to_scale(scale):
 def test_repr_is_plain_language():
     o, rng = _series(seed=16)
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
-    text = repr(error_sources(o, p, max_lag=6, time_step="1 h"))
+    text = repr(error_sources(p, o, max_lag=6, time_step="1 h"))
     for word in ("timing:", "bias:", "amplitude:", "nonlinearity:", "random:", "outliers:", "model 2 h late", "slope 0.79;"):
         assert word in text
     assert "—" not in text
@@ -306,7 +314,7 @@ def test_repr_is_plain_language():
 def test_bias_amplitude_match_mse_systematic_after_a_shift():
     o, rng = _series(n=900, seed=17)
     p = 2 + 0.8 * _late(o, 3) + rng.normal(0, 0.7, o.size)
-    r = error_sources(o, p, max_lag=6)
+    r = error_sources(p, o, max_lag=6)
     assert r.lag == 3
     idx = np.arange(6, o.size - 6)
     total, systematic, unsystematic = ErrorMetrics(predictions=p[idx + 3], observations=o[idx]).mse_systematic_unsystematic()
@@ -320,7 +328,7 @@ def test_small_gain_shift_is_rejected_with_note():
     rng = np.random.default_rng(0)
     o = np.sin(2 * np.pi * t / 50) + 0.3 * np.sin(2 * np.pi * t / 13) + rng.normal(0, 0.05, 600)
     p = np.roll(o, 1) + 0.005 * t  # a 1-step shift, hidden by a drift
-    r = error_sources(o, p, max_lag=6)
+    r = error_sources(p, o, max_lag=6)
     assert r.lag == 0 and r.components["timing"] == 0
     assert 0 < r.lag_gain < 0.05
     assert any("rejected" in n and "at least 5% needed" in n for n in r.notes)
@@ -330,7 +338,7 @@ def test_negative_cv_gain_is_clamped_to_zero_nonlinearity():
     rng = np.random.default_rng(9)
     o = rng.uniform(0, 10, 900)
     p = 2 + 0.9 * o + rng.normal(0, 1, 900)
-    r = error_sources(o, p)
+    r = error_sources(p, o)
     assert r.components["nonlinearity"] == 0.0
     assert r.components["random"] > 0
 
@@ -340,13 +348,13 @@ def test_missing_prediction_hint():
     pq = q.copy()
     pq[::7] = np.nan
     with pytest.raises(ValueError, match="smaller max_lag"):
-        error_sources(q, pq, max_lag=5)
+        error_sources(pq, q, max_lag=5)
 
 
 def test_near_constant_observations_are_treated_as_constant():
     o = 0.1 + (np.arange(100) % 2) * 1e-15
     with pytest.warns(MetricWarning, match="constant"):
-        r = error_sources(o, np.random.default_rng(0).normal(size=100))
+        r = error_sources(np.random.default_rng(0).normal(size=100), o)
     assert np.isnan(r.slope)
 
 
@@ -354,7 +362,7 @@ def test_unrelated_white_noise_gives_cant_tell():
     rng = np.random.default_rng(5)
     o = rng.normal(size=500)
     p = rng.normal(size=500)
-    r = error_sources(o, p, max_lag=10, seed=0)
+    r = error_sources(p, o, max_lag=10, seed=0)
     assert r.lag == 0
     assert r.lag_range is not None and r.lag_range[0] <= 0 <= r.lag_range[1] and r.lag_range != (0, 0)
     assert "can't tell if there is a timing shift" in repr(r)
@@ -364,7 +372,7 @@ def test_unrelated_white_noise_gives_cant_tell():
 def test_noisy_true_lag_is_accepted_with_a_range_around_it():
     o, _ = _series(seed=21)
     p = _late(o, 2) + np.random.default_rng(3).normal(0, 0.5 * o.std(), o.size)
-    r = error_sources(o, p, max_lag=6, time_step="1 h", seed=7)
+    r = error_sources(p, o, max_lag=6, time_step="1 h", seed=7)
     assert r.lag == 2
     lo, hi = r.lag_range
     assert 0 < lo <= 2 <= hi
@@ -376,9 +384,9 @@ def test_noisy_true_lag_is_accepted_with_a_range_around_it():
 def test_bootstrap_reproducible_with_seed_and_generator():
     o, _ = _series(seed=22)
     p = _late(o, 1) + np.random.default_rng(4).normal(0, 1.5, o.size)
-    a = error_sources(o, p, max_lag=6, seed=3)
-    b = error_sources(o, p, max_lag=6, seed=3)
-    c = error_sources(o, p, max_lag=6, seed=np.random.default_rng(3))
+    a = error_sources(p, o, max_lag=6, seed=3)
+    b = error_sources(p, o, max_lag=6, seed=3)
+    c = error_sources(p, o, max_lag=6, seed=np.random.default_rng(3))
     assert a.lag_range == b.lag_range == c.lag_range
     assert a.lag_sign_share == b.lag_sign_share == c.lag_sign_share
 
@@ -387,22 +395,22 @@ def test_block_length_and_n_boot_validation_and_default():
     x = np.random.default_rng(0).normal(size=200)
     for bad in (0, -3, 2.5, True):
         with pytest.raises(ValueError, match="block_length"):
-            error_sources(x, x + 1, max_lag=2, block_length=bad)
+            error_sources(x + 1, x, max_lag=2, block_length=bad)
     with pytest.raises(ValueError, match="block_length"):
-        error_sources(x, x + 1, max_lag=2, block_length=10_000)
+        error_sources(x + 1, x, max_lag=2, block_length=10_000)
     for bad in (-1, 2.5, True):
         with pytest.raises(ValueError, match="n_boot"):
-            error_sources(x, x + 1, max_lag=2, n_boot=bad)
-    r = error_sources(x, x + 1, max_lag=2, seed=0)
+            error_sources(x + 1, x, max_lag=2, n_boot=bad)
+    r = error_sources(x + 1, x, max_lag=2, seed=0)
     assert r.block_length == max(5, round(len(x) ** (1 / 3)))
-    assert error_sources(x, x + 1, max_lag=2, seed=0, block_length=24).block_length == 24
+    assert error_sources(x + 1, x, max_lag=2, seed=0, block_length=24).block_length == 24
 
 
 def test_n_boot_zero_uses_gain_rule_alone_with_note():
     rng = np.random.default_rng(5)
     o = rng.normal(size=500)
     p = rng.normal(size=500)
-    r = error_sources(o, p, max_lag=10, n_boot=0)
+    r = error_sources(p, o, max_lag=10, n_boot=0)
     assert r.lag == -8 and r.lag_range is None and r.block_length is None
     assert any("n_boot=0" in n for n in r.notes)
 
@@ -411,29 +419,29 @@ def test_bootstrap_with_missing_values():
     o, rng = _series(n=800, seed=23)
     p = _late(o, 2) + rng.normal(0, 0.3, o.size)
     p[400] = np.nan
-    r = error_sources(o, p, max_lag=5, seed=0)
+    r = error_sources(p, o, max_lag=5, seed=0)
     assert r.lag == 2
 
 
 def test_time_step_labels_range_in_units():
     o, _ = _series(seed=24)
-    r = error_sources(o, _late(o, 3), max_lag=6, time_step="30 min", seed=0)
+    r = error_sources(_late(o, 3), o, max_lag=6, time_step="30 min", seed=0)
     assert "model 90 min late" in repr(r)
-    r0 = error_sources(o, _late(o, 3), max_lag=6, seed=0)
+    r0 = error_sources(_late(o, 3), o, max_lag=6, seed=0)
     assert "model 3 steps late" in repr(r0)
 
 
 def test_skipped_timing_paths_report_max_lag_none_and_reasons():
     p = np.arange(40.0)
     with pytest.warns(MetricWarning):
-        r = error_sources(np.full(40, 4.0), p, max_lag=5)
+        r = error_sources(p, np.full(40, 4.0), max_lag=5)
     assert r.max_lag is None
     text = repr(r)
     assert "not tested" in text and "tested up to" not in text
     assert "not computed (the observations are constant)" in r.outlier_text
     assert not any("shift partners" in n for n in r.notes)
     o, _ = _series(n=200)
-    z = error_sources(o, o.copy(), max_lag=3)
+    z = error_sources(o.copy(), o, max_lag=3)
     assert z.max_lag is None and "not tested" in repr(z)
     assert "not computed (the predictions equal the observations)" in z.outlier_text
     assert not any("shift partners" in n for n in z.notes)
@@ -444,17 +452,17 @@ def test_skipped_timing_paths_report_max_lag_none_and_reasons():
 def test_exact_zero_parts_stay_zero_at_extreme_scale():
     o, _ = _series(n=300, seed=30)
     with pytest.warns(MetricWarning):
-        r = error_sources(o * 1e200, (o + 2.5) * 1e200, max_lag=3, seed=0)
+        r = error_sources((o + 2.5) * 1e200, o * 1e200, max_lag=3, seed=0)
     assert r.components["timing"] == 0.0  # exact zero, not NaN from 0 * inf
     assert np.isnan(r.components["bias"])       # truly too large to store
     assert r.shares["bias"] == pytest.approx(1.0, abs=1e-6)
-    z = error_sources(o * 1e200, (o * 1e200).copy())
+    z = error_sources((o * 1e200).copy(), o * 1e200)
     assert z.mse == 0.0 and all(v == 0.0 for v in z.components.values())
 
 
 def test_error_sources_printout_layout_and_html():
     o = np.sin(np.arange(200) / 5.0) * 10 + 40 + np.random.default_rng(0).normal(0, 1, 200)
-    r = error_sources(o, _late(o, 2), max_lag=6, time_step="1 h", seed=0)
+    r = error_sources(_late(o, 2), o, max_lag=6, time_step="1 h", seed=0)
     text = repr(r)
     lines = text.splitlines()
     assert lines[0].startswith("Error sources: MSE ") and "points" in lines[0] and lines[1] == ""

@@ -108,7 +108,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`MBF`](metric-audit.md#metric-mbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`NMBF`](metric-audit.md#metric-nmbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`MPE`](metric-audit.md#metric-mpe) | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
-| [`FBmean`](metric-audit.md#metric-fbmean) | `unpaired` | `signed` | `pred_plus_obs` | `after_aggregation` | `not_applicable` | no | no |
+| [`FBCH`](metric-audit.md#metric-fbch) | `unpaired` | `signed` | `pred_plus_obs` | `after_aggregation` | `not_applicable` | no | no |
 
 ### Spread (4)
 

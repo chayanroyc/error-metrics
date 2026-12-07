@@ -37,9 +37,9 @@ def test_rank_table_weights_ideals_p_scores(number, flt):
 
 
 def test_rank_accepts_decimal_options():
-    base = rank(OBS, CANDS, metrics=["MAE", "RMSE"], method="distance_to_perfect", p=3.0,
+    base = rank(CANDS, OBS, metrics=["MAE", "RMSE"], method="distance_to_perfect", p=3.0,
                 weights={"MAE": 1.0, "RMSE": 3.0})
-    got = rank(OBS, CANDS, metrics=["MAE", "RMSE"], method="distance_to_perfect", p=Decimal("3"),
+    got = rank(CANDS, OBS, metrics=["MAE", "RMSE"], method="distance_to_perfect", p=Decimal("3"),
                weights={"MAE": Decimal("1"), "RMSE": Fraction(3)})
     _same(base, got)
     assert got.p == 3.0
@@ -113,14 +113,14 @@ def test_n_draws_rules():
 
 
 def test_error_sources_time_step():
-    a = error_sources(OBS, PRED, max_lag=2, time_step=2.5, n_boot=20, seed=1)
+    a = error_sources(PRED, OBS, max_lag=2, time_step=2.5, n_boot=20, seed=1)
     for ts in (Decimal("2.5"), Fraction(5, 2)):
-        b = error_sources(OBS, PRED, max_lag=2, time_step=ts, n_boot=20, seed=1)
+        b = error_sources(PRED, OBS, max_lag=2, time_step=ts, n_boot=20, seed=1)
         assert str(a) == str(b)
     for bad in (Decimal("NaN"), Decimal("sNaN"), Decimal("-1"), Decimal("Infinity"), Fraction(10**400),
                 True, 1j, 0):
         with pytest.raises(ValueError):
-            error_sources(OBS, PRED, max_lag=2, time_step=bad, n_boot=20, seed=1)
+            error_sources(PRED, OBS, max_lag=2, time_step=bad, n_boot=20, seed=1)
 
 
 def test_metric_arguments_match_float():
@@ -152,4 +152,4 @@ def test_n_draws_too_large_for_a_float_is_rejected():
     obs = np.arange(10.0)
     cands = {"a": obs + 1, "b": obs * 1.1}
     with pytest.raises(ValueError, match="n_draws"):
-        rank(obs, cands, ["MAE", "RMSE"], stability=True, n_draws=decimal.Decimal("1e400"))
+        rank(cands, obs, ["MAE", "RMSE"], stability=True, n_draws=decimal.Decimal("1e400"))

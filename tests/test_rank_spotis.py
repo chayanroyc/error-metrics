@@ -325,7 +325,7 @@ def _series():
 def test_rank_with_spotis_and_resampling():
     obs, cands = _series()
     bounds = {"MAE": (0.0, 3.0), "RMSE": (0.0, 3.0), "MB": (-3.0, 3.0)}
-    res = rank(obs, cands, ["MAE", "RMSE", "MB", "R"], method="spotis", spotis_bounds=bounds, stability=True,
+    res = rank(cands, obs, ["MAE", "RMSE", "MB", "R"], method="spotis", spotis_bounds=bounds, stability=True,
                n_resamples=30, blocks=8, seed=0)
     assert res.order[0] == "a" and res.resampling["n_ranked"] == 30
     assert res.method_details["bounds_from_registry"] == ("R",)
@@ -335,14 +335,14 @@ def test_rank_with_spotis_and_resampling():
 def test_rank_resample_outside_the_bound_follows_nan_policy():
     obs, cands = _series()
     # The full-sample MAE of candidate b is inside the bound, but some resamples push it above.
-    base = rank(obs, cands, ["MAE"], method="spotis", spotis_bounds={"MAE": (0.0, 100.0)})
+    base = rank(cands, obs, ["MAE"], method="spotis", spotis_bounds={"MAE": (0.0, 100.0)})
     mae_b = base.raw["b"]["MAE"]
     tight = {"MAE": (0.0, mae_b * 1.0001)}
-    res = rank(obs, cands, ["MAE", "RMSE"], method="spotis",
+    res = rank(cands, obs, ["MAE", "RMSE"], method="spotis",
                spotis_bounds={**tight, "RMSE": (0.0, 100.0)}, n_resamples=200, seed=1)
     assert res.resampling["n_with_undefined"] > 0
     with pytest.raises(ValueError, match="Resample .*outside the SPOTIS bounds"):
-        rank(obs, cands, ["MAE", "RMSE"], method="spotis", nan_policy="raise",
+        rank(cands, obs, ["MAE", "RMSE"], method="spotis", nan_policy="raise",
              spotis_bounds={**tight, "RMSE": (0.0, 100.0)}, n_resamples=200, seed=1)
 
 

@@ -13,7 +13,7 @@ VARYING = np.random.default_rng(7).uniform(1, 10, 20)
 
 NEG_TEXT = {
     "FB": "FB got negative values. FB is meant for values of 0 or more, where it lies in [-2, 2].",
-    "FBmean": "FBmean got negative values. FBmean is meant for values of 0 or more, where it lies in [-2, 2].",
+    "FBCH": "FBCH got negative values. FBCH is meant for values of 0 or more, where it lies in [-2, 2].",
     "FAE": "FAE got negative values. FAE is meant for values of 0 or more, where it lies in [0, 2].",
     "FAC2": "FAC2 got negative values. FAC2 is meant for values of 0 or more.",
     "FoM": "FoM got negative values. FoM is meant for values of 0 or more, where it lies in [0, 100].",

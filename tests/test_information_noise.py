@@ -73,7 +73,7 @@ def test_matches_error_sources_at_lag_zero():
     rng = np.random.default_rng(3)
     obs = rng.normal(5, 2, 100)
     pred = 0.7 * obs + 1 + 0.3 * obs ** 2 / 10 + rng.normal(0, 0.5, 100)
-    result = error_sources(obs, pred, max_lag=0)
+    result = error_sources(pred, obs, max_lag=0)
     _, ie, ne, fi, _, _ = ine(pred, obs)
     assert ie ** 2 == pytest.approx(result.components["amplitude"], rel=1e-9)
     assert ne ** 2 == pytest.approx(result.components["nonlinearity"] + result.components["random"], rel=1e-9)
@@ -160,11 +160,11 @@ def test_rank_with_nan_pairs_and_array_climatology():
     good[5] = np.nan
     keep = np.ones(40, bool)
     keep[5] = False
-    result = rank(obs, {"a": good, "b": worse}, ["INE", "RMSE"], metric_params={"INE": {"climatology": clim}})
+    result = rank({"a": good, "b": worse}, obs, ["INE", "RMSE"], metric_params={"INE": {"climatology": clim}})
     direct = ErrorMetrics(good[keep], obs[keep]).get_metrics(["INE"], params={"INE": {"climatology": clim[keep]}})
     assert result.raw["a"]["INE"] == pytest.approx(direct["INE"][0])
     with pytest.raises(ValueError, match="climatology"):
-        rank(obs, {"a": good, "b": worse}, ["INE"], metric_params={"INE": {"climatology": clim[:10]}})
+        rank({"a": good, "b": worse}, obs, ["INE"], metric_params={"INE": {"climatology": clim[:10]}})
 
 
 def test_invalid_climatology_raises():
@@ -225,7 +225,7 @@ def test_rank_ignores_ine_climatology_when_ine_is_not_ranked():
     cands = {"a": obs + 1, "b": obs + 2}
     # The climatology is not cut or length-checked. The generic unused-params error is the only one raised.
     with pytest.raises(ValueError, match="not in metric_names"):
-        rank(obs, cands, ["RMSE"], metric_params={"INE": {"climatology": obs[:3]}})
+        rank(cands, obs, ["RMSE"], metric_params={"INE": {"climatology": obs[:3]}})
 
 
 def test_constant_climatology_far_from_data_matches_no_climatology():
@@ -372,11 +372,11 @@ def test_rank_cuts_weights_to_kept_pairs():
     keep = np.ones(40, bool)
     keep[5] = False
     params = {"INE": {"climatology": clim, "weights": w}}
-    result = rank(obs, {"a": good, "b": worse}, ["INE", "RMSE"], metric_params=params)
+    result = rank({"a": good, "b": worse}, obs, ["INE", "RMSE"], metric_params=params)
     direct = ErrorMetrics(good[keep], obs[keep]).get_metrics(
         ["INE"], params={"INE": {"climatology": clim[keep], "weights": w[keep]}})
     assert result.raw["a"]["INE"] == pytest.approx(direct["INE"][0])
     with pytest.raises(ValueError, match="weights"):
-        rank(obs, {"a": good, "b": worse}, ["INE"], metric_params={"INE": {"weights": w[:10]}})
+        rank({"a": good, "b": worse}, obs, ["INE"], metric_params={"INE": {"weights": w[:10]}})
     with pytest.raises(ValueError):
-        rank(obs, {"a": good, "b": worse}, ["INE"], metric_params={"INE": {"weights": w + 0j}})
+        rank({"a": good, "b": worse}, obs, ["INE"], metric_params={"INE": {"weights": w + 0j}})

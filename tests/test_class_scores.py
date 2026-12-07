@@ -367,14 +367,14 @@ def test_ranking_on_mcc():
     obs = rng.gamma(2.0, 3.0, 200)
     good = obs + rng.normal(0, 0.5, 200)
     bad = obs + rng.normal(0, 4.0, 200)
-    result = rank(obs, {"good": good, "bad": bad}, ["ClassScores[7]"],
+    result = rank({"good": good, "bad": bad}, obs, ["ClassScores[7]"],
                   metric_params={"ClassScores": {"threshold": 6.0}})
     assert result.order[0] == "good"
 
 
 def test_ranking_needs_a_component_index():
     with pytest.raises(ValueError):
-        rank([1.0, 6.0, 3.0, 8.0], {"a": [1.0, 6.0, 4.0, 8.0]}, ["ClassScores"],
+        rank({"a": [1.0, 6.0, 4.0, 8.0]}, [1.0, 6.0, 3.0, 8.0], ["ClassScores"],
              metric_params={"ClassScores": {"threshold": 5.0}})
 
 
@@ -384,11 +384,11 @@ def test_ranking_diagnostic_ratios_needs_an_ideal():
     obs = rng.gamma(2.0, 3.0, 200)
     good = obs + rng.normal(0, 0.5, 200)
     bad = obs + rng.normal(0, 4.0, 200)
-    result = rank(obs, {"good": good, "bad": bad}, ["DiagRatios[1]"], ideals={"DiagRatios[1]": 1e6},
+    result = rank({"good": good, "bad": bad}, obs, ["DiagRatios[1]"], ideals={"DiagRatios[1]": 1e6},
                   metric_params={"DiagRatios": {"threshold": 6.0}})
     assert result.order[0] == "good"
     with pytest.raises(ValueError):
-        rank(obs, {"good": good, "bad": bad}, ["DiagRatios[1]"], metric_params={"DiagRatios": {"threshold": 6.0}})
+        rank({"good": good, "bad": bad}, obs, ["DiagRatios[1]"], metric_params={"DiagRatios": {"threshold": 6.0}})
 
 
 def test_direction_below_hand_worked_example():

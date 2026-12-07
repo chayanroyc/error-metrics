@@ -4,7 +4,8 @@ import re
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
+from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning, rank, rank_table
+from error_metrics._helpers import _REMOVED_METRICS
 from _registry_helpers import NEEDS_ARGUMENT
 
 PRED = [1.2, 1.8, 3.2, 3.9, 5.1]
@@ -81,7 +82,7 @@ def test_nae_is_removed(em):
     assert str(info.value) == message
 
 
-@pytest.mark.parametrize("old, new", [("MSDdec", "MSDdecomposition"), ("SMA", "SMAdecomposition")])
+@pytest.mark.parametrize("old, new", [("MSDdec", "MSDdecomposition"), ("SMA", "SMAdecomposition"), ("FBmean", "FBCH")])
 def test_renamed_metrics_point_to_the_new_name(em, old, new):
     message = f"{old} was renamed in 0.2.0. Use {new}."
     with pytest.raises(ValueError) as info:
@@ -95,6 +96,34 @@ def test_renamed_metrics_point_to_the_new_name(em, old, new):
     with pytest.warns(MetricWarning, match=re.escape(PHI_NOTE)):
         with pytest.warns(MetricWarning, match=re.escape(SUSE_NOTE)):
             assert "NAE" not in em.all_metrics()
+
+
+@pytest.mark.parametrize("name", sorted(_REMOVED_METRICS))
+@pytest.mark.parametrize("suffix", ["", "[0]"])
+def test_rank_gives_the_registry_message_for_every_removed_name(name, suffix):
+    candidates = {"a": PRED, "b": [1.5, 2.5, 3.5, 4.5, 5.5]}
+    with pytest.raises(ValueError) as info:
+        rank(candidates, OBS, ["MAE", name + suffix])
+    assert str(info.value) == _REMOVED_METRICS[name]
+    with pytest.raises(ValueError) as info:
+        rank(candidates, OBS, [name + suffix], ideals={name + suffix: 0.0})
+    assert str(info.value) == _REMOVED_METRICS[name]
+
+
+@pytest.mark.parametrize("name", sorted(_REMOVED_METRICS))
+def test_rank_table_accepts_a_user_column_named_like_a_removed_metric(name):
+    scores = {"a": {name: 0.1, "MAE": 1.0}, "b": {name: 0.2, "MAE": 2.0}}
+    assert rank_table(scores, [name, "MAE"], ideals={name: 0.0}).ranks == {"a": 1, "b": 2}
+    with pytest.raises(ValueError) as info:
+        rank_table(scores, [name, "MAE"])
+    assert str(info.value) == _REMOVED_METRICS[name]
+
+
+def test_fbmean_is_not_registered_and_fbch_is():
+    registry = MetricRegistry.get_all_metrics()
+    assert "FBmean" not in registry and "FBCH" in registry
+    assert registry["FBCH"].name == "Fractional Bias of the Means"
+    assert not hasattr(ErrorMetrics, "fbmean") and hasattr(ErrorMetrics, "fractional_bias_of_means")
 
 
 def test_params_are_passed_as_keywords(em):

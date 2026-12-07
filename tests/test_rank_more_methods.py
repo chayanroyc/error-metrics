@@ -366,7 +366,7 @@ def test_new_methods_work_with_the_weight_sweep_leave_outs_and_rank(method):
     rng = np.random.default_rng(2)
     obs = np.sin(np.arange(80) / 7.0) + 2
     cands = {"a": obs + rng.normal(0, 0.1, 80), "b": obs + rng.normal(0, 0.4, 80), "c": obs * 0.8 + 0.3}
-    res = rank(obs, cands, ["MAE", "RMSE", "R", "MB"], method=method, stability=True, seed=0, n_resamples=20,
+    res = rank(cands, obs, ["MAE", "RMSE", "R", "MB"], method=method, stability=True, seed=0, n_resamples=20,
                promethee_thresholds={"MAE": (0.0, 0.5)}, v=0.3, w_plus=0.4)
     assert res.stability["weights"]["mode"] == "dirichlet"
     assert res.stability["leave_one_metric_out"] is not None

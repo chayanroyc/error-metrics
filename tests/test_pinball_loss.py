@@ -137,6 +137,6 @@ def test_rank_with_metric_params_prefers_lower_loss():
     obs = rng.gamma(2.0, 3.0, 200)
     good = obs + rng.normal(0, 0.5, 200)
     bad = obs + rng.normal(0, 4.0, 200)
-    result = rank(obs, {"bad": bad, "good": good}, ["PinballLoss"], metric_params={"PinballLoss": {"alpha": 0.9}})
+    result = rank({"bad": bad, "good": good}, obs, ["PinballLoss"], metric_params={"PinballLoss": {"alpha": 0.9}})
     assert pinball(good, obs, 0.9) < pinball(bad, obs, 0.9)
     assert result.order[0] == "good"

@@ -123,6 +123,7 @@ _REMOVED_METRICS = {
     "NAE": "NAE was removed in 0.2.0. Use FAE, which computes the same formula.",
     "MSDdec": "MSDdec was renamed in 0.2.0. Use MSDdecomposition.",
     "SMA": "SMA was renamed in 0.2.0. Use SMAdecomposition.",
+    "FBmean": "FBmean was renamed in 0.2.0. Use FBCH.",
 }
 
 

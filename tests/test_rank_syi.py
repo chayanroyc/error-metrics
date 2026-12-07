@@ -99,7 +99,7 @@ def test_rank_with_syi_scores_candidates():
     obs = rng.normal(10, 2, 80)
     cands = {"good": obs + rng.normal(0, 0.3, 80), "mid": obs + rng.normal(0, 1.0, 80),
              "bad": obs + rng.normal(0.5, 2.0, 80)}
-    res = rank(obs, cands, ["MAE", "RMSE", "R"], method="syi")
+    res = rank(cands, obs, ["MAE", "RMSE", "R"], method="syi")
     assert res.order == ("good", "mid", "bad")
     assert res.scores["good"] == pytest.approx(0.0, abs=1e-12)
     assert res.scores["bad"] == pytest.approx(1.0, rel=1e-12)

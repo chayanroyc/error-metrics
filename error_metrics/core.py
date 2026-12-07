@@ -56,7 +56,7 @@ metric passed the test. A name with brackets is a component of a tuple metric,
 counting from 0. ``get_metrics`` accepts it, and so does ``rank``.
 
 Use as ``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))`` or
-``rank(obs, candidates, metrics=list(CORE_SET))``.
+``rank(candidates, obs, metrics=list(CORE_SET))``.
 """
 
 
@@ -579,7 +579,7 @@ _ORDER = (
     'KSdecomposition', 'NSEdecomposition', 'PeakTiming', 'MSPAEF', 'SPAEF', 'Esp',
     'WASPAEF', 'INE', 'EventScores', 'ClassScores', 'DiagRatios', 'PinballLoss',
     'MSE', 'SSE', 'RelSE', 'RRSE', 'GMAE', 'GRMSE',
-    'MSPE', 'RMSPE', 'MRAE', 'RD', 'FBmean',
+    'MSPE', 'RMSPE', 'MRAE', 'RD', 'FBCH',
     'GTcriteria', 'Rm',
 )
 

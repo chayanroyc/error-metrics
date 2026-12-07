@@ -177,9 +177,9 @@ def test_pointwise_shortcut_gives_the_same_resamples(monkeypatch, metrics, extra
     kw = dict(n_resamples=60, seed=11, blocks=blocks, stability=True, n_draws=10)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fast = rank(obs, cands, metrics, **kw)
+        fast = rank(cands, obs, metrics, **kw)
         monkeypatch.setattr(_PointwiseTable, "plan", classmethod(lambda cls, *a, **k: None))
-        slow = rank(obs, cands, metrics, **kw)
+        slow = rank(cands, obs, metrics, **kw)
     assert np.array_equal(fast.resampling["ranks"], slow.resampling["ranks"])
     assert fast.resampling["p_rank1"] == slow.resampling["p_rank1"]
     assert fast.order == slow.order and fast.scores == slow.scores

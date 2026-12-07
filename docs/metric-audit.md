@@ -48,7 +48,7 @@ Priority groups the finding types. It does not change any finding.
 | [`TS`](#metric-ts) | t-Statistic | `t_statistic` | complete |
 | [`MBF`](#metric-mbf) | Mean Bias Factor | `mean_bias_factor` | complete |
 | [`NMBF`](#metric-nmbf) | Normalized Mean Bias Factor | `nmbf` | complete |
-| [`FBmean`](#metric-fbmean) | Fractional Bias of the Means | `fractional_bias_of_means` | complete |
+| [`FBCH`](#metric-fbch) | Fractional Bias of the Means | `fractional_bias_of_means` | complete |
 
 ## core error
 
@@ -6990,8 +6990,8 @@ No public parameters.
   - Impact: Obs 10, 0.1, 9.9, 3, 4 with pred 10, 5, 9.9, 3, 4 give a large negative value. The docstring states the range.
   - Recommended future action: None. The docstring Notes state the range.
 
-<a id="metric-fbmean"></a>
-### `FBmean`: Fractional Bias of the Means
+<a id="metric-fbch"></a>
+### `FBCH`: Fractional Bias of the Means
 
 - Registered method: `fractional_bias_of_means`
 - Category: bias
@@ -7031,25 +7031,25 @@ No public parameters.
   - [Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences](https://doi.org/10.1007/s44150-021-00015-8), Naser and Alavi (2023), secondary. Supports: Table 1, row 35. FB as the shift between observed and predicted values.
 - Known variants:
   - The registered metric FB averages the pointwise ratio 2 * (pred - obs) / (pred + obs) (Yu et al. 2006) and has the opposite sign.
-  - MFB also uses pred - obs, so its sign is opposite to FBmean.
+  - MFB also uses pred - obs, so its sign is opposite to FBCH.
 
 #### Characterization and tests
 
 - Ordinary case: Means 6.25 (observations) and 5.75 (predictions) give 0.5 / 6 = 0.0833, so the model underpredicts.
 - Edge case: Means summing to 0 give NaN with a MetricWarning; exact agreement returns 0.
 - Existing tests:
-  - tests/test_review_metrics.py::test_fbmean_hand_computed
-  - tests/test_review_metrics.py::test_fbmean_sign_and_swap
+  - tests/test_review_metrics.py::test_fbch_hand_computed
+  - tests/test_review_metrics.py::test_fbch_sign_and_swap
 - Characterization tests:
-  - tests/test_review_metrics.py::test_fbmean_undefined_and_negative
+  - tests/test_review_metrics.py::test_fbch_undefined_and_negative
   - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
 
 #### Findings and recommended future action
 
 - `duplicate-or-overlap`
-  - Evidence: The abbreviation FB is already registered for the pointwise Yu et al. (2006) formula with the opposite sign, so the Chang and Hanna form is registered as FBmean.
+  - Evidence: The abbreviation FB is already registered for the pointwise Yu et al. (2006) formula with the opposite sign, so the Chang and Hanna form is registered as FBCH.
   - Impact: Users get both forms under different names.
-  - Recommended future action: Decide the final abbreviation.
+  - Recommended future action: None. The abbreviation FBCH is settled in 0.2.0, and FBmean raises a ValueError that names FBCH.
 
 <a id="metric-gtcriteria"></a>
 ### `GTcriteria`: Golbraikh-Tropsha Criteria

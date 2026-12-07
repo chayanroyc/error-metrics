@@ -62,7 +62,7 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 | [ `EC` ](metric-audit.md#metric-ec) | EC, NSE and SS share one engine and return identical values. The EC, NSE and SS docstrings each name the shared engine. | Three identities return the same number. | None. The overlap is documented in the 0.2.0 docstrings. |
 | [ `NMBF` ](metric-audit.md#metric-nmbf) | For positive means NMBF is MBF - 1 when MBF >= 1 and 1 - 1/MBF otherwise. The NMBF docstring gives the formula, the sign rule and the NaN domain. It calls NMBF a symmetric bias factor but does not name MBF. | NMBF and MBF carry related information with different symmetry and domain handling. | None. Documented in the 0.2.0 docstring. |
 | [ `GRMSE` ](metric-audit.md#metric-grmse) | The formula reduces to GMAE, and both metrics call one engine so they are exactly equal. | GRMSE adds no information beyond GMAE. | None. Both names stay because the review lists both. |
-| [ `FBmean` ](metric-audit.md#metric-fbmean) | The abbreviation FB is already registered for the pointwise Yu et al. (2006) formula with the opposite sign, so the Chang and Hanna form is registered as FBmean. | Users get both forms under different names. | Decide the final abbreviation. |
+| [ `FBCH` ](metric-audit.md#metric-fbch) | The abbreviation FB is already registered for the pointwise Yu et al. (2006) formula with the opposite sign, so the Chang and Hanna form is registered as FBCH. | Users get both forms under different names. | None. The abbreviation FBCH is settled in 0.2.0, and FBmean raises a ValueError that names FBCH. |
 
 ## Test gaps
 

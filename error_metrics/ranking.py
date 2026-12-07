@@ -45,7 +45,7 @@ from scipy.stats import rankdata
 from ._checks import is_real_number, to_float as _to_float
 from ._pairs import as_float, check_labels_aligned, check_same_shape, cut_by_mask, finite_mask
 from ._text import _freeze, _pct
-from ._helpers import _mean, bn, split_component
+from ._helpers import _REMOVED_METRICS, _mean, bn, split_component
 from .core import (
     ErrorMetrics,
     MetricRegistry,
@@ -851,6 +851,9 @@ def _resolve_metric(name, ideals, params=None) -> _Spec:
     if ideals and name in ideals:
         base, index = split_component(name)
         return _Spec(name, base, index, float(ideals[name]), False)
+    removed = split_component(name)[0]
+    if removed in _REMOVED_METRICS:
+        raise ValueError(_REMOVED_METRICS[removed])
     base, index = split_component(name)
     facts = _spec(base)
     best = facts.ideal
@@ -2071,20 +2074,20 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
     )
 
 
-def rank(observations, candidates, metrics, method="promethee", normalization="vector", weights=None,
+def rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
          metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
          p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5,
          promethee_thresholds=None, spotis_bounds=None) -> RankResult:
     """Score every candidate with library metrics and rank them.
 
     Args:
-        observations: array-like of observed values.
         candidates: {name: predictions}, each with the same shape as the observations (a shape of
             ``(n,)`` against ``(n, 1)`` raises, as in ``ErrorMetrics``). If the observations and a
             candidate are both pandas objects, their indexes must be equal, and two xarray
             DataArrays need equal dims and coordinates; otherwise ``ValueError`` asks you to align
             them first, and nothing is aligned silently. If only one of the two has an index, the
             values pair by position.
+        observations: array-like of observed values.
         metrics: required list of metric names, for example ``["MAE", "KendallTau"]``
             (``list(CORE_SET)`` is a reasonable start). Tuple metrics take a component such
             as ``"KGE[2]"``; a bare ``"KGEdp"`` ranks by its first component, the
@@ -2124,7 +2127,7 @@ def rank(observations, candidates, metrics, method="promethee", normalization="v
     v = _check_v(v)
     w_plus = _check_w_plus(w_plus)
     if not isinstance(candidates, dict):
-        raise ValueError("candidates must be a dict of {name: predictions}.")
+        raise ValueError("candidates must be a dict of {name: predictions}, as in rank(candidates, observations, metrics).")
     if len(candidates) < 2:
         raise ValueError("Ranking needs at least 2 candidates.")
     metrics = _check_metric_list(metrics)

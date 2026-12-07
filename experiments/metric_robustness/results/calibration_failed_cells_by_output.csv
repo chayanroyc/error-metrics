@@ -25,7 +25,7 @@ bias,TS,50,0
 bias,MBF,50,0
 bias,NMBF,50,0
 bias,MPE,50,0
-bias,FBmean,50,0
+bias,FBCH,50,0
 spread,SMAdecomposition[0],0,0
 spread,KGE2012[2],50,0
 spread,SPAEF[2],50,0

@@ -140,30 +140,30 @@ def test_error_sources_masked_interior_equals_nan():
     mp, np_ = _masked_and_nan(pred, [50, 51, 120])
     mo, no = _masked_and_nan(obs, [70])
     kw = dict(max_lag=6, n_boot=50, seed=0)
-    rm = error_sources(mo, mp, **kw)
-    rn = error_sources(no, np_, **kw)
+    rm = error_sources(mp, mo, **kw)
+    rn = error_sources(np_, no, **kw)
     assert _same(_fields(rm), _fields(rn))
     assert rm.n_used == rn.n_used < rm.n_input
 
 
 def test_error_sources_integer_masked_and_nomask():
     pred, obs = _data(100, seed=5)
-    ref = error_sources(obs, pred, seed=0, n_boot=0)
-    assert _same(_fields(error_sources(np.ma.array(obs), np.ma.array(pred), seed=0, n_boot=0)),
+    ref = error_sources(pred, obs, seed=0, n_boot=0)
+    assert _same(_fields(error_sources(np.ma.array(pred), np.ma.array(obs), seed=0, n_boot=0)),
                  _fields(ref))
     pi = np.ma.array(np.round(pred * 10).astype(int), mask=np.arange(100) == 5)
     pf = np.where(np.arange(100) == 5, np.nan, np.round(pred * 10))
     oi = np.round(obs * 10)
-    assert _same(_fields(error_sources(oi, pi, seed=0, n_boot=0)),
-                 _fields(error_sources(oi, pf, seed=0, n_boot=0)))
+    assert _same(_fields(error_sources(pi, oi, seed=0, n_boot=0)),
+                 _fields(error_sources(pf, oi, seed=0, n_boot=0)))
 
 
 def test_error_sources_fully_masked_like_all_nan():
     obs = np.arange(30.0)
     with pytest.raises(ValueError) as em:
-        error_sources(obs, np.ma.array(obs, mask=True))
+        error_sources(np.ma.array(obs, mask=True), obs)
     with pytest.raises(ValueError) as en:
-        error_sources(obs, np.full(30, np.nan))
+        error_sources(np.full(30, np.nan), obs)
     assert str(em.value) == str(en.value)
 
 
@@ -178,8 +178,8 @@ def test_rank_masked_candidate_equals_nan():
     mb, nb = _masked_and_nan(cands["b"], [4, 9])
     mo, no = _masked_and_nan(obs, [20])
     kw = dict(metrics=["MAE", "RMSE", "R"], seed=0)
-    rm = rank(mo, {**cands, "b": mb}, **kw)
-    rn = rank(no, {**cands, "b": nb}, **kw)
+    rm = rank({**cands, "b": mb}, mo, **kw)
+    rn = rank({**cands, "b": nb}, no, **kw)
     assert rm.ranks == rn.ranks
     assert rm.raw == rn.raw
     assert rm.notes == rn.notes
@@ -189,23 +189,23 @@ def test_rank_masked_candidate_equals_nan():
 def test_rank_integer_masked_and_nomask():
     obs, cands = _rank_pair()
     kw = dict(metrics=["MAE", "RMSE"], seed=0)
-    ref = rank(obs, cands, **kw)
-    wrapped = rank(np.ma.array(obs), {k: np.ma.array(v) for k, v in cands.items()}, **kw)
+    ref = rank(cands, obs, **kw)
+    wrapped = rank({k: np.ma.array(v) for k, v in cands.items()}, np.ma.array(obs), **kw)
     assert str(wrapped) == str(ref)
     o = np.round(obs * 10).astype(int)
     c = {"a": np.ma.array(np.round(cands["a"] * 10).astype(int), mask=np.arange(50) == 2),
          "b": np.round(cands["b"] * 10).astype(int)}
     cn = {"a": np.where(np.arange(50) == 2, np.nan, np.round(cands["a"] * 10)),
           "b": np.round(cands["b"] * 10)}
-    assert str(rank(o, c, **kw)) == str(rank(o.astype(float), cn, **kw))
+    assert str(rank(c, o, **kw)) == str(rank(cn, o.astype(float), **kw))
 
 
 def test_rank_fully_masked_like_all_nan():
     obs, cands = _rank_pair()
     with pytest.raises(ValueError) as em:
-        rank(obs, {**cands, "b": np.ma.array(cands["b"], mask=True)}, metrics=["MAE"])
+        rank({**cands, "b": np.ma.array(cands["b"], mask=True)}, obs, metrics=["MAE"])
     with pytest.raises(ValueError) as en:
-        rank(obs, {**cands, "b": np.full(50, np.nan)}, metrics=["MAE"])
+        rank({**cands, "b": np.full(50, np.nan)}, obs, metrics=["MAE"])
     assert str(em.value) == str(en.value)
 
 
@@ -213,7 +213,7 @@ def test_rank_masked_blocks_labels_are_missing_labels():
     obs, cands = _rank_pair()
     labels = np.ma.array(np.repeat(np.arange(10), 5), mask=np.arange(50) == 3)
     with pytest.raises(ValueError, match="blocks labels"):
-        rank(obs, cands, metrics=["MAE"], blocks=labels, n_resamples=20)
+        rank(cands, obs, metrics=["MAE"], blocks=labels, n_resamples=20)
 
 
 def test_masked_per_point_argument_is_missing_like_nan():

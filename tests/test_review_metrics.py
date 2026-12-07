@@ -1,4 +1,4 @@
-"""Tests for MSE, SSE, RelSE, RRSE, GMAE, GRMSE, MSPE, RMSPE, MRAE, RD, FBmean, GTcriteria and Rm."""
+"""Tests for MSE, SSE, RelSE, RRSE, GMAE, GRMSE, MSPE, RMSPE, MRAE, RD, FBCH, GTcriteria and Rm."""
 
 import math
 import warnings
@@ -24,7 +24,7 @@ METHODS = {
     "RMSPE": "root_mean_square_percentage_error",
     "MRAE": "mean_relative_absolute_error",
     "RD": "relative_index_of_agreement",
-    "FBmean": "fractional_bias_of_means",
+    "FBCH": "fractional_bias_of_means",
     "GTcriteria": "golbraikh_tropsha_criteria",
     "Rm": "modified_squared_correlation",
 }
@@ -39,7 +39,7 @@ NAMES = {
     "RMSPE": "Root Mean Square Percentage Error",
     "MRAE": "Mean Relative Absolute Error",
     "RD": "Relative Index of Agreement",
-    "FBmean": "Fractional Bias of the Means",
+    "FBCH": "Fractional Bias of the Means",
     "GTcriteria": "Golbraikh-Tropsha Criteria",
     "Rm": "Modified Squared Correlation",
 }
@@ -231,26 +231,26 @@ def test_rd_undefined_cases():
     assert texts == ["RD is NaN because the observation mean is 0."]
 
 
-def test_fbmean_hand_computed():
+def test_fbch_hand_computed():
     # mean(obs) 6.25, mean(pred) 5.75: 0.5 / (0.5 * 12) = 1/12.
-    assert value("FBmean", PRED, OBS) == pytest.approx(1 / 12, rel=1e-12)
-    assert value("FBmean", [1.0], [3.0]) == pytest.approx(1.0, rel=1e-12)  # (3 - 1) / (0.5 * 4)
+    assert value("FBCH", PRED, OBS) == pytest.approx(1 / 12, rel=1e-12)
+    assert value("FBCH", [1.0], [3.0]) == pytest.approx(1.0, rel=1e-12)  # (3 - 1) / (0.5 * 4)
 
 
-def test_fbmean_sign_and_swap():
-    assert value("FBmean", [1.0, 1.0], [3.0, 3.0]) > 0  # underprediction is positive
-    assert value("FBmean", [3.0, 3.0], [1.0, 1.0]) < 0
-    assert value("FBmean", PRED, OBS) == pytest.approx(-value("FBmean", OBS, PRED), rel=1e-12)
+def test_fbch_sign_and_swap():
+    assert value("FBCH", [1.0, 1.0], [3.0, 3.0]) > 0  # underprediction is positive
+    assert value("FBCH", [3.0, 3.0], [1.0, 1.0]) < 0
+    assert value("FBCH", PRED, OBS) == pytest.approx(-value("FBCH", OBS, PRED), rel=1e-12)
     # Opposite sign to the registered FB, which is pred - obs.
     em = ErrorMetrics([1.0, 1.0], [3.0, 3.0])
     assert em.fb() < 0 < em.fractional_bias_of_means()
 
 
-def test_fbmean_undefined_and_negative():
-    result, texts = warned("FBmean", [-1.0, 0.0], [1.0, 0.0])
+def test_fbch_undefined_and_negative():
+    result, texts = warned("FBCH", [-1.0, 0.0], [1.0, 0.0])
     assert math.isnan(result)
-    assert texts == ["FBmean is NaN because the observation mean plus the prediction mean is 0."]
-    result, texts = warned("FBmean", [1.0, 2.0], [-1.0, 4.0])
+    assert texts == ["FBCH is NaN because the observation mean plus the prediction mean is 0."]
+    result, texts = warned("FBCH", [1.0, 2.0], [-1.0, 4.0])
     assert result == 0.0  # both means are 1.5
     assert any("negative values" in t for t in texts)
 

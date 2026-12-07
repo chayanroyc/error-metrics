@@ -163,7 +163,7 @@ def test_rank_equals_rank_table_on_get_metrics_output():
     names = ["KGEdp", "KendallTau", "MAE"]
     table = {k: ErrorMetrics(v, obs).get_metrics(names) for k, v in cands.items()}
     for method in ("mean_rank", "topsis", "distance_to_perfect"):
-        a = rank(obs, cands, names, method=method)
+        a = rank(cands, obs, names, method=method)
         b = rank_table(table, names, method=method)
         assert a.order == b.order
         assert dict(a.scores) == dict(b.scores)
@@ -175,7 +175,7 @@ def test_rank_uses_common_pairs():
     obs = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
     a = np.array([1.1, 2.1, np.nan, 4.1, 5.1, 6.1])
     b = np.array([1.5, 2.5, 3.5, 4.5, 5.5, 6.5])
-    res = rank(obs, {"a": a, "b": b}, ["MAE"])
+    res = rank({"a": a, "b": b}, obs, ["MAE"])
     assert res.raw["b"]["MAE"] == pytest.approx(0.5)
     assert any("same pairs" in n for n in res.notes)
 
@@ -288,33 +288,33 @@ def _tuple_table():
 
 def test_tuple_overall_and_components():
     obs, cands = _tuple_table()
-    res = rank(obs, cands, ["KGE"])
+    res = rank(cands, obs, ["KGE"])
     table = {k: ErrorMetrics(v, obs).get_metrics(["KGE"]) for k, v in cands.items()}
     for k in cands:
         assert res.raw[k]["KGE"] == table[k]["KGE"][0]
         assert res.distances[k]["KGE"] == pytest.approx(abs(table[k]["KGE"][0] - 1.0))
-    comp = rank(obs, cands, ["KGE[2]", "KGE[3]", "KGE[1]"])
+    comp = rank(cands, obs, ["KGE[2]", "KGE[3]", "KGE[1]"])
     assert comp.raw["b"]["KGE[3]"] == pytest.approx(1.4)
     assert comp.distances["b"]["KGE[3]"] == pytest.approx(math.log(1.4))   # ratio: |ln|
     assert comp.distances["b"]["KGE[1]"] == pytest.approx(abs(table["b"]["KGE"][1] - 1.0))  # r: plain
-    kgedp = rank(obs, cands, ["KGEdp[3]"])  # normalized bias, ideal 0
+    kgedp = rank(cands, obs, ["KGEdp[3]"])  # normalized bias, ideal 0
     assert kgedp.distances["b"]["KGEdp[3]"] == pytest.approx(abs(ErrorMetrics(cands["b"], obs).get_metrics(["KGEdp"])["KGEdp"][3]))
 
 
 def test_tuple_without_index_rejected_for_non_overall():
     obs, cands = _tuple_table()
     with pytest.raises(ValueError, match=r"SMAdecomposition\[0\]"):
-        rank(obs, cands, ["SMAdecomposition"])
+        rank(cands, obs, ["SMAdecomposition"])
     with pytest.raises(ValueError, match="one number"):
-        rank(obs, cands, ["MAE[0]"])
+        rank(cands, obs, ["MAE[0]"])
     with pytest.raises(ValueError, match="components 0 to 3"):
-        rank(obs, cands, ["KGE[4]"])
+        rank(cands, obs, ["KGE[4]"])
 
 
 def test_peaktiming_count_rejected():
     obs, cands = _tuple_table()
     with pytest.raises(ValueError, match="count"):
-        rank(obs, cands, ["PeakTiming[1]"])
+        rank(cands, obs, ["PeakTiming[1]"])
     with pytest.raises(ValueError, match="count"):
         rank_table({"a": {"PeakTiming": (1.0, 5)}, "b": {"PeakTiming": (2.0, 5)}},
                    ["PeakTiming[1]"])
@@ -325,13 +325,13 @@ def test_peaktiming_count_rejected():
 
 def test_quantile_decomposition_n_bins():
     obs, cands = _tuple_table()
-    res = rank(obs, cands, ["QuantileDecomposition[5]"], metric_params={"QuantileDecomposition": {"n_bins": 5}})
+    res = rank(cands, obs, ["QuantileDecomposition[5]"], metric_params={"QuantileDecomposition": {"n_bins": 5}})
     assert res.order  # component 5 exists with 5 bins
     with pytest.raises(ValueError, match="components 0 to 4"):
-        rank(obs, cands, ["QuantileDecomposition[5]"])  # default 4 bins: components 0 to 4
+        rank(cands, obs, ["QuantileDecomposition[5]"])  # default 4 bins: components 0 to 4
     with pytest.raises(ValueError, match="components 0 to 5"):
-        rank(obs, cands, ["QuantileDecomposition[6]"], metric_params={"QuantileDecomposition": {"n_bins": 5}})
-    total = rank(obs, cands, ["QuantileDecomposition"], metric_params={"QuantileDecomposition": {"n_bins": 3}})
+        rank(cands, obs, ["QuantileDecomposition[6]"], metric_params={"QuantileDecomposition": {"n_bins": 5}})
+    total = rank(cands, obs, ["QuantileDecomposition"], metric_params={"QuantileDecomposition": {"n_bins": 3}})
     assert total.distances["a"]["QuantileDecomposition"] >= 0
     # rank_table checks the index against the data
     with pytest.raises(ValueError, match="only 5 values"):
@@ -342,7 +342,7 @@ def test_quantile_decomposition_n_bins():
 def test_ideals_for_no_ideal_and_custom_metrics():
     obs, cands = _tuple_table()
     with pytest.raises(ValueError, match="no fixed perfect value"):
-        rank(obs, cands, ["STD", "MAE"])
+        rank(cands, obs, ["STD", "MAE"])
     table = {"a": {"STD": 2.0, "mine": 5.0}, "b": {"STD": 3.5, "mine": 9.0}}
     with pytest.raises(ValueError, match="no fixed perfect value"):
         rank_table(table, ["STD"])
@@ -469,16 +469,24 @@ def test_rank_argument_errors(kwargs, match):
         rank(**args)
 
 
+def test_rank_takes_the_candidates_first():
+    obs = [1.0, 2.0, 3.0, 4.0]
+    candidates = {"a": [1.1, 2.1, 3.1, 4.1], "b": [1.5, 2.5, 3.5, 4.5]}
+    assert rank(candidates, obs, ["MAE"]).scores == rank(candidates=candidates, observations=obs, metrics=["MAE"]).scores
+    with pytest.raises(ValueError, match=r"as in rank\(candidates, observations, metrics\)"):
+        rank(obs, candidates, ["MAE"])
+
+
 def test_rank_no_finite_pairs():
     with pytest.raises(ValueError, match="No pair is finite"):
-        rank([np.nan, 1.0], {"a": [1.0, np.nan], "b": [2.0, np.nan]}, ["MAE"])
+        rank({"a": [1.0, np.nan], "b": [2.0, np.nan]}, [np.nan, 1.0], ["MAE"])
 
 
 def test_no_warning_noise_on_clean_run():
     obs, cands = _tuple_table()
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        rank(obs, cands, ["KGEdp", "KendallTau"], stability=True, seed=0)
+        rank(cands, obs, ["KGEdp", "KendallTau"], stability=True, seed=0)
 
 
 # ---- review fixes -----------------------------------------------------------
@@ -493,14 +501,14 @@ def test_tiny_distances_are_not_tied(method):
 def test_rank_accepts_ideals():
     obs = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
     cands = {"a": obs + 0.1, "b": obs * 1.5}
-    res = rank(obs, cands, ["STD", "MAE"], ideals={"STD": float(obs.std())})
+    res = rank(cands, obs, ["STD", "MAE"], ideals={"STD": float(obs.std())})
     assert res.order[0] == "a"
     with pytest.raises(ValueError, match="not in metrics"):
-        rank(obs, cands, ["MAE"], ideals={"STD": 1.0})
-    mean = rank(obs, cands, ["MEAN[0]", "MAE"], ideals={"MEAN[0]": float(obs.mean())})
+        rank(cands, obs, ["MAE"], ideals={"STD": 1.0})
+    mean = rank(cands, obs, ["MEAN[0]", "MAE"], ideals={"MEAN[0]": float(obs.mean())})
     assert mean.order[0] == "a"
     with pytest.raises(ValueError, match="several values"):
-        rank(obs, cands, ["MEAN", "MAE"], ideals={"MEAN": 3.5})
+        rank(cands, obs, ["MEAN", "MAE"], ideals={"MEAN": 3.5})
 
 
 def test_chebyshev_is_weighted_max():
@@ -834,9 +842,9 @@ def test_default_method_is_promethee_and_gives_the_mean_rank_order():
         assert res.scores[c] == pytest.approx(n + 1 - 2 * mean.scores[c])
     obs = np.sin(np.arange(40) / 5.0) + 2.0
     cands = {"a": obs + 0.1, "b": obs * 1.2, "c": obs + np.cos(np.arange(40))}
-    full = rank(obs, cands, ["MAE", "RMSE", "R"])
+    full = rank(cands, obs, ["MAE", "RMSE", "R"])
     assert full.method == "promethee"
-    assert full.order == rank(obs, cands, ["MAE", "RMSE", "R"], method="mean_rank").order
+    assert full.order == rank(cands, obs, ["MAE", "RMSE", "R"], method="mean_rank").order
 
 
 _RNG_R = np.random.default_rng(7)
@@ -859,7 +867,7 @@ def test_scores_share_decimals_and_sign_and_default_has_no_method_note():
 
 
 def test_robustness_lines_list_only_candidates_that_were_first_at_least_once():
-    res = rank(OBS_R, {"good": GOOD_R, "bad": BAD_R, "mid": MID_R}, ["MAE", "RMSE", "R"], stability=True,
+    res = rank({"good": GOOD_R, "bad": BAD_R, "mid": MID_R}, OBS_R, ["MAE", "RMSE", "R"], stability=True,
                n_resamples=40, seed=0)
     text = repr(res)
     assert "never" not in _line(text, "Resampled data") and "'bad'" not in _line(text, "Resampled data")
@@ -871,7 +879,7 @@ def test_verdict_does_not_claim_every_check_agrees_when_a_candidate_drop_swaps_o
     o = rng.normal(size=40)
     cands = {"A": o + rng.normal(0, .3, 40), "B": o + rng.normal(0, .5, 40) + .2,
              "C": o + rng.normal(0, .4, 40) + .5, "D": o + rng.normal(0, .8, 40)}
-    res = rank(o, cands, ["RMSE", "MAE", "MB", "KendallTau"], stability=True, seed=0, n_draws=200)
+    res = rank(cands, o, ["RMSE", "MAE", "MB", "KendallTau"], stability=True, seed=0, n_draws=200)
     text = repr(res)
     assert any(ln.lstrip().startswith("~") and "Dropping any one candidate" in ln for ln in text.splitlines())
     verdict = _line(text, "Verdict:")

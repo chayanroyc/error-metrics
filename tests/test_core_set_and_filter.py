@@ -94,7 +94,7 @@ def test_rank_accepts_the_whole_core_set():
     from error_metrics import rank
     obs = [1, 2, 3, 5]
     candidates = {"close": [1.5, 2, 2.5, 4], "closer": [1, 2, 3, 4.5], "flat": [2, 2, 2, 2.5]}
-    result = rank(obs, candidates, metrics=list(CORE_SET))
+    result = rank(candidates, obs, metrics=list(CORE_SET))
     assert result.order[0] == "closer" and result.order[-1] == "flat"
     assert list(result.weights) == list(CORE_SET)
     assert all(list(row) == list(CORE_SET) for row in result.raw.values())
@@ -106,7 +106,7 @@ def test_rank_table_takes_get_metrics_output_with_component_keys():
     candidates = {"a": obs + np.array([.5, -.2, .1, -.4, .3, .2]), "b": obs * 0.5 + 1, "c": obs + 2}
     names = ["KGE[2]", "SMAdecomposition[0]", "MB"]
     table = {k: ErrorMetrics(v, obs).get_metrics(names) for k, v in candidates.items()}
-    direct = rank(obs, candidates, metrics=names)
+    direct = rank(candidates, obs, metrics=names)
     from_table = rank_table(table, metrics=names)
     assert direct.order == from_table.order
     assert dict(direct.scores) == dict(from_table.scores)

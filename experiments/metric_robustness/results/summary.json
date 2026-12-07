@@ -2077,7 +2077,7 @@
     "overall"
    ]
   },
-  "FBmean": {
+  "FBCH": {
    "ideal": 0.0,
    "questions": [
     "bias"
@@ -26742,9 +26742,9 @@
       "outlier_pred/0.2": 1.0
      }
     },
-    "FBmean": {
+    "FBCH": {
      "members": [
-      "FBmean"
+      "FBCH"
      ],
      "failures": [
       {

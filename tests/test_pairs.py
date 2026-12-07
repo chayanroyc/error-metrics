@@ -57,10 +57,10 @@ def test_rank_cuts_a_custom_per_point_argument():
         obs = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
         cands = {"a": np.array([1.5, np.nan, 3.5, 4.5, 5.5]), "b": np.array([1.0, 2.0, 3.0, np.inf, 6.0])}
         w = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-        rank(obs, cands, metrics=["PerPointProbeZ"], metric_params={"PerPointProbeZ": {"w": w}})
+        rank(cands, obs, metrics=["PerPointProbeZ"], metric_params={"PerPointProbeZ": {"w": w}})
         for got in seen["w"]:
             assert got.tolist() == [1.0, 3.0, 5.0]
         with pytest.raises(ValueError, match="PerPointProbeZ w has 3 values but there are 5 observations"):
-            rank(obs, cands, metrics=["PerPointProbeZ"], metric_params={"PerPointProbeZ": {"w": w[:3]}})
+            rank(cands, obs, metrics=["PerPointProbeZ"], metric_params={"PerPointProbeZ": {"w": w[:3]}})
     finally:
         MetricRegistry._unregister("PerPointProbeZ")

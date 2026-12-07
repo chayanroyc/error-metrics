@@ -282,13 +282,13 @@ class _BiasMetrics:
         return nmbf, _safe_divide(sum_abs_error, divisor)
 
     @MetricRegistry.register(
-        "Fractional Bias of the Means", "FBmean", "Fractional bias from the two means (Chang and Hanna 2004)",
+        "Fractional Bias of the Means", "FBCH", "Fractional bias from the two means (Chang and Hanna 2004)",
         best=0.0,
         domain_note=_negative_values_note(
-            "FBmean is meant for values of 0 or more, where it lies in [-2, 2]."),
+            "FBCH is meant for values of 0 or more, where it lies in [-2, 2]."),
     )
     def fractional_bias_of_means(self) -> float:
-        """Fractional Bias of the Means (FBmean).
+        """Fractional Bias of the Means (FBCH).
 
         Difference of the observation mean and the prediction mean, divided by half of their sum.
 

@@ -162,7 +162,7 @@ print(MetricRegistry.taxonomy("KendallTau")["coupling"])
 ```
 
 ```text
-['CRM', 'FB', 'MB', 'MBD', 'MFB', 'MNB', 'MPE', 'NMBF', 'TS']
+['CRM', 'FB', 'FBCH', 'MB', 'MBD', 'MFB', 'MNB', 'MPE', 'NMBF', 'TS']
 ['MASE', 'PCD', 'PeakTiming', 'U2']
 paired_pattern
 ```
@@ -212,7 +212,7 @@ candidates = {
     "model_b": [3.0, 5.2, 7.1, 9.0, 11.3, 13.1, 8.2, 4.1],
     "model_c": [2.0, 4.0, 6.5, 7.0, 10.9, 12.2, 9.9, 4.2],
 }
-print(rank(observations, candidates, ["KGEdp", "KendallTau", "RMSE"]))
+print(rank(candidates, observations, ["KGEdp", "KendallTau", "RMSE"]))
 ```
 
 ```text
@@ -457,7 +457,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-113
+115
 mean_absolute_error
 ```
 
@@ -500,7 +500,7 @@ candidates = {
     "shifted": y[np.clip(t - 4, 0, n - 1)],           # right values, 4 points late
     "noisy": y + rng.normal(0, 1.0, n),               # unbiased, random scatter
 }
-result = rank(y, candidates, list(CORE_SET), stability=True, blocks=10, seed=0)
+result = rank(candidates, y, list(CORE_SET), stability=True, blocks=10, seed=0)
 print(result)
 print()
 print(result.rank_grid())
@@ -576,7 +576,7 @@ rng = np.random.default_rng(1)
 t = np.arange(24 * 60)                                                     # 60 days of hourly steps
 obs = 40 + 15 * np.sin(2 * np.pi * t / 24) + rng.normal(0, 2, t.size)    # observations
 pred = 6 + 0.8 * np.roll(obs, 2) + rng.normal(0, 2, t.size)              # 2 h late, range 24 not 30 ppb, mean 2 ppb low, noisy
-print(error_sources(obs, pred, max_lag=6, time_step="1 h", seed=0))
+print(error_sources(pred, obs, max_lag=6, time_step="1 h", seed=0))
 ```
 
 ```text
@@ -617,7 +617,7 @@ The table groups the 115 metrics by what they measure. A decomposition splits on
 | --- | --- |
 | Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS`, `PinballLoss`, `MSE`, `SSE`, `GMAE`, `GRMSE` |
 | Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2`, `MRAE` |
-| Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF`, `FBmean` |
+| Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF`, `FBCH` |
 | Correlation and agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `RD`, `GTcriteria`, `Rm`, `BM`, `dCor`, `lambda` |
 | Efficiency and environmental scores | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS`, `RelSE`, `RRSE` |
 | Distribution and statistics | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
@@ -749,7 +749,7 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `RMSPE` | Root Mean Square Percentage Error | `root_mean_square_percentage_error` | Square root of MSPE, in percent | [0, ∞) | `0` |
 | `MRAE` | Mean Relative Absolute Error | `mean_relative_absolute_error` | Absolute error relative to the distance of each observation from the observation mean | [0, ∞) | `0` |
 | `RD` | Relative Index of Agreement | `relative_index_of_agreement` | Willmott's index of agreement on relative deviations (Krause et al. 2005) | (-∞, 1] | `1` |
-| `FBmean` | Fractional Bias of the Means | `fractional_bias_of_means` | Mean difference over the mean of the two means, positive for underprediction (Chang and Hanna 2004) | [-2, 2] for values of 0 or more | `0` |
+| `FBCH` | Fractional Bias of the Means | `fractional_bias_of_means` | Mean difference over the mean of the two means, positive for underprediction (Chang and Hanna 2004) | [-2, 2] for values of 0 or more | `0` |
 | `GTcriteria` | Golbraikh-Tropsha Criteria | `golbraikh_tropsha_criteria` | Five statistics for external predictivity: R^2, the slopes k and k' through the origin, and R0^2 and R0'^2 (Golbraikh and Tropsha 2002). Compare them with the thresholds in the docstring. | Context-dependent | `(1, 1, 1, 1, 1)` |
 | `Rm` | Modified Squared Correlation | `modified_squared_correlation` | Squared correlation reduced by its gap to the through-origin R0^2 (Roy and Roy 2008) | (-∞, 1] | `1` |
 <!-- metric-reference:end -->
@@ -803,6 +803,19 @@ order), and two xarray DataArrays equal dims and coordinates. Otherwise a
 `pred = pred.reindex(obs.index)`. Nothing is aligned silently. If only one input
 has an index, the values pair by position. Per-point arguments (`INE` weights,
 `blocks` labels) are checked for shape only.
+
+Time labels (a pandas index or columns, or an xarray coordinate) are compared as
+times.
+
+- If both inputs have a time zone, the instants must be equal. The zones can
+  differ: 12:00 UTC equals 07:00 in New York in winter.
+- If neither input has a time zone, the times must be equal. The stored unit
+  (`[s]`, `[ns]`) can differ.
+- If only one input has a time zone, a `ValueError` names the input without one
+  and shows the code that sets it. `reindex` does not help here, because it
+  matches no label and gives only NaN.
+
+Strings are never read as dates.
 
 - Each metric has its own requirements. For example, `MBF` needs positive
   means, and `MFB` and `MFE` need values of zero or more.

@@ -547,13 +547,13 @@ def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope,
         outlier_text=outlier_override or _outlier_text(ratio), notes=tuple(notes_), step=step, **(lag_extra or {}))
 
 
-def error_sources(observations, predictions, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5,
+def error_sources(predictions, observations, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5,
                   n_boot: int = 500, seed=None, block_length: Optional[int] = None) -> ErrorSourcesResult:
     """Split the MSE of a prediction series into timing, bias, amplitude, nonlinearity and random components.
 
     Args:
-        observations: 1-D observed series in time order, equally spaced.
-        predictions: 1-D predicted series, same length and time stamps. Two pandas Series must have
+        predictions: 1-D predicted series in time order, equally spaced.
+        observations: 1-D observed series, same length and time stamps. Two pandas Series must have
             equal indexes (and two xarray DataArrays equal coordinates), or ``ValueError`` asks you
             to align them first. If only one input has an index, the values pair by position.
         max_lag: largest shift (in steps) to test, an integer with 0 <= max_lag < n / 4.

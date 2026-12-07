@@ -26,12 +26,19 @@ def ref_ksi_over(obs, pred):
 
 
 def ref_gini(obs, pred):
-    order = np.argsort(-pred)
+    order = np.argsort(-pred, kind="stable")
     n = len(pred)
     total = bn.nansum(obs)
+    shares = obs[order] / total
+    # Each block of equal predictions takes the mean share of its pairs (the average over all orders of the tied pairs).
+    start = 0
+    for i in range(1, n + 1):
+        if i == n or pred[order[i]] != pred[order[start]]:
+            shares[start:i] = np.sum(shares[start:i]) / (i - start)
+            start = i
     acc_pop = acc_loss = score = 0.0
     for i in range(n):
-        acc_loss += obs[order[i]] / total
+        acc_loss += shares[i]
         acc_pop += 1.0 / n
         score += acc_loss - acc_pop
     return score / n
@@ -177,7 +184,9 @@ def test_gini_matches_the_loop(n):
         if not keep.any() or abs(o[keep].sum()) < 1e-9:
             continue
         got = ErrorMetrics(p, o).gini_coefficient()
-        assert _relative(got, ref_gini(o[keep], p[keep])) <= TOL, name
+        expected = ref_gini(o[keep], p[keep])
+        # Constant predictions give exactly 0 in the library and a rounding residue of about 1e-17 in the loop.
+        assert _relative(got, expected) <= TOL or abs(got - expected) <= 1e-15, name
 
 
 # ---------------------------------------------------------------- PeakTiming

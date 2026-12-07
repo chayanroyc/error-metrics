@@ -349,13 +349,13 @@ class _DistributionMetrics:
     def gini_coefficient(self) -> float:
         """Gini Coefficient (Gini).
 
-        Ranking score. Sort the pairs by prediction, highest first, and measure how much of the total observation falls early in that order. It is the unnormalized form of Ben Hamner's implementation.
+        Ranking score. Sort the pairs by prediction, highest first, and measure how much of the total observation falls early in that order. Pairs with equal predictions share their observations equally. Without ties it is the unnormalized form of Ben Hamner's implementation.
 
-        Formula: (1 / N) * sum_k (L_k - k / N), where L_k is the cumulative share of the observations in the first k pairs of that order.
+        Formula: (1 / N) * sum_k (L_k - k / N), where L_k is the cumulative share of the observations in the first k pairs of that order. Within each block of equal predictions, every observation is first replaced by the mean observation of the block.
         Range: not 0 to 1. For nonnegative observations it lies between -(N - 1) / (2N) and +(N - 1) / (2N). Best value: none (no fixed ideal). A higher value means the predictions rank larger observations earlier. For a given set of observations, the highest value comes when the predictions rank the observations from highest to lowest. Units: none.
         Needs: nonnegative observations, such as losses or counts, that do not sum to 0. Negative observations are accepted when the sum is not 0. The shares L_k are then relative to a total that can be small or negative. They can leave 0 to 1, and the bound above does not hold.
         Undefined (NaN with a MetricWarning) when: the observations sum to 0 (up to rounding). Extreme values also give NaN: sums overflow near 1e308.
-        Notes: Tied predictions are ordered by the sort, so the score can depend on the input order. pred [1, 1, 1] gives -0.1111 for obs [1, 2, 3] and 0.1111 for obs [3, 2, 1].
+        Notes: The mean over a block of equal predictions is the average score over all orders of the tied pairs, so the order of the rows changes the score only by rounding. Constant predictions give exactly 0 when the observations do not sum to 0. pred [1, 1, 0] gives 0.1667 for obs [1, 0, 0] and for obs [0, 1, 0], and pred [1, 1, 1] gives 0 for obs [1, 2, 3] and for obs [3, 2, 1].
         Example: obs [1, 2, 3], pred [1, 2, 3] gives 0.1111, and pred [3, 2, 1] gives -0.1111.
 
         References:
@@ -375,7 +375,17 @@ class _DistributionMetrics:
 
         # Sort by predictions in descending order, then score = (1 / N) * sum_k (L_k - k / N).
         sort_indices = np.argsort(-self.predictions)
-        accumulated_loss = np.cumsum(self.observations[sort_indices] / total_losses)
+        shares = self.observations[sort_indices] / total_losses
+        sorted_predictions = self.predictions[sort_indices]
+        tied = sorted_predictions[1:] == sorted_predictions[:-1]
+        if tied.any():
+            # Each block of equal predictions takes the mean share of its pairs, the average score over all orders of the tied pairs.
+            first = np.concatenate(([0], np.flatnonzero(~tied) + 1))
+            if len(first) == 1:
+                return 0.0
+            sizes = np.diff(np.append(first, self.N))
+            shares = np.repeat(np.add.reduceat(shares, first) / sizes, sizes)
+        accumulated_loss = np.cumsum(shares)
         accumulated_population = np.cumsum(np.full(self.N, 1.0 / self.N))
         # A sequential cumulative sum keeps the order of additions of a plain loop, so the result is unchanged.
         return np.cumsum(accumulated_loss - accumulated_population)[-1] / self.N

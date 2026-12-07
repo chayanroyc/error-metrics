@@ -97,8 +97,8 @@ error size,MSEsystematic[0],0,0
 error size,KSdecomposition[0],0,0
 error size,SMAdecomposition[3],0,0
 error size,MSEsystematic[1],0,0
-error size,QuantileDecomposition[1],25,0
-error size,QuantileDecomposition[2],25,0
+error size,QuantileDecomposition[1],23,0
+error size,QuantileDecomposition[2],26,0
 error size,QuantileDecomposition[3],25,0
 error size,QuantileDecomposition[4],25,0
 error size,MAE,0,0

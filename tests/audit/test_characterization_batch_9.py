@@ -82,8 +82,8 @@ def test_gini_depends_on_descending_prediction_order_and_observation_total():
     assert ErrorMetrics([1, 2, 3, 4, 5], observations).gini_coefficient() == pytest.approx(-0.3)
     assert ErrorMetrics([5, 4, 3, 2, 1], [-1, -1, 0, 0, 0]).gini_coefficient() == pytest.approx(0.3)
     assert np.isnan(ErrorMetrics([3, 2, 1], [0, 0, 0]).gini_coefficient())
-    assert ErrorMetrics([1, 1, 0], [1, 0, 0]).gini_coefficient() == pytest.approx(1 / 3)
-    assert ErrorMetrics([1, 1, 0], [0, 1, 0]).gini_coefficient() == pytest.approx(0)
+    assert ErrorMetrics([1, 1, 0], [1, 0, 0]).gini_coefficient() == pytest.approx(1 / 6)
+    assert ErrorMetrics([1, 1, 0], [0, 1, 0]).gini_coefficient() == pytest.approx(1 / 6)
 
 
 def test_pcd_short_flat_and_strict_direction_behavior():

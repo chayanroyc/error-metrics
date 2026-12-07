@@ -4,9 +4,40 @@ import numpy as np
 from typing import Tuple
 
 from .._helpers import (
-    _ArgumentError, _SKILL_TOO_NEGATIVE, _Undefined, _mean, _name_list, _reject_complex, _std, bn,
+    _ArgumentError, _SKILL_TOO_NEGATIVE, _Undefined, _mean, _name_list, _points, _reject_complex, _std, bn,
 )
-from .._registry import MetricRegistry, _few_points_note
+from .._registry import MetricRegistry, _few_points_note, _spec
+
+
+def _quantile_group_bounds(sorted_observations, n_bins):
+    """Start and end positions of the n_bins groups of QuantileDecomposition in the sorted series.
+
+    The sizes come from numpy.array_split. The upper edge of a group is its largest observation,
+    and each pair goes to the lowest group whose edge is at or above its observation. Equal
+    observations therefore share one group, and the groups stay contiguous in the sorted series.
+    A group that takes no pair has equal start and end.
+    """
+    count = len(sorted_observations)
+    sizes = np.full(n_bins, count // n_bins)
+    sizes[: count % n_bins] += 1
+    last = np.cumsum(sizes)
+    edges = sorted_observations[last - 1]
+    ends = np.searchsorted(sorted_observations, edges, side="right")
+    return np.concatenate(([0], ends[:-1])), ends
+
+
+def _quantile_empty_note(self, value, args, kwargs, abbr):
+    """Domain check for QuantileDecomposition: groups that take no pair, from too few points or from ties."""
+    n_bins = int(kwargs.get("n_bins", args[0] if args else _spec(abbr).per_bin_default))
+    empty = self._quantile_empty_groups
+    if empty == 0:
+        return None
+    if self.N < n_bins and empty == n_bins - self.N:
+        return _few_points_note(self, value, args, kwargs, abbr)
+    bins = "1 bin is" if empty == 1 else f"{empty} bins are"
+    if self.N < n_bins:
+        return f"{abbr} has {_points(self.N)} but {n_bins} bins, and equal observations stay in one bin, so {bins} empty."
+    return f"{abbr} has {_points(self.N)} and {n_bins} bins, but equal observations stay in one bin, so {bins} empty."
 
 
 class _DecompositionMetrics:
@@ -214,12 +245,12 @@ class _DecompositionMetrics:
         ),
         per_bin_default=4,
         overall_first=True,
-        domain_note=_few_points_note,
+        domain_note=_quantile_empty_note,
     )
     def quantile_decomposition(self, n_bins: int = 4) -> Tuple[float, ...]:
         """Quantile Decomposition (QuantileDecomposition).
 
-        Splits the mean squared error (MSE) by the size of the observation. The pairs are sorted by observation and cut into n_bins groups of nearly equal size, from the lowest observations to the highest. Each share is the component of the MSE that comes from one group.
+        Splits the mean squared error (MSE) by the size of the observation. The pairs are sorted by observation and cut into n_bins groups of nearly equal size, from the lowest observations to the highest. Equal observations always fall in the same group. Each share is the component of the MSE that comes from one group.
 
         Formula: MSE = share_1 + ... + share_k, with k = n_bins, e = pred - obs, MSE = mean(e^2) and share_j = sum of e^2 over group j / N. Every share divides by the total N, so the shares add up to the MSE.
         Returns: the tuple (MSE, share_1, ..., share_k), of length n_bins + 1.
@@ -227,8 +258,8 @@ class _DecompositionMetrics:
         Arguments: n_bins is the number of groups, an integer >= 1 (default 4). NumPy integers are accepted. Other values raise ValueError.
         Needs: a choice of n_bins. The value depends on n_bins, so compare values only when they use the same n_bins.
         Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
-        Notes: Groups come from a stable sort by observation and numpy.array_split, so the first groups get one more pair when N is not a multiple of n_bins. Tied observations at a group edge are split by input order. Hodson et al. (2021) use 4 groups (quartiles). A MetricWarning is raised when there are fewer points than bins. The extra groups are empty and their shares are 0.
-        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.2, 0.2, 0.2, 0.8).
+        Notes: The sort and numpy.array_split give the group sizes, so the first groups get one more pair when N is not a multiple of n_bins. The upper edge of a group is its largest observation. Each pair goes to the lowest group whose upper edge is at or above its observation, as in Hodson et al. (2021), eq 34, where a pair belongs to a group by its observed value. Equal observations therefore share one group, so a group can hold more pairs than its size, or none. The order of the rows changes the shares only by rounding. Hodson et al. (2021) use 4 groups (quartiles). A MetricWarning is raised when a group is empty, either because there are fewer points than bins or because equal observations fill the groups before it. The shares of empty groups are 0.
+        Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.2, 0.4, 0.0, 0.8) and a MetricWarning, because both observations equal to 4 fall in group 2 and group 3 is empty.
 
         References:
             Hodson, Over and Foks (2021). Mean Squared Error, Deconstructed. Journal of Advances in Modeling Earth Systems 13(12):e2021MS002681, eq 32-35. https://doi.org/10.1029/2021MS002681
@@ -240,7 +271,9 @@ class _DecompositionMetrics:
         order = np.argsort(self.observations, kind="stable")
         squared = (self.predictions - self.observations)[order] ** 2
         count = len(squared)
-        shares = [float(np.sum(group)) / count for group in np.array_split(squared, n_bins)]
+        starts, ends = _quantile_group_bounds(self.observations[order], n_bins)
+        self._quantile_empty_groups = int(np.sum(starts == ends))  # read by _quantile_empty_note right after this call
+        shares = [float(np.sum(squared[start:end])) / count for start, end in zip(starts, ends)]
         return (float(np.sum(squared)) / count, *shares)
 
     def _ols_fit_of_pred_on_obs(self) -> np.ndarray:

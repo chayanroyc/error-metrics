@@ -61,6 +61,8 @@ Each metric now computes its published formula. Example values are old -> new.
 - `LME` and `LCEf` return NaN instead of +/-inf when a component is undefined. Their alpha (ratio of standard deviations) is NaN when both series are constant. It was 1.0.
 - `RNP` alpha is NaN when the prediction mean is 0, because the flow duration curve divides by that mean. It returned 1.0.
 - `KSI` and `OVER` with `normed=True` return NaN with a warning when the pooled value range overflows. They returned 0.0.
+- `Gini` gives each block of equal predictions the mean observation of the block, which is the average score over all orders of the tied pairs. Tied predictions were ordered by the sort, so the score changed with the row order. Obs [1, 0, 0], pred [1, 1, 0]: 0.3333 -> 0.1667. Obs [0, 1, 0], pred [1, 1, 0]: 0.0 -> 0.1667. Obs [1, 2, 3], pred [1, 1, 1]: -0.1111 -> 0.0, and obs [3, 2, 1]: 0.1111 -> 0.0. Constant predictions give 0. Results without tied predictions are unchanged (bit-identical to the earlier code on random tests).
+- `QuantileDecomposition` from 0.2.0.dev0 keeps equal observations in one group, as Hodson et al. (2021), eq 34, assigns a pair by its observed value. It split equal observations at a group edge by row order. Each pair goes to the lowest group whose upper edge (its largest observation) is at or above the observation. Obs [1, 1, 1, 2], pred [1, 1, 2, 2], n_bins=2: (0.25, 0.0, 0.25) -> (0.25, 0.25, 0.0). Obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4]: (1.4, 0.2, 0.2, 0.2, 0.8) -> (1.4, 0.2, 0.4, 0.0, 0.8). Results without tied observations are unchanged (bit-identical to the earlier code on random tests).
 
 ### Added
 
@@ -150,7 +152,8 @@ Each metric now computes its published formula. Example values are old -> new.
   - Skipped zero observations: `MAPE`, `RE`, `MNAE`, `MPE`, `MNB`, `MSPE`, `RMSPE`.
   - Observations equal to the observation mean left out: `MRAE`.
   - Observations of 0 or below left out of the bias components: `DE` (the correlation component still uses every pair).
-  - Fewer points than bins: `SUSE`, `PHI`.
+  - Fewer points than bins: `SUSE`, `PHI`, `QuantileDecomposition`.
+  - Equal observations that leave a group empty: `QuantileDecomposition`. The empty group has share 0, which can look like a perfect group.
 
 #### Experiment
 
@@ -162,6 +165,7 @@ Each metric now computes its published formula. Example values are old -> new.
 ### Changed
 
 - Faster ranking with many candidates, same orders, ties and verdicts. PROMETHEE II counts better and worse candidates per metric from sorted distances instead of building a candidates x candidates x metrics array (200 candidates x 8 metrics: 10.5 MB to 0.6 MB); net flows can differ by about 1e-14. The leave-one-candidate-out check is vectorized. Resampling reuses pointwise values when every metric is MB, MAE, MSE or RMSE. `stability=True` with 3 metrics, 1000 resamples and 200 points: 10 candidates 1.1 to 0.28 s, 80 candidates 13.3 to 1.7 s.
+- The stored `metric_robustness` results use the tie rule of `QuantileDecomposition`. Failed cells of `QuantileDecomposition[1]` and `[2]`: 25 and 25 -> 23 and 26. All other outputs, the winners, the ties and the core-set picks are unchanged.
 - Faster metrics, same results (bit-identical to the earlier code on random tests). At 100,000 points: `KSI`, `OVER` and `CPI` share one empirical distribution, so `get_metrics(["KSI", "OVER", "CPI"])` builds it once (161 to 44 ms); `Gini` uses cumulative sums (34 to 9 ms); `PeakTiming` searches all peak windows in one pass (17 to 9 ms); `dCor` computes its row sums once (184 to 144 ms). All metrics that need no extra argument: 729 to 569 ms.
 - `error_sources` runs its lag bootstrap one lag at a time, so memory no longer grows with `max_lag` times N (100,000 points with `max_lag=1000`: 4.5 GB to 18 MB). The same seed gives the same results.
 - One edge-case rule applies to every registered metric. The outermost registered metric call applies it, so direct calls and `get_metrics` behave the same.
@@ -205,6 +209,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - Metrics with the same formula share one private engine (`NSE`/`EC`/`SS`, `MAE`/`CRPS`/`MAGE`, `MFE`/`FAE`, `MAPE`/`RE`, `MPE`/`MNB`, `MBD`/`CRM`, `EV`/`VAF`, `LCCC`/`lambda`, `KGE`/`RED`). `KGE` values and warnings are unchanged.
 - Characterization tests that pinned `ZeroDivisionError` assert the `nan` and `inf` results.
 - The tests and `scripts/audit_metrics.py` derive metric counts from the live registry and inventory.
+- `tests/test_row_shuffle.py` shuffles the rows of heavily tied data for every metric that needs no time order and checks that no component changes beyond rounding.
 - Set `ERROR_METRICS_BLOCK_BOTTLENECK=1` to run the whole test suite on the NumPy path even where `bottleneck` is installed (`tests/conftest.py`).
 
 ### Known limitations

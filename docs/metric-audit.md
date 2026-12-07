@@ -5081,13 +5081,14 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: Sort pairs by descending prediction; accumulate observation/total_observation minus 1/N at each rank; return the accumulated sum divided by N.
+- Formula: Sort pairs by descending prediction; replace the observation of each pair by the mean observation of its block of equal predictions; accumulate observation/total_observation minus 1/N at each rank; return the accumulated sum divided by N.
 - Preprocessing:
   - Drop nonfinite pairs.
   - Order by descending predictions with NumPy argsort.
+  - When predictions are tied, give every pair of a block of equal predictions the mean share of the block, which is the average score over all orders of the tied pairs. Equal predictions throughout, with observations that do not sum to 0, return 0. Without ties this step does nothing.
   - Apply the package edge-case rule: this metric has no fixed ideal, so no perfect-forecast value applies; an undefined result returns NaN with a MetricWarning; infinity is never returned.
 - Dependencies:
-  - NumPy argsort
+  - NumPy argsort and add.reduceat
   - Bottleneck nansum
 
 #### Parameters
@@ -5099,7 +5100,7 @@ No public parameters.
 - NaN and infinity: Nonfinite pairs are removed first.
 - Zero inputs or denominators: A zero observation total (up to rounding) returns NaN with a MetricWarning; Gini has no perfect-forecast value.
 - Negative inputs: Negative predictions only determine ordering; an all-negative nonzero observation total can produce the same score as a sign-flipped positive outcome vector, while mixed signs can leave standard Lorenz interpretations.
-- Constant series: Constant predictions use argsort's tie order, so the score can depend on input order; constant nonzero observations return zero.
+- Constant series: Constant predictions tie every pair, so the score is exactly 0. Tied predictions share the mean observation of their block, so the row order changes the score only by rounding; constant nonzero observations return zero.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -5107,25 +5108,29 @@ No public parameters.
 - Canonical or reference definition: The concentration/Gini ranking statistic is twice the area between a cumulative outcome curve ordered by model score and the equality line; normalized Gini divides by the perfect-order statistic.
 - References:
   - [On Economic Inequality](https://doi.org/10.1093/0198281935.001.0001), Amartya Sen (1973), primary. Supports: Develops the Lorenz-curve and Gini-area interpretation for nonnegative distributions.
-  - [MATLAB Gini metric implementation](https://github.com/benhamner/Metrics/blob/master/MATLAB/metrics/gini.m), Ben Hamner Metrics repository (2012), authoritative. Supports: Implements the exact descending-prediction cumulative-loss ranking algorithm reproduced by the runtime.
+  - [MATLAB Gini metric implementation](https://github.com/benhamner/Metrics/blob/master/MATLAB/metrics/gini.m), Ben Hamner Metrics repository (2012), authoritative. Supports: Implements the exact descending-prediction cumulative-loss ranking algorithm reproduced by the runtime for predictions without ties.
   - [permetrics v1.4.3 GINI page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/GINI.html), permetrics maintainers (2023), authoritative. Supports: Same unnormalized Hamner form.
 - Known variants:
   - Competition Gini is often normalized by the perfect ranking; runtime returns an unnormalized discrete area.
-  - Tie handling can average ranks or preserve input order; runtime relies on argsort ordering.
+  - Tie handling can average ranks, preserve input order or follow the sort of the implementation; runtime averages the score over all orders of the tied pairs.
 
 #### Characterization and tests
 
 - Ordinary case: For outcomes [1,1,0,0,0], descending perfect ordering scores 0.3 and reversed ordering scores -0.3.
-- Edge case: A zero outcome total returns NaN; prediction ties can make result depend on original row order.
+- Edge case: A zero outcome total returns NaN. Predictions [1,1,0] score 1/6 for outcomes [1,0,0] and for outcomes [0,1,0]. Constant predictions score 0.
 - Existing tests:
   - tests/test_error_metrics.py::test_gini_coefficient
 - Characterization tests:
   - tests/audit/test_characterization_batch_9.py::test_gini_depends_on_descending_prediction_order_and_observation_total
+  - tests/test_tie_rules.py::test_gini_is_the_mean_score_over_all_orders_of_the_tied_pairs
+  - tests/test_tie_rules.py::test_gini_of_constant_predictions_is_exactly_zero
+  - tests/test_tie_rules.py::test_gini_does_not_depend_on_the_row_order
+  - tests/test_row_shuffle.py::test_shuffling_rows_changes_no_component
 
 #### Findings and recommended future action
 
 - `definition-variant`
-  - Evidence: Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. The docstring says the score is unnormalized, not in [0, 1], depends on the observations, and depends on input order for tied predictions.
+  - Evidence: Runtime returns an unnormalized discrete ranking Gini rather than a [0,1] normalized Gini coefficient. The docstring says the score is unnormalized, not in [0, 1], depends on the observations, and gives tied predictions the mean over all orders of the tied pairs.
   - Impact: Perfect ranking depends on outcome prevalence (0.3 in the characterization), and reversed ranking is negative.
   - Recommended future action: None. Documented in the 0.2.0 docstring.
 
@@ -5427,13 +5432,13 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: Stable-sort the pairs by observation and split them into n_bins nearly equal consecutive groups with numpy.array_split, lowest observations first. share_j = sum of e^2 over group j / N, with N the total number of pairs; MSE = mean(e^2) = sum of the shares.
+- Formula: Stable-sort the pairs by observation. The numpy.array_split sizes of n_bins nearly equal groups give the upper edge of each group, its largest observation. Each pair goes to the lowest group whose edge is at or above its observation (np.searchsorted), so equal observations share one group and a group can be empty. share_j = sum of e^2 over group j / N, with N the total number of pairs; MSE = mean(e^2) = sum of the shares.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs.
   - Validate n_bins before any computation.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns all zeros of length n_bins + 1 (the best value follows the n_bins of the call), with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
-  - NumPy argsort (stable) and array_split
+  - NumPy argsort (stable) and searchsorted
 
 #### Parameters
 
@@ -5444,9 +5449,9 @@ No public parameters.
 #### Edge cases
 
 - NaN and infinity: Nonfinite pairs are removed. A squared error that overflows (values above about 1e154) gives NaN with a MetricWarning.
-- Zero inputs or denominators: Fewer points than bins gives empty groups that contribute 0, plus a MetricWarning. Exact agreement returns all zeros by rule.
+- Zero inputs or denominators: Fewer points than bins, or equal observations that fill the groups before a group, give empty groups that contribute 0, plus a MetricWarning that names the cause. Exact agreement returns all zeros by rule.
 - Negative inputs: Accepted; only the signed errors and their squares enter.
-- Constant series: Tied observations at a group edge are split by input order. Constant observations give one MSE spread by input order; exact agreement returns all zeros.
+- Constant series: Equal observations always share one group, so the row order changes the shares only by rounding. Constant observations put the whole MSE in share_1 and leave the other groups empty, with a MetricWarning; exact agreement returns all zeros.
 - No data after preprocessing: Construction raises ValueError.
 
 #### Scientific basis
@@ -5457,18 +5462,23 @@ No public parameters.
 - Known variants:
   - The paper uses 4 bins (quartiles); runtime default is 4 and n_bins is a parameter.
   - Per-bin MSE (dividing by the bin size) would not add up to the MSE; runtime divides by the total N.
+  - Eq 34 assigns a pair to a bin by its observed value, so equal observations share a bin. A split of equal observations by position would not follow it.
 
 #### Characterization and tests
 
 - Ordinary case: Observations [1,2,3,4] and predictions [6,4,3,5] with n_bins = 2 give (7.5, 7.25, 0.25).
-- Edge case: Three points with n_bins = 5 warn that at least 2 bins are empty and return shares (1/3, 1/3, 4/3, 0, 0); exact agreement returns all zeros of length n_bins + 1.
+- Edge case: Three points with n_bins = 5 warn that at least 2 bins are empty and return shares (1/3, 1/3, 4/3, 0, 0). Observations [2,2,4,4,6] with predictions [1,2,3,5,4] and n_bins = 4 warn that 1 bin is empty and return (1.4, 0.2, 0.4, 0, 0.8). Exact agreement returns all zeros of length n_bins + 1.
 - Existing tests:
   - None
 - Characterization tests:
   - tests/test_hodson_decompositions.py::test_hand_example_bias_and_wrong_order
   - tests/test_hodson_decompositions.py::test_quantile_shares_match_numpy_reference
   - tests/test_hodson_decompositions.py::test_quantile_groups_run_from_low_to_high_observations
-  - tests/test_hodson_decompositions.py::test_quantile_ties_split_by_input_order
+  - tests/test_hodson_decompositions.py::test_quantile_equal_observations_stay_in_one_group
+  - tests/test_tie_rules.py::test_quantile_matches_the_edge_rule_on_tied_observations
+  - tests/test_tie_rules.py::test_quantile_does_not_depend_on_the_row_order
+  - tests/test_tie_rules.py::test_quantile_empty_group_from_ties_warns_with_its_cause
+  - tests/test_row_shuffle.py::test_shuffling_rows_changes_no_component
   - tests/test_hodson_decompositions.py::test_quantile_n_bins_validation
   - tests/test_hodson_decompositions.py::test_quantile_fewer_points_than_bins_warns_and_empty_groups_are_zero
   - tests/test_hodson_decompositions.py::test_perfect_forecast_returns_zeros_with_n_bins_length
@@ -5476,7 +5486,7 @@ No public parameters.
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: The docstring states the bin rule, the total-N share, the tie rule, the default of 4, the fewer-points warning and the variable tuple length.
+  - Evidence: The docstring states the bin rule, the total-N share, the tie rule, the default of 4, the empty-group warning and the variable tuple length.
   - Impact: Callers can read how the groups are formed and why the shares add up to the MSE.
   - Recommended future action: None.
 

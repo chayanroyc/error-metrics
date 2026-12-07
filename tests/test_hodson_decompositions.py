@@ -104,11 +104,17 @@ def test_quantile_groups_run_from_low_to_high_observations():
     assert metrics.quantile_decomposition() == pytest.approx((25.0, 0, 0, 0, 25.0))
 
 
-def test_quantile_ties_split_by_input_order():
-    metrics = ErrorMetrics([2, 1, 1, 1], [1, 1, 1, 1])
-    assert metrics.quantile_decomposition(2) == pytest.approx((0.25, 0.25, 0.0))
-    metrics = ErrorMetrics([1, 1, 1, 2], [1, 1, 1, 1])
-    assert metrics.quantile_decomposition(2) == pytest.approx((0.25, 0.0, 0.25))
+def test_quantile_equal_observations_stay_in_one_group():
+    # The group sizes are 2 and 2, but the three observations equal to 1 form the first group.
+    metrics = ErrorMetrics([1, 1, 2, 2], [1, 1, 1, 2])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert metrics.quantile_decomposition(2) == pytest.approx((0.25, 0.25, 0.0))
+    # The group edges are 2, 4, 4 and 6, so the observations equal to 4 fill the second group and the third is empty.
+    metrics = ErrorMetrics([1, 2, 3, 5, 4], [2, 2, 4, 4, 6])
+    with pytest.warns(MetricWarning, match="QuantileDecomposition has 5 points and 4 bins, but equal observations stay in one bin, so 1 bin is empty."):
+        result = metrics.quantile_decomposition(4)
+    assert result == pytest.approx((1.4, 0.2, 0.4, 0.0, 0.8))
 
 
 def test_bds_unchanged_by_joint_reordering_but_sequence_changes_when_only_pred_shuffles():
@@ -163,7 +169,7 @@ def test_perfect_forecast_returns_zeros_with_n_bins_length():
 
 
 def test_overflow_gives_nan_tuple_of_matching_length():
-    metrics = ErrorMetrics([1e200, 2e200, 3e200], [0.0, 0.0, 0.0])
+    metrics = ErrorMetrics([1e200, 2e200, 3e200], [0.0, 1.0, 2.0])
     with pytest.warns(MetricWarning, match="QuantileDecomposition is NaN"):
         result = metrics.quantile_decomposition(2)
     assert len(result) == 3 and all(np.isnan(v) for v in result)

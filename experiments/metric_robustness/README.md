@@ -142,7 +142,7 @@ These relations follow from the library formulas on their common finite domain. 
 | Overall | Let Q = RelSE. EC = NSE = SS = NSEdecomposition[0] = 1-Q, RRSE = sqrt(Q), and NNSE = 1/(1+Q). Across questions LCE = 1-RAE. LCCC and lambda can separate when covariance is negative. |
 | Distribution and pattern | The four distribution finalists have distinct formulas. The pattern winner BDSdecomposition[3] measures sequence error. SpearmanR, RNP[1] and Esp[1] measure the same rank correlation. KendallTau counts concordant pairs and is distinct. |
 
-The 500-seed generation with 14 workers wrote 2,000,000 rows in 1,301 s (about 22 minutes). The 10-seed calibration run takes 41 s with 14 workers. The analysis of the 500-seed file takes about 67 s.
+The 500-seed generation with 14 workers wrote 2,000,000 rows in 1,354 s (about 23 minutes). The 10-seed calibration run takes 42 s with 14 workers. The analysis of the 500-seed file takes about 72 s.
 
 
 ### Analysis memory

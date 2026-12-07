@@ -66,6 +66,8 @@ DOMAIN_WARNINGS = {
     ("KLD", "negative"): "KLD got negative values. KLD uses their absolute values, so the signs are lost.",
     ("NMSE", "negative"): "NMSE is negative because the prediction and observation means have opposite signs.",
     **{(a, "zero_mean_obs"): _SKIP.format(a) for a in ("MAPE", "RE", "MNAE", "MPE", "MNB", "MSPE", "RMSPE")},
+    **{("QuantileDecomposition", case): f"QuantileDecomposition has {n} points and 4 bins, but equal observations stay in one bin, so 3 bins are empty."
+       for case, n in (("constant_obs", 20), ("zero_obs", 20), ("denormal_obs", 5))},
     ("PHI", "single_point"): "PHI has 1 point but 10 bins, so at least 9 bins are empty.",
     ("PHI", "two_points"): "PHI has 2 points but 10 bins, so at least 8 bins are empty.",
     ("PHI", "overflow"): "PHI has 3 points but 10 bins, so at least 7 bins are empty.",

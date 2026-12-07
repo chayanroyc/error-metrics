@@ -20,4 +20,4 @@ reported only (scored under event agreement, never ranked):
   ClassScores[1]: 249 failed of 254 units, worst R2 share 0.000
   ClassScores[2]: 249 failed of 254 units, worst R2 share 0.000
   ClassScores[3]: 249 failed of 254 units, worst R2 share 0.000
-{'wall_seconds': 41.4, 'workers': 14, 'seeds': 10, 'cpu_seconds_per_cell_mean': 3.1398220000000006, 'projected_wall_seconds_500_seeds': 2070.0}
+{'wall_seconds': 41.8, 'workers': 14, 'seeds': 10, 'cpu_seconds_per_cell_mean': 3.16798, 'projected_wall_seconds_500_seeds': 2090.0}

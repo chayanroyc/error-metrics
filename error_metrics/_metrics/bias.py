@@ -109,7 +109,7 @@ class _BiasMetrics:
         Formula: mean(2 * (pred - obs) / (pred + obs)). A (0, 0) pair contributes 0 and stays in the count, unlike FB, which drops it.
         Range: -2 to 2. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN when a pair's sum overflows near 1e308, for example pred 1.5e308 with obs 1e308. The factor 2 does not cause overflow.
         Notes: Positive means predictions are higher than observations.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.103.
 
@@ -123,7 +123,8 @@ class _BiasMetrics:
         if self._sum_overflows:
             raise _Undefined("a sum overflows")
         denominator = self.sum_
-        ratio = np.divide(2.0 * self.diff, denominator, out=np.zeros_like(self.diff), where=denominator != 0)
+        # Divide before doubling: 2 * diff overflows near 1e308, and diff / sum is at most 1 here.
+        ratio = 2.0 * np.divide(self.diff, denominator, out=np.zeros_like(self.diff), where=denominator != 0)
         return float(bn.nanmean(ratio))
 
     @MetricRegistry.register(
@@ -138,7 +139,7 @@ class _BiasMetrics:
         Formula: mean(2 * |pred - obs| / (pred + obs)). A (0, 0) pair contributes 0 and stays in the count, unlike FAE, which drops it.
         Range: 0 to 2. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN when a pair's sum overflows near 1e308, for example pred 1.5e308 with obs 1e308. The factor 2 does not cause overflow.
         Names: FE.
         Notes: FAE uses the same formula, but it drops a (0, 0) pair and accepts negative values.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.273.

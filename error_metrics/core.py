@@ -368,8 +368,9 @@ class ErrorMetrics(
             raise _Undefined("a sum overflows")
         if zero_denominator == "as_zero":
             denominator = self.sum_
-            ratio = np.divide(2.0 * np.abs(self.diff), denominator,
-                              out=np.zeros_like(self.diff), where=denominator != 0)
+            # Divide before doubling: 2 * |diff| overflows near 1e308, and |diff| / sum is at most 1 here.
+            ratio = 2.0 * np.divide(np.abs(self.diff), denominator,
+                                    out=np.zeros_like(self.diff), where=denominator != 0)
             return float(bn.nanmean(ratio))
         return 2 * bn.nanmean(np.abs(self.diff) / self.sum_)
 

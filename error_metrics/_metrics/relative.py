@@ -72,7 +72,7 @@ class _RelativeMetrics:
         Range: 0 and above. Best value: 0. Units: none.
         Arguments: m, the lag in steps, an integer 1 or more (default 1). Use the season length for seasonal data. Other values raise ValueError.
         Needs: values in time order and evenly spaced.
-        Undefined (NaN with a MetricWarning) when: N <= m, or every observation equals the observation m steps before. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: N <= m, or every observation equals the observation m steps before. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN when a pair's difference, or the change between two observations m steps apart, overflows near 1e308, for example obs 1e308 and -1e308 in consecutive steps. A large sum of absolute errors or changes alone does not: pred [1e308, 1e308, 1] with obs [1, 2, 3] gives about 6.67e307. A ratio beyond the float range gives NaN with "the result overflows".
         Notes: Pairs with a NaN or infinite value are removed first, and a MetricWarning says so. Inner gaps make the time steps uneven.
         Example: obs [1, 3, 3, 5], pred [1, 2, 3, 4] with the default m = 1 gives 0.375.
 
@@ -97,18 +97,31 @@ class _RelativeMetrics:
 
         if self._diff_overflows:
             raise _Undefined("a difference overflows")
-        mae = bn.nanmean(np.abs(self.diff))
-        if not np.isfinite(mae):
-            raise _Undefined("a sum overflows")
         changes = self.observations[m:] - self.observations[:-m]
         if not np.all(np.isfinite(changes)):
             raise _Undefined("a difference overflows")
-        scale = bn.nanmean(np.abs(changes))
-        if not np.isfinite(scale):
-            raise _Undefined("a sum overflows")
+        abs_errors = np.abs(self.diff)
+        abs_changes = np.abs(changes)
+        mae = bn.nanmean(abs_errors)
+        scale = bn.nanmean(abs_changes)
         if scale == 0:
             raise _Undefined(f"each observation equals the observation {_steps(m)} before")
-        return _safe_divide(mae, scale)
+        if np.isfinite(mae) and np.isfinite(scale):
+            with np.errstate(over="ignore"):
+                value = mae / scale
+        else:
+            # A sum of absolute errors or of absolute changes is beyond the float range, but each mean may
+            # still fit. Each array is divided by its own power of two (exact), so its sum stays small, and
+            # the ratio is scaled back by the difference of the two exponents.
+            error_exp = int(np.frexp(np.max(abs_errors))[1])
+            change_exp = int(np.frexp(np.max(abs_changes))[1])
+            with np.errstate(all="ignore"):
+                mae_scaled = bn.nanmean(np.ldexp(abs_errors, -error_exp))
+                scale_scaled = bn.nanmean(np.ldexp(abs_changes, -change_exp))
+                value = np.ldexp(mae_scaled / scale_scaled, error_exp - change_exp)
+        if not np.isfinite(value):
+            raise _Undefined("the result overflows")
+        return float(value)
 
     @MetricRegistry.register(
         "Mean Arctangent Absolute Percentage Error", "MAAPE", "Mean Arctangent Absolute Percentage Error",

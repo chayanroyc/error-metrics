@@ -433,6 +433,19 @@ def _render_string_items(lines: List[str], label: str, values: List[str]) -> Non
         lines.append("  - None")
 
 
+def _reference_title(reference: Mapping[str, Any]) -> str:
+    """Title as a Markdown link when url_or_doi is a URL or a DOI; otherwise the title and the field as plain text."""
+    title = reference["title"]
+    target = reference["url_or_doi"]
+    if target.startswith(("http://", "https://")):
+        return f"[{title}]({target})"
+    if target.startswith("10."):
+        return f"[{title}](https://doi.org/{target})"
+    if target.startswith("doi:"):
+        return f"[{title}](https://doi.org/{target[len('doi:'):].strip()})"
+    return f"{title}, {target}"
+
+
 def _render_metric_record(
     lines: List[str], abbreviation: str, record: Mapping[str, Any]
 ) -> None:
@@ -501,7 +514,7 @@ def _render_metric_record(
     if basis["references"]:
         for reference in basis["references"]:
             lines.append(
-                f"  - [{reference['title']}]({reference['url_or_doi']}), "
+                f"  - {_reference_title(reference)}, "
                 f"{reference['authors_or_organization']} ({reference['year']}), "
                 f"{reference['type']}. Supports: {reference['supports']}"
             )

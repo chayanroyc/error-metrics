@@ -1,5 +1,6 @@
 """Examples for the published-formula fixes (VAF, MAGE, NMBF, R2, MASE, WIAr, A10, CRM, RED)."""
 import re
+import warnings
 
 import numpy as np
 import pytest
@@ -520,7 +521,7 @@ OVERFLOW_NAN_CASES = [
     ("RAE", [1e308, 1.2e308, 0.5e308], [0.9e308, 1.1e308, 1e308], "a sum overflows"),
     ("MRAE", [1, 2, 3], [1e308, 1e308, 1], "a sum overflows"),
     ("MRAE", [1.5e308, -1e308, 1], [1e308, 1.5e308, 1], "a difference overflows"),
-    ("MASE", [1, 2, 3, 4], [1e308, -1e308, 1, 2], "a sum overflows"),
+    ("MASE", [1, 2, 3, 4], [1e308, -1e308, 1, 2], "a difference overflows"),
     ("RD", [1.5e308, 2, 3], [1e308, 2, 3], "a sum overflows"),
     ("WIAr", [1.5e308, 1], [1e308, 1], "a sum overflows"),
     ("sMAPE", [1.5e308, 1], [1e308, 1], "a sum overflows"),
@@ -548,6 +549,44 @@ def test_overflowing_sum_or_difference_gives_nan_with_reason(abbr, pred, obs, re
     assert np.all(np.isnan(np.asarray(value, dtype=float)))
     texts = [str(w.message) for w in record if issubclass(w.category, MetricWarning)]
     assert texts == [f"{abbr} is NaN because {reason}."]
+
+
+# Exact values: Fraction on the float inputs, rounded to the nearest float (hard-coded).
+FINITE_AFTER_OVERFLOW_FIX = [
+    # (metric, predictions, observations, exact value)
+    ("MFE", [1e308, 1e308, 1], [1, 2, 3], 1.6666666666666667),
+    ("MFB", [1e308, 1e308, 1], [1, 2, 3], 1.0),
+    ("MFE", [1e308, 0, 0.5e308], [0, 1e308, 0.5e308], 1.3333333333333333),
+    ("MFB", [1, 2, 3], [1e308, 1e308, 1], -1.0),
+    ("MASE", [1e308, 1e308, 1], [1, 2, 3], 6.666666666666666e307),
+    ("MASE", [1e308, 0, 0.5e308], [0, 1e308, 0.5e308], 0.8888888888888888),
+    ("MASE", [1, 2, 3], [1e308, 1e308, 1], 1.3333333333333333),
+    ("MASE", [-1e308, 1e308, 1e308], [-1e308, 0, 1e308], 0.3333333333333333),
+]
+_METHOD_BY_ABBR = {
+    "MFE": "mean_fractional_error",
+    "MFB": "mean_fractional_bias",
+    "MASE": "mean_absolute_scaled_error",
+}
+
+
+@pytest.mark.parametrize("abbr, pred, obs, expected", FINITE_AFTER_OVERFLOW_FIX,
+                         ids=[f"{a}-{i}" for i, (a, *_rest) in enumerate(FINITE_AFTER_OVERFLOW_FIX)])
+def test_intermediate_overflow_that_is_not_in_the_result_gives_the_finite_value(abbr, pred, obs, expected):
+    # Direct method calls, so a NumPy RuntimeWarning would show up here as well.
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        value = getattr(ErrorMetrics(pred, obs), _METHOD_BY_ABBR[abbr])()
+    assert value == pytest.approx(expected, rel=1e-15, abs=0)
+    assert not record
+
+
+def test_mase_ratio_beyond_float_range_is_nan_with_reason():
+    with pytest.warns(MetricWarning, match="the result overflows") as record:
+        value = ErrorMetrics([1e308, 1e308, 1], [1e-300, 2e-300, 3e-300]).get_metrics(["MASE"])["MASE"]
+    assert np.isnan(value)
+    texts = [str(w.message) for w in record if issubclass(w.category, MetricWarning)]
+    assert texts == ["MASE is NaN because the result overflows."]
 
 
 @pytest.mark.parametrize("abbr", ["LCE", "sMAPE"])

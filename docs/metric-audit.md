@@ -1024,7 +1024,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Pairs are dropped and a MetricWarning is emitted. If a sum or difference overflows, the result is NaN with a MetricWarning.
+- NaN and infinity: Pairs are dropped and a MetricWarning is emitted. If a pair's difference, or the change between two observations m steps apart, overflows, for example obs 1e308 and -1e308 in consecutive steps, the result is NaN with a MetricWarning. A large sum of absolute errors or changes alone does not: pred [1e308, 1e308, 1] with obs [1, 2, 3] gives about 6.67e307.
 - Zero inputs or denominators: A zero scale returns NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted.
 - Constant series: Returns NaN with a MetricWarning; exact constant agreement returns 0 by rule.
@@ -1649,7 +1649,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before validation. If a sum or difference overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed before validation. If a pair's sum overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning. The factor 2 does not cause overflow.
 - Zero inputs or denominators: The only permitted zero denominator is (0,0), which contributes zero and remains in the averaging count.
 - Negative inputs: Any retained negative prediction or observation returns NaN with a MetricWarning; ValueError is no longer raised.
 - Constant series: Defined for nonnegative constants, including all-zero pairs.
@@ -1710,7 +1710,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before validation. If a sum or difference overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed before validation. If a pair's sum overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning. The factor 2 does not cause overflow.
 - Zero inputs or denominators: A (0,0) pair contributes zero and remains in the averaging count.
 - Negative inputs: Any retained negative prediction or observation returns NaN with a MetricWarning; ValueError is no longer raised.
 - Constant series: Defined for nonnegative constants, including all-zero pairs.
@@ -6177,7 +6177,7 @@ No public parameters.
   - [Deterministic forecasts of binary events](https://doi.org/10.1002/9781119960003.ch3), Hogan and Mason (2012), primary. Supports: Definitions of FBI, POD, FAR, POFD, CSI, ETS, HSS and PSS.
   - [Extremal dependence indices: improved verification measures for deterministic forecasts of rare binary events](https://doi.org/10.1175/WAF-D-10-05030.1), Ferro and Stephenson (2011), primary. Supports: SEDI.
   - [The numerical measure of the success of predictions](https://doi.org/10.1126/science.ns-4.93.453.b), Peirce (1884), primary. Supports: PSS.
-  - [Finley's tornado predictions](American Meteorological Journal 1(5):166-172), Gilbert (1884), primary. Supports: ETS and CSI.
+  - Finley's tornado predictions, American Meteorological Journal 1(5):166-172, Gilbert (1884), primary. Supports: ETS and CSI.
   - [Berechnung des Erfolges und der Guete der Windstaerkevorhersagen im Sturmwarnungsdienst](https://doi.org/10.1080/20014422.1926.11881138), Heidke (1926), primary. Supports: HSS.
 - Known variants:
   - PSS is also called the Hanssen-Kuipers discriminant and the true skill statistic. It is not the TSS of this library, which is the Taylor Skill Score.

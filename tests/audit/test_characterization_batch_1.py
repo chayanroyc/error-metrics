@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -85,7 +86,8 @@ def test_constant_series_characterizes_undefined_association_and_agreement():
         assert identical.correlation_coefficient() == 1.0
     with pytest.warns(MetricWarning, match="predictions equal the observations"):
         assert identical.ev() == 1.0
-    assert identical.lccc() == 1.0
+    with pytest.warns(MetricWarning, match=re.escape("LCCC is set to 1.0 because the predictions equal the observations. The formula alone gives NaN.")):
+        assert identical.lccc() == 1.0
     assert identical.nmse() == pytest.approx(0.0)
 
 
@@ -110,7 +112,8 @@ def test_nmse_zero_mean_denominator_returns_nan():
     metrics = ErrorMetrics([1.0, 3.0], [-1.0, 1.0])
 
     with np.errstate(all="raise"):
-        assert np.isnan(metrics.nmse())
+        with pytest.warns(MetricWarning, match=re.escape("NMSE is NaN. Possible causes: the observation mean is 0, some values are negative.")):
+            assert np.isnan(metrics.nmse())
 
 
 def test_nonfinite_pairs_are_dropped_before_batch_1_metrics_are_computed():

@@ -56,10 +56,14 @@ def test_perfect_varying_series_reach_implemented_ideals():
 def test_constant_observations_make_centered_denominators_undefined():
     metrics = ErrorMetrics([1.0, 3.0, 5.0], [2.0, 2.0, 2.0])
     with np.errstate(all="ignore"):
-        assert np.isnan(metrics.slope_of_best_fit_line())
-        assert np.isnan(metrics.nash_sutcliffe_efficiency())
-        assert np.isnan(metrics.normalized_nse())
-        assert np.isnan(metrics.variance_accounted_for())
+        with pytest.warns(MetricWarning, match=re.escape("SBF is NaN. Possible cause: all observations are equal.")):
+            assert np.isnan(metrics.slope_of_best_fit_line())
+        with pytest.warns(MetricWarning, match=re.escape("NSE is NaN. Possible cause: all observations are equal.")):
+            assert np.isnan(metrics.nash_sutcliffe_efficiency())
+        with pytest.warns(MetricWarning, match=re.escape("NNSE is NaN. Possible cause: all observations are equal.")):
+            assert np.isnan(metrics.normalized_nse())
+        with pytest.warns(MetricWarning, match=re.escape("VAF is NaN. Possible cause: all observations are equal.")):
+            assert np.isnan(metrics.variance_accounted_for())
 
     scaled = ErrorMetrics([2.0, 4.0, 6.0], [1.0, 2.0, 3.0])
     assert scaled.slope_of_best_fit_line() == pytest.approx(2.0)
@@ -77,8 +81,9 @@ def test_percent_residual_metrics_use_signed_observation_mean():
 
     zero_mean = ErrorMetrics([2.0, 2.0], [-1.0, 1.0])
     with np.errstate(all="ignore"):
-        for method in ("mean_absolute_difference", "standard_deviation_of_residual", "uncertainty_95", "t_statistic"):
-            assert np.isnan(getattr(zero_mean, method)())
+        for method, abbr in (("mean_absolute_difference", "MAD"), ("standard_deviation_of_residual", "SD"), ("uncertainty_95", "U95"), ("t_statistic", "TS")):
+            with pytest.warns(MetricWarning, match=re.escape(f"{abbr} is NaN. Possible causes: all predictions are equal, the observation mean is 0, some values are negative.")):
+                assert np.isnan(getattr(zero_mean, method)())
 
 
 def test_uncertainty_and_t_statistic_follow_composed_percent_formulas():
@@ -93,10 +98,14 @@ def test_uncertainty_and_t_statistic_follow_composed_percent_formulas():
 def test_efficiency_and_relative_error_denominator_failures():
     zero_observations = ErrorMetrics([1.0, 2.0], [0.0, 0.0])
     with np.errstate(all="ignore"):
-        assert np.isnan(zero_observations.nash_sutcliffe_efficiency())
-        assert np.isnan(zero_observations.normalized_nse())
-        assert np.isnan(zero_observations.relative_absolute_error())
-        assert np.isnan(zero_observations.variance_accounted_for())
+        with pytest.warns(MetricWarning, match=re.escape("NSE is NaN. Possible cause: all observations are 0.")):
+            assert np.isnan(zero_observations.nash_sutcliffe_efficiency())
+        with pytest.warns(MetricWarning, match=re.escape("NNSE is NaN. Possible cause: all observations are 0.")):
+            assert np.isnan(zero_observations.normalized_nse())
+        with pytest.warns(MetricWarning, match=re.escape("RAE is NaN. Possible cause: all observations are 0.")):
+            assert np.isnan(zero_observations.relative_absolute_error())
+        with pytest.warns(MetricWarning, match=re.escape("VAF is NaN. Possible cause: all observations are 0.")):
+            assert np.isnan(zero_observations.variance_accounted_for())
 
     shifted = ErrorMetrics([2.0, 3.0, 4.0], [1.0, 2.0, 3.0])
     assert shifted.nash_sutcliffe_efficiency() == pytest.approx(-0.5)

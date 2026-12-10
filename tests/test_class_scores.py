@@ -1,6 +1,7 @@
 """Tests for ClassScores and DiagRatios, the classification scores of the 2x2 contingency table (Naser and Alavi 2023, Table 2)."""
 
 import math
+import re
 import warnings
 from decimal import Decimal
 
@@ -277,9 +278,11 @@ def test_inclusive_versus_exclusive_at_the_threshold():
     pred = np.array([5.0, 1.0, 5.0, 9.0])
     m = ErrorMetrics(pred, obs)
     # Value 5 is an event only when inclusive: (a, b, c, d) = (2, 1, 1, 0) or (1, 0, 0, 3).
-    assert m.class_scores(5.0)[NAMES.index("ACC")] == pytest.approx(0.5)
+    with pytest.warns(MetricWarning, match=re.escape("ClassScores is NaN because some components have a zero denominator. There is no correct negative (d = 0), so LR- has a specificity of 0 in its denominator.")):
+        assert m.class_scores(5.0)[NAMES.index("ACC")] == pytest.approx(0.5)
     assert m.class_scores(5.0, inclusive=False)[NAMES.index("ACC")] == 1.0
-    assert m.class_scores(5.0, True) == pytest.approx(m.class_scores(5.0), nan_ok=True)
+    with pytest.warns(MetricWarning, match=re.escape("ClassScores is NaN because some components have a zero denominator. There is no correct negative (d = 0), so LR- has a specificity of 0 in its denominator.")):
+        assert m.class_scores(5.0, True) == pytest.approx(m.class_scores(5.0), nan_ok=True)
     # Inclusive: a = 2, b = 1, c = 1, d = 0 gives LR+ = 2 * 1 / (1 * 3) and DOR = 0.
     assert m.diagnostic_ratios(5.0) == pytest.approx((2 * 1 / (1 * 3), 0.0))
     # Exclusive: a = 1, b = c = 0 gives b = 0, so both ratios are NaN.
@@ -357,6 +360,7 @@ def test_all_metrics_skips_both_without_a_threshold():
 
 
 @pytest.mark.parametrize("abbr", ["ClassScores", "DiagRatios"])
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_all_metrics_with_an_entry_but_no_threshold_raises(abbr):
     with pytest.raises(ValueError, match="threshold"):
         ErrorMetrics([1.0, 6.0, 3.0], [2.0, 7.0, 4.0]).all_metrics(params={abbr: {"inclusive": False}})

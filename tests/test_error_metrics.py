@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 import pytest
 from error_metrics import ErrorMetrics, MetricWarning
@@ -422,7 +424,8 @@ def test_mean_squared_logarithmic_error():
     predictions = np.array([-1.0, 0.0, 1.0])
     observations = np.array([-1.0, 0.0, 1.0])
     metrics = ErrorMetrics(predictions, observations)
-    msle = metrics.mean_squared_logarithmic_error()
+    with pytest.warns(MetricWarning, match=re.escape("MSLE is set to 0.0 because the predictions equal the observations. The formula alone gives NaN.")):
+        msle = metrics.mean_squared_logarithmic_error()
     assert not np.isnan(msle)
     assert not np.isinf(msle)
 
@@ -526,7 +529,8 @@ def test_gini_coefficient():
     
     # Test edge case: all zeros
     zero_metrics = ErrorMetrics([0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
-    gini_zero = zero_metrics.gini_coefficient()
+    with pytest.warns(MetricWarning, match=re.escape("Gini is NaN because the observations sum to 0.")):
+        gini_zero = zero_metrics.gini_coefficient()
     assert np.isnan(gini_zero)  # Should return NaN for zero total
 
 def test_prediction_of_change_in_direction():

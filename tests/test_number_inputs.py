@@ -123,6 +123,7 @@ def test_error_sources_time_step():
             error_sources(PRED, OBS, max_lag=2, time_step=bad, n_boot=20, seed=1)
 
 
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_metric_arguments_match_float():
     m = ErrorMetrics(PRED, OBS)
     for ok in (Decimal("1.5"), Fraction(3, 2)):

@@ -93,7 +93,8 @@ def test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominat
 
     zeros = ErrorMetrics([1.0, 0.0], [0.0, 0.0])
     with np.errstate(all="ignore"):
-        assert np.isnan(zeros.mean_normalized_absolute_error())
+        with pytest.warns(MetricWarning, match=re.escape("MNAE is NaN. Possible cause: all observations are 0.")):
+            assert np.isnan(zeros.mean_normalized_absolute_error())
 
 
 def test_mage_is_mean_absolute_error_including_zero_observations():
@@ -129,8 +130,10 @@ def test_percent_normalized_differences_follow_signed_observation_mean():
     with pytest.warns(MetricWarning, match=re.escape("RMSD is negative because the observation mean is negative.")):
         assert metrics.root_mean_square_difference() == pytest.approx(-50.0 * np.sqrt(29.0))
     zero_mean = ErrorMetrics([2.0, 2.0], [-1.0, 1.0])
-    assert np.isnan(zero_mean.mean_bias_difference())
-    assert np.isnan(zero_mean.root_mean_square_difference())
+    with pytest.warns(MetricWarning, match=re.escape("MBD is NaN. Possible causes: all predictions are equal, the observation mean is 0, some values are negative.")):
+        assert np.isnan(zero_mean.mean_bias_difference())
+    with pytest.warns(MetricWarning, match=re.escape("RMSD is NaN. Possible causes: all predictions are equal, the observation mean is 0, some values are negative.")):
+        assert np.isnan(zero_mean.root_mean_square_difference())
 
 
 def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():

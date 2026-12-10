@@ -120,6 +120,7 @@ def test_all_metrics_skips_without_params_and_includes_with_params():
     assert "EventScores" not in with_params
 
 
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_all_metrics_entry_without_alpha_raises():
     em = ErrorMetrics([1.0, 6.0, 3.0], [2.0, 7.0, 4.0])
     with pytest.raises(ValueError, match="alpha"):

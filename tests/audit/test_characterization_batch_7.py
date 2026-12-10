@@ -136,7 +136,8 @@ def test_reviewed_edge_behaviors_are_executable():
     assert signed_fom == pytest.approx(120)
     assert not 0 <= signed_fom <= 100
 
-    total, bias, nonuniformity, lack_of_correlation = ErrorMetrics([2, 2, 2], [1, 2, 3]).msd_decomposition()
+    with pytest.warns(MetricWarning, match=re.escape("MSDdecomposition is NaN. Possible cause: all predictions are equal.")):
+        total, bias, nonuniformity, lack_of_correlation = ErrorMetrics([2, 2, 2], [1, 2, 3]).msd_decomposition()
     assert total == pytest.approx(2 / 3)
     assert bias == pytest.approx(0)
     assert np.isnan(nonuniformity)

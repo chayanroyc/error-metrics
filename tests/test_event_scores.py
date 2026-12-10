@@ -226,11 +226,13 @@ def test_all_metrics_skips_event_scores_without_a_threshold():
     assert with_threshold["EventScores"] == pytest.approx(m.event_scores(5.0))
 
 
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_all_metrics_with_an_entry_but_no_threshold_raises():
     with pytest.raises(ValueError, match="threshold"):
         ErrorMetrics([1.0, 6.0, 3.0], [2.0, 7.0, 4.0]).all_metrics(params={"EventScores": {"inclusive": False}})
 
 
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_all_metrics_with_a_bad_threshold_raises():
     with pytest.raises(ValueError):
         ErrorMetrics([1.0, 6.0, 3.0], [2.0, 7.0, 4.0]).all_metrics(params={"EventScores": {"threshold": float("nan")}})

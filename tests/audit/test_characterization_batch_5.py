@@ -1,4 +1,5 @@
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -109,7 +110,8 @@ def test_zero_observation_mean_distinguishes_ratio_and_normalized_bias_variants(
 
 def test_diagnostic_efficiency_requires_two_positive_observations():
     metrics = ErrorMetrics([2.0, 3.0, 4.0], [-1.0, 0.0, 1.0])
-    result = metrics.diagnostic_efficiency()
+    with pytest.warns(MetricWarning, match=re.escape("DE is NaN. Possible causes: the observation mean is 0, some values are negative.")):
+        result = metrics.diagnostic_efficiency()
     assert np.isnan(result[0]) and result[1] == pytest.approx(1) and np.isnan(result[2]) and np.isnan(result[3])
 
 

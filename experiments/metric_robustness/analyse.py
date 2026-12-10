@@ -738,7 +738,8 @@ def main():
     timing = pd.read_csv(os.path.join(RESULTS, prefix + "timing.csv"))
     if a.cells_subset:
         timing = timing[timing.cell.isin([G.cell_name(c) for c in cell_list])]
-    wall, workers, nseeds = open(os.path.join(RESULTS, prefix + "wall_seconds.txt")).read().split()
+    with open(os.path.join(RESULTS, prefix + "wall_seconds.txt")) as f:
+        wall, workers, nseeds = f.read().split()
     per_cell = timing.groupby("cell").seconds.sum()
     summary["runtime"] = {"wall_seconds": float(wall), "workers": int(workers), "seeds": int(nseeds),
                           "cpu_seconds_per_cell_mean": float(per_cell.mean()),

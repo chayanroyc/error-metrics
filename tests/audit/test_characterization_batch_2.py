@@ -101,10 +101,14 @@ def test_maape_is_bounded_for_large_errors():
 def test_constant_observations_make_scaled_and_efficiency_denominators_undefined():
     metrics = ErrorMetrics([1.0, 3.0, 5.0], [2.0, 2.0, 2.0])
     with np.errstate(all="ignore"):
-        assert np.isnan(metrics.mean_absolute_scaled_error())
-        assert np.isnan(metrics.efficiency_coefficient())
-        assert np.isnan(metrics.coefficient_of_determination())
-        assert np.isnan(metrics.confidence_index())
+        with pytest.warns(MetricWarning, match=re.escape("MASE is NaN because each observation equals the observation 1 step before.")):
+            assert np.isnan(metrics.mean_absolute_scaled_error())
+        with pytest.warns(MetricWarning, match=re.escape("EC is NaN. Possible cause: all observations are equal.")):
+            assert np.isnan(metrics.efficiency_coefficient())
+        with pytest.warns(MetricWarning, match=re.escape("R2 is NaN. Possible cause: all observations are equal.")):
+            assert np.isnan(metrics.coefficient_of_determination())
+        with pytest.warns(MetricWarning, match=re.escape("CI is NaN. Possible cause: all observations are equal.")):
+            assert np.isnan(metrics.confidence_index())
 
 
 def test_mase_seasonality_parameter_sets_the_lag():

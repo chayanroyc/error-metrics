@@ -83,6 +83,7 @@ def test_nae_is_removed(em):
 
 
 @pytest.mark.parametrize("old, new", [("MSDdec", "MSDdecomposition"), ("SMA", "SMAdecomposition"), ("FBmean", "FBCH")])
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_renamed_metrics_point_to_the_new_name(em, old, new):
     message = f"{old} was renamed in 0.2.0. Use {new}."
     with pytest.raises(ValueError) as info:
@@ -135,6 +136,7 @@ def test_params_are_passed_as_keywords(em):
     assert result["NMAEp"] != em.get_metrics(["NMAEp"])["NMAEp"]
 
 
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_all_metrics_accepts_params_and_round_factor(em):
     with pytest.warns(MetricWarning, match=re.escape(PHI_NOTE)):
         with pytest.warns(MetricWarning, match=re.escape(SUSE_NOTE)):
@@ -160,6 +162,7 @@ def test_bad_params_raise(em):
     assert str(info.value) == "MAE does not accept 'bogus'. Accepted: none."
 
 
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
 def test_results_are_plain_python_values(em):
     result = em.get_metrics(["MAE", "KGE", "MEAN", "R"])
     assert type(result["MAE"]) is float

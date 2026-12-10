@@ -1,4 +1,5 @@
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -81,7 +82,8 @@ def test_gini_depends_on_descending_prediction_order_and_observation_total():
     assert ErrorMetrics([5, 4, 3, 2, 1], observations).gini_coefficient() == pytest.approx(0.3)
     assert ErrorMetrics([1, 2, 3, 4, 5], observations).gini_coefficient() == pytest.approx(-0.3)
     assert ErrorMetrics([5, 4, 3, 2, 1], [-1, -1, 0, 0, 0]).gini_coefficient() == pytest.approx(0.3)
-    assert np.isnan(ErrorMetrics([3, 2, 1], [0, 0, 0]).gini_coefficient())
+    with pytest.warns(MetricWarning, match=re.escape("Gini is NaN because the observations sum to 0.")):
+        assert np.isnan(ErrorMetrics([3, 2, 1], [0, 0, 0]).gini_coefficient())
     assert ErrorMetrics([1, 1, 0], [1, 0, 0]).gini_coefficient() == pytest.approx(1 / 6)
     assert ErrorMetrics([1, 1, 0], [0, 1, 0]).gini_coefficient() == pytest.approx(1 / 6)
 
@@ -99,7 +101,8 @@ def test_pcd_short_flat_and_strict_direction_behavior():
 
 def test_pcd_pair_filtering_compresses_adjacency_and_retains_order_dependence():
     with_gap = ErrorMetrics([0, np.nan, 2], [0, 10, 1])
-    assert with_gap.prediction_of_change_in_direction() == pytest.approx(1)
+    with pytest.warns(MetricWarning, match=re.escape("PCD skipped 1 point with NaN or infinite values. Inner gaps make the time steps uneven.")):
+        assert with_gap.prediction_of_change_in_direction() == pytest.approx(1)
     ordered = ErrorMetrics([0, 1, 2], [0, 2, 1])
     permuted = ErrorMetrics([2, 0, 1], [1, 0, 2])
     assert ordered.prediction_of_change_in_direction() == pytest.approx(0.5)
@@ -124,16 +127,21 @@ def test_reviewed_edge_characterizations_are_linked_from_inventory():
 def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():
     filtered = ErrorMetrics([2, np.nan, 4, np.inf], [1, 8, 2, 9])
     direct = ErrorMetrics([2, 4], [1, 2])
-    for method in (
-        "taylor_skill_score",
-        "meann",
-        "mediann",
-        "centered_root_mean_square",
-        "mean_squared_logarithmic_error",
-        "nmaep",
-        "gini_coefficient",
-        "prediction_of_change_in_direction",
-    ):
-        assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for method in (
+            "taylor_skill_score",
+            "meann",
+            "mediann",
+            "centered_root_mean_square",
+            "mean_squared_logarithmic_error",
+            "nmaep",
+            "gini_coefficient",
+            "prediction_of_change_in_direction",
+        ):
+            assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)
+    assert [str(item.message) for item in caught] == [
+        "PCD skipped 2 points with NaN or infinite values. Inner gaps make the time steps uneven."
+    ]
     with pytest.raises(ValueError, match="No valid data points after preprocessing"):
         ErrorMetrics([np.nan, np.inf], [1, 2])

@@ -64,7 +64,7 @@ Gómez et al. (2024, Sect. 2.3.1) rank models by the Euclidean (L2) norm of thei
 
 **PROMETHEE II** (`"promethee"`, `promethee_thresholds`). The preference of candidate a over candidate b on a metric is a function of x, how much smaller the distance of a is than that of b (Brans and Vincke 1985, Eq. 3.1). The default is the usual criterion (Eq. 3.5): 1 if x is above 0, else 0. The preference index `pi(a, b)` is the weighted sum over the metrics (Eq. 4.1 with weights). The outgoing flow of a is the sum of `pi(a, x)` over the other candidates (Eq. 5.1), the incoming flow the sum of `pi(x, a)` (Eq. 5.2), and the score is the net flow, outgoing minus incoming (Eq. 5.6). These sums are not divided by the number of candidates minus 1. Some later texts, among them the Yang et al. chapter cited below, divide by it. That changes the scale, not the order. With the usual criterion on every metric, the net flow is `n + 1 - 2 * (weighted mean of the average ranks)` for n candidates, so the order is exactly the mean-rank order. `promethee_thresholds={metric: (q, p)}`, with 0 <= q <= p in the units of that metric's distance, switches a metric to the linear preference with an indifference area (Eq. 3.9 with s = q and s + r = p): no preference for a difference up to q, full preference from p, a straight line between. With q = p it is a step at q. The criteria of Type II (q = p) and Type III (q = 0) are special cases. The Level (IV) and Gaussian (VI) criteria are not offered. A metric on which every candidate has the same distance is not dropped from the score: it has P = 0 in both directions, so it adds 0 to every flow and keeps its weight in Eq. 4.1, and the flows are those of the other metrics times their share of the weight. Distances that differ only by rounding noise count as equal, as in mean rank, and so do net flows that differ by less than 1e-12 of the larger of 1 and the largest flow, so candidates with exactly equal net flows (Eq. 5.7) share a rank. Mean rank uses the same tolerance for its scores. `result.method_details` holds `phi_plus`, `phi_minus`, `net_flow` and the thresholds used.
 
-**SPOTIS** (`"spotis"`, `spotis_bounds`). The score of candidate i is `sum_j w_j * abs(value_ij - perfect_j) / (max_j - min_j)` (Dezert et al. 2020, Eqs. 2 to 4), with the perfect value of the metric as the ideal point. `min_j` and `max_j` are the absolute bounds of the metric: every value it can take lies inside them (Section II of the paper). They are not acceptability limits. Because a score uses only the candidate's own values, the weights and the bounds, adding or removing a candidate cannot change the order of the others (rank reversal free). Two things outside the formula can still change a score. A candidate or metric dropped by `nan_policy` depends on the pool. A metric on which all candidates have the same distance is not dropped from the score: its term stays in the sum (Eq. 4 sums over every criterion), so the scores are those of the formula. The note that such a metric "was dropped" refers to the other methods. Bounds are checked for every metric. If all candidates are equal on every metric (to within rounding noise of the distances), the method does not raise: the ranks come from the scores by the 1e-12 bin rule, so equal scores share rank 1, and the stability checks are skipped.
+**SPOTIS** (`"spotis"`, `spotis_bounds`). The score of candidate i is `sum_j w_j * abs(value_ij - perfect_j) / (max_j - min_j)` (Dezert et al. 2020, Eqs. 2 to 4), with the perfect value of the metric as the ideal point. `min_j` and `max_j` are the absolute bounds of the metric: every value it can take lies inside them (Section II of the paper). They are not acceptability limits. Because a score uses only the candidate's own values, the weights and the bounds, adding or removing a candidate cannot change the order of the others (rank reversal free). This holds for given weights. With `weights="critic"` the weights depend on every candidate, so it does not hold. Two things outside the formula can still change a score. A candidate or metric dropped by `nan_policy` depends on the pool. A metric on which all candidates have the same distance is not dropped from the score: its term stays in the sum (Eq. 4 sums over every criterion), so the scores are those of the formula. The note that such a metric "was dropped" refers to the other methods. Bounds are checked for every metric. If all candidates are equal on every metric (to within rounding noise of the distances), the method does not raise: the ranks come from the scores by the 1e-12 bin rule, so equal scores share rank 1, and the stability checks are skipped.
 
 - Metrics with one fixed documented range take it automatically: `R`, `SpearmanR`, `KendallTau`, `LCCC`, `WIAr` and `BM` in [-1, 1]; `A10`, `A20`, `FAC2`, `WIA`, `PHI`, `lambda`, `dCor`, `PCD`, `AIndex` and `R2` in [0, 1]; `MFB` in [-2, 2]; `MFE` in [0, 2]; `sMAPE` in [0, 200]. `spotis_bounds={metric: (min, max)}` overrides them and supplies the others. Metrics whose range depends on the data (for example `FB`, `FoM` or `TSS`) are not on the list.
 - With `method="spotis"`, a metric without bounds raises `ValueError` that names the metrics. The candidates' worst value is never used as a fallback, because that would bring back the dependence on the pool.
@@ -93,11 +93,59 @@ Two candidates whose scores differ by less than the rule's tolerance are reporte
 ## Weights, NaN and edge cases
 
 - `weights=None` gives equal weights. A dict gives every metric a weight of 0 or more, and the weights are scaled to sum to 1. A negative weight, all zeros, a missing metric or an unknown key raises `ValueError`.
+- `weights="critic"` gives CRITIC objective weights (Diakoulaki, Mavrotas and Papayannakis 1995), computed from the candidates' distances. Every method uses them as a weight vector. A metric gets more weight when its distances vary more and when the other metrics are less correlated with it. Each metric is scaled to 0 to 1 over the candidates (Eq. 2 of the paper; the direction of the scale changes no correlation or standard deviation). Then C_j is the standard deviation of metric j times the sum over the metrics k of (1 - r_jk), where r_jk is the Pearson correlation of metrics j and k over the candidates, and the weight is w_j = C_j / (sum of all C). The standard deviation uses the divisor n. The paper does not state a divisor, and it cancels in the weights. Copies lower each other's weight: in the example below, `metric_c` gets 0.2994 when it is entered once and 0.1882 in each of two copies. The two copies together get 0.3764, so a metric entered twice still counts more in total than once. Do not enter the same information twice.
+  - A constant metric gets weight 0 and is left out of the correlation sums of the others. `result.notes` says it was dropped.
+  - If every C is 0, because the metrics that vary are all perfectly correlated with each other or only one metric varies, the metrics that vary get equal weights. `result.notes` says so.
+  - With fewer than 3 candidates after `nan_policy`, `rank` and `rank_table` raise `ValueError`. With 2 candidates every correlation is +1 or -1, so the weights carry no information.
+  - A constant metric has weight 0, so it does not lower the SyI or PROMETHEE II scores, as it does under equal weights.
+  - The weights depend on every candidate in the table, so adding or removing a candidate can change them and the order of the others. This applies to every method, and it removes the rank-reversal guarantee of `"spotis"`.
+  - `result.weights` holds the weights used and `result.weights_source` is `"critic"`. The printout has a `CRITIC weights:` line.
+  - The example after this list shows the weights for four candidates and three metrics.
 - `nan_policy="drop_candidate"` (default) removes a candidate with a NaN or infinite value on any metric and warns (`MetricWarning`) with the candidate and the metric. `"drop_metric"` removes the metric instead and warns. `"raise"` raises `ValueError`. Infinity counts as NaN.
 - A metric on which all remaining candidates have the same distance is dropped, and `result.notes` says so. Under `"syi"` such a metric scores 0 for every candidate and keeps its weight in the average, so it lowers every SyI score but does not change the order. Fewer than 2 candidates, or no metric left, raises `ValueError`.
 - `rank` removes the pairs where the observation or any candidate is not finite, for every candidate, so all candidates are scored on the same pairs. A masked entry of a NumPy masked array counts as not finite.
 - The dominance check always runs, over the metrics with positive weight. If one candidate is at least as good as every other candidate on every such metric and better on one, `result.dominance["dominator"]` names it. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite `p`. With `p=np.inf` it is never ranked below the candidates it dominates, but it can tie with them. The dominator note appears in `result.notes` only when 2 or more metrics have positive weight.
 - `result.notes` gets an entry when two chosen metrics share a calculation engine (from `MetricRegistry.taxonomy`), because they count twice.
+
+**CRITIC example.** Four candidates, three metrics, perfect value 0 for each metric, so each value is its distance from perfect:
+
+```python
+from error_metrics import rank_table
+
+scores = {
+    "A": {"metric_a": 0.5, "metric_b": 0.4, "metric_c": 0.1},
+    "B": {"metric_a": 0.9, "metric_b": 0.3, "metric_c": 0.6},
+    "C": {"metric_a": 0.7, "metric_b": 0.8, "metric_c": 0.2},
+    "D": {"metric_a": 0.6, "metric_b": 0.5, "metric_c": 0.4},
+}
+ideals = {"metric_a": 0.0, "metric_b": 0.0, "metric_c": 0.0}
+res = rank_table(scores, ideals=ideals, weights="critic")
+print({m: round(w, 4) for m, w in res.weights.items()})
+print(round(sum(res.weights.values()), 4))
+print(res)
+```
+
+Output:
+
+```text
+{'metric_a': 0.2354, 'metric_b': 0.4652, 'metric_c': 0.2994}
+1.0
+Ranking of 4 candidates on 3 metrics (PROMETHEE II, higher is better)
+Metrics: metric_a, metric_b, metric_c
+CRITIC weights: metric_a 0.24, metric_b 0.47, metric_c 0.30
+
+  #  candidate  score
+  1  A          +2.07
+  2  B          -0.21
+  3  D          -0.53
+  4  C          -1.33
+
+Verdict: not checked (pass stability=True to see how firm this ranking is)
+
+Dominance: 'C' is dominated by 'A' (no better on any metric, worse on at least one); 'D' is dominated by 'A' (no better on any metric, worse on at least one)
+```
+
+The printout rounds each weight to 2 decimals, so its three values add to 1.01. The exact weights add to 1.
 
 ## Stability report (`stability=True`)
 
@@ -106,8 +154,8 @@ The report is opt-in because it costs more time and, with random weights, depend
 - **Weights** (`stability["weights"]`). With 3 or more metrics, `n_draws` weight sets are drawn uniformly from all weight sets that sum to 1 (a flat Dirichlet distribution). The draw ignores the weights you passed. The report gives each candidate's probability of rank 1, median rank, and 5th to 95th percentile rank range. With exactly 2 metrics, the weight on the first metric is swept from 0 to 1 instead, and the report gives the weight intervals where each candidate is first. For example, "'B' wins when KGEdp gets 20-100% of the weight". With 1 metric there is nothing to vary.
 - **Method agreement** (`stability["method_agreement"]`). The Spearman rank correlation (the correlation of the candidate orders) between the methods, plus the first candidate under each. The methods are PROMETHEE II, mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI and VIKOR, and SPOTIS when every metric has bounds. They use the same distances, so their agreement is weaker evidence than agreement of unrelated methods. PROMETHEE II without thresholds gives the mean-rank order, so those two always agree then.
 - **Data resampling** (`result.resampling`, `rank` only). Whether the winner would change with slightly different data. See the next section.
-- **Leave one metric out** (3 or more metrics). The order obtained when each metric is removed in turn. A winner that changes when one metric goes depends on that metric.
-- **Leave one candidate out** (3 or more candidates). Whether the order of the remaining candidates changes after one candidate is removed. A change is a rank reversal (Wang and Triantaphyllou 2008, doi 10.1016/j.omega.2005.12.003, study it for ELECTRE methods). Mean rank can show it too, because ranks depend on the pool.
+- **Leave one metric out** (3 or more metrics). The order obtained when each metric is removed in turn. A winner that changes when one metric goes depends on that metric. With `weights="critic"` the CRITIC weights are computed again on the table without that metric.
+- **Leave one candidate out** (3 or more candidates). Whether the order of the remaining candidates changes after one candidate is removed. A change is a rank reversal (Wang and Triantaphyllou 2008, doi 10.1016/j.omega.2005.12.003, study it for ELECTRE methods). Mean rank can show it too, because ranks depend on the pool. With `weights="critic"` the CRITIC weights are computed again on the remaining candidates. With 3 candidates each case would leave 2, so the check is not run, and a note says so.
 
 ## Data resampling (`n_resamples`, `blocks`)
 
@@ -130,9 +178,9 @@ The seed gives the same resamples every time. The resamples use their own random
 
 **Resamples where every metric is undefined.** A resample in which no metric is defined for any candidate after `nan_policy` has nothing to rank. It is left out of the shares and counted: `result.resampling["n_every_metric_undefined"]` holds the count (it is also part of `n_not_ranked`), and the printout line adds `, N resamples could not be ranked and are left out` when the count is above 0. A resample with defined metrics that do not separate the candidates is still a tie and counts, as above.
 
-**What is resampled.** Only the candidates and metrics that were used for the full data are resampled. A candidate or metric dropped on the full data (for example for a NaN or a constant metric) is not brought back in a resample, and the weights are those of the full-data ranking. Within a resample, `nan_policy` applies only to undefined values. In `blocks=L` mode the last block is truncated so that the resample has exactly the original number of points, as in the standard moving-block bootstrap. Labels with a missing value (NaN, NaT, None or pandas NA, in any array type) raise `ValueError`, so identical labels are never split.
+**What is resampled.** Only the candidates and metrics that were used for the full data are resampled. A candidate or metric dropped on the full data (for example for a NaN or a constant metric) is not brought back in a resample, and the weights are those of the full-data ranking. With `weights="critic"` the CRITIC weights are recomputed on each resample, and a resample with fewer than 3 candidates left is not ranked. Within a resample, `nan_policy` applies only to undefined values. In `blocks=L` mode the last block is truncated so that the resample has exactly the original number of points, as in the standard moving-block bootstrap. Labels with a missing value (NaN, NaT, None or pandas NA, in any array type) raise `ValueError`, so identical labels are never split.
 
-**Undefined values.** A metric can be undefined in a resample (for example `R` when all predictions of a resample are equal). The resample then follows `nan_policy`: `"drop_candidate"` leaves that candidate out of that resample, `"drop_metric"` leaves the metric out, and `"raise"` raises `ValueError` that names the resample, the candidate and the metric. `n_with_undefined` counts these resamples. A resample with fewer than 2 candidates left is not ranked (`n_not_ranked`) and is left out of the shares. `MetricWarning`s inside the resamples are suppressed. A note reports the counts.
+**Undefined values.** A metric can be undefined in a resample (for example `R` when all predictions of a resample are equal). The resample then follows `nan_policy`: `"drop_candidate"` leaves that candidate out of that resample, `"drop_metric"` leaves the metric out, and `"raise"` raises `ValueError` that names the resample, the candidate and the metric. `n_with_undefined` counts these resamples. A resample with fewer than 2 candidates left is not ranked (`n_not_ranked`) and is left out of the shares. With `weights="critic"` the limit is 3 candidates, because CRITIC needs 3, and a resample with fewer is counted the same way. `MetricWarning`s inside the resamples are suppressed. A note reports the counts.
 
 **Metrics that need time order.** `MASE`, `PCD`, `PeakTiming` and `U2` carry the taxonomy flag `requires_time_order`. With `blocks=None`, resampling single pairs destroys the order they use, so `rank` warns (`MetricWarning`) and adds a note when one of them is ranked. With blocks or labels the order inside a block or group is kept, but the joins between blocks are not real neighbours, and a note says so. Whether the data are ordered is never guessed.
 
@@ -168,7 +216,7 @@ Candidate `'A'` has the smaller errors on this series. Resampling single points 
 
 ## Reading the printout
 
-`print(result)` shows a heading (candidates, metrics, method, direction of the score), a `Metrics:` line, the table (`#` is the rank, ties share the lower rank), the `Verdict:` line, the `How robust is this?` checks, and the notes. Candidate names are quoted. Scores use the same number of decimals in every row (2, or more only when 2 would merge distinct scores). In Jupyter the same content is shown as HTML. The README example shows every part.
+`print(result)` shows a heading (candidates, metrics, method, direction of the score), a `Metrics:` line (with `weights="critic"`, a `CRITIC weights:` line follows it), the table (`#` is the rank, ties share the lower rank), the `Verdict:` line, the `How robust is this?` checks, and the notes. Candidate names are quoted. Scores use the same number of decimals in every row (2, or more only when 2 would merge distinct scores). In Jupyter the same content is shown as HTML. The README example shows every part.
 
 - **Marks.** ✓ means the check agrees with the first candidate (or with all tied first candidates). ~ means the check is mixed. · means information only. The dominance line is always ·.
 - **Dominated** means another candidate is no worse on any metric and better on at least one. If any metric has weight 0, only metrics with positive weight count, and the text says "weighted metric".
@@ -223,4 +271,5 @@ Ranking over repeats (cross-validation folds, years, sites) is not supported.
 - Gleckler, P. J., Taylor, K. E. and Doutriaux, C. (2008). Performance metrics for climate models. J. Geophys. Res. 113. doi 10.1029/2007JD008972
 - Anil, S., Manikanta, V. and Pallakury, A. R. (2021). Unravelling the influence of subjectivity on ranking of CMIP6 based climate models: A case study. Int. J. Climatol. 41:5998-6016. doi 10.1002/joc.7164
 - Wang, X. and Triantaphyllou, E. (2008). Ranking irregularities when evaluating alternatives by using some ELECTRE methods. Omega 36:45-63. doi 10.1016/j.omega.2005.12.003
+- Diakoulaki, D., Mavrotas, G. and Papayannakis, L. (1995). Determining objective weights in multiple criteria problems: The CRITIC method. Comput. Oper. Res. 22(7):763-770, Eqs. 2 to 6 and the example of Section 5 (Tables 1 and 3, read in the original paper). doi 10.1016/0305-0548(94)00059-h
 - Gómez, Barboza, Hidalgo and Alfaro (2024). Int. J. Climatol. 44:4907. doi 10.1002/joc.8619 (Figure 8 is the layout of the rank grid)

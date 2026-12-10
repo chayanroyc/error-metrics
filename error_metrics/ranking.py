@@ -159,6 +159,11 @@ _METHOD_LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_per
                   "topsis_kuo": "TOPSIS (Kuo)", "spotis": "SPOTIS"}
 
 
+def _weight_text(w: float) -> str:
+    """A weight with two decimals; a weight above 0 and below 0.005 shows as <0.01."""
+    return "<0.01" if 0 < w < 0.005 else f"{w:.2f}"
+
+
 def _format_scores(values, signed):
     """Scores with one common number of decimals (2, or more only when 2 would merge distinct scores).
 
@@ -272,6 +277,7 @@ class RankResult:
             rank, SyI, VIKOR, PROMETHEE II and SPOTIS, which do not use one.
         weights: weight per metric actually used (sum 1). Metrics dropped for
             NaN or for being constant are absent.
+        weights_source: ``"critic"`` when the weights are the CRITIC weights (``weights="critic"``), else None.
         raw: {candidate: {metric: value}}, the single numbers that were ranked.
         distances: {candidate: {metric: distance from the perfect value}}.
         dominance: {"non_dominated": names, "dominator": name or None,
@@ -321,6 +327,7 @@ class RankResult:
     method_ranks: Optional[Mapping[str, Mapping[Any, int]]] = None
     resampling: Optional[Mapping[str, Any]] = None
     method_details: Optional[Mapping[str, Any]] = None
+    weights_source: Optional[str] = None
 
     def rank_grid(self) -> "RankGrid":
         """Ranks of every candidate on every metric and under every method.
@@ -377,9 +384,14 @@ class RankResult:
             checks.append(self._resampling_check(base))
         order = {"methods": 0, "resampled": 1, "metric": 2, "candidate": 3, "weights": 4}
         checks.sort(key=lambda item: order[item[0]])
+        weights_line = None
+        if self.weights_source == _CRITIC:
+            shown = ", ".join(f"{mn} {_weight_text(v)}" for mn, v in self.weights.items())
+            weights_line = f"CRITIC weights: {shown}"
         return {"title": title, "metrics": ", ".join(self.weights), "header": ["#", "candidate", "score"],
                 "rows": rows, "verdict": self._verdict(st, base), "dominance": self._dominance_text(),
-                "checks": [(mark, text) for _, mark, text in checks], "notes": list(self.notes)}
+                "checks": [(mark, text) for _, mark, text in checks], "notes": list(self.notes),
+                "weights_line": weights_line}
 
     def _dominance_text(self):
         dom = self.dominance
@@ -396,7 +408,10 @@ class RankResult:
     def __repr__(self) -> str:
         r = self._report()
         width = [max(len(r["header"][k]), *(len(row[k]) for row in r["rows"])) for k in range(3)]
-        lines = [r["title"], f"Metrics: {r['metrics']}", ""]
+        lines = [r["title"], f"Metrics: {r['metrics']}"]
+        if r["weights_line"]:
+            lines.append(r["weights_line"])
+        lines.append("")
         lines.append(f"  {r['header'][0]:>{width[0]}}  {r['header'][1]:<{width[1]}}  {r['header'][2]:>{width[2]}}".rstrip())
         for row in r["rows"]:
             lines.append(f"  {row[0]:>{width[0]}}  {row[1]:<{width[1]}}  {row[2]:>{width[2]}}".rstrip())
@@ -416,7 +431,8 @@ class RankResult:
         """The same content as ``repr``, as HTML for Jupyter."""
         from html import escape as e
         r = self._report()
-        out = [f"<div class='rank-result'><p><b>{e(r['title'])}</b><br>Metrics: {e(r['metrics'])}</p>",
+        wline = "" if r["weights_line"] is None else f"<br>{e(r['weights_line'])}"
+        out = [f"<div class='rank-result'><p><b>{e(r['title'])}</b><br>Metrics: {e(r['metrics'])}{wline}</p>",
                "<table><thead><tr>" + "".join(f"<th>{e(h)}</th>" for h in r["header"]) + "</tr></thead><tbody>"]
         for row in r["rows"]:
             out.append("<tr><td style='text-align:right'>" + e(row[0]) + "</td><td>" + e(row[1])
@@ -883,8 +899,13 @@ def _check_weights(weights, metrics) -> np.ndarray:
     k = len(metrics)
     if weights is None:
         return np.full(k, 1.0 / k)
+    if isinstance(weights, str):
+        if weights == _CRITIC:
+            # Placeholder: rank_table replaces it with the CRITIC weights of the distances it computes.
+            return np.full(k, 1.0 / k)
+        raise ValueError(f"weights must be None, a dict {{metric: weight}} or 'critic', got {weights!r}.")
     if not isinstance(weights, dict):
-        raise ValueError("weights must be None or a dict {metric: weight}.")
+        raise ValueError("weights must be None, a dict {metric: weight} or 'critic'.")
     unknown = [w for w in weights if w not in metrics]
     if unknown:
         raise ValueError(f"weights has keys that are not in metrics: {unknown}.")
@@ -994,6 +1015,54 @@ def _normalize(D: np.ndarray, how: str) -> np.ndarray:
     if how == "max":
         return scaled
     return scaled / np.sqrt((scaled ** 2).sum(axis=0))
+
+
+_CRITIC = "critic"
+_CRITIC_EPS = 1e-12  # 1 - r below this counts as r = 1, so identical or linearly related metrics give exactly 0
+_CRITIC_TOO_FEW = ("weights='critic' needs at least 3 candidates. With 2 candidates every correlation between two "
+                   "metrics is +1 or -1, so the CRITIC weights carry no information.")
+
+
+def _is_critic(weights) -> bool:
+    return isinstance(weights, str) and weights == _CRITIC
+
+
+def _critic_weights(D: np.ndarray):
+    """CRITIC weights (Diakoulaki, Mavrotas and Papayannakis 1995) of the metrics (columns) of D.
+
+    D holds distances from the perfect value (candidates x metrics, lower is better). Each column is
+    min-max scaled (Eq. 2 in the cost orientation). Flipping every column leaves every correlation
+    unchanged, so the scaling orientation does not change the weights. The standard deviation uses the
+    divisor n, which cancels in the weights. C_j = sigma_j * sum_k (1 - r_jk) and w_j = C_j / sum C
+    (Eqs. 4 to 6), with Pearson r over the candidates.
+
+    A constant column gets weight 0 and is left out of the correlation sums of the others. Returns
+    (weights over all columns, status). status is "ok"; "fallback" when every sum C is 0 (the varying
+    metrics are all perfectly correlated, or there is one), so the varying metrics share equal weights; or
+    "all_constant" when no metric varies, so every column gets an equal weight. The caller checks that
+    there are at least 3 candidates.
+    """
+    k = D.shape[1]
+    varying = np.where(~_constant_columns(D))[0]
+    if varying.size == 0:
+        return np.full(k, 1.0 / k), "all_constant"
+    Y = _normalize(D[:, varying], "minmax")
+    Z = Y - Y.mean(axis=0)
+    norms = np.sqrt((Z ** 2).sum(axis=0))
+    R = np.clip((Z.T @ Z) / np.outer(norms, norms), -1.0, 1.0)
+    gap = 1.0 - R
+    gap[gap < _CRITIC_EPS] = 0.0
+    np.fill_diagonal(gap, 0.0)
+    C = Y.std(axis=0) * gap.sum(axis=1)
+    status = "ok"
+    if C.sum() > 0:
+        w = C / C.sum()
+    else:
+        w = np.full(varying.size, 1.0 / varying.size)
+        status = "fallback"
+    out = np.zeros(k)
+    out[varying] = w
+    return out, status
 
 
 _REL_ZERO = 1e-14  # a spread below this fraction of the largest value is rounding noise, not a difference
@@ -1249,7 +1318,10 @@ def _sweep_two(scorer, higher, names, metric_names):
     })
 
 
-def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng, scores, higher, opts=None):
+def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng, scores, higher, opts=None,
+               critic=False):
+    """The checks of stability=True. With critic, each leave-out case recomputes the CRITIC weights on its own
+    table; the weight draws replace the weights, as before."""
     m, k = D.shape
     out: Dict[str, Any] = {}
     scorer, _ = _scorer(D, method, normalization, p, opts)
@@ -1302,7 +1374,8 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
         loo, loo_first = {}, {}
         for j, mname in enumerate(metric_names):
             keep = [i for i in range(k) if i != j]
-            s, h = _evaluate(D[:, keep], w[keep], method, normalization, p, None if opts is None else opts.cut(keep))
+            w_keep = _critic_weights(D[:, keep])[0] if critic else w[keep]
+            s, h = _evaluate(D[:, keep], w_keep, method, normalization, p, None if opts is None else opts.cut(keep))
             if s is None:
                 loo[mname] = None
                 loo_first[mname] = None
@@ -1318,7 +1391,8 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
 
     # 4. leave one candidate out (rank reversal check)
     base_good = scores if higher else -scores
-    if m >= 3:
+    # With CRITIC, leaving one candidate out leaves 2 when there are 3, too few for the weights: no check.
+    if m >= (4 if critic else 3):
         # Pairs (a < b) that the full ranking separates; only these can be reversed.
         pa, pb = np.triu_indices(m, 1)
         separated = ~np.isclose(base_good[pa], base_good[pb], rtol=_TIE_REL, atol=0)
@@ -1328,7 +1402,8 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
         loc = {}
         for i, cname in enumerate(names):
             keep = [r for r in range(m) if r != i]
-            s, h = _evaluate(D[keep], w, method, normalization, p, None if opts is None else opts.cut_rows(keep))
+            w_keep = _critic_weights(D[keep])[0] if critic else w
+            s, h = _evaluate(D[keep], w_keep, method, normalization, p, None if opts is None else opts.cut_rows(keep))
             if s is None:
                 loc[cname] = None
                 continue
@@ -1443,8 +1518,9 @@ class _PointwiseTable:
 
 
 def _resample_check(obs, preds, names, specs, params, method, normalization, p, w, nan_policy,
-                    n_resamples, sampler, rng, opts=None, spotis_bounds=None):
-    """Recompute every metric on resampled pairs, rank each draw, and return the rank matrix and counts."""
+                    n_resamples, sampler, rng, opts=None, spotis_bounds=None, critic=False):
+    """Recompute every metric on resampled pairs, rank each draw, and return the rank matrix and counts.
+    With critic, the CRITIC weights are recomputed on each draw's distances and a draw needs 3 candidates."""
     bases = list(dict.fromkeys(s.base for s in specs))
     kept_params = None
     per_point = []
@@ -1504,14 +1580,15 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
                     dropped += ~rows
                 else:
                     cols = ~bad.any(axis=0)
-            if rows.sum() < 2:
+            if rows.sum() < (3 if critic else 2):
                 n_unusable += 1
                 continue
             if not cols.any():  # every metric was undefined and dropped: nothing was measured, so no ranking
                 n_unusable += 1
                 n_no_metric += 1
                 continue
-            Dd, wd = D[rows][:, cols], w[cols]
+            Dd = D[rows][:, cols]
+            wd = _critic_weights(Dd)[0] if critic else w[cols]
             if wd[~_constant_columns(Dd)].sum() <= 0:  # no metric with weight separates them: a tie
                 ranks[b, rows] = 1
                 continue
@@ -1524,7 +1601,7 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
 
 
 def _resampling_summary(ranks, names, dropped, n_with_nan, n_unusable, n_no_metric, mode, n_points, block_length,
-                        n_groups):
+                        n_groups, critic=False):
     used = ranks[(ranks > 0).any(axis=1)]
     n_used = used.shape[0]
     p_rank1, median, spread = {}, {}, {}
@@ -1548,6 +1625,7 @@ def _resampling_summary(ranks, names, dropped, n_with_nan, n_unusable, n_no_metr
         "note": ("Each resample draws pairs of observation and predictions with replacement (mode 'points'), "
                  "contiguous blocks of pairs ('blocks') or whole labelled groups ('groups'), and ranks the "
                  "candidates again on the same resampled pairs with the same method, weights and nan_policy. "
+                 + ("With weights='critic' the CRITIC weights are recomputed on each resample. " if critic else "") +
                  "p_rank1 is the share of ranked resamples in which a candidate is first; a tie counts for "
                  "each tied candidate, so the shares can add to more than 1. ranks holds the rank of each "
                  "candidate in each resample (0: the candidate was not ranked in that resample). Median and "
@@ -1739,8 +1817,12 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
         normalization: ``"vector"`` (default), ``"max"`` or ``"minmax"``, used by
             TOPSIS, the Kuo TOPSIS and distance to perfect. Mean rank, SyI, VIKOR and
             PROMETHEE II do not use it.
-        weights: None for equal weights, or {metric: weight >= 0} for every
-            metric; they are scaled to sum to 1.
+        weights: None for equal weights, ``{metric: weight >= 0}`` for every
+            metric (scaled to sum to 1), or ``"critic"`` for CRITIC objective weights
+            (Diakoulaki et al. 1995) computed from the data. CRITIC gives more weight to metrics
+            that vary a lot and are not explained by the others. It needs at least 3 candidates
+            after ``nan_policy``, and is recomputed in each leave-out check and resample.
+            ``result.weights`` holds the weights used, and ``result.weights_source`` is ``"critic"``.
         ideals: {metric: perfect value} to supply or override perfect values.
             A metric listed here is scored by |value - ideal|.
         nan_policy: what to do with a NaN or infinite value: ``"drop_candidate"``
@@ -1791,6 +1873,9 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
         raise ValueError("scores must be a dict of {candidate: {metric: value}}.")
     if len(scores) < 2:
         raise ValueError("Ranking needs at least 2 candidates.")
+    use_critic = _is_critic(weights)
+    if use_critic and len(scores) < 3:
+        raise ValueError(_CRITIC_TOO_FEW)
     names = list(scores)
     if metrics is None:
         metrics = list(scores[names[0]])
@@ -1845,6 +1930,24 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
             k = len(specs)
             if k == 0:
                 raise ValueError("No metric is left after dropping metrics with unusable values.")
+
+    # CRITIC weights of the distances that survived the NaN step (before constant metrics are set aside, so
+    # a constant metric gets weight 0 here). An all-constant table keeps the equal placeholder, which is what
+    # the other all-constant cases use.
+    critic_used = False
+    if use_critic:
+        if m < 3:
+            raise ValueError(_CRITIC_TOO_FEW)
+        w_critic, critic_status = _critic_weights(D)
+        if critic_status == "all_constant":
+            notes.append("CRITIC weights are undefined because every metric gives all candidates the same distance "
+                         "from perfect, so equal weights are used.")
+        else:
+            critic_used = True
+            w_full = w_critic
+            if critic_status == "fallback":
+                notes.append("CRITIC weights are undefined because the metrics that vary are perfectly correlated "
+                             "with each other (or there is only one), so the metrics that vary have equal weights.")
 
     # SPOTIS scores every criterion that survived the NaN step, including constant ones (Eq. 4 sums over
     # all criteria with their weights), and checks the bounds of every criterion. Its bounds and scores
@@ -1951,7 +2054,10 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
     if stability:
         rng = seed if isinstance(seed, np.random.Generator) else np.random.default_rng(seed)
         stab = _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng,
-                          scores_arr, higher, opts)
+                          scores_arr, higher, opts, critic=critic_used)
+        if critic_used and m == 3:
+            notes.append("Dropping any one candidate is not checked with weights='critic': each case would leave 2 "
+                         "candidates, too few for CRITIC weights.")
     details = _method_details(method, D, w, names, metric_names, opts, thresholds, constant_share, notes,
                               sp_bounds, sp_auto, specs_all, sp_all)
 
@@ -1973,6 +2079,7 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
         p=float(p) if method == "distance_to_perfect" else None,
         method_ranks=_freeze(method_ranks),
         method_details=None if details is None else _freeze(details),
+        weights_source=_CRITIC if critic_used else None,
     )
 
 
@@ -2119,19 +2226,24 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                             f"block or group, but the joins between blocks are not real neighbours.")
                 notes.append(text)
             w_final = np.array(list(result.weights.values()))
+            # The main path decides: CRITIC is recomputed in the resamples only when it gave the weights.
+            critic_used = result.weights_source == _CRITIC
             ranks, dropped, n_nan, n_unusable, n_no_metric = _resample_check(
                 kept_obs, cands, names, res_specs, params, method, normalization, p, w_final,
                 nan_policy, n_res, sampler, _resampling_rng(seed),
                 _Opts.build(list(result.weights), v, w_plus, thresholds),
-                result.method_details["bounds"] if method == "spotis" else None)
+                result.method_details["bounds"] if method == "spotis" else None,
+                critic=critic_used)
             summary = _resampling_summary(
                 ranks, names, dropped, n_nan, n_unusable, n_no_metric, kind, n_kept,
-                spec if kind == "blocks" else None, n_groups)
+                spec if kind == "blocks" else None, n_groups, critic=critic_used)
             if n_nan:
                 notes.append(f"In {n_nan} of {n_res} resamples a metric was undefined for some candidate "
                              f"(nan_policy={nan_policy!r} was applied in those resamples).")
             if n_unusable:
+                why = ("fewer than 3 candidates were left, which CRITIC weights need, or every metric was undefined"
+                       if critic_used else "fewer than 2 candidates were left, or every metric was undefined")
                 notes.append(f"{n_unusable} of {n_res} resamples could not be ranked and are left out of the "
-                             f"shares (fewer than 2 candidates were left, or every metric was undefined).")
+                             f"shares ({why}).")
             resampling = _freeze(summary)
     return replace(result, notes=tuple(notes), resampling=resampling)

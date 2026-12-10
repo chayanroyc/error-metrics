@@ -244,7 +244,7 @@ def test_ranking_on_csi():
     good = obs + rng.normal(0, 0.5, 200)
     bad = obs + rng.normal(0, 4.0, 200)
     result = rank({"good": good, "bad": bad}, obs, ["EventScores[4]"],
-                  metric_params={"EventScores": {"threshold": 6.0}})
+                  params={"EventScores": {"threshold": 6.0}})
     csi = {k: ErrorMetrics(v, obs).event_scores(6.0)[4] for k, v in {"good": good, "bad": bad}.items()}
     assert csi["good"] > csi["bad"]
     assert result.order[0] == "good"
@@ -264,14 +264,14 @@ def test_ranking_scores_fbi_by_distance_to_one():
     assert ErrorMetrics(over, obs).event_scores(5.0)[0] == pytest.approx(1.5)
     assert ErrorMetrics(none, obs).event_scores(5.0)[0] == 0.0
     result = rank({"under": under, "over": over, "none": none}, obs, ["EventScores[0]"],
-                  metric_params={"EventScores": {"threshold": 5.0}})
+                  params={"EventScores": {"threshold": 5.0}})
     assert list(result.order) == ["under", "over", "none"]
 
 
 def test_ranking_needs_a_component_index():
     with pytest.raises(ValueError):
         rank({"a": [1.0, 6.0, 4.0, 8.0]}, [1.0, 6.0, 3.0, 8.0], ["EventScores"],
-             metric_params={"EventScores": {"threshold": 5.0}})
+             params={"EventScores": {"threshold": 5.0}})
 
 
 # direction="below": an event is a value <= threshold (inclusive=True) or < threshold (inclusive=False).

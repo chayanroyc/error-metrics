@@ -4,7 +4,7 @@ import numpy as np
 import warnings
 from typing import Tuple
 
-from .._helpers import MetricWarning, _Undefined, _points, _safe_divide, _sum_is_zero, bn
+from .._helpers import MetricWarning, _Undefined, _points, _safe_divide, _sum_is_zero, _sum_overflows, bn
 from .._registry import MetricRegistry, _negative_values_note, _skipped_zero_note
 
 
@@ -232,6 +232,8 @@ class _BiasMetrics:
     def _nmbf_value(self) -> float:
         """Return NMBF by Gustafson and Yu (2012) eq 4 from the two means."""
         m, o = self.pred_mean, self.obs_mean
+        if _sum_overflows(self.observations) or _sum_overflows(self.predictions):
+            raise _Undefined("a sum of the values overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
         if self._pred_mean_is_zero:
@@ -311,6 +313,9 @@ class _BiasMetrics:
             Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196, Eq. 1. https://doi.org/10.1007/s00703-003-0070-7
             Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 35. https://doi.org/10.1007/s44150-021-00015-8
         """
-        if _sum_is_zero(np.array([self.obs_mean, self.pred_mean])):
+        means = np.array([self.obs_mean, self.pred_mean])
+        if _sum_overflows(means):
+            raise _Undefined("a sum of the values overflows")
+        if _sum_is_zero(means):
             raise _Undefined("the observation mean plus the prediction mean is 0")
         return (self.obs_mean - self.pred_mean) / (0.5 * (self.obs_mean + self.pred_mean))

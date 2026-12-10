@@ -5,7 +5,7 @@ import warnings
 
 from .._checks import is_real_number as _is_real_number, to_float as _to_float
 from .._helpers import (
-    MetricWarning, _ArgumentError, _Undefined, _points, _reject_complex, _safe_divide, _steps, bn,
+    MetricWarning, _ArgumentError, _Undefined, _points, _reject_complex, _safe_divide, _steps, _sum_overflows, bn,
 )
 from .._registry import (
     MetricRegistry, _negative_value_note, _negative_values_note, _skipped_mean_note, _skipped_zero_note,
@@ -462,6 +462,8 @@ class _RelativeMetrics:
             raise _ArgumentError("p must be finite and > 0")
         if not isinstance(p, (int, float, np.number)):
             p = as_float  # Decimal, Fraction; NumPy and plain numbers keep their own type
+        if _sum_overflows(self.observations):
+            raise _Undefined("a sum of the values overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
         lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)

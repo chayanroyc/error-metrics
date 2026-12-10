@@ -5,7 +5,8 @@ from functools import cached_property
 from typing import Tuple
 
 from .._helpers import (
-    _ArgumentError, _Undefined, _ad_ksamp, _bin_edges, _ecdf, _reject_complex, _safe_divide, _sum_is_zero, bn,
+    _ArgumentError, _Undefined, _ad_ksamp, _bin_edges, _ecdf, _reject_complex, _safe_divide, _sum_is_zero,
+    _sum_overflows, bn,
 )
 from .._registry import MetricRegistry, NO_IDEAL, _few_points_note, _negative_values_note
 
@@ -368,10 +369,10 @@ class _DistributionMetrics:
 
         total_losses = bn.nansum(self.observations)
 
+        if _sum_overflows(self.observations) or not np.isfinite(total_losses):
+            raise _Undefined("the observation sum overflows")
         if _sum_is_zero(self.observations):
             raise _Undefined("the observations sum to 0")
-        if not np.isfinite(total_losses):
-            raise _Undefined("the observation sum overflows")
 
         # Sort by predictions in descending order, then score = (1 / N) * sum_k (L_k - k / N).
         sort_indices = np.argsort(-self.predictions)

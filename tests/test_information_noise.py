@@ -160,11 +160,11 @@ def test_rank_with_nan_pairs_and_array_climatology():
     good[5] = np.nan
     keep = np.ones(40, bool)
     keep[5] = False
-    result = rank({"a": good, "b": worse}, obs, ["INE", "RMSE"], metric_params={"INE": {"climatology": clim}})
+    result = rank({"a": good, "b": worse}, obs, ["INE", "RMSE"], params={"INE": {"climatology": clim}})
     direct = ErrorMetrics(good[keep], obs[keep]).get_metrics(["INE"], params={"INE": {"climatology": clim[keep]}})
     assert result.raw["a"]["INE"] == pytest.approx(direct["INE"][0])
     with pytest.raises(ValueError, match="climatology"):
-        rank({"a": good, "b": worse}, obs, ["INE"], metric_params={"INE": {"climatology": clim[:10]}})
+        rank({"a": good, "b": worse}, obs, ["INE"], params={"INE": {"climatology": clim[:10]}})
 
 
 def test_invalid_climatology_raises():
@@ -225,7 +225,7 @@ def test_rank_ignores_ine_climatology_when_ine_is_not_ranked():
     cands = {"a": obs + 1, "b": obs + 2}
     # The climatology is not cut or length-checked. The generic unused-params error is the only one raised.
     with pytest.raises(ValueError, match="not in metric_names"):
-        rank(cands, obs, ["RMSE"], metric_params={"INE": {"climatology": obs[:3]}})
+        rank(cands, obs, ["RMSE"], params={"INE": {"climatology": obs[:3]}})
 
 
 def test_constant_climatology_far_from_data_matches_no_climatology():
@@ -372,11 +372,11 @@ def test_rank_cuts_weights_to_kept_pairs():
     keep = np.ones(40, bool)
     keep[5] = False
     params = {"INE": {"climatology": clim, "weights": w}}
-    result = rank({"a": good, "b": worse}, obs, ["INE", "RMSE"], metric_params=params)
+    result = rank({"a": good, "b": worse}, obs, ["INE", "RMSE"], params=params)
     direct = ErrorMetrics(good[keep], obs[keep]).get_metrics(
         ["INE"], params={"INE": {"climatology": clim[keep], "weights": w[keep]}})
     assert result.raw["a"]["INE"] == pytest.approx(direct["INE"][0])
     with pytest.raises(ValueError, match="weights"):
-        rank({"a": good, "b": worse}, obs, ["INE"], metric_params={"INE": {"weights": w[:10]}})
+        rank({"a": good, "b": worse}, obs, ["INE"], params={"INE": {"weights": w[:10]}})
     with pytest.raises(ValueError):
-        rank({"a": good, "b": worse}, obs, ["INE"], metric_params={"INE": {"weights": w + 0j}})
+        rank({"a": good, "b": worse}, obs, ["INE"], params={"INE": {"weights": w + 0j}})

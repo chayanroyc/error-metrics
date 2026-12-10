@@ -51,11 +51,11 @@ def test_rank_per_point_and_blocks_shape():
         cands = {"a": obs + 0.5, "b": obs + 1.0}
         w = np.arange(1.0, 7.0)
         for ok in (w.reshape(2, 3), w):  # shape of the observations, or 1-D with one value per observation
-            rank(cands, obs, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": ok}})
+            rank(cands, obs, ["ShapeProbeZ"], params={"ShapeProbeZ": {"w": ok}})
         with pytest.raises(ValueError, match=r"ShapeProbeZ w has shape \(3, 2\) but the observations have shape \(2, 3\)"):
-            rank(cands, obs, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": w.reshape(3, 2)}})
+            rank(cands, obs, ["ShapeProbeZ"], params={"ShapeProbeZ": {"w": w.reshape(3, 2)}})
         with pytest.raises(ValueError, match=r"ShapeProbeZ w has shape \(6, 1\) but the observations have shape \(6,\)"):
-            rank({"a": w + 0.5, "b": w + 1.0}, w, ["ShapeProbeZ"], metric_params={"ShapeProbeZ": {"w": w.reshape(-1, 1)}})
+            rank({"a": w + 0.5, "b": w + 1.0}, w, ["ShapeProbeZ"], params={"ShapeProbeZ": {"w": w.reshape(-1, 1)}})
     finally:
         MetricRegistry._unregister("ShapeProbeZ")
 

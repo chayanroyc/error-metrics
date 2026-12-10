@@ -12,7 +12,7 @@ from ._helpers import (  # noqa: F401
     MetricWarning, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
     _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
     _ecdf, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
-    _sum_is_zero, bn, split_component,
+    _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
 )
 from ._registry import (  # noqa: F401
     MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
@@ -209,10 +209,12 @@ class ErrorMetrics(
                 causes.append("all predictions are equal")
         if all_zero:
             causes.append("all observations are 0")
-        elif self._obs_mean_is_zero:
+        elif _signed_sum_is_zero(o):
             causes.append("the observation mean is 0")
         elif np.any(o == 0):
             causes.append("some observations are 0")
+        if _sum_overflows(p) or _sum_overflows(o):
+            causes.append("a sum of the values overflows")
         if np.any(p < 0) or np.any(o < 0):
             causes.append("some values are negative")
         if max(np.max(np.abs(p)), np.max(np.abs(o))) > _LARGE_VALUE:

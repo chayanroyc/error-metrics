@@ -9,6 +9,23 @@ from _scripts import load_experiment
 
 G = load_experiment("metric_robustness")
 
+
+def _run():
+    """The run script, which imports pandas. A test that loads it is skipped when pandas is missing."""
+    pytest.importorskip("pandas")
+    import run
+
+    return run
+
+
+def _analyse():
+    """The analyse script, which imports pandas. A test that loads it is skipped when pandas is missing."""
+    pytest.importorskip("pandas")
+    import analyse
+
+    return analyse
+
+
 SMALL = [("unordered", 30), ("series", 50), ("profile", 20), ("map", 10)]
 MARGS = G.MARGINALS
 NONZERO = [m for m in MARGS if m != "zeros"]
@@ -283,7 +300,7 @@ def test_non_finite_generated_value_raises():
 def test_analyse_rules_on_synthetic_matrices():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experiments" / "metric_robustness"))
-    import analyse as A
+    A = _analyse()
     rng = np.random.default_rng(0)
     S, C = 20, 3
     M = {}
@@ -329,7 +346,7 @@ def test_proportional_and_unit_changes(cell):
 
 def test_registry_output_coverage(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     from error_metrics.core import _BEST_VALUES
 
     sd, _ = A.tuple_components_check()
@@ -371,7 +388,7 @@ def test_registry_output_coverage(monkeypatch):
 
 def test_unit_invariance_uses_damaged_reference(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
 
     # On proportional pairs one slope tracks gain, another also responds to changing units.
     gains = ["GTcriteria[1]", "GTcriteria[2]"]
@@ -400,7 +417,7 @@ def test_proportional_levels_avoid_tolerance_boundaries():
 
 def test_fixed_metric_arguments(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import run
+    run = _run()
     from error_metrics import ErrorMetrics
 
     for scale in (1, 10):
@@ -416,7 +433,7 @@ def test_fixed_metric_arguments(monkeypatch):
 
 def test_bias_magnitude_keeps_reaction_and_ignore_checks(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
 
     unsigned = ("MSDdecomposition[1] BVdecomposition[1] BDSdecomposition[1] KSdecomposition[1] "
                 "NSEdecomposition[3] MSPAEF[3] MAEdecomposition[1]").split()
@@ -465,7 +482,7 @@ def test_outlier_ladder(shape, counts):
 
 def test_stress_controls_and_pairwise_deletion(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import run
+    run = _run()
     records = by_key(("map", 10, "normal"))
     o, p = records["good", 0]
     for centre in [-1e-8, 0, 1e-8]:
@@ -487,7 +504,7 @@ def test_stress_controls_and_pairwise_deletion(monkeypatch):
 
 def test_stress_evidence_and_decision(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     cols = ["MAE", "PinballLoss", "ME"]
     idx = [A.NAMES.index(c) for c in cols]
     M = {k: np.zeros((3, len(A.NAMES))) for k in A.STRESS_KEYS}
@@ -526,8 +543,8 @@ EVENT_MEMBERS = {"ClassScores[9]", "ClassScores[5]", "EventScores[5]", "ClassSco
 
 def test_formula_families_on_shared_domain(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
-    import run
+    A = _analyse()
+    run = _run()
     rng = np.random.default_rng(109)
     for n, mean in [(10, -2), (30, 4)]:
         obs = rng.normal(mean, 1.5, n)
@@ -557,7 +574,7 @@ def test_formula_families_on_shared_domain(monkeypatch):
 
 def test_decision_uses_evidence_in_declared_order(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     base = dict(n_na=0, failed_cells=1, worst_r2_share=.96, finite_share=.995,
                 outlier_rank_shift=1., near_zero_rank_shift=1.)
     fields = [("failed_cells", 0), ("worst_r2_share", .98), ("finite_share", 1.),
@@ -576,9 +593,9 @@ def test_decision_uses_evidence_in_declared_order(monkeypatch):
 
 def write_fake_raw(tmp_path, A, cells, seeds, prefix, share=None):
     """Raw output whose every metric is its ideal plus the damage level. share(tag) is the realized share."""
-    import pandas as pd
+    pd = pytest.importorskip("pandas")
 
-    import run
+    run = _run()
     data = []
     rare = [c for c, (p, _, _) in zip(A.NAMES, A.COLS) if p in A.THRESHOLD_VARIANTS and p.split("@")[1] in run.MIN_N]
     for arr, size, marginal in cells:
@@ -606,7 +623,7 @@ def run_main(tmp_path, monkeypatch, cells, calibration, extra=()):
     import sys
 
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     monkeypatch.setattr(A.G, "cells", lambda: cells)
     monkeypatch.setattr(A, "RESULTS", tmp_path)
     monkeypatch.setattr(sys, "argv", ["analyse.py"] + (["--calibration"] if calibration else []) + list(extra))
@@ -675,7 +692,7 @@ def test_reported_only_outputs_are_scored_never_ranked(tmp_path, monkeypatch):
     assert not any(c in q["outputs"] for q in summary["questions"].values() for c in reported)
     named = [w for q in summary["questions"].values() for w in (q["winner"] or "").split(" / ") + q["tie"]]
     assert not set(named) & set(reported) and not set(summary["core_set"].values()) & set(reported)
-    import pandas as pd
+    pd = pytest.importorskip("pandas")
     table = pd.read_csv(tmp_path / "failed_cells_by_output.csv")
     assert set(table[table.question == "reported only"].output) == set(A.REPORTED_ONLY)
     assert "reported_only" in summary["coverage"]["ClassScores[0]"] and not summary["coverage"]["ClassScores[0]"]["questions"]
@@ -698,7 +715,7 @@ def test_cells_subset_old45_drops_the_1000_point_cells(tmp_path, monkeypatch):
 @pytest.mark.parametrize("target", ["scaling", "units"])
 def test_r3_target_uses_undamaged_baseline(monkeypatch, target):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     monkeypatch.setitem(A.QUESTIONS, "test", ([target], ["offset"]))
     matrices = {k: np.zeros((2, 1)) for damage in (target, "offset")
                 for _, keys in A.chains(damage, "series") for k in keys}
@@ -731,7 +748,7 @@ def tied_pair(n=40):
 
 def test_cutoff_columns_follow_the_threshold_and_direction(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import run
+    run = _run()
     pred, obs = tied_pair()
     out = run.compute(pred, obs, "unordered")
     for tag, quantile, direction in CUTOFF_CASES:
@@ -762,7 +779,7 @@ def ErrorMetrics_event_scores(pred, obs, thr, direction):
 
 def test_new_columns_follow_the_original_ones(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import run
+    run = _run()
     names = [c for _, c, _ in run.COLS]
     old = [c for p, c, _ in run.COLS if p not in run.THRESHOLD_VARIANTS]
     assert names[:len(old)] == old and len(names) == len(old) + 6 * 19
@@ -779,8 +796,8 @@ def test_new_columns_follow_the_original_ones(monkeypatch):
 
 def test_rare_cutoffs_need_a_cell_of_1000_points(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
-    import run
+    A = _analyse()
+    run = _run()
     rng = np.random.default_rng(3)
     obs = rng.gamma(2, 1, 1000)
     pred = obs + rng.normal(0, .5, obs.size)
@@ -804,7 +821,7 @@ def test_rare_cutoffs_need_a_cell_of_1000_points(monkeypatch):
 
 def test_shift_pairs_take_the_cutoff_from_the_overlap(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import run
+    run = _run()
     cell = ("series", 50, "normal")
     rows = {(d, lv): (o, p) for d, lv, o, p in pairs(cell)}
     o, p = rows["shift", 2]
@@ -835,7 +852,7 @@ def screen_fixture(A, tag, neutral_share, changed, seeds=20):
 
 def test_table_change_gate_is_ninety_percent_of_seeds_on_targets_only(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     assert A.TABLE_CHANGE_MIN == .9
     for changed, kept in [(18, True), (19, True), (20, True), (17, False), (0, False)]:
         M, shares = screen_fixture(A, "p50above", .5, changed)
@@ -866,7 +883,7 @@ def test_table_change_gate_is_ninety_percent_of_seeds_on_targets_only(monkeypatc
 ])
 def test_share_skip_is_strictly_outside_half_to_double(monkeypatch, tag, intended, kept, skipped):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     assert A.CUTOFFS[tag][2] == intended
     for share, expect_kept in [(v, True) for v in kept] + [(v, False) for v in skipped]:
         M, shares = screen_fixture(A, tag, share, 20)
@@ -878,7 +895,7 @@ def test_share_skip_is_strictly_outside_half_to_double(monkeypatch, tag, intende
 
 def test_share_skip_uses_the_median_over_seeds_at_the_neutral_pair(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     # Zero-inflated data: p10 is 0 and "at or below 0" holds for 40 % of the points, four times the intended 10 %.
     M, shares = screen_fixture(A, "p10below", .4, 20)
     assert not A.screen_chains(M, shares, "unordered", "event agreement", "p10below")[0]
@@ -926,7 +943,7 @@ def fbi_matrices(A, slope):
                                                     ("below", -.1, True), ("below", .1, False)])
 def test_frequency_bias_sign_flips_for_cutoffs_below(monkeypatch, direction, slope, passes):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     M, fbi = fbi_matrices(A, slope)
     fails, _, worst, _ = A.evaluate_cell(M, "unordered", "event frequency", [fbi], direction=direction)
     assert (not fails[fbi]) == passes
@@ -939,7 +956,7 @@ def test_frequency_bias_sign_flips_for_cutoffs_below(monkeypatch, direction, slo
 
 def test_fbi_sign_check_covers_offset_and_local_but_not_unbalanced(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     assert set(A.SIGNED) == {"offset", "local", "unbalanced"}  # the bias question keeps all three
     assert set(A.EVENT_SIGNED) == {"offset", "local"}
     assert A.QUESTIONS["event frequency"] == (["offset", "local", "unbalanced"], ["noise"])
@@ -977,7 +994,7 @@ def test_fbi_sign_check_covers_offset_and_local_but_not_unbalanced(monkeypatch):
 
 def test_stress_evidence_reads_the_column_of_the_cutoff(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
+    A = _analyse()
     cols = ["EventScores[4]", "ClassScores[5]"]
     M = {k: np.ones((3, len(A.NAMES))) for k in A.STRESS_KEYS}
     for _, _, keys in sum(A.question_chains("series", "event agreement"), []):
@@ -996,8 +1013,8 @@ def test_stress_evidence_reads_the_column_of_the_cutoff(monkeypatch):
 
 def test_event_formula_families(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(G.__file__).parent))
-    import analyse as A
-    import run
+    A = _analyse()
+    run = _run()
     assert {A.FAMILY[c] for c in EVENT_MEMBERS} == {"EventScores[7]", "EventScores[4]", "EventScores[6]", "EventScores[3]", "ClassScores[1]"}
     rng = np.random.default_rng(4)
     for n in (40, 200):

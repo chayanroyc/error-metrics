@@ -228,16 +228,16 @@ def test_time_order_metrics_warn_with_single_points_only():
         rank(CANDS, OBS, ["MAE", "RMSE"], n_resamples=10, seed=0)
 
 
-def test_per_point_metric_params_follow_the_resample():
+def test_per_point_params_follow_the_resample():
     # With weights that are 0 on all points but one, INE changes only when that point is drawn;
     # the call must not fail on length mismatches and must use weights of the drawn points.
     rng = np.random.default_rng(2)
     wts = rng.uniform(1, 2, N)
     clim = np.full(N, 2.0)
     params = {"INE": {"weights": wts, "climatology": clim}}
-    res = rank(CANDS, OBS, ["INE", "MAE"], metric_params=params, n_resamples=30, seed=0)
+    res = rank(CANDS, OBS, ["INE", "MAE"], params=params, n_resamples=30, seed=0)
     assert res.resampling["p_rank1"]["good"] == 1.0
-    res = rank(CANDS, OBS, ["INE", "MAE"], metric_params=params, n_resamples=30, seed=0,
+    res = rank(CANDS, OBS, ["INE", "MAE"], params=params, n_resamples=30, seed=0,
                blocks=np.repeat(np.arange(6), 10))
     assert res.resampling["p_rank1"]["good"] == 1.0
 

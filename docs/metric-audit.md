@@ -6243,7 +6243,7 @@ No public parameters.
 - Canonical or reference definition: Scores of the 2x2 contingency table of a binary classifier. MCC is the phi coefficient of Matthews (1975). F1 and F2 are F_beta of van Rijsbergen (1979) for beta = 1 and 2. MK is the markedness of Powers (2011). BA is the balanced accuracy of Brodersen et al. (2010). LR- and the other table scores follow Naser and Alavi (2023), Table 2. The weighted average class accuracy of Bhowan et al. (2012) with weight 1/2 is BA, and Hamming loss for one binary label is 1 - ACC, so neither is a separate component.
 - References:
   - [Comparison of the predicted and observed secondary structure of T4 phage lysozyme](https://doi.org/10.1016/0005-2795(75)90109-9), Matthews (1975), primary. Supports: MCC.
-  - [Information Retrieval, 2nd ed.](Butterworths), van Rijsbergen (1979), primary. Supports: F-measure and F_beta.
+  - [Information Retrieval, 2nd ed.](https://www.dcs.gla.ac.uk/Keith/Preface.html), van Rijsbergen (1979), primary. Supports: F-measure and F_beta.
   - [Evaluation: from precision, recall and F-measure to ROC, informedness, markedness and correlation](https://doi.org/10.48550/arXiv.2010.16061), Powers (2011), primary. Supports: Markedness, informedness and MCC squared = informedness x markedness.
   - [The balanced accuracy and its posterior distribution](https://doi.org/10.1109/ICPR.2010.764), Brodersen, Ong, Stephan and Buhmann (2010), primary. Supports: BA.
   - [Developing new fitness functions in genetic programming for classification with unbalanced data](https://doi.org/10.1109/TSMCB.2011.2167144), Bhowan, Johnston and Zhang (2012), primary. Supports: Average class accuracy, Eq. (2): W TP/(TP+FN) + (1-W) TN/(TN+FP).

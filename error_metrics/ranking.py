@@ -70,9 +70,9 @@ def _check_per_point_shape(value, obs_shape, label):
                          f"pass an array of that shape or a 1-D array with {size} values.")
 
 
-def _align_per_point(metric_params, mask, bases, obs_shape=None):
+def _align_per_point(params, mask, bases, obs_shape=None):
     """Cut the per-point array arguments of the requested metrics to the pairs kept by rank, so they stay aligned with them."""
-    out = metric_params
+    out = params
     for base in bases:
         entry = (out or {}).get(base)
         if not isinstance(entry, dict):
@@ -1540,14 +1540,14 @@ class _PointwiseTable:
         return out
 
 
-def _resample_check(obs, preds, names, specs, metric_params, method, normalization, p, w, nan_policy,
+def _resample_check(obs, preds, names, specs, params, method, normalization, p, w, nan_policy,
                     n_resamples, sampler, rng, opts=None, spotis_bounds=None):
     """Recompute every metric on resampled pairs, rank each draw, and return the rank matrix and counts."""
     bases = list(dict.fromkeys(s.base for s in specs))
     kept_params = None
     per_point = []
-    if metric_params:
-        kept_params = {b: v for b, v in metric_params.items() if b in bases} or None
+    if params:
+        kept_params = {b: v for b, v in params.items() if b in bases} or None
         for base in bases:
             entry = (kept_params or {}).get(base)
             if isinstance(entry, dict):
@@ -1566,17 +1566,17 @@ def _resample_check(obs, preds, names, specs, metric_params, method, normalizati
         warnings.simplefilter("ignore", MetricWarning)
         for b in range(n_resamples):
             idx = sampler(rng)
-            params = kept_params
+            draw_params = kept_params
             if per_point:
-                params = {base: dict(entry) if isinstance(entry, dict) else entry
-                          for base, entry in kept_params.items()}
+                draw_params = {base: dict(entry) if isinstance(entry, dict) else entry
+                               for base, entry in kept_params.items()}
                 for base, key, value in per_point:
-                    params[base][key] = value[idx]
+                    draw_params[base][key] = value[idx]
             o = obs[idx]
             table = {}
             for c in names:
                 row = None if fast is None else fast.values(c, idx, o)
-                table[c] = (ErrorMetrics(preds[c][idx], o).get_metrics(bases, params=params)
+                table[c] = (ErrorMetrics(preds[c][idx], o).get_metrics(bases, params=draw_params)
                             if row is None else row)
             raw_draw, D, reason = _distances(table, names, specs)
             bad = np.isnan(D)
@@ -2075,7 +2075,7 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
 
 
 def rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
-         metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
+         params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
          p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5,
          promethee_thresholds=None, spotis_bounds=None) -> RankResult:
     """Score every candidate with library metrics and rank them.
@@ -2099,7 +2099,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             without a perfect value or to override one. ``MEAN`` and ``MEDIAN``
             return tuples, so name them with an index (``"MEAN[0]"``) and key
             ``ideals`` the same way.
-        metric_params: {abbreviation: {keyword: value}} passed to ``get_metrics``,
+        params: {abbreviation: {keyword: value}} passed to ``get_metrics``,
             for example ``{"QuantileDecomposition": {"n_bins": 6}}``.
         n_resamples: number of resamples for the data-resampling (bootstrap) check, which asks
             whether the winner would change with slightly different data. None (default) means
@@ -2131,13 +2131,13 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
     if len(candidates) < 2:
         raise ValueError("Ranking needs at least 2 candidates.")
     metrics = _check_metric_list(metrics)
-    if metric_params is not None and not isinstance(metric_params, dict):
-        raise ValueError("metric_params must be None or a dict of {abbreviation: dict}.")
+    if params is not None and not isinstance(params, dict):
+        raise ValueError("params must be None or a dict of {abbreviation: dict}.")
     _check_weights(weights, metrics)
     ideals = _check_ideals(ideals, metrics)
     thresholds = _check_thresholds(promethee_thresholds, metrics)
     user_bounds = _check_spotis_bounds(spotis_bounds, metrics)
-    specs = [_resolve_metric(m, ideals, metric_params or {}) for m in metrics]
+    specs = [_resolve_metric(m, ideals, params or {}) for m in metrics]
     bases = list(dict.fromkeys(s.base for s in specs))
 
     obs_full = as_float(observations)
@@ -2157,8 +2157,8 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
     if not mask.all():
         extra.append(f"{int((~mask).sum())} of {obs.size} pairs were removed because the observation or a "
                      f"candidate was not finite, so every candidate is scored on the same pairs.")
-    metric_params = _align_per_point(metric_params, mask, bases, obs_full.shape)
-    table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=metric_params)
+    params = _align_per_point(params, mask, bases, obs_full.shape)
+    table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=params)
              for name, arr in preds.items()}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,
                         weights=weights, ideals=ideals, nan_policy=nan_policy,
@@ -2198,7 +2198,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                     raise ValueError("blocks has fewer than 2 distinct labels among the finite pairs, so "
                                      "there is nothing to resample.")
             sampler = _make_sampler(kind, n_kept, spec if kind != "groups" else labels)
-            res_specs = [_resolve_metric(mn, ideals, metric_params or {}) for mn in result.weights]
+            res_specs = [_resolve_metric(mn, ideals, params or {}) for mn in result.weights]
             ordered = []
             for sp in res_specs:
                 try:
@@ -2218,7 +2218,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                 notes.append(text)
             w_final = np.array(list(result.weights.values()))
             ranks, dropped, n_nan, n_unusable, n_no_metric = _resample_check(
-                kept_obs, cands, names, res_specs, metric_params, method, normalization, p, w_final,
+                kept_obs, cands, names, res_specs, params, method, normalization, p, w_final,
                 nan_policy, n_res, sampler, _resampling_rng(seed),
                 _Opts.build(list(result.weights), v, w_plus, thresholds),
                 result.method_details["bounds"] if method == "spotis" else None)

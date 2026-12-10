@@ -325,13 +325,13 @@ def test_peaktiming_count_rejected():
 
 def test_quantile_decomposition_n_bins():
     obs, cands = _tuple_table()
-    res = rank(cands, obs, ["QuantileDecomposition[5]"], metric_params={"QuantileDecomposition": {"n_bins": 5}})
+    res = rank(cands, obs, ["QuantileDecomposition[5]"], params={"QuantileDecomposition": {"n_bins": 5}})
     assert res.order  # component 5 exists with 5 bins
     with pytest.raises(ValueError, match="components 0 to 4"):
         rank(cands, obs, ["QuantileDecomposition[5]"])  # default 4 bins: components 0 to 4
     with pytest.raises(ValueError, match="components 0 to 5"):
-        rank(cands, obs, ["QuantileDecomposition[6]"], metric_params={"QuantileDecomposition": {"n_bins": 5}})
-    total = rank(cands, obs, ["QuantileDecomposition"], metric_params={"QuantileDecomposition": {"n_bins": 3}})
+        rank(cands, obs, ["QuantileDecomposition[6]"], params={"QuantileDecomposition": {"n_bins": 5}})
+    total = rank(cands, obs, ["QuantileDecomposition"], params={"QuantileDecomposition": {"n_bins": 3}})
     assert total.distances["a"]["QuantileDecomposition"] >= 0
     # rank_table checks the index against the data
     with pytest.raises(ValueError, match="only 5 values"):
@@ -455,9 +455,9 @@ def test_rank_table_structure_errors():
     ({"candidates": [1, 2]}, "dict"),
     ({"candidates": {"a": [1.0, 2.0, 3.0], "b": [1.0, 2.0]}}, "observations"),
     ({"metrics": ["Nope"]}, "not a library metric"),
-    ({"metric_params": [1]}, "metric_params"),
-    ({"metric_params": {"MAE": {"bad": 1}}}, "does not accept"),
-    ({"metric_params": {"RMSE": {}}}, "not in metric_names"),
+    ({"params": [1]}, "params"),
+    ({"params": {"MAE": {"bad": 1}}}, "does not accept"),
+    ({"params": {"RMSE": {}}}, "not in metric_names"),
     ({"method": "x"}, "method"),
     ({"weights": {"MAE": 1}}, "missing"),
 ])

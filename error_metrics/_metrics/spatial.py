@@ -5,6 +5,7 @@ from typing import Tuple, Optional
 
 from .._helpers import (
     _ArgumentError, _SPATIAL_TOO_EXTREME, _Undefined, _bin_edges, _mean, _reject_complex, _std, _sum_is_zero,
+    _sum_overflows,
 )
 from .._registry import MetricRegistry, _spec
 
@@ -35,6 +36,10 @@ class _SpatialMetrics:
         std_pred, std_obs = float(_std(pred, mean_pred)), float(_std(obs, mean_obs))
         if std_obs == 0 or std_pred == 0:
             raise _Undefined("the spread of a series is too small to measure next to its largest value", value=nothing)
+        if need_means and _sum_overflows(obs):
+            raise _Undefined("a sum of the values overflows, so the coefficient of variation is undefined", value=nothing)
+        if need_means and _sum_overflows(pred):
+            raise _Undefined("a sum of the values overflows, so the coefficient of variation is undefined", value=nothing)
         if need_means and _sum_is_zero(obs):
             raise _Undefined("the observation mean is 0, so the coefficient of variation is undefined", value=nothing)
         if need_means and _sum_is_zero(pred):

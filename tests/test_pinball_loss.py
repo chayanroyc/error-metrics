@@ -53,6 +53,10 @@ def test_identities_with_mae(seed):
         assert pinball(obs, pred, alpha) == pytest.approx(pinball(pred, obs, 1 - alpha), rel=1e-12)
 
 
+@pytest.mark.skipif(
+    np.lib.NumpyVersion(np.__version__) < "1.22.0",
+    reason="calls np.quantile(method=...), which NumPy added in 1.22; NumPy 1.21 takes only interpolation=",
+)
 @pytest.mark.parametrize("alpha", (0.1, 0.5, 0.8))
 def test_best_constant_is_the_quantile(alpha):
     obs = np.random.default_rng(7).normal(10.0, 3.0, 400)
@@ -133,11 +137,11 @@ def test_get_metrics_with_params():
         pytest.approx(em.pinball_loss(0.3))
 
 
-def test_rank_with_metric_params_prefers_lower_loss():
+def test_rank_with_params_prefers_lower_loss():
     rng = np.random.default_rng(5)
     obs = rng.gamma(2.0, 3.0, 200)
     good = obs + rng.normal(0, 0.5, 200)
     bad = obs + rng.normal(0, 4.0, 200)
-    result = rank({"bad": bad, "good": good}, obs, ["PinballLoss"], metric_params={"PinballLoss": {"alpha": 0.9}})
+    result = rank({"bad": bad, "good": good}, obs, ["PinballLoss"], params={"PinballLoss": {"alpha": 0.9}})
     assert pinball(good, obs, 0.9) < pinball(bad, obs, 0.9)
     assert result.order[0] == "good"

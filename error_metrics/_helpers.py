@@ -35,7 +35,13 @@ def _make_nan_reducer(name):
     func = getattr(backend, name)
 
     def reducer(a, *args, **kwargs):
-        result = func(a, *args, **kwargs)
+        if _HAS_BOTTLENECK:
+            result = func(a, *args, **kwargs)
+        else:
+            # NumPy warns on overflow and invalid results; bottleneck does not. The inf or NaN is
+            # still returned, and the registry turns it into NaN with a MetricWarning.
+            with np.errstate(over="ignore", invalid="ignore"):
+                result = func(a, *args, **kwargs)
         if np.ndim(result) == 0 and not isinstance(result, np.generic):
             result = np.asarray(result)[()]
         return result
@@ -146,14 +152,35 @@ def _safe_divide(numerator: float, denominator: float) -> float:
     return numerator / denominator
 
 
-def _sum_is_zero(values) -> bool:
-    """True when the sum of signed data is zero up to rounding error (4*sqrt(n)*eps*sum|x|)."""
+def _sum_overflows(values) -> bool:
+    """True when the sum of the absolute values is +inf, that is, it does not fit in a float."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        return bool(np.isinf(np.sum(np.abs(np.asarray(values, dtype=float)))))
+
+
+def _signed_sum_is_zero(values) -> bool:
+    """True when the sum of signed data is zero up to rounding error (4*sqrt(n)*eps*sum|x|).
+
+    The data are scaled by a power of two first. The scaling is exact, so the decision is the same
+    as the unscaled test, and the sums cannot overflow.
+    """
     values = np.asarray(values, dtype=float)
     if values.size == 0:
         return True
-    total = np.sum(values)
-    scale = np.sum(np.abs(values))
+    _, exponent = np.frexp(np.max(np.abs(values)))
+    scaled = np.ldexp(values, -exponent)
+    total = np.sum(scaled)
+    scale = np.sum(np.abs(scaled))
     return bool(abs(total) <= 4 * np.sqrt(values.size) * _EPS * scale)
+
+
+def _sum_is_zero(values) -> bool:
+    """True when the mean is undefined for signed data: the sum is zero up to rounding error, or it overflows.
+
+    An overflowing sum returns True, as before, so the metric stays NaN. The NaN cause names the
+    overflow (see ``_undefined_causes``), so the overflow is not reported as a zero mean.
+    """
+    return _sum_overflows(values) or _signed_sum_is_zero(values)
 
 
 def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:

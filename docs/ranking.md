@@ -4,7 +4,7 @@
 
 ```python
 rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
-     metric_params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
+     params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
      p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5, promethee_thresholds=None,
      spotis_bounds=None)
 rank_table(scores, metrics=None, method="promethee", normalization="vector", weights=None,
@@ -12,7 +12,7 @@ rank_table(scores, metrics=None, method="promethee", normalization="vector", wei
            v=0.5, w_plus=0.5, promethee_thresholds=None, spotis_bounds=None)
 ```
 
-Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `metric_params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
+Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
 
 ## What happens to each metric
 
@@ -21,7 +21,7 @@ Every value becomes a distance from the perfect value. Lower is better from then
 - Perfect value 0 (MAE, RMSE, bias measures): the distance is `|value|`.
 - Other perfect values (`R`, `NSE`, `KGE`, and `VAF` at 100): the distance is `|value - perfect|`.
 - True ratios with perfect value 1: the distance is `|ln value|`, so a ratio of 2 and a ratio of 0.5 are equally far from perfect. These are `GMB`, `MBF`, the SD ratio and the mean ratio inside `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `RNP`, `SPAEF`, `Esp` and `WASPAEF`, and the activity ratio inside `INE` (`INE[5]`). A ratio of 0 or less cannot be scored and counts as NaN. The lists are `_RATIO_SCALARS` and `_RATIO_COMPONENTS` in `error_metrics/ranking.py`. `SBF` is not on them. It is a regression slope that can be zero or negative, so it is scored by `|value - 1|`.
-- Tuple metrics: name a component with `"KGE[2]"` (0 is the first element). Without an index, only metrics whose first element is the overall score or the total are accepted. These are `KGE`, `KGE2012`, `KGEdp`, `RNP`, `LME`, `LCEf`, `DE`, `SPAEF`, `Esp`, `MSPAEF`, `WASPAEF`, `NSEdecomposition`, `INE`, `PeakTiming`, and the decompositions whose first element is the total. `SMAdecomposition`, `EventScores` and `ClassScores` need an index. The last element of `PeakTiming` is a count and is rejected. For `QuantileDecomposition`, the number of components follows `n_bins`, which you pass through `metric_params`.
+- Tuple metrics: name a component with `"KGE[2]"` (0 is the first element). Without an index, only metrics whose first element is the overall score or the total are accepted. These are `KGE`, `KGE2012`, `KGEdp`, `RNP`, `LME`, `LCEf`, `DE`, `SPAEF`, `Esp`, `MSPAEF`, `WASPAEF`, `NSEdecomposition`, `INE`, `PeakTiming`, and the decompositions whose first element is the total. `SMAdecomposition`, `EventScores` and `ClassScores` need an index. The last element of `PeakTiming` is a count and is rejected. For `QuantileDecomposition`, the number of components follows `n_bins`, which you pass through `params`.
 - `STD`, `MEAN`, `MEDIAN`, `IQR`, `Gini` and `DiagRatios` have no perfect value. Supply one with `ideals={"STD": 3.0}`. `ideals` also lets you rank custom metrics in `rank_table`. A metric named in `ideals` is always scored by `|value - ideal|`. `MEAN`, `MEDIAN` and `DiagRatios` return tuples, so name them with an index (`"MEAN[0]"`) and key `ideals` the same way.
 
 ## Choosing a method

@@ -343,7 +343,7 @@ class _EventMetrics:
 
         References:
             Matthews, B. W. (1975). Comparison of the predicted and observed secondary structure of T4 phage lysozyme. Biochimica et Biophysica Acta 405(2):442-451 (MCC). https://doi.org/10.1016/0005-2795(75)90109-9
-            van Rijsbergen, C. J. (1979). Information Retrieval, 2nd ed. Butterworths (F-measure, F_beta). No DOI was found in a Crossref search.
+            van Rijsbergen, C. J. (1979). Information Retrieval, 2nd ed. Butterworths (F-measure, F_beta). No DOI was found in a Crossref search. The author's online edition is https://www.dcs.gla.ac.uk/Keith/Preface.html
             Powers, D. M. W. (2011). Evaluation: from precision, recall and F-measure to ROC, informedness, markedness and correlation. Journal of Machine Learning Technologies 2(1):37-63 (MK, informedness). No journal DOI was found. The 2020 arXiv posting is https://doi.org/10.48550/arXiv.2010.16061
             Brodersen, K. H., Ong, C. S., Stephan, K. E. and Buhmann, J. M. (2010). The balanced accuracy and its posterior distribution. Proceedings of the 20th International Conference on Pattern Recognition, 3121-3124 (BA). https://doi.org/10.1109/ICPR.2010.764
             Bhowan, U., Johnston, M. and Zhang, M. (2012). Developing new fitness functions in genetic programming for classification with unbalanced data. IEEE Transactions on Systems, Man, and Cybernetics, Part B 42(2):406-421, Eq. (2) (average class accuracy). https://doi.org/10.1109/TSMCB.2011.2167144

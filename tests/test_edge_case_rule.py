@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 import error_metrics.core as core
+from error_metrics import _helpers
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 from _metric_probe_kwargs import required_kwargs
 from _registry_helpers import EXEMPT
@@ -389,6 +390,35 @@ def test_small_real_mean_is_not_treated_as_zero():
     assert abs(obs.mean() - 1e-6) < 1e-12
     assert not _sum_is_zero(obs)
     assert _sum_is_zero(np.linspace(-2, 2, 21))
+
+
+@pytest.mark.parametrize("name", ["nanmean", "nansum"])
+def test_numpy_fallback_reducer_is_silent_on_overflow(monkeypatch, name):
+    # bottleneck sets no floating-point flags, so the NumPy fallback must not warn either. The overflow
+    # still returns inf, which the registry turns into NaN with a MetricWarning.
+    monkeypatch.setattr(_helpers, "_HAS_BOTTLENECK", False)
+    reducer = _helpers._make_nan_reducer(name)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        result = reducer(np.array([1e308, 1e308, 1e308]))
+    assert np.isinf(result)
+
+
+def test_overflowing_sum_gives_nan_that_names_the_overflow_not_a_zero_mean():
+    # The sum of obs [1e308, 1e308] overflows. The metric stays NaN, but the cause must not be a zero mean.
+    assert _sum_is_zero(np.array([1e308, 1e308]))
+    with pytest.warns(MetricWarning, match="CRM is NaN") as record:
+        assert np.isnan(ErrorMetrics(np.zeros(2), np.full(2, 1e308)).get_metrics(["CRM"])["CRM"])
+    messages = [str(w.message) for w in record if issubclass(w.category, MetricWarning)]
+    assert all("the observation mean is 0" not in m for m in messages)
+    assert any("a sum of the values overflows" in m for m in messages)
+
+
+def test_all_metrics_on_overflowing_pair_emits_no_numpy_warning():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        warnings.filterwarnings("ignore", category=MetricWarning)
+        ErrorMetrics([1e308, -1e308, 0.0], [-1e308, 1e308, 1.0]).all_metrics()
 
 
 def test_value_errors_from_programming_mistakes_are_not_swallowed(monkeypatch):

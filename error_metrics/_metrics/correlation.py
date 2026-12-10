@@ -3,7 +3,7 @@
 import numpy as np
 from typing import Tuple
 
-from .._helpers import _Undefined, _safe_divide, bn
+from .._helpers import _Undefined, _safe_divide, _sum_overflows, bn
 from .._registry import MetricRegistry
 
 
@@ -461,6 +461,8 @@ class _CorrelationMetrics:
         """
         if not np.isfinite(self.obs_mean):
             raise _Undefined("a sum overflows")
+        if _sum_overflows(self.observations):
+            raise _Undefined("a sum of the values overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
         if np.any(self.observations == 0):

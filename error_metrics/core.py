@@ -109,10 +109,12 @@ class ErrorMetrics(
         if self.N == 0:
             raise ValueError("No valid data points after preprocessing")
             
-        self.diff = self.predictions - self.observations
-        self.sum_ = self.predictions + self.observations
-        self.pred_mean = _mean(self.predictions)
-        self.obs_mean = _mean(self.observations)
+        # Overflow here is reported by the metrics that use these values (see _diff_overflows, _sum_overflows).
+        with np.errstate(over="ignore"):
+            self.diff = self.predictions - self.observations
+            self.sum_ = self.predictions + self.observations
+            self.pred_mean = _mean(self.predictions)
+            self.obs_mean = _mean(self.observations)
 
     @staticmethod
     def _as_float_array(values) -> np.ndarray:
@@ -136,12 +138,28 @@ class ErrorMetrics(
         return float(np.max(np.abs(np.concatenate((self.predictions, self.observations)))))
 
     @cached_property
+    def _diff_overflows(self) -> bool:
+        """True when pred - obs is infinite for some pair (the inputs are finite, so this is overflow)."""
+        return not bool(np.all(np.isfinite(self.diff)))
+
+    @cached_property
+    def _sum_overflows(self) -> bool:
+        """True when pred + obs is infinite for some pair (the inputs are finite, so this is overflow)."""
+        return not bool(np.all(np.isfinite(self.sum_)))
+
+    @cached_property
     def _obs_var(self) -> float:
-        return bn.nanmean((self.observations - self.obs_mean) ** 2)
+        value = bn.nanmean((self.observations - self.obs_mean) ** 2)
+        if not np.isfinite(value):
+            raise _Undefined("a sum of squares overflows")
+        return value
 
     @cached_property
     def _pred_var(self) -> float:
-        return bn.nanmean((self.predictions - self.pred_mean) ** 2)
+        value = bn.nanmean((self.predictions - self.pred_mean) ** 2)
+        if not np.isfinite(value):
+            raise _Undefined("a sum of squares overflows")
+        return value
 
     @cached_property
     def _obs_std(self) -> float:
@@ -172,7 +190,10 @@ class ErrorMetrics(
     @cached_property
     def _residual_std(self) -> float:
         """Two-pass standard deviation of the residual."""
-        return _std(self.diff, self._residual_mean)
+        value = _std(self.diff, self._residual_mean)
+        if not np.isfinite(value):
+            raise _Undefined("a sum of squares overflows")
+        return value
 
     def _undefined_causes(self) -> List[str]:
         """Cheaply detect why a metric may be undefined for these inputs."""
@@ -220,6 +241,9 @@ class ErrorMetrics(
     def _pearson_r(self) -> float:
         if self.N < 2:
             return np.nan
+        # The sums of squares of the deviations must be finite, or np.corrcoef overflows silently.
+        self._obs_var
+        self._pred_var
         return np.corrcoef(self.predictions, self.observations)[0, 1]
 
     @cached_property
@@ -278,6 +302,10 @@ class ErrorMetrics(
         if negative_values == "reject" and (
                 np.any(self.predictions < 0) or np.any(self.observations < 0)):
             raise _Undefined("some values are negative")
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if self._sum_overflows:
+            raise _Undefined("a sum overflows")
         if zero_denominator == "as_zero":
             denominator = self.sum_
             ratio = np.divide(2.0 * np.abs(self.diff), denominator,
@@ -407,6 +435,8 @@ class ErrorMetrics(
         covariance = bn.nanmean(
             (self.predictions - self.pred_mean) * (self.observations - self.obs_mean)
         )
+        if not np.isfinite(covariance):
+            raise _Undefined("a sum of products overflows")
         if kappa and covariance < 0:
             # With kappa = 2|Cov| the denominator equals MSE exactly; return 0.0, not a rounding residue.
             return 0.0

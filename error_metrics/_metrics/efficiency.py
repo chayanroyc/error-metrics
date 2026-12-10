@@ -3,7 +3,7 @@
 import numpy as np
 from typing import Tuple
 
-from .._helpers import _safe_divide, bn
+from .._helpers import _Undefined, _safe_divide, bn
 from .._registry import MetricRegistry, _nonpositive_obs_note
 
 
@@ -12,7 +12,10 @@ class _EfficiencyMetrics:
 
     def _explained_variance_ratio(self) -> float:
         """Return 1 - Var(obs - pred) / Var(obs); shared by EV and VAF."""
-        return 1 - _safe_divide(bn.nanvar(self.diff), self._obs_var)
+        residual_var = bn.nanvar(self.diff)
+        if not np.isfinite(residual_var):
+            raise _Undefined("a sum of squares overflows")
+        return 1 - _safe_divide(residual_var, self._obs_var)
 
     @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained", best=1.0)
     def ev(self) -> float:
@@ -395,7 +398,7 @@ class _EfficiencyMetrics:
 
         Formula: 1 - sum(|pred - obs|) / sum(|obs - mean(obs)|)
         Range: 1 or below, with no lower limit. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Extreme values also give NaN: sums or differences overflow near 1e308.
         Names: E1.
         Notes: Equals 1 - RAE. Lee and Choi (2022) use the name LCE for a different metric, which is LCEf here.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.25.
@@ -405,6 +408,10 @@ class _EfficiencyMetrics:
         """
         numerator = bn.nansum(np.abs(self.predictions - self.observations))
         denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if not (np.isfinite(numerator) and np.isfinite(denominator)):
+            raise _Undefined("a sum overflows")
         return 1 - _safe_divide(numerator, denominator)
 
     @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology", best=1.0)

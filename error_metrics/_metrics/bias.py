@@ -86,7 +86,7 @@ class _BiasMetrics:
         Formula: 2 * mean((pred - obs) / (pred + obs)), over the pairs that are not (0, 0).
         Range: -2 to 2 for values of 0 or more. No bound with negative values, which also trigger a MetricWarning. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with a nonzero difference, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with a nonzero difference, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums or differences overflow near 1e308.
         Notes: Positive means predictions are higher than observations. Chang and Hanna (2004) eq 1 uses a ratio of means and obs - pred. This function follows Yu et al. (2006) Table I.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.103.
 
@@ -94,6 +94,10 @@ class _BiasMetrics:
             Chang and Hanna (2004). Air quality model performance evaluation. Meteorol. Atmos. Phys. 87:167-196. https://doi.org/10.1007/s00703-003-0070-7
             Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34. https://doi.org/10.1002/asl.125
         """
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if self._sum_overflows:
+            raise _Undefined("a sum overflows")
         return 2 * bn.nanmean(self.diff / self.sum_)
 
     @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias", best=0.0)
@@ -105,7 +109,7 @@ class _BiasMetrics:
         Formula: mean(2 * (pred - obs) / (pred + obs)). A (0, 0) pair contributes 0 and stays in the count, unlike FB, which drops it.
         Range: -2 to 2. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case.
+        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
         Notes: Positive means predictions are higher than observations.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.103.
 
@@ -114,7 +118,11 @@ class _BiasMetrics:
         """
         if np.any(self.predictions < 0) or np.any(self.observations < 0):
             raise _Undefined("some values are negative")
-        denominator = self.predictions + self.observations
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if self._sum_overflows:
+            raise _Undefined("a sum overflows")
+        denominator = self.sum_
         ratio = np.divide(2.0 * self.diff, denominator, out=np.zeros_like(self.diff), where=denominator != 0)
         return float(bn.nanmean(ratio))
 
@@ -130,7 +138,7 @@ class _BiasMetrics:
         Formula: mean(2 * |pred - obs| / (pred + obs)). A (0, 0) pair contributes 0 and stays in the count, unlike FAE, which drops it.
         Range: 0 to 2. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case.
+        Undefined (NaN with a MetricWarning) when: any value is negative. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
         Names: FE.
         Notes: FAE uses the same formula, but it drops a (0, 0) pair and accepts negative values.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.273.

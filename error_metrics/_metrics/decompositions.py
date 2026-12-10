@@ -288,7 +288,13 @@ class _DecompositionMetrics:
         if np.all(obs == obs[0]):
             raise _Undefined("the observations are constant, so the slope of the predictions on the observations is undefined")
         obs_dev = obs - np.mean(obs)
-        slope = np.sum(obs_dev * (pred - np.mean(pred))) / np.sum(obs_dev ** 2)
+        numerator = np.sum(obs_dev * (pred - np.mean(pred)))
+        denominator = np.sum(obs_dev ** 2)
+        if not np.isfinite(numerator):
+            raise _Undefined("a sum of products overflows")
+        if not np.isfinite(denominator):
+            raise _Undefined("a sum of squares overflows")
+        slope = numerator / denominator
         intercept = np.mean(pred) - slope * np.mean(obs)
         return intercept + slope * obs
 

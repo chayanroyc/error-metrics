@@ -1024,7 +1024,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Pairs are dropped and a MetricWarning is emitted.
+- NaN and infinity: Pairs are dropped and a MetricWarning is emitted. If a sum or difference overflows, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: A zero scale returns NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted.
 - Constant series: Returns NaN with a MetricWarning; exact constant agreement returns 0 by rule.
@@ -1086,7 +1086,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed.
+- NaN and infinity: Nonfinite pairs are removed. If a difference overflows, for example pred 1e308 with obs -1e308, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: A zero observation with nonzero error contributes pi/2; a zero-zero pair contributes 0.
 - Negative inputs: Accepted.
 - Constant series: Defined for nonzero constants.
@@ -1520,7 +1520,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning. If a sum or difference overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields an infinite term, so the result is NaN with a MetricWarning, also in mixed data. Exact all-zero agreement returns 0 by rule.
 - Negative inputs: Accepted with a MetricWarning when any value is negative and the result is finite; signed cancellation denominators make the result NaN.
 - Constant series: Equal zero constants are exact agreement and return 0 by rule; nonzero prediction and observation constants that cancel return NaN; other constant pairs are defined.
@@ -1587,7 +1587,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite input pairs are removed; an infinity created by the metric division is not returned, the result is NaN with a MetricWarning. If a sum or difference overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: Only 0/0 pairs such as (0,0) become NaN and are omitted. A nonzero prediction equal to negative observation yields an infinite term, so the result is NaN with a MetricWarning, also in mixed data. Exact all-zero agreement returns 0 by rule.
 - Negative inputs: Accepted with a MetricWarning when any value is negative and the result is finite; a negative pair sum can produce negative finite terms, while a nonzero cancellation makes the result NaN.
 - Constant series: Equal zero constants are exact agreement and return 0 by rule; nonzero prediction and observation constants that cancel return NaN; other constant pairs are defined.
@@ -1649,7 +1649,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before validation.
+- NaN and infinity: Nonfinite pairs are removed before validation. If a sum or difference overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: The only permitted zero denominator is (0,0), which contributes zero and remains in the averaging count.
 - Negative inputs: Any retained negative prediction or observation returns NaN with a MetricWarning; ValueError is no longer raised.
 - Constant series: Defined for nonnegative constants, including all-zero pairs.
@@ -1710,7 +1710,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before validation.
+- NaN and infinity: Nonfinite pairs are removed before validation. If a sum or difference overflows, for example pred 1.5e308 with obs 1e308, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: A (0,0) pair contributes zero and remains in the averaging count.
 - Negative inputs: Any retained negative prediction or observation returns NaN with a MetricWarning; ValueError is no longer raised.
 - Constant series: Defined for nonnegative constants, including all-zero pairs.
@@ -2515,7 +2515,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite input pairs are removed.
+- NaN and infinity: Nonfinite input pairs are removed. If a sum or difference overflows, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: Constant observations make the denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted; absolute values remove sign.
 - Constant series: Constant observations are undefined (NaN with a MetricWarning), as in mlr3measures; exact constant agreement returns 0 by rule.
@@ -3088,7 +3088,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed.
+- NaN and infinity: Nonfinite pairs are removed. If a sum or difference overflows, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: A=B=0 occurs only for exact constant agreement, which returns 1 by the perfect-forecast rule (with a MetricWarning); no arithmetic exception is raised.
 - Negative inputs: Accepted without domain restriction.
 - Constant series: Exact constant agreement returns 1 by rule; imperfect constants enter the second branch and return -1.
@@ -3143,7 +3143,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed.
+- NaN and infinity: Nonfinite pairs are removed. If a sum or difference overflows, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: Zero observed absolute-deviation denominator returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted without domain restriction.
 - Constant series: Constant observations return NaN, except exact constant agreement, which returns 1 by rule.
@@ -3821,7 +3821,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed first.
+- NaN and infinity: Nonfinite pairs are removed first. If a sum or difference overflows, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: All-zero inputs have a zero union and return NaN with a MetricWarning formula result, but exact all-zero agreement returns 100 by rule.
 - Negative inputs: Accepted with a MetricWarning, but violate the area interpretation and can leave the nominal range.
 - Constant series: Positive constants return the smaller/larger ratio times 100.
@@ -4233,7 +4233,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed first.
+- NaN and infinity: Nonfinite pairs are removed first. If a sum or difference overflows, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: Pairs that are both zero are omitted; an all-zero pair set returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
 - Negative inputs: Accepted; absolute magnitudes keep each finite contribution in [0,2].
 - Constant series: Equal nonzero constants return zero; unequal constants return their symmetric percentage difference.
@@ -6904,7 +6904,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before evaluation.
+- NaN and infinity: Nonfinite pairs are removed before evaluation. If a sum or difference overflows, the result is NaN with a MetricWarning.
 - Zero inputs or denominators: A pair whose observation equals the observation mean up to rounding is skipped, and a MetricWarning says how many. If every pair is skipped the result is NaN; exact agreement returns 0.
 - Negative inputs: Accepted because absolute values are used.
 - Constant series: NaN unless the predictions equal the observations, because every observation equals the mean.
@@ -6965,7 +6965,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before evaluation. Overflow during squaring returns NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed before evaluation. Overflow in squares, sums or differences returns NaN with a MetricWarning.
 - Zero inputs or denominators: Any observation of 0, an observation mean of 0 (up to rounding) or a zero denominator gives NaN; exact agreement returns 1 even then.
 - Negative inputs: Accepted; the observation mean may be negative.
 - Constant series: Defined for a constant nonzero observation series with nonzero errors.

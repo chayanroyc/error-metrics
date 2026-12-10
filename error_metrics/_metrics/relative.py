@@ -72,7 +72,7 @@ class _RelativeMetrics:
         Range: 0 and above. Best value: 0. Units: none.
         Arguments: m, the lag in steps, an integer 1 or more (default 1). Use the season length for seasonal data. Other values raise ValueError.
         Needs: values in time order and evenly spaced.
-        Undefined (NaN with a MetricWarning) when: N <= m, or every observation equals the observation m steps before. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: N <= m, or every observation equals the observation m steps before. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: sums or differences overflow near 1e308.
         Notes: Pairs with a NaN or infinite value are removed first, and a MetricWarning says so. Inner gaps make the time steps uneven.
         Example: obs [1, 3, 3, 5], pred [1, 2, 3, 4] with the default m = 1 gives 0.375.
 
@@ -95,8 +95,17 @@ class _RelativeMetrics:
             verb = "is" if self.N == 1 else "are"
             raise _Undefined(f"{_points(self.N)} {verb} too few for m = {m}")
 
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
         mae = bn.nanmean(np.abs(self.diff))
-        scale = bn.nanmean(np.abs(self.observations[m:] - self.observations[:-m]))
+        if not np.isfinite(mae):
+            raise _Undefined("a sum overflows")
+        changes = self.observations[m:] - self.observations[:-m]
+        if not np.all(np.isfinite(changes)):
+            raise _Undefined("a difference overflows")
+        scale = bn.nanmean(np.abs(changes))
+        if not np.isfinite(scale):
+            raise _Undefined("a sum overflows")
         if scale == 0:
             raise _Undefined(f"each observation equals the observation {_steps(m)} before")
         return _safe_divide(mae, scale)
@@ -112,13 +121,15 @@ class _RelativeMetrics:
 
         Formula: mean(arctan(|pred - obs| / |obs|)). A pair with obs = 0 and pred != 0 contributes pi / 2. A (0, 0) pair contributes 0.
         Range: 0 to pi / 2 (about 1.571). Best value: 0. Units: radians.
-        Undefined (NaN with a MetricWarning) when: never for finite data.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: differences overflow near 1e308, for example pred 1e308 with obs -1e308.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives 0.605, where the pair with obs = 0 contributes pi / 2.
 
         References:
             Kim and Kim (2016). A new metric of absolute percentage error for intermittent demand forecasts. https://doi.org/10.1016/j.ijforecast.2015.12.003
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAAPE.html (same formula; this library follows the permetrics code).
         """
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
         absolute_error = np.abs(self.diff)
         zero_observation = self.observations == 0
         contributions = np.empty_like(absolute_error)
@@ -187,7 +198,7 @@ class _RelativeMetrics:
         Formula: 2 * mean(|pred - obs| / (pred + obs)), over the pairs that are not (0, 0).
         Range: 0 to 2 for values of 0 or more. With negative values the result can be negative, and a MetricWarning says so. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums or differences overflow near 1e308.
         Names: FE, fractional gross error.
         Notes: MFE uses the same formula, but it counts a (0, 0) pair as 0 and rejects negative values.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.273.
@@ -229,7 +240,7 @@ class _RelativeMetrics:
         Formula: sum(|pred - obs|) / sum(|obs - mean(obs)|)
         Range: 0 and above. Best value: 0. Units: none.
         Needs: observations that are not all equal.
-        Undefined (NaN with a MetricWarning) when: the observations are constant, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
         Notes: RAE equals 1 - LCE.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.545.
 
@@ -239,6 +250,10 @@ class _RelativeMetrics:
         """
         numerator = bn.nansum(np.abs(self.diff))
         denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if not (np.isfinite(numerator) and np.isfinite(denominator)):
+            raise _Undefined("a sum overflows")
         return _safe_divide(numerator, denominator)
 
     @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0)
@@ -319,14 +334,20 @@ class _RelativeMetrics:
 
         Formula: 100 * mean(|pred - obs| / ((|obs| + |pred|) / 2)), over the pairs where obs and pred are not both 0.
         Range: 0 to 200. Best value: 0. Units: percent.
-        Undefined (NaN with a MetricWarning) when: every pair is (0, 0), but the predictions then equal the observations, so the result is 0 with a MetricWarning. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: every pair is (0, 0), but the predictions then equal the observations, so the result is 0 with a MetricWarning. Extreme values also give NaN: sums or differences overflow near 1e308.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 27.3.
 
         References:
             Makridakis and Hibon (2000). The M3-Competition: results, conclusions and implications. International Journal of Forecasting 16:451-476. https://doi.org/10.1016/S0169-2070(00)00057-1
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/SMAPE.html (same formula; this library follows its docs page and reports percent).
         """
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if self._sum_overflows:
+            raise _Undefined("a sum overflows")
         denom = (np.abs(self.observations) + np.abs(self.predictions)) / 2
+        if not np.all(np.isfinite(denom)):
+            raise _Undefined("a sum overflows")
         safe_denom = np.where(denom == 0, np.nan, denom)
         return 100 * bn.nanmean(np.abs(self.predictions - self.observations) / safe_denom)
 
@@ -505,7 +526,7 @@ class _RelativeMetrics:
         Formula: mean(|obs - pred| / |obs - mean(obs)|), over the pairs where obs differs from mean(obs) by more than rounding error.
         Range: 0 and above. Best value: 0. Units: none.
         Needs: observations that differ from their mean. A pair with obs equal to mean(obs), up to rounding, is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation equals the observation mean up to rounding (constant observations, or one point). If the predictions equal the observations, the result is 0, also in that case. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: every observation equals the observation mean up to rounding (constant observations, or one point). If the predictions equal the observations, the result is 0, also in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
         Notes: This is NOT the MRAE of Armstrong and Collopy (1992), which divides each error by the error of a benchmark forecast. The formula here is the one in the review (row 9), which cites Ferreira (2001). Observations close to their mean give very large terms. The review divides the sum by n for all points. This library divides by the number of points that are not skipped, as MAPE does.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.5309 (mean(obs) = 6.25).
 
@@ -514,7 +535,13 @@ class _RelativeMetrics:
             Ferreira, C. (2001). Gene expression programming: a new adaptive algorithm for solving problems. Complex Systems 13(2):87-129. As cited in the review as its reference 50. https://arxiv.org/abs/cs/0102027
             Armstrong, J. S. and Collopy, F. (1992). Error measures for generalizing about forecasting methods: empirical comparisons. International Journal of Forecasting 8:69-80 (a different MRAE). https://doi.org/10.1016/0169-2070(92)90008-W
         """
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if not np.isfinite(self.obs_mean):
+            raise _Undefined("a sum overflows")
         deviation = np.abs(self.observations - self.obs_mean)
+        if not np.all(np.isfinite(deviation)):
+            raise _Undefined("a difference overflows")
         safe = np.where(self._obs_at_mean, np.nan, deviation)
         ratio = np.abs(self.diff) / safe
         if np.isnan(ratio).all():

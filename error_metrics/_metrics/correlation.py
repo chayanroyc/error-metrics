@@ -299,6 +299,10 @@ class _CorrelationMetrics:
         numerator = bn.nansum((self.predictions - self.observations) ** 2)
         denominator = bn.nansum((np.abs(self.predictions - self.obs_mean) + 
                                np.abs(self.observations - self.obs_mean)) ** 2)
+        if not np.isfinite(numerator):
+            raise _Undefined("a sum of squares overflows")
+        if not np.isfinite(denominator):
+            raise _Undefined("a sum of squares overflows")
         return 1 - _safe_divide(numerator, denominator)
 
     @MetricRegistry.register(
@@ -312,7 +316,7 @@ class _CorrelationMetrics:
 
         Formula: with A = sum(|pred - obs|) and B = 2 * sum(|obs - mean(obs)|), the value is 1 - A / B if A <= B, and B / A - 1 if A > B (eq 5).
         Range: -1 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant observations with a nonzero error give -1. If pred equals obs exactly, the result is 1 even for constant series. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant observations with a nonzero error give -1. If pred equals obs exactly, the result is 1 even for constant series. Extreme values give NaN: sums or differences overflow near 1e308.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.625.
 
         References:
@@ -327,7 +331,11 @@ class _CorrelationMetrics:
         # Components of the formula
         A = bn.nansum(np.abs(self.predictions - self.observations))
         B = c * bn.nansum(np.abs(self.observations - Om))
-        
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if not (np.isfinite(A) and np.isfinite(B)):
+            raise _Undefined("a sum overflows")
+
         if A <= B:
             dr = 1 - _safe_divide(A, B)
         else:
@@ -441,7 +449,7 @@ class _CorrelationMetrics:
         Formula: 1 - sum(((obs - pred) / obs)^2) / sum(((|pred - mean(obs)| + |obs - mean(obs)|) / mean(obs))^2)
         Range: 1 or below, with no lower limit. Best value: 1. Units: none.
         Needs: observations that are not 0, and an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: any observation is 0, the observation mean is 0 (up to rounding), or the denominator is 0. If pred equals obs exactly, the result is 1 even in those cases. Extreme values also give NaN: squares overflow.
+        Undefined (NaN with a MetricWarning) when: any observation is 0, the observation mean is 0 (up to rounding), or the denominator is 0. If pred equals obs exactly, the result is 1 even in those cases. Extreme values also give NaN: squares, sums or differences overflow.
         Names: d_rel in Krause et al. (2005).
         Notes: The review (row 36) prints the formula wrongly and cites Willmott (1981). The formula here is Eq. 8 of Krause et al. (2005). The numerator is divided by each observation and the denominator by the observation mean, so the two sums have different scales. The value is therefore not limited to 0 to 1, unlike WIA. An observation close to 0 gives a very large numerator term, so the value can be far below 0.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.8999 (mean(obs) = 6.25).
@@ -451,6 +459,8 @@ class _CorrelationMetrics:
             Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 36. https://doi.org/10.1007/s44150-021-00015-8
             Willmott (1981). On the validation of models. https://doi.org/10.1080/02723646.1981.10642213
         """
+        if not np.isfinite(self.obs_mean):
+            raise _Undefined("a sum overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
         if np.any(self.observations == 0):
@@ -459,6 +469,10 @@ class _CorrelationMetrics:
         numerator = bn.nansum((self.diff / self.observations) ** 2)
         denominator = bn.nansum(
             ((np.abs(self.predictions - mean) + np.abs(self.observations - mean)) / mean) ** 2)
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
+        if not (np.isfinite(numerator) and np.isfinite(denominator)):
+            raise _Undefined("a sum overflows")
         if denominator == 0:
             raise _Undefined("the denominator is 0")
         return 1 - numerator / denominator

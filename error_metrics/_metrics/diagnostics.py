@@ -101,6 +101,10 @@ class _DiagnosticMetrics:
         """
         numerator = bn.nansum((self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
         denominator = bn.nansum((self.observations - self.obs_mean) ** 2)
+        if not np.isfinite(numerator):
+            raise _Undefined("a sum of products overflows")
+        if not np.isfinite(denominator):
+            raise _Undefined("a sum of squares overflows")
         return _safe_divide(numerator, denominator)
 
     @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0)
@@ -164,12 +168,14 @@ class _DiagnosticMetrics:
         Formula: 100 * sum(overlap) / sum(overlap + missed + false), with overlap = min(obs, pred), missed = obs - overlap and false = pred - overlap. This equals 100 * sum(min(obs, pred)) / sum(max(obs, pred)).
         Range: 0 to 100 for nonnegative data. Negative data can give values outside it, and a MetricWarning says so. Best value: 100. Units: percent.
         Needs: nonnegative values.
-        Undefined (NaN with a MetricWarning) when: sum(max(obs, pred)) is 0. For nonnegative data this means all values are 0, where the predictions equal the observations and the result is 100 with a MetricWarning. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: sum(max(obs, pred)) is 0. For nonnegative data this means all values are 0, where the predictions equal the observations and the result is 100 with a MetricWarning. Extreme values also give NaN: sums or differences overflow near 1e308.
         Example: obs [2, 4], pred [4, 2] gives 50.0 (overlap 4 over a union of 8).
 
         References:
             Warner and coauthors (2004). User-Oriented Two-Dimensional Measure of Effectiveness for the Evaluation of Transport and Dispersion Models. J. Appl. Meteorol. 43:58-73. https://doi.org/10.1175/1520-0450(2004)043<0058:UTMOEF>2.0.CO;2 (intersection-over-union Figure of Merit in Space).
         """
+        if self._diff_overflows:
+            raise _Undefined("a difference overflows")
         Aov = np.minimum(self.observations, self.predictions)
         Afn = np.maximum(self.observations - Aov, 0)
         Afp = np.maximum(self.predictions - Aov, 0)
@@ -177,8 +183,11 @@ class _DiagnosticMetrics:
         Aov_sum = bn.nansum(Aov)
         Afn_sum = bn.nansum(Afn)
         Afp_sum = bn.nansum(Afp)
+        total = Aov_sum + Afn_sum + Afp_sum
+        if not np.isfinite(total):
+            raise _Undefined("a sum overflows")
 
-        return 100 * _safe_divide(Aov_sum, Aov_sum + Afn_sum + Afp_sum)
+        return 100 * _safe_divide(Aov_sum, total)
 
     @MetricRegistry.register(
         "Prediction of Change in Direction", "PCD", "Prediction of Change in Direction",

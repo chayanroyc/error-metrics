@@ -508,6 +508,71 @@ def test_u2_result_beyond_float_range_is_nan_with_reason():
     assert not any("observations are 0" in str(w.message) for w in record)
 
 
+OVERFLOW_NAN_CASES = [
+    # (metric, predictions, observations, reason the MetricWarning must give)
+    ("FB", [1.5e308, 1], [1e308, 1], "a sum overflows"),
+    ("FAE", [1.5e308, 1], [1e308, 1], "a sum overflows"),
+    ("MFE", [1.5e308, 1], [1e308, 1], "a sum overflows"),
+    ("MFB", [1.5e308, 1], [1e308, 1], "a sum overflows"),
+    ("MAAPE", [1e308, -1e308, 0], [-1e308, 1e308, 1], "a difference overflows"),
+    ("FoM", [1e308, 0, 0.5e308], [0, 1e308, 0.5e308], "a sum overflows"),
+    ("LCE", [1e308, 1.2e308, 0.5e308], [0.9e308, 1.1e308, 1e308], "a sum overflows"),
+    ("RAE", [1e308, 1.2e308, 0.5e308], [0.9e308, 1.1e308, 1e308], "a sum overflows"),
+    ("MRAE", [1, 2, 3], [1e308, 1e308, 1], "a sum overflows"),
+    ("MRAE", [1.5e308, -1e308, 1], [1e308, 1.5e308, 1], "a difference overflows"),
+    ("MASE", [1, 2, 3, 4], [1e308, -1e308, 1, 2], "a sum overflows"),
+    ("RD", [1.5e308, 2, 3], [1e308, 2, 3], "a sum overflows"),
+    ("WIAr", [1.5e308, 1], [1e308, 1], "a sum overflows"),
+    ("sMAPE", [1.5e308, 1], [1e308, 1], "a sum overflows"),
+    ("sMAPE", [1e308, -1e308, 0], [-1e308, 1e308, 1], "a difference overflows"),
+    ("MRAE", [1.6e308, -1.7e308, -1.6e308], [1.7e308, -1.7e308, -1.6e308], "a difference overflows"),
+    ("MASE", [1e308, -1e308, 1, 2], [0.9e308, -0.9e308, 1, 2], "a difference overflows"),
+    ("RD", [1, 2, 3], [1e308, 1e308, 1], "a sum overflows"),
+    ("WIAr", [1e308, 1e308, 1e308], [0, 0, 0.5e308], "a sum overflows"),
+    ("WIA", [1.3e154, 1e154, 0.2e154], [0, 1e154, 0.5e154], "a sum of squares overflows"),
+    ("CI", [1.3e154, 1e154, 0.2e154], [0, 1e154, 0.5e154], "a sum of squares overflows"),
+    ("LCCC", [0.4e154, -0.4e154], [1.4e154, -1.4e154], "a sum of squares overflows"),
+    ("lambda", [0.4e154, -0.4e154], [1.4e154, -1.4e154], "a sum of squares overflows"),
+    ("R", [0.4e154, -0.4e154], [1.4e154, -1.4e154], "a sum of squares overflows"),
+    ("EV", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], "a sum of squares overflows"),
+    ("KGE", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], "a sum of squares overflows"),
+    ("SBF", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], "a sum of products overflows"),
+]
+
+
+@pytest.mark.parametrize("abbr, pred, obs, reason", OVERFLOW_NAN_CASES,
+                         ids=[f"{a}-{i}" for i, (a, *_rest) in enumerate(OVERFLOW_NAN_CASES)])
+def test_overflowing_sum_or_difference_gives_nan_with_reason(abbr, pred, obs, reason):
+    with pytest.warns(MetricWarning, match=reason) as record:
+        value = ErrorMetrics(pred, obs).get_metrics([abbr])[abbr]
+    assert np.all(np.isnan(np.asarray(value, dtype=float)))
+    texts = [str(w.message) for w in record if issubclass(w.category, MetricWarning)]
+    assert texts == [f"{abbr} is NaN because {reason}."]
+
+
+@pytest.mark.parametrize("abbr", ["LCE", "sMAPE"])
+@pytest.mark.parametrize("position", [0, 5, 10])
+def test_overflow_pair_among_ordinary_pairs_gives_nan(abbr, position):
+    ordinary_pred = [2.157, 6.413, 2.331, 1.634, 9.535, 4.321, 6.966, 2.242, 7.033, 8.351]
+    ordinary_obs = [5.494, 1.258, 9.354, 2.168, 6.597, 5.603, 3.478, 8.092, 5.611, 5.942]
+    pred = ordinary_pred[:position] + [1.5e308] + ordinary_pred[position:]
+    obs = ordinary_obs[:position] + [1e308] + ordinary_obs[position:]
+    with pytest.warns(MetricWarning, match="a sum overflows") as record:
+        value = ErrorMetrics(pred, obs).get_metrics([abbr])[abbr]
+    assert np.isnan(value)
+    assert [str(w.message) for w in record if issubclass(w.category, MetricWarning)] == [
+        f"{abbr} is NaN because a sum overflows."]
+
+
+def test_fractional_bias_below_overflow_is_still_computed():
+    # The largest sum is 1.7e308, below the float limit, so nothing overflows.
+    # FB = 2 * mean((1e308 - 0.7e308) / 1.7e308, 0) = 2 * (0.3 / 1.7) / 2 = 3 / 17.
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert ErrorMetrics([1e308, 1], [0.7e308, 1]).fb() == pytest.approx(3 / 17, rel=1e-12)
+
+
 def test_bm_has_no_factor_two_in_mu():
     # Kyriakidis et al. (2015) eq 4-6: BM = 1 - delta / mu. The old code (c = 2) gave 0.0 here.
     assert ErrorMetrics([2, 1], [1, 2]).berry_mielke_score() == pytest.approx(-1.0)

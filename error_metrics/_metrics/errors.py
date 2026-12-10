@@ -9,7 +9,7 @@ from .._registry import MetricRegistry, _negative_value_note
 class _ErrorMetrics:
     """Core error metrics: absolute, squared and spread-of-residual errors."""
 
-    @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error", best=0.0)
+    @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error", best=0.0, scale_degree=1)
     def mean_absolute_error(self) -> float:
         """Mean Absolute Error (MAE).
 
@@ -17,7 +17,7 @@ class _ErrorMetrics:
 
         Formula: mean(|pred - obs|)
         Range: 0 and above. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MAE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MAE is 6.667e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: MAGE and CRPS use the same formula and give the same value.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.5.
 
@@ -44,7 +44,7 @@ class _ErrorMetrics:
         """
         return bn.nanmedian(np.abs(self.diff))
 
-    @MetricRegistry.register("Root Mean Squared Error", "RMSE", "Root Mean Squared Error", best=0.0)
+    @MetricRegistry.register("Root Mean Squared Error", "RMSE", "Root Mean Squared Error", best=0.0, scale_degree=1)
     def root_mean_squared_error(self) -> float:
         """Root Mean Squared Error (RMSE).
 
@@ -52,7 +52,7 @@ class _ErrorMetrics:
 
         Formula: sqrt(mean((pred - obs)^2))
         Range: 0 and above. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RMSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], RMSE is 1e199. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.73.
 
         References:
@@ -82,7 +82,7 @@ class _ErrorMetrics:
         # Return maximum error
         return bn.nanmax(abs_diff)
 
-    @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error", best=0.0)
+    @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error", best=0.0, scale_degree=1)
     def mean_absolute_gross_error(self) -> float:
         """Mean Absolute Gross Error (MAGE).
 
@@ -90,7 +90,7 @@ class _ErrorMetrics:
 
         Formula: mean(|pred - obs|)
         Range: 0 and above. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MAGE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MAGE is 6.667e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: MAE and CRPS use the same formula and give the same value. MNAE divides each error by the observation instead.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.5.
 
@@ -104,6 +104,7 @@ class _ErrorMetrics:
         "Root Mean Square Difference", "RMSD", "Root Mean Square Difference",
         best=0.0,
         domain_note=_negative_value_note,
+        scale_degree=0,
     )
     def root_mean_square_difference(self) -> float:
         """Root Mean Square Difference (RMSD).
@@ -113,7 +114,7 @@ class _ErrorMetrics:
         Formula: 100 * sqrt(mean((pred - obs)^2)) / mean(obs)
         Range: 0 and above when the observation mean is positive. Negative when the observation mean is negative, and a MetricWarning says so. Best value: 0. Units: percent of the observation mean.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RMSD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], RMSD is 5. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: The denominator is the signed mean, not its absolute value.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 27.7.
 
@@ -127,6 +128,7 @@ class _ErrorMetrics:
         "Mean Absolute Difference", "MAD", "Mean Absolute Difference",
         best=0.0,
         domain_note=_negative_value_note,
+        scale_degree=0,
     )
     def mean_absolute_difference(self) -> float:
         """Mean Absolute Difference (MAD).
@@ -136,7 +138,7 @@ class _ErrorMetrics:
         Formula: 100 * mean(|pred - obs|) / mean(obs)
         Range: 0 and above when the observation mean is positive. Negative when the observation mean is negative, and a MetricWarning says so. Best value: 0. Units: percent of the observation mean.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MAD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MAD is 100. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: The denominator is the signed mean, not its absolute value. MAD also abbreviates median absolute deviation, which this metric is not. Gueymard (2014) eq 3 prints no 1/N. This library uses the mean.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 24.
 
@@ -150,6 +152,7 @@ class _ErrorMetrics:
         "Standard Deviation of Residual", "SD", "Standard Deviation of Residual",
         best=0.0,
         domain_note=_negative_value_note,
+        scale_degree=0,
     )
     def standard_deviation_of_residual(self) -> float:
         """Standard Deviation of Residual (SD).
@@ -159,7 +162,7 @@ class _ErrorMetrics:
         Formula: 100 * std(pred - obs) / mean(obs), with the population standard deviation (divisor N).
         Range: 0 and above when the observation mean is positive. Negative when the observation mean is negative and the errors vary, and a MetricWarning says so. Best value: 0. Units: percent of the observation mean.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, SD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], SD is 4.714. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: The regression residual standard deviation in the NIST handbook divides by the degrees of freedom. This metric divides by N.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 26.5.
 
@@ -170,7 +173,7 @@ class _ErrorMetrics:
         """
         return 100 * self._over_obs_mean(self._residual_std)
 
-    @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error", best=0.0)
+    @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error", best=0.0, scale_degree=1)
     def residual_standard_error(self, p: int = 1) -> float:
         """Residual Standard Error (RSE).
 
@@ -180,7 +183,7 @@ class _ErrorMetrics:
         Range: 0 and above. Best value: 0. Units: same as the data.
         Arguments: p, the number of predictors in the fitted model, an integer 0 or more (default 1). The intercept is not counted, because the formula already subtracts 1 for it. Other values raise ValueError.
         Needs: predictions from a fitted model with p predictors, and more than p + 1 points.
-        Undefined (NaN with a MetricWarning) when: N - p - 1 is 0 or less. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: N - p - 1 is 0 or less. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], RSE is 1.732e199. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] with the default p = 1 gives 2.45.
 
         References:
@@ -205,6 +208,7 @@ class _ErrorMetrics:
     @MetricRegistry.register(
         "Continuous Ranked Probability Score", "CRPS", "Continuous ranked probability score",
         best=0.0,
+        scale_degree=1,
     )
     def continuous_ranked_probability_score(self) -> float:
         """Continuous Ranked Probability Score (CRPS).
@@ -213,7 +217,7 @@ class _ErrorMetrics:
 
         Formula: mean(|pred - obs|)
         Range: 0 and above. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CRPS is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], CRPS is 6.667e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: MAE and MAGE use the same formula and give the same value.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.5.
 
@@ -225,6 +229,7 @@ class _ErrorMetrics:
     @MetricRegistry.register(
         "Centered Root Mean Square", "CRMSE", "Centered root mean square error",
         best=0.0,
+        scale_degree=1,
     )
     def centered_root_mean_square(self) -> float:
         """Centered Root Mean Square (CRMSE).
@@ -233,7 +238,7 @@ class _ErrorMetrics:
 
         Formula: sqrt(mean(((pred - mean(pred)) - (obs - mean(obs)))^2))
         Range: 0 and above. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CRMSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], CRMSE is 9.428e198. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: Any two constant series give 0, even when their levels differ. Pair it with MB, because CRMSE ignores a constant offset: RMSE^2 = CRMSE^2 + MB^2 (Taylor 2001).
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.66.
 
@@ -277,7 +282,7 @@ class _ErrorMetrics:
         log_obs = np.log1p(self.observations)
         return bn.nanmean((log_pred - log_obs) ** 2)
 
-    @MetricRegistry.register("Mean Squared Error", "MSE", "Mean squared error", best=0.0)
+    @MetricRegistry.register("Mean Squared Error", "MSE", "Mean squared error", best=0.0, scale_degree=2)
     def mean_squared_error(self) -> float:
         """Mean Squared Error (MSE).
 
@@ -285,7 +290,7 @@ class _ErrorMetrics:
 
         Formula: mean((obs - pred)^2)
         Range: 0 and above. Best value: 0. Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], MSE is 1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: RMSE is the square root of this value. The squares make the sign of the error irrelevant, so obs - pred and pred - obs give the same value.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 3 (errors 1, -1, -1, 3).
 

@@ -516,10 +516,8 @@ OVERFLOW_NAN_CASES = [
     ("MFE", [1.5e308, 1], [1e308, 1], "a sum overflows"),
     ("MFB", [1.5e308, 1], [1e308, 1], "a sum overflows"),
     ("MAAPE", [1e308, -1e308, 0], [-1e308, 1e308, 1], "a difference overflows"),
-    ("FoM", [1e308, 0, 0.5e308], [0, 1e308, 0.5e308], "a sum overflows"),
     ("LCE", [1e308, 1.2e308, 0.5e308], [0.9e308, 1.1e308, 1e308], "a sum overflows"),
     ("RAE", [1e308, 1.2e308, 0.5e308], [0.9e308, 1.1e308, 1e308], "a sum overflows"),
-    ("MRAE", [1, 2, 3], [1e308, 1e308, 1], "a sum overflows"),
     ("MRAE", [1.5e308, -1e308, 1], [1e308, 1.5e308, 1], "a difference overflows"),
     ("MASE", [1, 2, 3, 4], [1e308, -1e308, 1, 2], "a difference overflows"),
     ("RD", [1.5e308, 2, 3], [1e308, 2, 3], "a sum overflows"),
@@ -528,16 +526,6 @@ OVERFLOW_NAN_CASES = [
     ("sMAPE", [1e308, -1e308, 0], [-1e308, 1e308, 1], "a difference overflows"),
     ("MRAE", [1.6e308, -1.7e308, -1.6e308], [1.7e308, -1.7e308, -1.6e308], "a difference overflows"),
     ("MASE", [1e308, -1e308, 1, 2], [0.9e308, -0.9e308, 1, 2], "a difference overflows"),
-    ("RD", [1, 2, 3], [1e308, 1e308, 1], "a sum overflows"),
-    ("WIAr", [1e308, 1e308, 1e308], [0, 0, 0.5e308], "a sum overflows"),
-    ("WIA", [1.3e154, 1e154, 0.2e154], [0, 1e154, 0.5e154], "a sum of squares overflows"),
-    ("CI", [1.3e154, 1e154, 0.2e154], [0, 1e154, 0.5e154], "a sum of squares overflows"),
-    ("LCCC", [0.4e154, -0.4e154], [1.4e154, -1.4e154], "a sum of squares overflows"),
-    ("lambda", [0.4e154, -0.4e154], [1.4e154, -1.4e154], "a sum of squares overflows"),
-    ("R", [0.4e154, -0.4e154], [1.4e154, -1.4e154], "a sum of squares overflows"),
-    ("EV", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], "a sum of squares overflows"),
-    ("KGE", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], "a sum of squares overflows"),
-    ("SBF", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], "a sum of products overflows"),
 ]
 
 
@@ -549,6 +537,36 @@ def test_overflowing_sum_or_difference_gives_nan_with_reason(abbr, pred, obs, re
     assert np.all(np.isnan(np.asarray(value, dtype=float)))
     texts = [str(w.message) for w in record if issubclass(w.category, MetricWarning)]
     assert texts == [f"{abbr} is NaN because {reason}."]
+
+
+# Cases whose sum, sum of squares or sum of products overflows while every pair's difference and sum fits.
+# The true value is finite, and the metric gives it (see tests/test_overflow_retry.py). Exact values:
+# Fraction on the float inputs, rounded to the nearest float (hard-coded).
+FINITE_AFTER_AGGREGATE_OVERFLOW = [
+    # (metric, predictions, observations, exact value)
+    ("FoM", [1e308, 0, 0.5e308], [0, 1e308, 0.5e308], 20.0),
+    ("MRAE", [1, 2, 3], [1e308, 1e308, 1], 2.0),
+    ("RD", [1, 2, 3], [1e308, 1e308, 1], 0.29411764705882354),
+    ("WIAr", [1e308, 1e308, 1e308], [0, 0, 0.5e308], -0.4666666666666667),
+    ("WIA", [1.3e154, 1e154, 0.2e154], [0, 1e154, 0.5e154], 0.3597122302158274),
+    ("CI", [1.3e154, 1e154, 0.2e154], [0, 1e154, 0.5e154], -0.09489016970944139),
+    ("LCCC", [0.4e154, -0.4e154], [1.4e154, -1.4e154], 0.5283018867924528),
+    ("lambda", [0.4e154, -0.4e154], [1.4e154, -1.4e154], 0.5283018867924528),
+    ("R", [0.4e154, -0.4e154], [1.4e154, -1.4e154], 1.0),
+    ("EV", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], 0.8158783783783784),
+    ("SBF", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154], 0.5709459459459459),
+    ("KGE", [0.8e154, -0.8e154, 0.1e154], [1.4e154, -1.4e154, 0.2e154],
+     (0.34116644382638694, 0.9999474849675357, 0.5709759307654864, 0.5)),
+]
+
+
+@pytest.mark.parametrize("abbr, pred, obs, expected", FINITE_AFTER_AGGREGATE_OVERFLOW,
+                         ids=[f"{a}-{i}" for i, (a, *_rest) in enumerate(FINITE_AFTER_AGGREGATE_OVERFLOW)])
+def test_aggregate_overflow_that_is_not_in_the_result_gives_the_finite_value(abbr, pred, obs, expected):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        value = ErrorMetrics(pred, obs).get_metrics([abbr])[abbr]
+    assert value == pytest.approx(expected, rel=1e-12, abs=0)
 
 
 # Exact values: Fraction on the float inputs, rounded to the nearest float (hard-coded).

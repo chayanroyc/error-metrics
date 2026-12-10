@@ -82,7 +82,7 @@ class _DiagnosticMetrics:
         """
         return self._a_index(0.10)
 
-    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line", best=1.0)
+    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line", best=1.0, scale_degree=0)
     def slope_of_best_fit_line(self) -> float:
         """Slope of Best-Fit Line (SBF).
 
@@ -91,7 +91,7 @@ class _DiagnosticMetrics:
         Formula: sum((pred - mean(pred)) * (obs - mean(obs))) / sum((obs - mean(obs))^2)
         Range: any real number. Best value: 1. Units: none.
         Needs: observations that are not all equal. A single point has no slope.
-        Undefined (NaN with a MetricWarning) when: all observations are equal. If the predictions equal the observations, the result is 1 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Undefined (NaN with a MetricWarning) when: all observations are equal. If the predictions equal the observations, the result is 1 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, SBF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], SBF is 0.9. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Notes: Regressing the observations on the predictions gives a different slope, and this metric does not. A slope of 1 does not show agreement, because the intercept a can be nonzero. pred = obs + 10 gives a slope of 1.
         Example: obs [1, 2, 3], pred [2, 4, 6] gives 2.0.
 
@@ -107,7 +107,7 @@ class _DiagnosticMetrics:
             raise _Undefined("a sum of squares overflows")
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0)
+    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0, scale_degree=0)
     def uncertainty_95(self) -> float:
         """Uncertainty at 95% (U95).
 
@@ -116,7 +116,7 @@ class _DiagnosticMetrics:
         Formula: 1.96 * sqrt(SD^2 + RMSD^2), where SD = 100 * std(pred - obs) / mean(obs) and RMSD = 100 * sqrt(mean((pred - obs)^2)) / mean(obs).
         Range: 0 and above. Best value: 0. Units: percent of the observation mean.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, U95 is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], U95 is 13.47. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: SD and RMSD are signed. Squaring removes the sign, so a negative observation mean still gives a nonnegative result. RMSD^2 = SD^2 + MBD^2, so the spread is counted twice. For unbiased normal errors, U95 is about 2.77 standard deviations of the errors, which covers about 99.4 percent of them. It is a summary score for comparing models, not a 95 percent interval.
         Example: obs [10, 10], pred [11, 9] gives 27.72. SD and RMSD are both 10 percent.
 
@@ -128,7 +128,7 @@ class _DiagnosticMetrics:
         rmsd = self.root_mean_square_difference()
         return 1.96 * np.sqrt(sd ** 2 + rmsd ** 2)
 
-    @MetricRegistry.register("t-Statistic", "TS", "t-Statistic", best=0.0)
+    @MetricRegistry.register("t-Statistic", "TS", "t-Statistic", best=0.0, scale_degree=0)
     def t_statistic(self) -> float:
         """t-Statistic (TS).
 
@@ -137,7 +137,7 @@ class _DiagnosticMetrics:
         Formula: sqrt(N - 1) * |mean(pred - obs)| / std(pred - obs), with the population standard deviation (divisor N). This equals sqrt((N - 1) * MBE^2 / (RMSE^2 - MBE^2)).
         Range: 0 and above. Best value: 0. Units: none.
         Needs: an observation mean that is not 0, at least 2 points, and errors that are not all equal.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding), there is one point, or every error is the same nonzero value. If the predictions equal the observations, the result is 0 with a MetricWarning. Extreme values also give NaN: squares underflow below about 1e-162 and sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding), there is one point, or every error is the same nonzero value. If the predictions equal the observations, the result is 0 with a MetricWarning. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, TS is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], TS is 0.5. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Notes: The absolute value discards the direction of the bias. It is a score, not a significance test. No p-value or critical value is computed.
         Example: obs [10, 20, 30, 40], pred [11, 19, 32, 43] gives 1.464. The errors are 1, -1, 2 and 3.
 
@@ -159,6 +159,7 @@ class _DiagnosticMetrics:
         best=100.0,
         domain_note=_negative_values_note(
         "FoM is meant for values of 0 or more, where it lies in [0, 100]."),
+        scale_degree=0,
     )
     def figure_of_merit(self) -> float:
         """Figure of Merit (FoM).
@@ -168,7 +169,7 @@ class _DiagnosticMetrics:
         Formula: 100 * sum(overlap) / sum(overlap + missed + false), with overlap = min(obs, pred), missed = obs - overlap and false = pred - overlap. This equals 100 * sum(min(obs, pred)) / sum(max(obs, pred)).
         Range: 0 to 100 for nonnegative data. Negative data can give values outside it, and a MetricWarning says so. Best value: 100. Units: percent.
         Needs: nonnegative values.
-        Undefined (NaN with a MetricWarning) when: sum(max(obs, pred)) is 0. For nonnegative data this means all values are 0, where the predictions equal the observations and the result is 100 with a MetricWarning. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: sum(max(obs, pred)) is 0. For nonnegative data this means all values are 0, where the predictions equal the observations and the result is 100 with a MetricWarning. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, FoM is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], FoM is 2e-306. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Example: obs [2, 4], pred [4, 2] gives 50.0 (overlap 4 over a union of 8).
 
         References:

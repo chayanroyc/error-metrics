@@ -192,7 +192,7 @@ class _DistributionMetrics:
         """
         return np.percentile(self.observations, 75) - np.percentile(self.observations, 25)
 
-    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread", best=NO_IDEAL)
+    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread", best=NO_IDEAL, scale_degree=1)
     def STD(self) -> float:
         """Standard Deviation (STD).
 
@@ -200,7 +200,7 @@ class _DistributionMetrics:
 
         Formula: sqrt(mean((obs - mean(obs))^2)), the population form with divisor N.
         Range: 0 and above. Best value: none (descriptive statistic). Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, STD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], STD is 8.165e199. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: The sample form with divisor N - 1 gives a larger value.
         Example: obs [2, 4, 4, 4, 5, 5, 7, 9] gives 2.0.
 
@@ -209,7 +209,7 @@ class _DistributionMetrics:
         """
         return self._obs_std
 
-    @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure", best=0.0)
+    @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure", best=0.0, scale_degree=1)
     def cpi(self) -> float:
         """Combined Performance Index (CPI).
 
@@ -217,7 +217,7 @@ class _DistributionMetrics:
 
         Formula: (KSI + OVER + 2 * RMSE) / 4, with KSI and OVER in their raw form (normed=False). Every term is in data units.
         Range: 0 and above. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CPI is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], CPI is 7.5e198. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: This is the Solar Forecast Arbiter form. Gueymard (2014) eq 16 is the all-percent version, where every term is a percentage.
         Example: obs [1, 2, 3, 4], pred [1, 2, 3, 6] gives 0.625. The raw KSI is 0.5, the raw OVER is 0 and the RMSE is 1.
 
@@ -258,6 +258,7 @@ class _DistributionMetrics:
         best=0.0,
         domain_note=_negative_values_note(
         "KLD uses their absolute values, so the signs are lost."),
+        scale_degree=0,
     )
     def kullback_leibler_divergence(self) -> float:
         """Kullback-Leibler Divergence (KLD).
@@ -266,7 +267,7 @@ class _DistributionMetrics:
 
         Formula: sum(P * ln(P / Q)), with P = |obs| / sum(|obs|) and Q = |pred| / sum(|pred|).
         Range: 0 and above. Best value: 0. Units: none (natural logarithm, so nats).
-        Undefined (NaN with a MetricWarning) when: all observations are 0, all predictions are 0, or an observation is nonzero where the prediction is 0. If both series are all 0, the predictions equal the observations, and the result is 0 with a MetricWarning. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: all observations are 0, all predictions are 0, or an observation is nonzero where the prediction is 0. If both series are all 0, the predictions equal the observations, and the result is 0 with a MetricWarning. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, KLD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], KLD is 0.001332. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: It is not symmetric. Signs are discarded, and a MetricWarning says so when any value is negative. When both series are constant and nonzero, the result is 0.
         Example: obs [1, 3], pred [2, 2] gives 0.1308.
 
@@ -301,6 +302,7 @@ class _DistributionMetrics:
             ("pred", "mean of the predictions"),
         ),
         nan_length=2,
+        scale_degree=1,
     )
     def meann(self) -> Tuple[float, float]:
         """Mean Values (MEAN).
@@ -310,7 +312,7 @@ class _DistributionMetrics:
         Formula: (mean(obs), mean(pred))
         Returns: a tuple of two numbers. The first is the mean of the observations. The second is the mean of the predictions.
         Range: any finite real number for each element. Best value: none (descriptive statistic). Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MEAN is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MEAN is (2, 6.667e307). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Example: obs [1, 2, 6], pred [2, 2, 2] gives (3.0, 2.0).
 
         References:
@@ -346,6 +348,7 @@ class _DistributionMetrics:
     @MetricRegistry.register(
         "Gini Coefficient", "Gini", "Gini coefficient for ranking evaluation",
         best=NO_IDEAL,
+        scale_degree=0,
     )
     def gini_coefficient(self) -> float:
         """Gini Coefficient (Gini).
@@ -355,7 +358,7 @@ class _DistributionMetrics:
         Formula: (1 / N) * sum_k (L_k - k / N), where L_k is the cumulative share of the observations in the first k pairs of that order. Within each block of equal predictions, every observation is first replaced by the mean observation of the block.
         Range: not 0 to 1. For nonnegative observations it lies between -(N - 1) / (2N) and +(N - 1) / (2N). Best value: none (no fixed ideal). A higher value means the predictions rank larger observations earlier. For a given set of observations, the highest value comes when the predictions rank the observations from highest to lowest. Units: none.
         Needs: nonnegative observations, such as losses or counts, that do not sum to 0. Negative observations are accepted when the sum is not 0. The shares L_k are then relative to a total that can be small or negative. They can leave 0 to 1, and the bound above does not hold.
-        Undefined (NaN with a MetricWarning) when: the observations sum to 0 (up to rounding). Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: the observations sum to 0 (up to rounding). Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, Gini is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], Gini is -0.1667. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: The mean over a block of equal predictions is the average score over all orders of the tied pairs, so the order of the rows changes the score only by rounding. Constant predictions give exactly 0 when the observations do not sum to 0. pred [1, 1, 0] gives 0.1667 for obs [1, 0, 0] and for obs [0, 1, 0], and pred [1, 1, 1] gives 0 for obs [1, 2, 3] and for obs [3, 2, 1].
         Example: obs [1, 2, 3], pred [1, 2, 3] gives 0.1111, and pred [3, 2, 1] gives -0.1111.
 

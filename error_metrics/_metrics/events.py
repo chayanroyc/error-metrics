@@ -436,6 +436,7 @@ class _EventMetrics:
         "Pinball Loss", "PinballLoss", "Mean pinball (quantile) loss at quantile level alpha",
         best=0.0,
         requires=('alpha',),
+        scale_degree=1,
     )
     def pinball_loss(self, alpha=None) -> float:
         """Mean pinball loss (PinballLoss).
@@ -447,7 +448,7 @@ class _EventMetrics:
         Range: 0 and above. Best value: 0. Units: same as the data.
         Arguments: alpha, the quantile level, is required and must be a finite real number strictly between 0 and 1. None, bool, complex, non-finite values, values at or outside 0 and 1, and other types raise ValueError.
         Needs: alpha, which has no default.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, PinballLoss is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], PinballLoss is 6e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Names: also called quantile loss, check loss and tick loss.
         Notes: all_metrics() skips PinballLoss unless params has a "PinballLoss" entry that supplies alpha, for example params={"PinballLoss": {"alpha": 0.9}}. alpha = 0.5 gives MAE / 2. PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE. Swapping predictions and observations gives PinballLoss(1 - alpha). The constant prediction that minimises it is an alpha-quantile of the observations.
         Example: obs [2, 2, 5], pred [1, 2, 3] and alpha = 0.9 give 0.9.

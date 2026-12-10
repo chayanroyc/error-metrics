@@ -98,6 +98,15 @@ class _MetricFacts:
         stands for the number of the entry (QuantileDecomposition: "share_{k}"). The printout of
         get_metrics labels the component rows with it. None for a scalar metric and for a custom
         tuple metric registered without labels, whose components then print as "[0]", "[1]", ...
+    scale_degree: the degree k with value(c * pred, c * obs) = c ** k * value(pred, obs) for every
+        c > 0, or None. None means the metric is not exactly homogeneous (it has a fixed threshold, a
+        logarithm, an added constant or a parameter in data units) and gets no rescaled retry. An int
+        gives k for a scalar metric, and for a tuple metric the same k for every component. A tuple
+        of int or None gives one k per component of a tuple metric, None for a component that is not
+        homogeneous. When the metric is NaN because a sum, a sum of squares or a sum of products of
+        the data overflows, the registry computes it again on the data divided by one power of two
+        and multiplies the result back (see ``_apply_edge_case_rule``). A metric with a parameter in
+        data units, such as a threshold, declares None.
     """
     best: Any = None
     per_bin_default: Optional[int] = None
@@ -109,6 +118,7 @@ class _MetricFacts:
     domain_note: Optional[Callable] = None
     per_point: Tuple[str, ...] = ()
     components: Optional[Tuple[Tuple[str, str], ...]] = None
+    scale_degree: Any = None
 
     @property
     def ideal(self):
@@ -177,6 +187,10 @@ def _component_label(abbr: str, index: int) -> Tuple[str, str]:
 
 
 _state = threading.local()
+
+# The rescaled retry of a metric is checked against a second one on data divided by 2 ** 8 more.
+_RETRY_CHECK_STEP = 8
+_RETRY_AGREEMENT = 1e-12
 
 
 def _is_finite(value) -> bool:
@@ -278,8 +292,8 @@ def _few_points_note(self, value, args, kwargs, abbr):
     return None
 
 
-def _apply_edge_case_rule(self, abbr, func, args, kwargs):
-    """Compute one metric and apply the edge-case rule to its result."""
+def _attempt(self, func, args, kwargs):
+    """Run one metric function. Returns (value, undefined, reason, caught warnings)."""
     undefined_reason = None
     undefined = False
     value = None
@@ -298,6 +312,110 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
             undefined_reason = _because_of(exc)
         if not undefined and _is_undefined_value(value):
             undefined = True
+    return value, undefined, undefined_reason, caught
+
+
+def _is_float(value) -> bool:
+    return isinstance(value, (float, np.floating)) and not isinstance(value, (bool, np.bool_))
+
+
+def _on_original_scale(value, degree, shift):
+    """A value computed on data divided by 2 ** shift, as it is on the original data.
+
+    A scalar gives a float, a tuple gives a tuple of floats. A component without a degree, or that is
+    not a finite float, gives NaN. ``np.ldexp`` multiplies by 2 ** (degree * shift) exactly, and gives inf
+    when the product is beyond the float range.
+    """
+    def one(v, k):
+        # An inf on the divided data is a division by 0 or an overflow there, not a value to scale back.
+        return float(np.ldexp(v, k * shift)) if k is not None and _is_float(v) and np.isfinite(v) else np.nan
+
+    if isinstance(value, tuple):
+        degrees = degree if isinstance(degree, tuple) else (degree,) * len(value)
+        return tuple(one(v, k) for v, k in zip(value, degrees)) if len(degrees) == len(value) else None
+    return None if isinstance(degree, tuple) else one(value, degree)
+
+
+def _agree(a, b) -> bool:
+    """True when two floats are equal (also both inf) or differ by at most 1e-12 of the larger."""
+    if a == b:
+        return True
+    return bool(np.isfinite(a) and np.isfinite(b) and abs(a - b) <= _RETRY_AGREEMENT * max(abs(a), abs(b)))
+
+
+def _unscale(first, retried, checked, degree, shift, step):
+    """Merge the value on the original data (first) with the values from the two retries.
+
+    retried was computed on data divided by 2 ** shift and checked on data divided by
+    2 ** (shift + step). Dividing by a power of two is exact, so the two agree to the last digit unless
+    a product on one of them fell into the subnormal range and lost digits. A component with a
+    degree is taken from retried when checked gives the same value (to 1e-12), so a value with
+    lost digits is never returned. This includes a component that is finite in first, because an
+    overflowing intermediate can make it finite and wrong (a share divided by an infinite total is 0).
+    A component without a degree, or whose two retries differ, keeps its value from first.
+
+    Returns (value, repaired, overflowed). overflowed is True when both retries put a component
+    beyond the float range, so the true value cannot be stored. repaired is True when at least one
+    component agrees between the two retries, so the retry gives the reason for any NaN that is left.
+    """
+    a = _on_original_scale(retried, degree, shift)
+    b = _on_original_scale(checked, degree, shift + step)
+    if a is None or b is None:
+        return first, False, False
+    if isinstance(a, tuple):
+        base = first if isinstance(first, tuple) and len(first) == len(a) else (np.nan,) * len(a)
+        out, repaired, overflowed = [], False, False
+        for old, x, y in zip(base, a, b):
+            if not _agree(x, y):
+                out.append(old)
+            elif np.isfinite(x):
+                out.append(x)
+                repaired = True
+            elif np.isinf(x):
+                # The true component is beyond the float range, so a finite first value is wrong.
+                out.append(np.nan)
+                overflowed = True
+            else:
+                out.append(old)
+        return tuple(out), repaired, overflowed
+    if not _agree(a, b):
+        return first, False, False
+    if np.isfinite(a):
+        return a, True, False
+    return first, False, bool(np.isinf(a))
+
+
+def _apply_edge_case_rule(self, abbr, func, args, kwargs):
+    """Compute one metric and apply the edge-case rule to its result.
+
+    A metric with a scale_degree that is NaN because a sum of the data overflows is computed again
+    on the data divided by one power of two (the shift of ``_rescaling_shift``). The value on the
+    original data is ``2 ** (degree * shift)`` times the value on the divided data. A second
+    computation on data divided by a power of two that is ``_RETRY_CHECK_STEP`` bits larger must
+    give the same value, which shows that no product fell into the subnormal range and lost digits.
+    When the retry is not possible, is NaN as well or fails the check, the result and the warning
+    are those of the first attempt. A true value beyond the float range gives NaN with the reason
+    "the result overflows".
+    """
+    value, undefined, undefined_reason, caught = _attempt(self, func, args, kwargs)
+    cause_source = self  # the object whose data names the possible causes of a NaN with no stated reason
+    degree = _spec(abbr).scale_degree
+    if undefined and degree is not None and not self._is_perfect:
+        shift = self._rescaling_shift()
+        if shift is not None:
+            twin = self._rescaled(shift)
+            retried, _, retry_reason, retry_caught = _attempt(twin, func, args, kwargs)
+            checked = _attempt(self._rescaled(shift + _RETRY_CHECK_STEP), func, args, kwargs)[0]
+            with np.errstate(all="ignore"):
+                merged, repaired, overflowed = _unscale(value, retried, checked, degree, shift, _RETRY_CHECK_STEP)
+            if overflowed:
+                value, undefined, undefined_reason, caught = merged, True, "the result overflows", retry_caught
+            elif repaired:
+                value, caught = merged, retry_caught
+                undefined = _is_undefined_value(value)
+                # A component that is still NaN is NaN for a reason that the retry shows, not for the overflow.
+                undefined_reason = retry_reason if undefined else None
+                cause_source = twin
 
     # Pass through our own and non-RuntimeWarning warnings; drop NumPy/SciPy noise.
     for item in caught:
@@ -331,7 +449,7 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         if undefined_reason:
             text = f"{abbr} is NaN because {undefined_reason}."
         else:
-            text = f"{abbr} is NaN. {self._undefined_causes_text()}"
+            text = f"{abbr} is NaN. {cause_source._undefined_causes_text()}"
         warnings.warn(text, MetricWarning, stacklevel=3)
         if isinstance(value, tuple):
             return _without_infinities(value)
@@ -421,6 +539,18 @@ def _validate_facts(facts_by_abbr, registry=None) -> None:
                     bad(f"components has {len(labels)} pairs but the result has {facts.nan_length} entries")
             else:
                 bad("components only applies to a tuple metric")
+        degree = facts.scale_degree
+        if degree is not None:
+            def is_int(x):
+                return isinstance(x, int) and not isinstance(x, bool)
+            if isinstance(degree, tuple):
+                if not degree or not all(d is None or is_int(d) for d in degree):
+                    bad("scale_degree must be None, an int, or a tuple of int or None")
+                if not is_tuple or facts.per_bin_default is not None or len(degree) != len(best) + (
+                        1 if facts.trailing_count else 0):
+                    bad("a scale_degree tuple needs a tuple metric with one entry per component")
+            elif not is_int(degree):
+                bad("scale_degree must be None, an int, or a tuple of int or None")
         if params is not None:
             for name in (*facts.requires, *facts.per_point):
                 if name not in params:
@@ -444,7 +574,7 @@ class MetricRegistry:
         """Decorator to register a new metric.
 
         Keyword-only facts (best, per_bin_default, trailing_count, nan_length, requires,
-        overall_first, ratio, domain_note, per_point, components) are described in _MetricFacts. A
+        overall_first, ratio, domain_note, per_point, components, scale_degree) are described in _MetricFacts. A
         custom metric needs none of them.
 
         The registered function is wrapped so that the edge-case rule (perfect

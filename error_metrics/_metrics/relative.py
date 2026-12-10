@@ -19,6 +19,7 @@ class _RelativeMetrics:
         "Normalized Mean Square Error", "NMSE", "Normalized mean square error",
         best=0.0,
         domain_note=_negative_value_note,
+        scale_degree=0,
     )
     def nmse(self) -> float:
         """Normalized Mean Square Error (NMSE).
@@ -28,7 +29,7 @@ class _RelativeMetrics:
         Formula: mean((pred - obs)^2) / (mean(pred) * mean(obs))
         Range: 0 and above when the two means have the same sign. Negative when the signs differ, and a MetricWarning says so. Best value: 0. Units: none.
         Needs: prediction and observation means that are not 0.
-        Undefined (NaN with a MetricWarning) when: the prediction mean or the observation mean is 0. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Undefined (NaN with a MetricWarning) when: the prediction mean or the observation mean is 0. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], NMSE is 0.002459. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.0835.
 
         References:
@@ -37,7 +38,10 @@ class _RelativeMetrics:
         """
         if self._obs_mean_is_zero or self._pred_mean_is_zero:
             return np.nan
-        return _safe_divide(bn.nanmean(self.diff**2), self.pred_mean * self.obs_mean)
+        denominator = self.pred_mean * self.obs_mean
+        if not np.isfinite(denominator):
+            raise _Undefined("the product of the means overflows")
+        return _safe_divide(bn.nanmean(self.diff**2), denominator)
 
     @MetricRegistry.register(
         "Relative Error", "RE", "Relative Error",
@@ -244,7 +248,7 @@ class _RelativeMetrics:
         """
         return self._ratio_share(0.5, 2.0)
 
-    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0)
+    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0, scale_degree=0)
     def relative_absolute_error(self) -> float:
         """Relative Absolute Error (RAE).
 
@@ -253,7 +257,7 @@ class _RelativeMetrics:
         Formula: sum(|pred - obs|) / sum(|obs - mean(obs)|)
         Range: 0 and above. Best value: 0. Units: none.
         Needs: observations that are not all equal.
-        Undefined (NaN with a MetricWarning) when: the observations are constant, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RAE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], RAE is 1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: RAE equals 1 - LCE.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.545.
 
@@ -269,7 +273,7 @@ class _RelativeMetrics:
             raise _Undefined("a sum overflows")
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0)
+    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0, scale_degree=0)
     def red(self) -> float:
         """Relative Euclidean Distance (RED).
 
@@ -278,7 +282,7 @@ class _RelativeMetrics:
         Formula: sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), with r the Pearson correlation and std the population standard deviation.
         Range: 0 and above. Best value: 0. Units: none.
         Needs: at least 2 points, predictions and observations that are not constant, and an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. If the predictions equal the observations, the result is 0 even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. If the predictions equal the observations, the result is 0 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RED is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], RED is 0.09958. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Notes: RED equals 1 - KGE. Solar Forecast Arbiter sets the mean term to 0 when both means are 0. This library gives NaN in that case, because 0 / 0 is undefined.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.22.
 
@@ -418,6 +422,7 @@ class _RelativeMetrics:
     @MetricRegistry.register(
         "Inter-Quartile RMSE", "iqRMSE", "Inter-Quartile Root Mean Squared Error",
         best=0.0,
+        scale_degree=0,
     )
     def interquartile_rmse(self) -> float:
         """Inter-Quartile RMSE (iqRMSE).
@@ -427,7 +432,7 @@ class _RelativeMetrics:
         Formula: RMSE / (Q75(obs) - Q25(obs)), with linearly interpolated percentiles.
         Range: 0 and above. Best value: 0. Units: none.
         Needs: observations whose IQR is not 0.
-        Undefined (NaN with a MetricWarning) when: the IQR of the observations is 0, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: the IQR of the observations is 0, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, iqRMSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], iqRMSE is 0.1. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.365.
 
         References:
@@ -449,6 +454,7 @@ class _RelativeMetrics:
     @MetricRegistry.register(
         "Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation",
         best=0.0,
+        scale_degree=0,
     )
     def nmaep(self, p: float = 1.0) -> float:
         """Normalized Mean Absolute p-Error (NMAEp).
@@ -459,7 +465,7 @@ class _RelativeMetrics:
         Range: 0 and above. Best value: 0. Units: fraction.
         Arguments: p, the order of the norm, a finite number above 0 (default 1.0). Other values raise ValueError.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0 even in that case. Extreme values also give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMAEp is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], NMAEp is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: Wu et al. (2026) eq 4 define it this way.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] with the default p = 1 gives 0.24.
 
@@ -486,6 +492,7 @@ class _RelativeMetrics:
         "Mean Square Percentage Error", "MSPE", "Mean square percentage error",
         best=0.0,
         domain_note=_skipped_zero_note,
+        scale_degree=0,
     )
     def mean_square_percentage_error(self) -> float:
         """Mean Square Percentage Error (MSPE).
@@ -495,7 +502,7 @@ class _RelativeMetrics:
         Formula: mean(p^2), with p = 100 * (obs - pred) / obs, over the pairs where obs is not 0.
         Range: 0 and above. Best value: 0. Units: squared percent.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: squares overflow.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSPE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MSPE is 2e4. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: Hyndman and Koehler (2006) define p_t and RMSPE but not MSPE. This metric is mean(p_t^2), the square of their RMSPE. The review (row 18) prints sum((|E|/|A|)^2) / (n/100). That is 100 * mean((E/A)^2), which is 100 times smaller than mean(p^2) and is not squared percent. This library follows Hyndman and Koehler.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 698.09 (percentage errors 33.33, -25, -12.5, 30).
 
@@ -509,6 +516,7 @@ class _RelativeMetrics:
         "Root Mean Square Percentage Error", "RMSPE", "Root mean square percentage error",
         best=0.0,
         domain_note=_skipped_zero_note,
+        scale_degree=0,
     )
     def root_mean_square_percentage_error(self) -> float:
         """Root Mean Square Percentage Error (RMSPE).
@@ -518,7 +526,7 @@ class _RelativeMetrics:
         Formula: sqrt(mean(p^2)), with p = 100 * (obs - pred) / obs, over the pairs where obs is not 0.
         Range: 0 and above. Best value: 0. Units: percent.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: squares overflow.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RMSPE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], RMSPE is 141.4. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: The review (row 19) prints sqrt(sum((|E|/|A|)^2) / (n/100)). That is 10 * sqrt(mean((E/A)^2)), which is 10 times smaller than the Hyndman and Koehler (2006) value 100 * sqrt(mean((E/A)^2)). This library follows Hyndman and Koehler.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 26.42.
 
@@ -532,6 +540,7 @@ class _RelativeMetrics:
         "Mean Relative Absolute Error", "MRAE", "Mean absolute error relative to the spread of the observations",
         best=0.0,
         domain_note=_skipped_mean_note,
+        scale_degree=0,
     )
     def mean_relative_absolute_error(self) -> float:
         """Mean Relative Absolute Error (MRAE).
@@ -541,7 +550,7 @@ class _RelativeMetrics:
         Formula: mean(|obs - pred| / |obs - mean(obs)|), over the pairs where obs differs from mean(obs) by more than rounding error.
         Range: 0 and above. Best value: 0. Units: none.
         Needs: observations that differ from their mean. A pair with obs equal to mean(obs), up to rounding, is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation equals the observation mean up to rounding (constant observations, or one point). If the predictions equal the observations, the result is 0, also in that case. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: every observation equals the observation mean up to rounding (constant observations, or one point). If the predictions equal the observations, the result is 0, also in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MRAE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MRAE is 2. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: This is NOT the MRAE of Armstrong and Collopy (1992), which divides each error by the error of a benchmark forecast. The formula here is the one in the review (row 9), which cites Ferreira (2001). Observations close to their mean give very large terms. The review divides the sum by n for all points. This library divides by the number of points that are not skipped, as MAPE does.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.5309 (mean(obs) = 6.25).
 

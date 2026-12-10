@@ -387,7 +387,7 @@ No public parameters.
 - Registered method: `root_mean_squared_error`
 - Category: core error
 - Return shape: scalar
-- Implemented range: [0, infinity), or NaN when squaring overflows
+- Implemented range: [0, infinity), or NaN when the result is beyond the float range
 - Ideal value: 0
 
 #### Implemented behavior
@@ -408,7 +408,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Input nonfinite pairs are removed; finite residuals large enough to overflow during squaring return NaN with a MetricWarning, never infinity.
+- NaN and infinity: Input nonfinite pairs are removed. A sum of squares that overflows does not give NaN: obs [1e200, 2e200, 3e200] with pred [1.1e200, 2.1e200, 2.9e200] gives 1e199. A pair's difference that overflows, or a result beyond the float range, returns NaN with a MetricWarning, never infinity.
 - Zero inputs or denominators: No denominator; exact agreement returns 0.
 - Negative inputs: Accepted because residuals are squared.
 - Constant series: Defined as the absolute difference between constants.
@@ -2515,7 +2515,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite input pairs are removed. If a sum or difference overflows, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite input pairs are removed. If a pair's sum or difference overflows, the result is NaN with a MetricWarning. A sum over all pairs that overflows does not: obs [1, 2, 3] with pred [1e308, 1e308, 1] gives 1e308.
 - Zero inputs or denominators: Constant observations make the denominator zero and return NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
 - Negative inputs: Accepted; absolute values remove sign.
 - Constant series: Constant observations are undefined (NaN with a MetricWarning), as in mlr3measures; exact constant agreement returns 0 by rule.
@@ -3088,7 +3088,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed. If a sum or difference overflows, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed. If a pair's sum or difference overflows, the result is NaN with a MetricWarning. A sum over all pairs that overflows does not: obs [1, 2, 3] with pred [1e308, 1e308, 1] gives -1.
 - Zero inputs or denominators: A=B=0 occurs only for exact constant agreement, which returns 1 by the perfect-forecast rule (with a MetricWarning); no arithmetic exception is raised.
 - Negative inputs: Accepted without domain restriction.
 - Constant series: Exact constant agreement returns 1 by rule; imperfect constants enter the second branch and return -1.
@@ -3143,7 +3143,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed. If a sum or difference overflows, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed. If a pair's sum or difference overflows, the result is NaN with a MetricWarning. A sum over all pairs that overflows does not: obs [1, 2, 3] with pred [1e308, 1e308, 1] gives -1e308.
 - Zero inputs or denominators: Zero observed absolute-deviation denominator returns NaN with a MetricWarning, except exact agreement, which returns 1 by rule.
 - Negative inputs: Accepted without domain restriction.
 - Constant series: Constant observations return NaN, except exact constant agreement, which returns 1 by rule.
@@ -3821,7 +3821,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed first. If a sum or difference overflows, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed first. If a pair's sum or difference overflows, the result is NaN with a MetricWarning. A sum over all pairs that overflows does not: obs [1, 2, 3] with pred [1e308, 1e308, 1] gives 2e-306.
 - Zero inputs or denominators: All-zero inputs have a zero union and return NaN with a MetricWarning formula result, but exact all-zero agreement returns 100 by rule.
 - Negative inputs: Accepted with a MetricWarning, but violate the area interpretation and can leave the nominal range.
 - Constant series: Positive constants return the smaller/larger ratio times 100.
@@ -5330,7 +5330,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed. A squared error that overflows (values above about 1e154) gives NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed. A squared error beyond the float range (differences above about 1e154) gives NaN with a MetricWarning. A sum of squared errors that overflows does not: obs [1e154, 2e154, 3e154] with pred [2e154, 3e154, 4e154] gives an MSE of 1e308.
 - Zero inputs or denominators: No denominators. Exact agreement, including all zeros, returns (0, 0, 0) by rule.
 - Negative inputs: Accepted; only the signed errors and their squares enter.
 - Constant series: Constant errors give Var(e) = 0 and Bias^2 = MSE; exact agreement returns (0, 0, 0).
@@ -5388,7 +5388,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed. A squared error that overflows (values above about 1e154) gives NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed. A squared error beyond the float range (differences above about 1e154) gives NaN with a MetricWarning. A sum of squared errors that overflows does not: obs [1e154, 2e154, 3e154] with pred [2e154, 3e154, 4e154] gives an MSE of 1e308.
 - Zero inputs or denominators: No denominators. Exact agreement, including all zeros, returns (0, 0, 0, 0) by rule.
 - Negative inputs: Accepted; only the signed errors and their squares enter.
 - Constant series: Constant series sort to themselves, so Sequence is 0 and Distribution is 0; exact agreement returns (0, 0, 0, 0).
@@ -5448,7 +5448,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed. A squared error that overflows (values above about 1e154) gives NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed. A squared error beyond the float range (differences above about 1e154) gives NaN with a MetricWarning. A sum of squared errors that overflows does not: obs [1e154, 2e154, 3e154] with pred [2e154, 3e154, 4e154] gives an MSE of 1e308.
 - Zero inputs or denominators: Fewer points than bins, or equal observations that fill the groups before a group, give empty groups that contribute 0, plus a MetricWarning that names the cause. Exact agreement returns all zeros by rule.
 - Negative inputs: Accepted; only the signed errors and their squares enter.
 - Constant series: Equal observations always share one group, so the row order changes the shares only by rounding. Constant observations put the whole MSE in share_1 and leave the other groups empty, with a MetricWarning; exact agreement returns all zeros.
@@ -6407,7 +6407,7 @@ No public parameters.
 - Registered method: `mean_squared_error`
 - Category: core error
 - Return shape: scalar
-- Implemented range: [0, infinity), or NaN when squaring overflows
+- Implemented range: [0, infinity), or NaN when the result is beyond the float range
 - Ideal value: 0
 
 #### Implemented behavior
@@ -6428,7 +6428,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before evaluation. Finite residuals large enough to overflow during squaring return NaN with a MetricWarning, never infinity.
+- NaN and infinity: Nonfinite pairs are removed before evaluation. A sum of squares that overflows does not give NaN: obs [1e154, 2e154, 3e154] with pred [2e154, 3e154, 4e154] gives 1e308. A pair's difference that overflows, or a result beyond the float range, returns NaN with a MetricWarning, never infinity.
 - Zero inputs or denominators: No denominator; exact agreement returns 0.
 - Negative inputs: Accepted because residuals are squared.
 - Constant series: Defined as the squared difference between the constants.
@@ -6763,7 +6763,7 @@ No public parameters.
 - Registered method: `mean_square_percentage_error`
 - Category: percentage error
 - Return shape: scalar
-- Implemented range: [0, infinity), or NaN when squaring overflows
+- Implemented range: [0, infinity), or NaN when the result is beyond the float range
 - Ideal value: 0
 
 #### Implemented behavior
@@ -6824,7 +6824,7 @@ No public parameters.
 - Registered method: `root_mean_square_percentage_error`
 - Category: percentage error
 - Return shape: scalar
-- Implemented range: [0, infinity), or NaN when squaring overflows
+- Implemented range: [0, infinity), or NaN when the result is beyond the float range
 - Ideal value: 0
 
 #### Implemented behavior
@@ -6904,7 +6904,7 @@ No public parameters.
 
 #### Edge cases
 
-- NaN and infinity: Nonfinite pairs are removed before evaluation. If a sum or difference overflows, the result is NaN with a MetricWarning.
+- NaN and infinity: Nonfinite pairs are removed before evaluation. If a pair's sum or difference overflows, the result is NaN with a MetricWarning. A sum over all pairs that overflows does not: obs [1e308, 1e308, 1] with pred [1, 2, 3] gives 2.
 - Zero inputs or denominators: A pair whose observation equals the observation mean up to rounding is skipped, and a MetricWarning says how many. If every pair is skipped the result is NaN; exact agreement returns 0.
 - Negative inputs: Accepted because absolute values are used.
 - Constant series: NaN unless the predictions equal the observations, because every observation equals the mean.

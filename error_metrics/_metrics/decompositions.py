@@ -71,6 +71,7 @@ class _DecompositionMetrics:
             ("LC", "lack of correlation"),
         ),
         overall_first=True,
+        scale_degree=2,
     )
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
         """MSD Decomposition (MSDdecomposition).
@@ -85,7 +86,7 @@ class _DecompositionMetrics:
         Var is the population variance (divides by N).
         Returns: the tuple (MSD, SB, NU, LC).
         Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points (NU and LC are NaN), the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). MSD and SB stay defined. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points (NU and LC are NaN), the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). MSD and SB stay defined. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSDdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], MSDdecomposition is (1e308, 1e308, 0, 0). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Notes: MSEsystematic regresses the predictions on the observations instead, and gives a different split.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.36, 0.08, 0.96).
 
@@ -111,6 +112,7 @@ class _DecompositionMetrics:
             ("PLP", "MLP as a percent of the MSE"),
         ),
         overall_first=False,
+        scale_degree=(0, 1, 2, 2, 2, 0, 0),
     )
     def sma_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """SMA Decomposition (SMAdecomposition).
@@ -127,7 +129,7 @@ class _DecompositionMetrics:
         Returns: the tuple (slope, intercept, MSE, MLA, MLP, PLA, PLP).
         Range: slope and intercept are any real number. MSE, MLA and MLP are 0 and above. PLA and PLP are 0 to 100. Best value: (1, 0, 0, 0, 0, 0, 0).
         Units: slope is unitless, intercept is in data units, MSE, MLA and MLP are in squared data units, PLA and PLP are percent.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or either series is constant. Slope, intercept, MLP and PLP are NaN, and MSE, MLA and PLA stay defined. If the predictions equal the observations, the result is the best value even for constant series. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or either series is constant. Slope, intercept, MLP and PLP are NaN, and MSE, MLA and PLA stay defined. If the predictions equal the observations, the result is the best value even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, SMAdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], SMAdecomposition starts with 1, 1e154, 1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Notes: MSE = MLA + MLP, so PLA + PLP = 100.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (0.9449, -0.4017, 1.4, 0.3668, 1.0332, 26.2, 73.8).
 
@@ -154,6 +156,10 @@ class _DecompositionMetrics:
         if mse == 0:
             pla = 0.0
             plp = 0.0
+        elif not np.isfinite(mse):
+            # A share of an infinite total would be 0, a finite value that is wrong.
+            pla = np.nan
+            plp = np.nan
         else:
             pla = (mla / mse) * 100
             plp = (mlp / mse) * 100
@@ -173,6 +179,7 @@ class _DecompositionMetrics:
             ("Var(e)", "variance of the errors"),
         ),
         overall_first=True,
+        scale_degree=2,
     )
     def bias_variance_decomposition(self) -> Tuple[float, float, float]:
         """Bias-Variance Decomposition (BVdecomposition).
@@ -182,7 +189,7 @@ class _DecompositionMetrics:
         Formula: MSE = Bias^2 + Var(e), with e = pred - obs, Bias = mean(e), MSE = mean(e^2) and Var(e) = mean((e - Bias)^2). Var is the population variance (divides by N).
         Returns: the tuple (MSE, Bias^2, Var(e)).
         Range: each component is 0 and above. Best value: (0, 0, 0). Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, BVdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], BVdecomposition is (1e308, 1e308, 1.477e276). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Example: obs [1, 3], pred [1, 2] gives (0.5, 0.25, 0.25).
 
         References:
@@ -205,6 +212,7 @@ class _DecompositionMetrics:
             ("Sequence", "error in the order or timing of the values"),
         ),
         overall_first=True,
+        scale_degree=2,
     )
     def bias_distribution_sequence_decomposition(self) -> Tuple[float, float, float, float]:
         """Bias-Distribution-Sequence Decomposition (BDSdecomposition).
@@ -217,7 +225,7 @@ class _DecompositionMetrics:
         Var is the population variance (divides by N).
         Returns: the tuple (MSE, Bias^2, Distribution, Sequence).
         Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, BDSdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], BDSdecomposition is (1e308, 1e308, 1.477e276, 0). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Names: Hodson et al. (2021) also call it the bias-distribution-phase decomposition, once.
         Notes: Distribution is the error left when each prediction is matched to the observation of the same rank. Sequence is the extra error from the actual pairing. Sequence is never negative, because pairing the sorted series minimizes the sum of squared differences (rearrangement inequality). A tiny negative value from rounding is set to 0.
         Example: obs [1, 2, 3], pred [3, 1, 2] gives (2, 0, 0, 2). Both series hold the same values, so only the order is wrong.
@@ -246,6 +254,7 @@ class _DecompositionMetrics:
         per_bin_default=4,
         overall_first=True,
         domain_note=_quantile_empty_note,
+        scale_degree=2,
     )
     def quantile_decomposition(self, n_bins: int = 4) -> Tuple[float, ...]:
         """Quantile Decomposition (QuantileDecomposition).
@@ -257,7 +266,7 @@ class _DecompositionMetrics:
         Range: each component is 0 and above. Best value: all zeros, (0, ..., 0) with n_bins + 1 entries. Units: squared data units.
         Arguments: n_bins is the number of groups, an integer >= 1 (default 4). NumPy integers are accepted. Other values raise ValueError.
         Needs: a choice of n_bins. The value depends on n_bins, so compare values only when they use the same n_bins.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: squares overflow beyond about 1e154.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, QuantileDecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154, 4e154] and pred [2e154, 3e154, 4e154, 5e154], QuantileDecomposition starts with 1e308, 2.5e307, 2.5e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
         Notes: The sort and numpy.array_split give the group sizes, so the first groups get one more pair when N is not a multiple of n_bins. The upper edge of a group is its largest observation. Each pair goes to the lowest group whose upper edge is at or above its observation, as in Hodson et al. (2021), eq 34, where a pair belongs to a group by its observed value. Equal observations therefore share one group, so a group can hold more pairs than its size, or none. The order of the rows changes the shares only by rounding. Hodson et al. (2021) use 4 groups (quartiles). A MetricWarning is raised when a group is empty, either because there are fewer points than bins or because equal observations fill the groups before it. The shares of empty groups are 0.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.2, 0.4, 0.0, 0.8) and a MetricWarning, because both observations equal to 4 fall in group 2 and group 3 is empty.
 
@@ -308,6 +317,7 @@ class _DecompositionMetrics:
             ("MAE_u", "unsystematic scatter"),
         ),
         overall_first=True,
+        scale_degree=1,
     )
     def mae_decomposition(self) -> Tuple[float, float, float, float]:
         """MAE Decomposition (MAEdecomposition).
@@ -320,7 +330,7 @@ class _DecompositionMetrics:
         N is the total number of pairs. A point with b + p_i + u_i = 0 has error 0 and is left out of the sums, as the paper states.
         Returns: the tuple (MAE, MAE_b, MAE_p, MAE_u).
         Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: data units.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All four values are NaN. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All four values are NaN. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MAEdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], MAEdecomposition is (1e199, 2.444e198, 4e198, 3.556e198). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Notes: The authors' S1 File R and Matlab code does not leave out a point with b + p_i + u_i = 0 and returns NaN in that case.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.0, 0.3521, 0.2172, 0.4307).
 
@@ -351,6 +361,7 @@ class _DecompositionMetrics:
             ("MSE_u", "unsystematic component"),
         ),
         overall_first=True,
+        scale_degree=2,
     )
     def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
         """Systematic and Unsystematic MSE (MSEsystematic).
@@ -360,7 +371,7 @@ class _DecompositionMetrics:
         Formula: MSE = MSE_s + MSE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MSE = mean((P - O)^2), MSE_s = mean((P_hat - O)^2) and MSE_u = mean((P - P_hat)^2). The sum rule holds exactly because the fit residuals are uncorrelated with O and P_hat.
         Returns: the tuple (MSE, MSE_s, MSE_u).
         Range: each component is 0 and above. Best value: (0, 0, 0). Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All three values are NaN. If the predictions equal the observations, the result is (0, 0, 0) even in those cases. Extreme values also give NaN: squares overflow beyond about 1e154 and underflow below about 1e-162.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All three values are NaN. If the predictions equal the observations, the result is (0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSEsystematic is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], MSEsystematic is (1e308, 1e308, 2.954e276). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
         Notes: MSDdecomposition (Gauch et al. 2003) regresses the observations on the predictions and splits into bias, non-unity slope and lack of correlation. It gives a different split.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.5429, 0.8571).
 

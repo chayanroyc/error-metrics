@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import copy
 import difflib
 import inspect
 import warnings
@@ -16,7 +17,7 @@ from ._helpers import (  # noqa: F401
     _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
 )
 from ._registry import (  # noqa: F401
-    MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
+    _RETRY_CHECK_STEP, MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
     _apply_edge_case_rule, _best_output, _best_value_for, _few_points_note, _is_finite, _is_undefined_value,
     _matches_best, _negative_value_note, _negative_values_note, _skipped_zero_note, _spec, _state,
     _validate_facts, _without_infinities,
@@ -253,6 +254,75 @@ class ErrorMetrics(
             raise _Undefined("a sum of squares overflows")
         return value
 
+    def _aggregates_overflow(self) -> bool:
+        """True when a sum of the absolute values, or a product of two such sums, is at or near the float range.
+
+        Checked for the predictions, the observations and their differences. A sum of squares or of
+        products of any two of them is at most the square of such a sum, so a sum of absolute values
+        of 2 ** 511 or more covers a sum of squares, a sum of products and a product of two sums.
+        The limit is half the exponent of the largest float, so the answer does not depend on the order
+        in which a backend adds the terms.
+        """
+        limit = 2.0 ** 511
+        with np.errstate(all="ignore"):
+            return not all(np.sum(np.abs(values)) < limit for values in (self.predictions, self.observations, self.diff))
+
+    def _rescaling_shift(self) -> Optional[int]:
+        """Exponent e for the retry of a metric that overflows, or None when no retry applies.
+
+        The retry divides the predictions and observations by 2 ** e, a power of two, which is exact.
+        e is the smallest shift that brings the largest absolute value below 2 ** (500 - ceil(log2 N)),
+        so that a sum of N squares fits. It is not the full exponent of the largest value. There is no retry (None) when no shift is needed, when no sum
+        overflows, when a pair's difference or sum overflows (that pair stays NaN), or when a value that
+        is not 0 would fall below the smallest normal float (2 ** -1022) after a shift of
+        e + _RETRY_CHECK_STEP, because the division would then lose digits, or when the spread (largest
+        minus smallest value) of the predictions, the observations or their differences is not 0 and falls
+        below 2 ** -535 after that shift, because its square would be 0. The larger shift is the one of
+        the check run (see ``_apply_edge_case_rule``).
+        """
+        if self._diff_overflows or self._sum_overflows:
+            return None
+        largest = self._common_scale
+        if not 0 < largest < np.inf:
+            return None
+        shift = int(np.frexp(largest)[1]) - (500 - (self.N - 1).bit_length())
+        if shift <= 0 or not self._aggregates_overflow():
+            return None
+        smallest_shift = shift + _RETRY_CHECK_STEP
+        for values in (self.predictions, self.observations):
+            nonzero = values[values != 0]
+            if nonzero.size and int(np.frexp(nonzero)[1].min()) - smallest_shift < -1021:
+                return None
+        # The square of a series' spread must not be 0 after the larger shift. A series that varies by less
+        # than 2 ** -535 there would have a sum of squares of 0 in both runs, and the check would not see it.
+        with np.errstate(over="ignore"):
+            for values in (self.predictions, self.observations, self.diff):
+                spread = float(np.max(values) - np.min(values))
+                if 0 < spread < np.inf and int(np.frexp(spread)[1]) - smallest_shift < -535:
+                    return None
+        return shift
+
+    def _rescaled(self, shift: int) -> "ErrorMetrics":
+        """A copy of this object with the predictions and observations divided by 2 ** shift.
+
+        The copy keeps the class, the input shape, the kept-pair mask, the count of dropped pairs and the gap flag. The
+        derived values (diff, sum_, the means and every cached property) are computed again from
+        the divided data.
+        """
+        twin = copy.copy(self)
+        cached = {name for cls in type(self).__mro__ for name, attr in vars(cls).items()
+                  if isinstance(attr, cached_property)}
+        for name in cached:
+            twin.__dict__.pop(name, None)
+        twin.predictions = np.ldexp(self.predictions, -shift)
+        twin.observations = np.ldexp(self.observations, -shift)
+        with np.errstate(over="ignore"):
+            twin.diff = twin.predictions - twin.observations
+            twin.sum_ = twin.predictions + twin.observations
+            twin.pred_mean = _mean(twin.predictions)
+            twin.obs_mean = _mean(twin.observations)
+        return twin
+
     def _undefined_causes(self) -> List[str]:
         """Cheaply detect why a metric may be undefined for these inputs."""
         p, o = self.predictions, self.observations
@@ -479,9 +549,14 @@ class ErrorMetrics(
 
     def _mean_bias_factor_value(self) -> float:
         """mean(pred) / mean(obs) for positive means (the MBF formula)."""
-        if (self._pred_mean_is_zero or self._obs_mean_is_zero
-                or self.pred_mean <= 0 or self.obs_mean <= 0):
-            raise _Undefined("the prediction or observation mean is 0 or negative")
+        zero_or_negative = "the prediction or observation mean is 0 or negative"
+        # The signed sum is tested on data scaled by a power of two, so an overflow of the plain sum cannot hide a zero mean.
+        if _signed_sum_is_zero(self.predictions) or _signed_sum_is_zero(self.observations):
+            raise _Undefined(zero_or_negative)
+        if any(np.isnan(mean) or mean == np.inf for mean in (self.pred_mean, self.obs_mean)):
+            raise _Undefined("a sum of the values overflows")
+        if self.pred_mean <= 0 or self.obs_mean <= 0:
+            raise _Undefined(zero_or_negative)
         return float(self.pred_mean / self.obs_mean)
 
     def _concordance(self, kappa: bool) -> float:

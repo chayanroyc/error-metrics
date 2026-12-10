@@ -6,6 +6,7 @@
 3. Otherwise the result is NaN with exactly one MetricWarning; infinities and
    ZeroDivisionError/OverflowError never escape.
 """
+import math
 import warnings
 from pathlib import Path
 
@@ -297,8 +298,12 @@ def test_overflowing_values_give_nan_with_warning_not_errors_or_infinity(case):
         assert not np.isinf(value)
         if np.isnan(value):
             assert len([w for w in caught if w.category is MetricWarning]) == 1
+    # The squares overflow, but the root mean square is finite: it is the true value.
+    assert ErrorMetrics([1e300, 3e300], [2e300, 1e300]).root_mean_squared_error() == pytest.approx(
+        math.sqrt(2.5) * 1e300, rel=1e-14)
+    # A value of 1e-300 would be subnormal after the rescaling, so the first NaN stays.
     with pytest.warns(MetricWarning, match="some values are above 1e150"):
-        assert np.isnan(ErrorMetrics([1e300, 3e300], [2e300, 1e300]).root_mean_squared_error())
+        assert np.isnan(ErrorMetrics([1e300, 3e300], [2e300, 1e-300]).root_mean_squared_error())
 
 
 def _de_reference():
@@ -405,10 +410,11 @@ def test_numpy_fallback_reducer_is_silent_on_overflow(monkeypatch, name):
 
 
 def test_overflowing_sum_gives_nan_that_names_the_overflow_not_a_zero_mean():
-    # The sum of obs [1e308, 1e308] overflows. The metric stays NaN, but the cause must not be a zero mean.
-    assert _sum_is_zero(np.array([1e308, 1e308]))
+    # The sum of obs [1e308, 1e308, 1e-300] overflows, and 1e-300 would be subnormal after a rescaling, so the
+    # metric stays NaN. The cause must not be a zero mean.
+    assert _sum_is_zero(np.array([1e308, 1e308, 1e-300]))
     with pytest.warns(MetricWarning, match="CRM is NaN") as record:
-        assert np.isnan(ErrorMetrics(np.zeros(2), np.full(2, 1e308)).get_metrics(["CRM"])["CRM"])
+        assert np.isnan(ErrorMetrics(np.zeros(3), np.array([1e308, 1e308, 1e-300])).get_metrics(["CRM"])["CRM"])
     messages = [str(w.message) for w in record if issubclass(w.category, MetricWarning)]
     assert all("the observation mean is 0" not in m for m in messages)
     assert any("a sum of the values overflows" in m for m in messages)

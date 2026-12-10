@@ -1,7 +1,8 @@
 """The result of ``ErrorMetrics.get_metrics``: a dict that prints as a table."""
 
 import re
-from typing import Any, List, Optional, Tuple
+from types import MappingProxyType
+from typing import Any, List, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -14,7 +15,7 @@ _MIN_MEANING = 12
 _MAX_DECIMALS = 15  # more decimals than a float holds would only widen the value column
 _NAN_NOTE = "nan means the metric is undefined for this data. A MetricWarning gives the reason."
 
-_Row = Tuple[str, bool, Optional[str], str, str]  # (name, indented, value text, perfect text, meaning)
+_Row = Tuple[str, bool, Optional[str], str, str, str]  # (name, indented, value text, interval text, perfect text, meaning)
 
 
 def _shorten(text: str, width: int) -> str:
@@ -31,6 +32,23 @@ def _shorten(text: str, width: int) -> str:
     return cut + "…"
 
 
+def _interval_cell(result, key: str, decimals: int) -> str:
+    """``[low, high]`` for a key that has an interval, else an empty text."""
+    interval = result.intervals.get(key) if result.intervals else None
+    if interval is None:
+        return ""
+    return f"[{_number(interval.low, decimals)}, {_number(interval.high, decimals)}]"
+
+
+def _settings_text(result) -> str:
+    """One line that says how the intervals were made."""
+    s = result.interval_settings
+    if s["resampling"] == "none":
+        return f"Intervals: none. {s['reason']}"
+    return (f"Intervals: {s['level'] * 100:g}% {s['method']}, {s['n_boot']} resamples of {s['resampling']}. "
+            f"Bootstrap intervals show sampling spread only, not model or data error.")
+
+
 def _rows(result) -> List[_Row]:
     """One row per metric, plus one indented row per component of a tuple metric."""
     registry = MetricRegistry._metrics
@@ -45,19 +63,22 @@ def _rows(result) -> List[_Row]:
             facts = _spec(base)
             first = info is not None and facts.overall_first is True and len(value) > 0
             if first:
-                rows.append((text, False, _number(value[0], decimals), _perfect_cell(_ideal_at(base, 0)), meaning))
+                rows.append((text, False, _number(value[0], decimals), _interval_cell(result, f"{text}[0]", decimals),
+                             _perfect_cell(_ideal_at(base, 0)), meaning))
             else:
-                rows.append((text, False, None, "", meaning))
+                rows.append((text, False, None, "", "", meaning))
             for i, item in enumerate(value):
                 if first and i == 0:
                     continue
                 name, what = _component_label(base, i)
-                rows.append((name, True, _number(item, decimals), _perfect_cell(_ideal_at(base, i)), " ".join(what.split())))
+                rows.append((name, True, _number(item, decimals), _interval_cell(result, f"{text}[{i}]", decimals),
+                             _perfect_cell(_ideal_at(base, i)), " ".join(what.split())))
         elif info is not None and index is not None:
             name, what = _component_label(base, index)
-            rows.append((text, False, _number(value, decimals), _perfect_cell(_ideal_at(base, index)), what))
+            rows.append((text, False, _number(value, decimals), _interval_cell(result, text, decimals),
+                         _perfect_cell(_ideal_at(base, index)), what))
         else:
-            rows.append((text, False, _number(value, decimals),
+            rows.append((text, False, _number(value, decimals), _interval_cell(result, text, decimals),
                          _perfect_cell(_ideal_at(base, None)) if info is not None else "none", meaning))
     return rows
 
@@ -83,9 +104,18 @@ class MetricResult(dict):
     score on its own row when the first component is an overall score, then one indented row per
     component. The rows show floats with ``round_factor`` decimals, or 2 decimals when it was None.
     A very large or very small value uses 4 significant digits. The dict holds the full values.
+
+    When ``get_metrics`` was called with ``ci``, the attributes ``intervals``, ``interval_settings``
+    and ``interval_notes`` are set. ``intervals`` maps each key (``"RMSE"``, or ``"KGE[2]"`` for a
+    component of a tuple metric) to an ``Interval`` with ``low``, ``high`` and ``n_undefined``, the
+    number of resamples in which the value was undefined. The printout then has an ``interval``
+    column and a footer. The dict values do not change.
     """
 
     _round_factor: Optional[int] = None
+    intervals: Mapping = MappingProxyType({})
+    interval_settings: Mapping = MappingProxyType({})
+    interval_notes: Tuple[str, ...] = ()
 
     def __init__(self, data=(), round_factor: Optional[int] = None, **items):
         super().__init__(data, **items)
@@ -93,24 +123,34 @@ class MetricResult(dict):
 
     def _table(self):
         rows = _rows(self)
+        show = bool(self.interval_settings)
         name_w = max(len("metric"), *(len(r[0]) + (2 if r[1] else 0) for r in rows))
         value_w = max(len("value"), *(len(r[2] or "") for r in rows))
-        perfect_w = max(len("perfect"), *(len(r[3]) for r in rows))
-        meaning_w = max(_MIN_MEANING, _WIDTH - (name_w + value_w + perfect_w + 6))
-        return rows, name_w, value_w, perfect_w, meaning_w
+        interval_w = max(len("interval"), *(len(r[3]) for r in rows)) if show else 0
+        perfect_w = max(len("perfect"), *(len(r[4]) for r in rows))
+        meaning_w = max(_MIN_MEANING, _WIDTH - (name_w + value_w + perfect_w + 6 + (interval_w + 2 if show else 0)))
+        return rows, name_w, value_w, interval_w, perfect_w, meaning_w
 
     def __repr__(self) -> str:
         if not self:
             return "{}"
-        rows, name_w, value_w, perfect_w, meaning_w = self._table()
-        lines = [f"{'metric':<{name_w}}  {'value':>{value_w}}  {'perfect':<{perfect_w}}  meaning"]
-        for name, indented, value, perfect, meaning in rows:
+        rows, name_w, value_w, interval_w, perfect_w, meaning_w = self._table()
+        show = bool(self.interval_settings)
+        head = f"{'metric':<{name_w}}  {'value':>{value_w}}  "
+        if show:
+            head += f"{'interval':<{interval_w}}  "
+        lines = [head + f"{'perfect':<{perfect_w}}  meaning"]
+        for name, indented, value, interval, perfect, meaning in rows:
             label = ("  " + name) if indented else name
             text = _shorten(meaning, meaning_w - (2 if indented else 0))
-            lines.append((f"{label:<{name_w}}  {value or '':>{value_w}}  {perfect:<{perfect_w}}  "
-                          f"{'  ' if indented else ''}{text}").rstrip())
+            line = f"{label:<{name_w}}  {value or '':>{value_w}}  "
+            if show:
+                line += f"{interval:<{interval_w}}  "
+            lines.append((line + f"{perfect:<{perfect_w}}  {'  ' if indented else ''}{text}").rstrip())
         if _has_nan(self):
             lines += ["", _NAN_NOTE]
+        if show:
+            lines += ["", _settings_text(self)] + list(self.interval_notes)
         return "\n".join(lines)
 
     def _repr_html_(self) -> str:
@@ -118,16 +158,22 @@ class MetricResult(dict):
         from html import escape as e
         if not self:
             return "<pre>{}</pre>"
+        show = bool(self.interval_settings)
+        interval_head = ("<th style='text-align:right'>interval</th>" if show else "")
         out = ["<div class='metric-result'><table><thead><tr><th style='text-align:left'>metric</th>"
-               "<th style='text-align:right'>value</th><th style='text-align:left'>perfect</th>"
+               "<th style='text-align:right'>value</th>" + interval_head + "<th style='text-align:left'>perfect</th>"
                "<th style='text-align:left'>meaning</th></tr></thead><tbody>"]
-        for name, indented, value, perfect, meaning in _rows(self):
+        for name, indented, value, interval, perfect, meaning in _rows(self):
             pad = " style='padding-left:1.5em'" if indented else ""
+            interval_cell = f"<td style='text-align:right'>{e(interval)}</td>" if show else ""
             out.append(f"<tr><td{pad}>{e(name)}</td><td style='text-align:right'>{e(value or '')}</td>"
-                       f"<td>{e(perfect)}</td><td{pad}>{e(meaning)}</td></tr>")
+                       f"{interval_cell}<td>{e(perfect)}</td><td{pad}>{e(meaning)}</td></tr>")
         out.append("</tbody></table>")
         if _has_nan(self):
             out.append(f"<p>{e(_NAN_NOTE)}</p>")
+        if show:
+            out.append(f"<p>{e(_settings_text(self))}</p>")
+            out.extend(f"<p>{e(note)}</p>" for note in self.interval_notes)
         out.append("</div>")
         return "".join(out)
 

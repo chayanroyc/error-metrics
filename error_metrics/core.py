@@ -2,6 +2,7 @@
 
 import difflib
 import inspect
+import warnings
 import numpy as np
 from functools import cached_property
 from types import MappingProxyType
@@ -35,6 +36,8 @@ from ._metrics.events import _EventMetrics
 from ._checks import is_real_number as _is_real_number, to_float as _to_float  # noqa: F401 (kept importable here)
 from ._pairs import as_float as _as_float, check_labels_aligned as _check_labels_aligned, cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, unmask as _unmask  # noqa: F401 (_cut_by_mask kept importable here)
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
+from ._resample import _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng
+from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
 
 _TAXONOMY_AXES = TAXONOMY_AXES
 
@@ -58,6 +61,61 @@ counting from 0. ``get_metrics`` accepts it, and so does ``rank``.
 Use as ``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))`` or
 ``rank(candidates, obs, metrics=list(CORE_SET))``.
 """
+
+
+
+class _Unset:
+    """Default of the arguments that only work with ci. It lets get_metrics see that a caller passed a value."""
+
+    def __repr__(self) -> str:
+        return "<default>"
+
+
+_UNSET = _Unset()
+
+
+def _requires_time_order(base) -> bool:
+    """True for a metric whose value depends on the order of the pairs (taxonomy flag requires_time_order)."""
+    try:
+        return bool(MetricRegistry.taxonomy(base)["properties"]["requires_time_order"])
+    except (KeyError, ValueError):
+        return False
+
+
+def _names_text(names) -> str:
+    """Names as a readable list: 'A', 'A and B', 'A, B and C'."""
+    names = [str(n) for n in names]
+    if len(names) <= 1:
+        return "".join(names)
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def _is_float(value) -> bool:
+    return isinstance(value, (float, np.floating)) and not isinstance(value, (bool, np.bool_))
+
+
+def _interval_targets(names, parsed, computed):
+    """(key, base, component index or None, point value) for every value that gets an interval.
+
+    A scalar gets its own key. A tuple gets one key per component, ``NAME[i]``. Counts and other
+    non-float values get none, so the result holds no interval for them.
+    """
+    targets, seen = [], set()
+    for name in names:
+        base, index = parsed[name]
+        value = computed[base]
+        if index is not None:
+            pairs = [(name, index, value[index])]
+        elif isinstance(value, (tuple, list)):
+            pairs = [(f"{name}[{i}]", i, v) for i, v in enumerate(value)]
+        else:
+            pairs = [(name, None, value)]
+        for key, i, v in pairs:
+            if key in seen or not _is_float(v):
+                continue
+            seen.add(key)
+            targets.append((key, base, i, float(v)))
+    return targets
 
 
 class ErrorMetrics(
@@ -450,7 +508,9 @@ class ErrorMetrics(
         return _safe_divide(2 * covariance, denominator)
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,
-                    params: Optional[Dict[str, Dict[str, Any]]] = None) -> MetricResult:
+                    params: Optional[Dict[str, Dict[str, Any]]] = None, *, ci: Optional[float] = None,
+                    n_boot: Any = _UNSET, blocks: Any = _UNSET, seed: Any = _UNSET,
+                    method: Any = _UNSET) -> MetricResult:
         """
         Calculate specified metrics.
 
@@ -469,18 +529,36 @@ class ErrorMetrics(
                 is passed as keyword arguments to that metric. Every key is a
                 base abbreviation (``"KGE"``, not ``"KGE[2]"``) and must be the
                 base of a name in metric_names.
+            ci: None (default) for point values only. A level between 0 and 1, for
+                example 0.95, adds a bootstrap interval for every value that is a
+                float (see ``MetricResult.intervals``). The values stay the same.
+            n_boot: number of bootstrap resamples, an integer of 1 or more. Default 1000.
+                Only with ci: passing it without ci raises ValueError.
+            blocks: how pairs are resampled, default None, used only with ci. None draws single
+                pairs with replacement. An integer L draws moving blocks of L
+                contiguous pairs (Kunsch 1989). An array with one label per
+                observation draws whole groups, for example one label per year,
+                station or profile.
+            seed: None (default), an integer of 0 or more, or a numpy Generator.
+                Only with ci: the same seed gives the same intervals. Passing it
+                without ci raises ValueError.
+            method: "percentile" (default) or "bca" (Efron 1987), only with ci.
+                "bca" needs blocks=None. It costs one extra evaluation per pair (a jackknife).
+                Passing blocks, seed, n_boot or method without ci raises ValueError.
 
         Returns:
             A ``MetricResult``, a ``dict`` of metric abbreviations and their values (floats, or
             tuples of floats for tuple metrics). ``print`` shows a table with the columns metric,
-            value, perfect and meaning, and one row per component of a tuple metric. The
+            value, perfect and meaning (plus interval when ``ci`` is given), and one row per
+            component of a tuple metric. The
             values in the dict are at full precision unless ``round_factor`` is set. The table shows
             ``round_factor`` decimals, or 2 when it is None.
 
         Raises:
             ValueError: unknown or removed metric name, a component index out of
                 range or given to a metric that returns one number, bad
-                round_factor, or bad params.
+                round_factor, bad params, or a bad ci, n_boot, blocks, seed or method,
+                including method="bca" with blocks.
         """
         if isinstance(metric_names, str):
             raise ValueError("metric_names must be a list of abbreviations, not a single string")
@@ -542,6 +620,17 @@ class ErrorMetrics(
                 return round(value, int(round_factor))
             return value
 
+        given = [name for name, value in (("n_boot", n_boot), ("blocks", blocks), ("seed", seed),
+                                          ("method", method)) if value is not _UNSET]
+        if ci is None:
+            if given:
+                verb = "needs" if len(given) == 1 else "need"
+                raise ValueError(f"{_names_text(given)} {verb} ci, for example ci=0.95.")
+            interval = None
+        else:
+            interval = self._check_interval_args(
+                ci, 1000 if n_boot is _UNSET else n_boot, None if blocks is _UNSET else blocks,
+                None if seed is _UNSET else seed, "percentile" if method is _UNSET else method, bases)
         computed = {base: registry[base].function(self, **params.get(base, {})) for base in bases}
         results = {}
         for name in metric_names:
@@ -554,7 +643,152 @@ class ErrorMetrics(
                     raise ValueError(f"{name!r}: {base} has components 0 to {len(value) - 1}.")
                 value = value[index]
             results[name] = _round(value)
-        return MetricResult(results, None if round_factor is None else int(round_factor))
+        result = MetricResult(results, None if round_factor is None else int(round_factor))
+        if interval is None:
+            return result
+        targets = _interval_targets(metric_names, parsed, computed)
+        return self._attach_intervals(result, targets, params, bases, interval,
+                                      None if round_factor is None else int(round_factor))
+
+    def _check_interval_args(self, ci, n_boot, blocks, seed, method, bases) -> Dict[str, Any]:
+        """Validate the interval arguments before any metric is computed, and return what the bootstrap needs."""
+        level = _to_float(ci) if _is_real_number(ci) else None
+        if level is None or not 0 < level < 1:
+            raise ValueError("ci must be None or a level between 0 and 1, for example 0.95.")
+        count = _to_float(n_boot) if _is_real_number(n_boot) else None
+        if count is None or not np.isfinite(count) or count < 1 or int(count) != count:
+            raise ValueError("n_boot must be an integer of 1 or more.")
+        if not (seed is None or isinstance(seed, np.random.Generator)
+                or (isinstance(seed, (int, np.integer)) and not isinstance(seed, (bool, np.bool_)) and seed >= 0)):
+            raise ValueError("seed must be None, an integer of 0 or more, or a numpy Generator.")
+        if method not in ("percentile", "bca"):
+            raise ValueError("method must be 'percentile' or 'bca'.")
+        kind, spec = _check_blocks_type(blocks, self._keep_mask.size, self._input_shape)
+        if method == "bca" and kind != "points":
+            raise ValueError("method='bca' needs blocks=None. Its acceleration comes from a jackknife that drops one "
+                             "pair at a time, which does not keep the dependence that blocks keep, so it is not "
+                             "valid with blocks. Use method='percentile' with blocks.")
+        n_kept = self.N
+        notes = []
+        if n_kept < _MIN_RESAMPLE_N:
+            notes.append(f"Resampling needs at least {_MIN_RESAMPLE_N} finite pairs and there are {n_kept}. "
+                         f"No interval is given.")
+            resampling, labels = "none", None
+        else:
+            if self._n_dropped:
+                notes.append(f"{self._n_dropped} of {self._keep_mask.size} pairs were removed because the "
+                             f"observation or the prediction was not finite. The intervals use the {n_kept} "
+                             f"pairs that remain.")
+            labels = None
+            if kind == "blocks":
+                n_blocks = -(-n_kept // spec)
+                if n_blocks < 2:
+                    raise ValueError(f"blocks={spec} leaves {n_blocks} block for {n_kept} pairs. Use a block "
+                                     f"length below {n_kept} so that there are at least 2 blocks.")
+                if n_blocks < _FEW_BLOCKS:
+                    notes.append(f"Only {n_blocks} blocks of {spec} points: each resample is close to the "
+                                 f"original series, so the intervals may be too narrow.")
+                if self._n_dropped:
+                    notes.append("Blocks are contiguous in the pairs that remain after removing non-finite "
+                                 "pairs, so a block can span a removed gap.")
+                resampling = f"moving blocks of {spec} pairs"
+            elif kind == "groups":
+                labels = _cut_by_mask(spec, self._keep_mask)
+                n_groups = _group_codes(labels)[1]
+                if n_groups < 2:
+                    raise ValueError("blocks has fewer than 2 distinct labels among the finite pairs, so "
+                                     "there is nothing to resample.")
+                resampling = f"{n_groups} whole groups"
+            else:
+                resampling = "single pairs"
+        return {"level": level, "n_boot": int(count), "seed": seed, "method": method, "kind": kind,
+                "spec": spec, "labels": labels, "n_kept": n_kept, "notes": notes,
+                "resampling": resampling if n_kept >= _MIN_RESAMPLE_N else "none",
+                "ordered": [b for b in bases if _requires_time_order(b)]}
+
+    def _attach_intervals(self, result, targets, params, bases, options, round_factor):
+        """Resample the kept pairs, and attach the intervals and their notes to ``result``."""
+        notes = list(options["notes"])
+        settings = {"level": options["level"], "method": options["method"], "n_boot": options["n_boot"],
+                    "resampling": options["resampling"]}
+        if options["n_kept"] < _MIN_RESAMPLE_N:
+            intervals = {key: Interval(np.nan, np.nan, 0) for key, *_ in targets}
+            settings["reason"] = "The resampling check needs at least 10 finite pairs."
+        elif not targets:
+            intervals = {}
+            settings["resampling"] = "none"
+            settings["reason"] = "No value is a float, so none gets an interval."
+        else:
+            if options["ordered"] and options["kind"] == "points":
+                warnings.warn(
+                    f"Resampling single pairs breaks the time order that {_names_text(options['ordered'])} "
+                    f"{'uses' if len(options['ordered']) == 1 else 'use'}, so "
+                    f"their values in the resamples are not comparable with the original. Pass blocks=<length> or "
+                    f"group labels to keep neighbouring points together.", MetricWarning, stacklevel=3)
+            registry = MetricRegistry.get_all_metrics()
+            keep = self._keep_mask
+            static = {}
+            per_point = []  # (base, key, values cut to the kept pairs)
+            for base in bases:
+                entry = params.get(base) or {}
+                static[base] = dict(entry)
+                for key in _spec(base).per_point:
+                    value = entry.get(key)
+                    if value is not None and np.ndim(value) > 0:
+                        per_point.append((base, key, _cut_by_mask(value, keep)))
+            kept_pred, kept_obs = self.predictions, self.observations
+
+            def evaluate(idx):
+                sub = ErrorMetrics(kept_pred[idx], kept_obs[idx])
+                sub_params = {b: dict(e) for b, e in static.items()}
+                for base, key, value in per_point:
+                    sub_params[base][key] = value[idx]
+                vals = {}
+                for b in bases:
+                    try:
+                        vals[b] = registry[b].function(sub, **sub_params.get(b, {}))
+                    except _ArgumentError:  # invalid for this resample only (for example all drawn weights 0)
+                        vals[b] = None
+                out = np.full(len(targets), np.nan)
+                for t, (_, base, index, _) in enumerate(targets):
+                    if vals[base] is None:
+                        continue
+                    v = vals[base] if index is None else vals[base][index]
+                    try:
+                        x = float(v)
+                    except (TypeError, ValueError):
+                        continue
+                    if np.isfinite(x):
+                        out[t] = x
+                return out
+
+            points = np.array([point for *_, point in targets], dtype=float)
+            names = [key for key, *_ in targets]
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", MetricWarning)
+                values, interval_notes, too_many = interval_table(
+                    points, evaluate, _make_sampler(options["kind"], options["n_kept"],
+                                                    options["labels"] if options["kind"] == "groups"
+                                                    else options["spec"]),
+                    _resampling_rng(options["seed"]), options["n_boot"], options["level"], options["method"],
+                    options["n_kept"], names)
+            if too_many:
+                warnings.warn(f"More than {int(UNDEFINED_SHARE_WARNING * 100)}% of the resamples are undefined "
+                              f"for {_names_text(too_many)}. Those intervals rest on fewer resamples and can be "
+                              f"unreliable.", MetricWarning, stacklevel=3)
+            notes.extend(interval_notes)
+            intervals = dict(zip(names, values))
+            if round_factor is not None:
+                intervals = {k: Interval(round(iv.low, round_factor) if np.isfinite(iv.low) else iv.low,
+                                         round(iv.high, round_factor) if np.isfinite(iv.high) else iv.high,
+                                         iv.n_undefined)
+                             for k, iv in intervals.items()}
+        for key, *_ in targets:
+            intervals.setdefault(key, Interval(np.nan, np.nan, 0))
+        result.intervals = intervals
+        result.interval_notes = tuple(notes)
+        result.interval_settings = settings
+        return result
 
     def all_metrics(self, round_factor: Optional[int] = None,
                     params: Optional[Dict[str, Dict[str, Any]]] = None) -> MetricResult:

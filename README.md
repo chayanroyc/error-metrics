@@ -390,6 +390,33 @@ print(results["MAE"], results["PinballLoss"])
 0.874 0.426
 ```
 
+### Put intervals around metric values
+
+`get_metrics(..., ci=0.95)` adds a bootstrap interval to each value, and the values do not change. Pass `blocks=24` for hourly data with correlated neighbours, or one label per observation to draw whole groups such as days, stations or profiles. Intervals and their limits are in [docs/intervals.md](docs/intervals.md).
+
+```python
+import numpy as np
+from error_metrics import ErrorMetrics
+
+rng = np.random.default_rng(0)
+n = 24 * 60                                   # 60 days of hourly values
+observations = rng.normal(size=n)
+errors = np.convolve(rng.normal(size=n), np.ones(24) / 24 ** 0.5, mode="same")  # errors last about a day
+predictions = observations + errors
+
+metrics = ErrorMetrics(predictions, observations)
+result = metrics.get_metrics(["MAE", "RMSE"], round_factor=2, ci=0.95, n_boot=1000, seed=1, blocks=24)
+print(result)
+```
+
+```text
+metric  value  interval      perfect  meaning
+MAE      0.76  [0.68, 0.85]  0        Mean Absolute Error
+RMSE     0.92  [0.84, 1.02]  0        Root Mean Squared Error
+
+Intervals: 95% percentile, 1000 resamples of moving blocks of 24 pairs. Bootstrap intervals show sampling spread only, not model or data error.
+```
+
 ## API patterns
 
 Each example in this section continues from this block and uses its `metrics` object.

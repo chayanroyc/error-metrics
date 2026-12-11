@@ -8,12 +8,17 @@ averages over the points it keeps. A reference returns None where the metric is 
 A metric whose value contains a square root is compared through its square: the reference of RMSE is the
 MSE formula and ``SQUARED`` lists the metrics whose library value has to be squared first.
 
-A tuple metric whose components are all rational (``TUPLES``) has a reference that returns a tuple, with None
-for a component that is undefined for the data.
+A tuple metric (``TUPLES``) has a reference that returns a tuple, with None for a component that is undefined for
+the data. A component that is a square root of a rational (r, alpha, beta_n) is given as its signed square,
+sign(x) * x^2, which is rational, and ``SQUARED_PARTS`` names the components whose library value is turned into
+v * |v| before the comparison. A sign error therefore fails the comparison. A score that contains such a root
+(KGE, LME, TSS, ...) is a Decimal computed with 60 digits from the exact rational pieces, which is the correctly
+rounded value for any float comparison.
 
 ``REFERENCES[abbr] = (function, kinds)``. ``function(pred, obs, w, **arguments)`` takes three lists of
 Fractions and returns a Fraction or None. ``kinds`` names the data kinds the metric accepts (see ``DATASETS``).
 """
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from math import lcm
 
@@ -57,6 +62,58 @@ def _diff(p, o):
 
 def _enough(p):
     return len(p) >= 2
+
+
+PRECISION = 60
+
+
+def _dec(x):
+    """A Fraction as a Decimal with PRECISION digits."""
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return Decimal(x.numerator) / Decimal(x.denominator)
+
+
+def _root(x):
+    """The square root of a non-negative Fraction as a Decimal with PRECISION digits."""
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return _dec(x).sqrt()
+
+
+def _sign(x):
+    return (x > 0) - (x < 0)
+
+
+def _ratio(numerator, denominator):
+    """numerator / denominator, or None where the denominator is 0."""
+    return None if denominator == 0 else numerator / denominator
+
+
+def _signed(sign, square):
+    """sign * square, or None where the square is undefined."""
+    return None if square is None else sign * square
+
+
+def _score(*pairs):
+    """1 - sqrt(sum of (value - ideal)^2) for (value, ideal) pairs, as a Decimal; None when a value is None.
+
+    A value is a Fraction or a Decimal.
+    """
+    if any(value is None for value, _ in pairs):
+        return None
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        total = Decimal(0)
+        for value, ideal in pairs:
+            value = _dec(value) if isinstance(value, Fraction) else value
+            total += (value - ideal) ** 2
+        return 1 - total.sqrt()
+
+
+def _hp_root(sign, square):
+    """sign * sqrt(square) as a Decimal, or None where the square is undefined."""
+    return None if square is None else sign * _root(square)
 
 
 # ---- bias ----
@@ -169,10 +226,20 @@ def crmse_squared(p, o, w):
     return _wmean(w, [((x - pm) - (y - om)) ** 2 for x, y in zip(p, o)])
 
 
-def nmaep_1(p, o, w):
-    """NMAEp with p = 1: the mean absolute error over the absolute observation mean."""
+def nmaep(p, o, w, order=1):
+    """NMAEp: mean(|pred - obs|^order)^(1 / order) / |mean(obs)|.
+
+    order = 1 is rational (a Fraction). A higher whole order has a root and is a Decimal with 60 digits.
+    """
     om = _wmean(w, o)
-    return None if om == 0 else mae(p, o, w) / abs(om)
+    if om == 0:
+        return None
+    if order == 1:
+        return mae(p, o, w) / abs(om)
+    mean_power = _wmean(w, [abs(d) ** order for d in _diff(p, o)])
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return _dec(mean_power) ** (Decimal(1) / Decimal(order)) / _dec(abs(om))
 
 
 def pinball(p, o, w, alpha):
@@ -298,6 +365,14 @@ def r2(p, o, w):
     return None if vp == 0 or vo == 0 else cov ** 2 / (vp * vo)
 
 
+def r_signed_squared(p, o, w):
+    """sign(r) * r^2, so that the comparison of R through its square also checks the sign."""
+    if not _enough(p):
+        return None
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    return _signed(_sign(cov), None if vp == 0 or vo == 0 else cov ** 2 / (vp * vo))
+
+
 def sbf(p, o, w):
     pm, om, vp, vo, cov = _moments(p, o, w)
     return None if vo == 0 else cov / vo
@@ -386,6 +461,89 @@ def fom(p, o, w):
     return None if total == 0 else 100 * _wsum(w, overlap) / total
 
 
+# ---- Kling-Gupta family (tuples) and the metrics built on r, alpha and beta ----
+# r = cov / sqrt(vp vo), alpha = sqrt(vp / vo): their squares are rational, so each is compared as sign * square.
+# A score is 1 - sqrt(...) of those pieces and is a Decimal. A component or score is None where the library is NaN.
+
+def _kge_pieces(p, o, w):
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    r2 = None if vp == 0 or vo == 0 else cov ** 2 / (vp * vo)
+    return pm, om, vp, vo, cov, r2
+
+
+def kge(p, o, w):
+    pm, om, vp, vo, cov, r2 = _kge_pieces(p, o, w)
+    alpha2, beta = _ratio(vp, vo), _ratio(pm, om)
+    r, alpha = _hp_root(_sign(cov), r2), _hp_root(1, alpha2)
+    return _score((r, 1), (alpha, 1), (beta, 1)), _signed(_sign(cov), r2), alpha2, beta
+
+
+def kge2012(p, o, w):
+    """alpha is the ratio of the coefficients of variation: alpha^2 = (vp / pm^2) / (vo / om^2), sign(pm om)."""
+    pm, om, vp, vo, cov, r2 = _kge_pieces(p, o, w)
+    alpha2 = None if vo == 0 or pm == 0 or om == 0 else vp * om ** 2 / (vo * pm ** 2)
+    sign = _sign(pm) * _sign(om)
+    beta = _ratio(pm, om)
+    r, alpha = _hp_root(_sign(cov), r2), _hp_root(sign, alpha2)
+    return _score((r, 1), (alpha, 1), (beta, 1)), _signed(_sign(cov), r2), _signed(sign, alpha2), beta
+
+
+def kgedp(p, o, w):
+    """beta_n = (mean(pred) - mean(obs)) / std(obs), whose ideal value is 0."""
+    pm, om, vp, vo, cov, r2 = _kge_pieces(p, o, w)
+    alpha2 = _ratio(vp, vo)
+    beta_n2 = _ratio((pm - om) ** 2, vo)
+    sign = _sign(pm - om)
+    r, alpha, beta_n = _hp_root(_sign(cov), r2), _hp_root(1, alpha2), _hp_root(sign, beta_n2)
+    return (_score((r, 1), (alpha, 1), (beta_n, 0)), _signed(_sign(cov), r2), alpha2, _signed(sign, beta_n2))
+
+
+def red(p, o, w):
+    score = kge(p, o, w)[0]
+    if score is None:
+        return None
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return 1 - score
+
+
+def lme(p, o, w):
+    """r * alpha = cov / vo is rational; so are beta and the score's terms."""
+    pm, om, vp, vo, cov, r2 = _kge_pieces(p, o, w)
+    r_alpha, beta = (None if r2 is None else cov / vo), _ratio(pm, om)
+    return (_score((r_alpha, 1), (beta, 1)), _signed(_sign(cov), r2), _ratio(vp, vo), beta, r_alpha)
+
+
+def lcef(p, o, w):
+    """r * alpha = cov / vo and r / alpha = cov / vp, both rational."""
+    pm, om, vp, vo, cov, r2 = _kge_pieces(p, o, w)
+    r_alpha, r_over_alpha = (None, None) if r2 is None else (cov / vo, cov / vp)
+    beta = _ratio(pm, om)
+    return (_score((r_alpha, 1), (r_over_alpha, 1), (beta, 1)), _signed(_sign(cov), r2), _ratio(vp, vo), beta,
+            r_alpha, r_over_alpha)
+
+
+def tss(p, o, w):
+    """4 (1 + r)^4 / ((s + 1 / s)^2 16) with s^2 = vp / vo: (1 + r)^4 / (4 (vp / vo + 2 + vo / vp))."""
+    pm, om, vp, vo, cov, r2 = _kge_pieces(p, o, w)
+    if r2 is None:
+        return None
+    r = _hp_root(_sign(cov), r2)
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return (1 + r) ** 4 / (4 * _dec(vp / vo + 2 + vo / vp))
+
+
+def u95(p, o, w):
+    """1.96 sqrt(SD^2 + RMSD^2), with the float 1.96 the library uses."""
+    sd2, rmsd2 = sd_squared(p, o, w), rmsd_squared(p, o, w)
+    if sd2 is None or rmsd2 is None:
+        return None
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return Decimal(1.96) * _root(sd2 + rmsd2)
+
+
 KINDS_ALL = ("positive", "nonneg", "signed")
 KINDS_POSITIVE = ("positive",)
 KINDS_NONNEG = ("positive", "nonneg")
@@ -401,7 +559,7 @@ REFERENCES = {
     "STD": (std_squared, KINDS_ALL),      # compared as the square
     "RMSD": (rmsd_squared, KINDS_POSITIVE),  # compared as the square
     "MAD": (mad, KINDS_POSITIVE),
-    "NMAEp": (nmaep_1, KINDS_POSITIVE),   # with p = 1
+    "NMAEp": (nmaep, KINDS_POSITIVE),     # p = 1 here; whole orders above 1 are compared in test_point_weights_exact.py
     "PinballLoss": (pinball, KINDS_ALL),
     "MBD": (mbd, KINDS_POSITIVE),
     "CRM": (crm, KINDS_POSITIVE),
@@ -436,7 +594,7 @@ REFERENCES = {
     "RelSE": (relse, KINDS_ALL),
     "RRSE": (relse, KINDS_ALL),           # compared as the square
     "R2": (r2, KINDS_ALL),
-    "R": (r2, KINDS_ALL),                 # compared as the square
+    "R": (r_signed_squared, KINDS_ALL),   # compared as the signed square
     "SBF": (sbf, KINDS_ALL),
     "EV": (ev, KINDS_ALL),
     "VAF": (vaf, KINDS_ALL),
@@ -447,21 +605,41 @@ REFERENCES = {
     "RD": (rd, KINDS_POSITIVE),
     "CI": (ci_squared, KINDS_ALL),        # compared as the square
     "GTcriteria": (gt_criteria, KINDS_ALL),  # a tuple: every component is compared
+    "KGE": (kge, KINDS_ALL),               # tuple; the score is a Decimal, r and alpha are signed squares
+    "KGE2012": (kge2012, KINDS_ALL),
+    "KGEdp": (kgedp, KINDS_ALL),
+    "RED": (red, KINDS_ALL),               # 1 - KGE
+    "LME": (lme, KINDS_ALL),
+    "LCEf": (lcef, KINDS_ALL),
+    "TSS": (tss, KINDS_ALL),
+    "U95": (u95, KINDS_ALL),
     "FoM": (fom, KINDS_NONNEG),
 }
 
 # Metrics whose library value is squared before it is compared with the reference.
 SQUARED = frozenset({"RMSE", "CRMSE", "STD", "RMSD", "RMSPE", "RRSE", "R", "SD", "CI"})
 
-# Tuple metrics whose references return one Fraction (or None) per component.
-TUPLES = frozenset({"GTcriteria"})
+# R is compared as sign * square, so a wrong sign fails.
+SIGNED = frozenset({"R"})
+
+# Tuple metrics whose references return one value (a Fraction, a Decimal or None) per component.
+TUPLES = frozenset({"GTcriteria", "KGE", "KGE2012", "KGEdp", "LME", "LCEf"})
+
+# The components of a tuple metric whose library value v is compared as v * |v| (the reference holds the signed square).
+SQUARED_PARTS = {
+    "KGE": (1, 2),      # r, alpha
+    "KGE2012": (1, 2),  # r, alpha
+    "KGEdp": (1, 2, 3),  # r, alpha, beta_n
+    "LME": (1, 2),      # r, alpha
+    "LCEf": (1, 2),     # r, alpha
+}
 
 # Keyword arguments of the library call and of the reference, per metric.
 ARGUMENTS = {
     "NMAEp": {"p": 1.0},
     "PinballLoss": {"alpha": 0.9},
 }
-REFERENCE_ARGUMENTS = {"PinballLoss": {"alpha": 0.9}}
+REFERENCE_ARGUMENTS = {"PinballLoss": {"alpha": 0.9}, "NMAEp": {"order": 1}}
 
 # Data (pred, obs, weights) on a grid of quarters. The weights are integers or halves with a largest value
 # and a sum that are powers of two, so that dividing by them is exact in floating point.
@@ -505,10 +683,14 @@ def duplicated(pred, obs, w):
     return p, o, [F(1)] * len(p)
 
 
-def evaluate(abbr, pred, obs, w):
-    """The exact reference value (a Fraction), or None where the metric is undefined for the data."""
+def evaluate(abbr, pred, obs, w, arguments=None):
+    """The reference value (a Fraction, a Decimal, a tuple of them), or None where the metric is undefined for the data.
+
+    ``arguments`` replaces the default keyword arguments of the reference (REFERENCE_ARGUMENTS).
+    """
     function, _ = REFERENCES[abbr]
     w = fractions(w)
     keep = [x > 0 for x in w]  # a pair of weight 0 is not part of the data
     pick = lambda values: [v for v, k in zip(fractions(values), keep) if k]  # noqa: E731
-    return function(pick(pred), pick(obs), [x for x in w if x > 0], **REFERENCE_ARGUMENTS.get(abbr, {}))
+    arguments = REFERENCE_ARGUMENTS.get(abbr, {}) if arguments is None else arguments
+    return function(pick(pred), pick(obs), [x for x in w if x > 0], **arguments)

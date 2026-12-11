@@ -216,13 +216,16 @@ def test_weighted_values_near_the_float_range_are_the_true_finite_values():
     eps = np.finfo(float).eps
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        got = em.get_metrics(["MB", "MAE", "MBF", "MAD", "CRM", "NMBF", "FBCH", "MBD"])
+        got = em.get_metrics(["MB", "MAE", "MBF", "MAD", "CRM", "NMBF", "FBCH", "MBD", "NMAEp"])
     d = [x - y for x, y in zip(p, o)]
     # Ratios of the two means (or a mean over a mean): relative error of a few eps. A difference of two means
     # of size 1e308 is exact only to the rounding of those means, so it is compared to a few eps of the scale.
     assert got["MAE"] == pytest.approx(float(mean([abs(x) for x in d])), rel=1e-14)
     assert got["MBF"] == pytest.approx(float(mean(p) / mean(o)), rel=1e-14)
     assert got["MAD"] == pytest.approx(float(100 * mean([abs(x) for x in d]) / mean(o)), rel=1e-14)
+    # NMAEp tests the sum of the observations for overflow; with weights that sum is a mean, and the retry is refused
+    # here (the value 1e-300 would underflow when the data are divided), so a test with the plain sum would give NaN.
+    assert got["NMAEp"] == pytest.approx(float(mean([abs(x) for x in d]) / abs(mean(o))), rel=1e-14)
     assert abs(got["MB"] - float(mean(d))) <= 8 * eps * scale
     assert abs(got["CRM"] - float((mean(p) - mean(o)) / mean(o))) <= 8 * eps
     assert abs(got["MBD"] - float(100 * mean(d) / mean(o))) <= 800 * eps
@@ -240,3 +243,36 @@ def test_the_weighted_mean_of_ratios_does_not_overflow_where_the_plain_one_does(
     ratios = [(Fraction(float(x)) - Fraction(float(y))) / Fraction(float(y)) for x, y in zip(pred, obs)]
     assert np.isfinite(value)
     assert value == pytest.approx(float(_fraction_mean(ratios, counts)), rel=1e-14)
+
+
+def test_weighted_pearson_r_with_standard_deviations_near_1e_162():
+    """Weighted r stays defined down to the smallest standard deviation a float variance can give.
+
+    A variance below about 5e-324 underflows to 0, so the smallest nonzero standard deviation is about 2.2e-162
+    and the product of two of them is about 4.9e-324, still above 0. The weighted r divides the covariance by
+    each standard deviation in turn, so it never forms that product. Because the product cannot reach 0, this
+    test also passes for the earlier form (pred_std * obs_std > 0); it records the range, it does not fail on
+    a regression of that form. From a standard deviation of 1e-150 up, where the squares keep their digits,
+    the value is the scale-free one. At the smallest standard deviations it is defined (finite) whenever both
+    standard deviations are above 0, and NaN otherwise.
+    """
+    rng = np.random.default_rng(1)
+    base_obs = rng.normal(0, 1, 30)
+    base_pred = 0.8 * base_obs + rng.normal(0, 0.5, 30)
+    counts = np.array([1, 2, 3, 4, 5, 6] * 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        true_r = ErrorMetrics(base_pred, base_obs, point_weights=counts)._pearson_r
+        for scale in (1e-150, 1e-155):
+            em = ErrorMetrics(base_pred * scale, base_obs * scale, point_weights=counts)
+            assert em._pearson_r == pytest.approx(true_r, rel=1e-6), scale
+        smallest = np.inf
+        for scale in (1e-158, 1e-160, 5e-161, 1e-161, 5e-162, 3e-162, 2.5e-162, 2e-162, 1e-162):
+            em = ErrorMetrics(base_pred * scale, base_obs * scale, point_weights=counts)
+            value = em._pearson_r
+            if em._pred_std > 0 and em._obs_std > 0:
+                assert np.isfinite(value), (scale, value)
+                smallest = min(smallest, em._pred_std, em._obs_std)
+            else:
+                assert np.isnan(value), (scale, value)
+        assert smallest < 1e-160, "no scale reached a standard deviation near 1e-162"

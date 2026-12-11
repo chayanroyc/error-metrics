@@ -354,6 +354,30 @@ def _assert_inside_zero_mean_tolerance(reference, weights, margin=0.5):
             f"perturbed weights move a zero mean to {float(total):.3g}, tolerance {tolerance:.3g}; use a smaller perturbation")
 
 
+# Metrics that divide each error by |obs - mean(obs)|, and skip an observation that equals the mean up to rounding.
+DIVIDES_BY_DEVIATION = frozenset({"MRAE"})
+
+
+def _assert_inside_at_mean_tolerance(reference, weights, margin=0.5):
+    """Each observation that is at the observation mean stays within ``margin`` times the tolerance of the weighted mean.
+
+    ``reference`` is the unweighted ErrorMetrics. The weighted mean is computed exactly (Fractions) over the
+    normalised weights the library stores, and compared with 4 sqrt(n) eps max|obs|, the tolerance of
+    ``_obs_at_mean``.
+    """
+    from fractions import Fraction
+    from error_metrics._pairs import normalised_weights
+    w = normalised_weights(np.asarray(weights, dtype=float))
+    assert w is not None, "the perturbed weights must differ"
+    obs = reference.observations
+    mean = sum(Fraction(float(wi)) * Fraction(float(v)) for wi, v in zip(w, obs))
+    tolerance = 4 * np.sqrt(len(obs)) * np.finfo(float).eps * float(np.max(np.abs(obs)))
+    for value in obs[reference._obs_at_mean]:
+        assert float(abs(Fraction(float(value)) - mean)) <= margin * tolerance, (
+            f"perturbed weights move the mean away from an observation by {float(abs(Fraction(float(value)) - mean)):.3g}, "
+            f"tolerance {tolerance:.3g}; use a smaller perturbation")
+
+
 def check_nearly_equal_weights(abbr, cases, rtol=1e-6):
     """Weights that differ by 1e-13 from equal give the same value (to rtol) and the same warning texts."""
     function = MetricRegistry.get_metric(abbr).function
@@ -372,6 +396,13 @@ def check_nearly_equal_weights(abbr, cases, rtol=1e-6):
             # tolerance keeps the data on the edge; the margin is checked, so the test cannot go flaky.
             weights = 1.0 + 1e-15 * (np.arange(n) % 3)
             _assert_inside_zero_mean_tolerance(reference, weights)
+        elif abbr in DIVIDES_BY_DEVIATION and reference._obs_at_mean.any():
+            # The same edge for a metric that divides by |obs - mean(obs)| (MRAE): an observation that equals the
+            # mean up to the rounding tolerance is skipped, and weights 1e-13 apart move the weighted mean
+            # (and with it the term, which is 1 / |obs - mean|) well outside that tolerance. A smaller
+            # perturbation keeps the point at the mean; the margin is checked.
+            weights = 1.0 + 1e-15 * (np.arange(n) % 3)
+            _assert_inside_at_mean_tolerance(reference, weights)
         near, near_warnings = _messages(lambda: function(ErrorMetrics(pred, obs, point_weights=weights), **arguments))
         a, b = components(plain), components(near)
         assert_close(b, a, rtol=rtol, label=f"{abbr} {name}", floor=data_floor(abbr, np.asarray(pred), np.asarray(obs), a.size))

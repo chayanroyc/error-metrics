@@ -16,9 +16,11 @@ How close the library value must be to the correctly rounded reference (``bound_
 * EXACT metrics, 0 ulp. Their value is a weighted mean of products and sums of grid values, or a difference
   of two such means. With these weights every weight share, product and partial sum is exactly
   representable, so no rounding happens and any difference is a wrong formula.
-* Square-root metrics, SQRT_ULPS. The library rounds a root and the test squares it, which rounds a second
-  time; the inner formula can add a division. The bound leaves room for those roundings and is to be
-  tightened once each metric has been measured.
+* Tuple metrics (the Kling-Gupta family, GTcriteria), DEFAULT_ULPS per component. A component that is a
+  square root (r, alpha, beta_n) is compared as sign * square, which rounds twice; the score is compared with
+  a 60-digit Decimal. The largest distance measured is 2 ulp (GTcriteria k and k', r and alpha at 1.5).
+* Square-root metrics, SQRT_ULPS (4). The library rounds a root and the test squares it, which rounds a second
+  time; the inner formula can add a division. The largest distance measured is 1.5 ulp (R, SD, RMSD, CI).
 * Every other metric, DEFAULT_ULPS (4). The value divides one exact sum by another, which rounds once
   (half an ulp), and some metrics then subtract that ratio from 1 or scale it by a constant, which adds
   one more rounding each. 4 ulp covers that and fails on any change of formula.
@@ -36,14 +38,16 @@ from error_metrics import ErrorMetrics, MetricRegistry
 
 EPS = np.finfo(float).eps
 EXACT = frozenset({"MB", "MAE", "MAGE", "CRPS", "MSE"})
-SQRT_ULPS = 32
+SQRT_ULPS = 4
 DEFAULT_ULPS = 4
 
 
-def bound_ulps(abbr):
-    """The allowed distance, in ulps, between the library value of abbr and the reference."""
+def bound_ulps(abbr, part=None):
+    """The allowed distance, in ulps, between the library value of abbr and the reference (the same for every component ``part``)."""
     if abbr in EXACT:
         return 0
+    if abbr in R.TUPLES:
+        return DEFAULT_ULPS  # measured at most 2 ulp for every component, a squared one included
     return SQRT_ULPS if abbr in R.SQUARED else DEFAULT_ULPS
 
 
@@ -60,25 +64,35 @@ def _cases(abbr):
             yield f"{kind}[{i}]", pred, obs, w
 
 
-def _library(abbr, pred, obs, w=None):
-    """The library value (squared for the metrics that hold a square root), or NaN."""
+def _library(abbr, pred, obs, w=None, arguments=None):
+    """The library value, or NaN. A metric with a square root is squared (R and the components of SQUARED_PARTS
+    keep their sign: v * |v|), so that it can be compared with a rational reference."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         em = ErrorMetrics(pred, obs, point_weights=w)
-        value = MetricRegistry.get_metric(abbr).function(em, **R.ARGUMENTS.get(abbr, {}))
+        arguments = R.ARGUMENTS.get(abbr, {}) if arguments is None else arguments
+        value = MetricRegistry.get_metric(abbr).function(em, **arguments)
     if abbr in R.TUPLES:
-        return tuple(value)
+        squared = R.SQUARED_PARTS.get(abbr, ())
+        return tuple(v * abs(v) if i in squared else v for i, v in enumerate(value))
     value = value[0] if isinstance(value, tuple) else value
+    if abbr in R.SIGNED:
+        return value * abs(value)
     return value ** 2 if abbr in R.SQUARED else value
 
 
 def _each(reference, value):
     """(reference, library) pairs: one for a scalar metric, one per component for a tuple metric.
 
-    A reference of None means the metric is undefined for the data, so the library value must be NaN.
+    A reference of None means the metric is undefined for the data, so the library value must be NaN (for a
+    tuple metric, every component). A tuple reference and a tuple value must have the same length.
     """
-    if isinstance(reference, tuple):
+    if isinstance(value, tuple):
+        if reference is None:
+            return [(None, v) for v in value]
+        assert isinstance(reference, tuple) and len(reference) == len(value), (reference, value)
         return list(zip(reference, value))
+    assert not isinstance(reference, tuple), (reference, value)
     return [(reference, value)]
 
 
@@ -135,28 +149,39 @@ def test_the_reference_changes_with_the_weights(abbr):
     assert differs, abbr
 
 
-def check_against_reference(abbr, reference=None, ulps=None):
-    """The weighted library value of abbr against the Fraction reference of ``reference`` (default abbr)."""
+def check_against_reference(abbr, reference=None, ulps=None, arguments=None, reference_arguments=None):
+    """The weighted library value of abbr against the exact reference of ``reference`` (default abbr).
+
+    ``arguments`` and ``reference_arguments`` replace the default keyword arguments of the library call and of
+    the reference.
+    """
     reference = reference or abbr
-    ulps = bound_ulps(abbr) if ulps is None else ulps
     compared = 0
     for label, pred, obs, w in _cases(reference):
-        exact = R.evaluate(reference, pred, obs, w)
-        value = _library(abbr, pred, obs, w)
-        for part, got in _each(exact, value):
+        exact = R.evaluate(reference, pred, obs, w, reference_arguments)
+        value = _library(abbr, pred, obs, w, arguments)
+        for index, (part, got) in enumerate(_each(exact, value)):
             if part is None:
-                assert np.isnan(got), (abbr, label, got)
+                assert np.isnan(got), (abbr, label, index, got)
                 continue
             compared += 1
             expected = float(part)
-            bound = ulps * EPS * max(1.0, abs(expected))
-            assert abs(got - expected) <= bound, (abbr, label, got, expected, (got - expected) / EPS)
+            bound = (bound_ulps(abbr, index) if ulps is None else ulps) * EPS * max(1.0, abs(expected))
+            assert abs(got - expected) <= bound, (abbr, label, index, got, expected, (got - expected) / EPS)
     assert compared
 
 
 @_parametrize(WEIGHTED_AND_REFERENCED)
 def test_the_weighted_library_value_equals_the_exact_reference(abbr):
     check_against_reference(abbr)
+
+
+@pytest.mark.parametrize("order", [2, 3])
+def test_nmaep_of_a_whole_order_equals_the_exact_reference(order):
+    """NMAEp with p = 2 and 3: (mean |error|^p)^(1 / p) / |mean(obs)|, the root taken with 60 digits."""
+    if "NMAEp" not in WEIGHTED_AND_REFERENCED:
+        pytest.skip("NMAEp is not weighted")
+    check_against_reference("NMAEp", arguments={"p": float(order)}, reference_arguments={"order": order})
 
 
 @_parametrize(WEIGHTED_AND_REFERENCED)

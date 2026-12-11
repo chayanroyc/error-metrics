@@ -20,7 +20,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_negative_value_note,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def nmse(self) -> float:
         """Normalized Mean Square Error (NMSE).
@@ -30,7 +30,7 @@ class _RelativeMetrics:
         Formula: mean((pred - obs)^2) / (mean(pred) * mean(obs))
         Range: 0 and above when the two means have the same sign. Negative when the signs differ, and a MetricWarning says so. Best value: 0. Units: none.
         Needs: prediction and observation means that are not 0.
-        Undefined (NaN with a MetricWarning) when: the prediction mean or the observation mean is 0. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], NMSE is 0.002459. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: the prediction mean or the observation mean is 0. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMSE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], NMSE is 0.002459. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.0835.
 
         References:
@@ -42,13 +42,13 @@ class _RelativeMetrics:
         denominator = self.pred_mean * self.obs_mean
         if not np.isfinite(denominator):
             raise _Undefined("the product of the means overflows")
-        return _safe_divide(bn.nanmean(self.diff**2), denominator)
+        return _safe_divide(self._nan_mean(self.diff**2), denominator)
 
     @MetricRegistry.register(
         "Relative Error", "RE", "Relative Error",
         best=0.0,
         domain_note=_skipped_zero_note,
-        weighted=False,
+        weighted=True,
     )
     def relative_error(self) -> float:
         """Relative Error (RE).
@@ -58,8 +58,8 @@ class _RelativeMetrics:
         Formula: mean(|pred - obs| / |obs|), over the pairs where obs is not 0.
         Range: 0 and above. Best value: 0. Units: fraction.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
-        Notes: MAPE is 100 times this value. MNAE gives the same value.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308. With point_weights the weighted mean of the ratios is used and does not overflow there.
+        Notes: MAPE is 100 times this value. MNAE gives the same value. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives 0.125, and the pair with obs = 0 is skipped.
 
         References:
@@ -132,14 +132,14 @@ class _RelativeMetrics:
     @MetricRegistry.register(
         "Mean Arctangent Absolute Percentage Error", "MAAPE", "Mean Arctangent Absolute Percentage Error",
         best=0.0,
-        weighted=False,
+        weighted=True,
     )
     def mean_arctangent_absolute_percentage_error(self) -> float:
         """Mean Arctangent Absolute Percentage Error (MAAPE).
 
         Average of the arctangent of the absolute percentage error. The arctangent keeps each term finite when an observation is 0 or small.
 
-        Formula: mean(arctan(|pred - obs| / |obs|)). A pair with obs = 0 and pred != 0 contributes pi / 2. A (0, 0) pair contributes 0.
+        Formula: mean(arctan(|pred - obs| / |obs|)). A pair with obs = 0 and pred != 0 contributes pi / 2. A (0, 0) pair contributes 0. With point_weights the mean is the weighted mean.
         Range: 0 to pi / 2 (about 1.571). Best value: 0. Units: radians.
         Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: differences overflow near 1e308, for example pred 1e308 with obs -1e308.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives 0.605, where the pair with obs = 0 contributes pi / 2.
@@ -165,7 +165,7 @@ class _RelativeMetrics:
             np.pi / 2,
         )
 
-        return float(bn.nanmean(contributions))
+        return float(self._nan_mean(contributions))
 
     def _ratio_share(self, lo: float, hi: float) -> float:
         """Share of points with observation / prediction in [lo, hi].
@@ -187,7 +187,7 @@ class _RelativeMetrics:
         "Mean Normalized Absolute Error", "MNAE", "Mean Normalized Absolute Error",
         best=0.0,
         domain_note=_skipped_zero_note,
-        weighted=False,
+        weighted=True,
     )
     def mean_normalized_absolute_error(self) -> float:
         """Mean Normalized Absolute Error (MNAE).
@@ -197,8 +197,8 @@ class _RelativeMetrics:
         Formula: mean(|pred - obs| / |obs|), over the pairs where obs is not 0.
         Range: 0 and above. Best value: 0. Units: fraction.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
-        Notes: RE gives the same value, and MAPE is 100 times it. MAGE is a different metric, mean(|pred - obs|) in data units. Yu et al. (2006) Table I divide by the signed observation, which agrees with this formula for positive observations. This library divides by |obs|, so a negative observation does not give a negative term.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308. With point_weights the weighted mean of the ratios is used and does not overflow there.
+        Notes: RE gives the same value, and MAPE is 100 times it. MAGE is a different metric, mean(|pred - obs|) in data units. Yu et al. (2006) Table I divide by the signed observation, which agrees with this formula for positive observations. This library divides by |obs|, so a negative observation does not give a negative term. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives 0.125, and the pair with obs = 0 is skipped.
 
         References:
@@ -213,7 +213,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_negative_values_note(
         "FAE is meant for values of 0 or more, where it lies in [0, 2]."),
-        weighted=False,
+        weighted=True,
     )
     def fae(self) -> float:
         """Fractional Absolute Error (FAE).
@@ -223,9 +223,9 @@ class _RelativeMetrics:
         Formula: 2 * mean(|pred - obs| / (pred + obs)), over the pairs that are not (0, 0).
         Range: 0 to 2 for values of 0 or more. With negative values the result can be negative, and a MetricWarning says so. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with nonzero values, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums or differences overflow near 1e308. With point_weights a pair's sum or difference still overflows there, but the weighted mean of the ratios does not.
         Names: FE, fractional gross error.
-        Notes: MFE uses the same formula, but it counts a (0, 0) pair as 0 and rejects negative values.
+        Notes: MFE uses the same formula, but it counts a (0, 0) pair as 0 and rejects negative values. With point_weights the weights of the (0, 0) pairs are left out and the others are scaled to sum to 1.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.273.
 
         References:
@@ -237,7 +237,7 @@ class _RelativeMetrics:
         "Factor of Observations 2", "FAC2", "Factor of Observations 2",
         best=1.0,
         domain_note=_negative_values_note("FAC2 is meant for values of 0 or more."),
-        weighted=False,
+        weighted=True,
     )
     def factor_of_observations2(self) -> float:
         """Factor of Observations 2 (FAC2).
@@ -248,7 +248,7 @@ class _RelativeMetrics:
         Range: 0 to 1. Best value: 1. Units: fraction.
         Needs: values of 0 or more. A negative value triggers a MetricWarning.
         Undefined (NaN with a MetricWarning) when: never for finite data.
-        Notes: A (0, 0) pair is a hit. A pair with a zero on one side only is a miss. A pair with a negative ratio is a miss. Chang and Hanna (2004) eq 6 use pred / obs from 0.5 to 2. That band is closed under inversion, so obs / pred gives the same count.
+        Notes: A (0, 0) pair is a hit. A pair with a zero on one side only is a miss. A pair with a negative ratio is a miss. Chang and Hanna (2004) eq 6 use pred / obs from 0.5 to 2. That band is closed under inversion, so obs / pred gives the same count. With point_weights the share is the sum of the weights of the hits, and the weights sum to 1 over the points used.
         Example: obs [1, 2, 4], pred [3, 1, 2] gives 0.667.
 
         References:
@@ -257,7 +257,7 @@ class _RelativeMetrics:
         """
         return self._ratio_share(0.5, 2.0)
 
-    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0, scale_degree=0, weighted=True)
     def relative_absolute_error(self) -> float:
         """Relative Absolute Error (RAE).
 
@@ -266,7 +266,7 @@ class _RelativeMetrics:
         Formula: sum(|pred - obs|) / sum(|obs - mean(obs)|)
         Range: 0 and above. Best value: 0. Units: none.
         Needs: observations that are not all equal.
-        Undefined (NaN with a MetricWarning) when: the observations are constant, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RAE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], RAE is 1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: the observations are constant, which includes a single point. If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RAE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], RAE is 1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: RAE equals 1 - LCE.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.545.
 
@@ -274,15 +274,15 @@ class _RelativeMetrics:
             mlr3measures maintainers (2026). Relative Absolute Error. https://mlr3measures.mlr-org.com/reference/rae.html
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/RAE.html (differs: permetrics uses sqrt(sum(d^2)) / sqrt(sum(obs^2)), and this library did too before 0.2.0).
         """
-        numerator = bn.nansum(np.abs(self.diff))
-        denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
+        numerator = self._nan_sum(np.abs(self.diff))
+        denominator = self._nan_sum(np.abs(self.observations - self.obs_mean))
         if self._diff_overflows:
             raise _Undefined("a difference overflows")
         if not (np.isfinite(numerator) and np.isfinite(denominator)):
             raise _Undefined("a sum overflows")
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0, scale_degree=0, weighted=True)
     def red(self) -> float:
         """Relative Euclidean Distance (RED).
 
@@ -291,7 +291,7 @@ class _RelativeMetrics:
         Formula: sqrt(((mean(pred) - mean(obs)) / mean(obs))^2 + ((std(pred) - std(obs)) / std(obs))^2 + (r - 1)^2), with r the Pearson correlation and std the population standard deviation.
         Range: 0 and above. Best value: 0. Units: none.
         Needs: at least 2 points, predictions and observations that are not constant, and an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. If the predictions equal the observations, the result is 0 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RED is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], RED is 0.09958. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, either series is constant, or the observation mean is 0. If the predictions equal the observations, the result is 0 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RED is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], RED is 0.09958. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: RED equals 1 - KGE. Solar Forecast Arbiter sets the mean term to 0 when both means are 0. This library gives NaN in that case, because 0 / 0 is undefined.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.22.
 
@@ -307,7 +307,7 @@ class _RelativeMetrics:
         "Mean Percentage Error", "MPE", "Mean percentage error",
         best=0.0,
         domain_note=_skipped_zero_note,
-        weighted=False,
+        weighted=True,
     )
     def mean_percentage_error(self) -> float:
         """Mean Percentage Error (MPE).
@@ -317,8 +317,8 @@ class _RelativeMetrics:
         Formula: 100 * mean((pred - obs) / obs), over the pairs where obs is not 0.
         Range: any real number. Best value: 0. Units: percent.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
-        Notes: Positive means predictions are higher than observations when the observations are positive. Hyndman and Koehler (2006) take actual minus forecast, so their sign is opposite. permetrics also uses obs - pred. MNB gives this value divided by 100.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308. With point_weights the weighted mean of the ratios is used and does not overflow there.
+        Notes: Positive means predictions are higher than observations when the observations are positive. Hyndman and Koehler (2006) take actual minus forecast, so their sign is opposite. permetrics also uses obs - pred. MNB gives this value divided by 100. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives -12.5, and the pair with obs = 0 is skipped.
 
         References:
@@ -331,7 +331,7 @@ class _RelativeMetrics:
         "Mean Absolute Percentage Error", "MAPE", "Mean absolute percentage error",
         best=0.0,
         domain_note=_skipped_zero_note,
-        weighted=False,
+        weighted=True,
     )
     def mean_absolute_percentage_error(self) -> float:
         """Mean Absolute Percentage Error (MAPE).
@@ -341,8 +341,8 @@ class _RelativeMetrics:
         Formula: 100 * mean(|pred - obs| / |obs|), over the pairs where obs is not 0.
         Range: 0 and above. Best value: 0. Units: percent.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
-        Notes: Over-prediction has no upper limit. Under-prediction of positive values stops at 100 percent. RE and MNAE give the same value divided by 100.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308. With point_weights the weighted mean of the ratios is used and does not overflow there.
+        Notes: Over-prediction has no upper limit. Under-prediction of positive values stops at 100 percent. RE and MNAE give the same value divided by 100. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives 12.5, and the pair with obs = 0 is skipped.
 
         References:
@@ -354,16 +354,16 @@ class _RelativeMetrics:
     @MetricRegistry.register(
         "Symmetric Mean Absolute Percentage Error", "sMAPE", "Symmetric mean absolute percentage error",
         best=0.0,
-        weighted=False,
+        weighted=True,
     )
     def symmetric_mean_absolute_percentage_error(self) -> float:
         """Symmetric Mean Absolute Percentage Error (sMAPE).
 
         Average size of the error as a percent of the mean magnitude of the observation and the prediction.
 
-        Formula: 100 * mean(|pred - obs| / ((|obs| + |pred|) / 2)), over the pairs where obs and pred are not both 0.
+        Formula: 100 * mean(|pred - obs| / ((|obs| + |pred|) / 2)), over the pairs where obs and pred are not both 0. With point_weights the weights of the pairs that are left out are dropped and the others are scaled to sum to 1.
         Range: 0 to 200. Best value: 0. Units: percent.
-        Undefined (NaN with a MetricWarning) when: every pair is (0, 0), but the predictions then equal the observations, so the result is 0 with a MetricWarning. Extreme values also give NaN: sums or differences overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: every pair is (0, 0), but the predictions then equal the observations, so the result is 0 with a MetricWarning. Extreme values also give NaN: sums or differences overflow near 1e308. With point_weights a pair's sum or difference still overflows there, but the weighted mean of the ratios does not.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 27.3.
 
         References:
@@ -378,7 +378,7 @@ class _RelativeMetrics:
         if not np.all(np.isfinite(denom)):
             raise _Undefined("a sum overflows")
         safe_denom = np.where(denom == 0, np.nan, denom)
-        return 100 * bn.nanmean(np.abs(self.predictions - self.observations) / safe_denom)
+        return 100 * self._nan_mean(np.abs(self.predictions - self.observations) / safe_denom)
 
     @MetricRegistry.register(
         "Theil's Inequality Coefficient", "U2", "Theil's U2: error relative to a no-change forecast",
@@ -469,7 +469,7 @@ class _RelativeMetrics:
         "Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation",
         best=0.0,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def nmaep(self, p: float = 1.0) -> float:
         """Normalized Mean Absolute p-Error (NMAEp).
@@ -480,7 +480,7 @@ class _RelativeMetrics:
         Range: 0 and above. Best value: 0. Units: fraction.
         Arguments: p, the order of the norm, a finite number above 0 (default 1.0). Other values raise ValueError.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMAEp is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], NMAEp is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMAEp is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], NMAEp is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow. An error raised to the power p that is beyond about 1.8e308 still gives NaN, with or without weights, for example p = 3 and errors of 1e120.
         Notes: Wu et al. (2026) eq 4 define it this way.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] with the default p = 1 gives 0.24.
 
@@ -496,11 +496,11 @@ class _RelativeMetrics:
             raise _ArgumentError("p must be finite and > 0")
         if not isinstance(p, (int, float, np.number)):
             p = as_float  # Decimal, Fraction; NumPy and plain numbers keep their own type
-        if _sum_overflows(self.observations):
+        if _sum_overflows(self.observations, self._w):
             raise _Undefined("a sum of the values overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
-        lp_norm = bn.nanmean(np.abs(self.diff) ** p) ** (1.0 / p)
+        lp_norm = self._nan_mean(np.abs(self.diff) ** p) ** (1.0 / p)
         return float(lp_norm / np.abs(self.obs_mean))
 
     @MetricRegistry.register(
@@ -508,7 +508,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_skipped_zero_note,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def mean_square_percentage_error(self) -> float:
         """Mean Square Percentage Error (MSPE).
@@ -518,22 +518,22 @@ class _RelativeMetrics:
         Formula: mean(p^2), with p = 100 * (obs - pred) / obs, over the pairs where obs is not 0.
         Range: 0 and above. Best value: 0. Units: squared percent.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSPE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MSPE is 2e4. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
-        Notes: Hyndman and Koehler (2006) define p_t and RMSPE but not MSPE. This metric is mean(p_t^2), the square of their RMSPE. The review (row 18) prints sum((|E|/|A|)^2) / (n/100). That is 100 * mean((E/A)^2), which is 100 times smaller than mean(p^2) and is not squared percent. This library follows Hyndman and Koehler.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSPE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MSPE is 2e4. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
+        Notes: Hyndman and Koehler (2006) define p_t and RMSPE but not MSPE. This metric is mean(p_t^2), the square of their RMSPE. The review (row 18) prints sum((|E|/|A|)^2) / (n/100). That is 100 * mean((E/A)^2), which is 100 times smaller than mean(p^2) and is not squared percent. This library follows Hyndman and Koehler. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 698.09 (percentage errors 33.33, -25, -12.5, 30).
 
         References:
             Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688, Sect. 2.2. https://doi.org/10.1016/j.ijforecast.2006.03.001
             Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 18. https://doi.org/10.1007/s44150-021-00015-8
         """
-        return bn.nanmean(self._percentage_errors() ** 2)
+        return self._nan_mean(self._percentage_errors() ** 2)
 
     @MetricRegistry.register(
         "Root Mean Square Percentage Error", "RMSPE", "Root mean square percentage error",
         best=0.0,
         domain_note=_skipped_zero_note,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def root_mean_square_percentage_error(self) -> float:
         """Root Mean Square Percentage Error (RMSPE).
@@ -543,22 +543,22 @@ class _RelativeMetrics:
         Formula: sqrt(mean(p^2)), with p = 100 * (obs - pred) / obs, over the pairs where obs is not 0.
         Range: 0 and above. Best value: 0. Units: percent.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RMSPE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], RMSPE is 141.4. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
-        Notes: The review (row 19) prints sqrt(sum((|E|/|A|)^2) / (n/100)). That is 10 * sqrt(mean((E/A)^2)), which is 10 times smaller than the Hyndman and Koehler (2006) value 100 * sqrt(mean((E/A)^2)). This library follows Hyndman and Koehler.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RMSPE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], RMSPE is 141.4. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
+        Notes: The review (row 19) prints sqrt(sum((|E|/|A|)^2) / (n/100)). That is 10 * sqrt(mean((E/A)^2)), which is 10 times smaller than the Hyndman and Koehler (2006) value 100 * sqrt(mean((E/A)^2)). This library follows Hyndman and Koehler. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 26.42.
 
         References:
             Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688, Sect. 2.2. https://doi.org/10.1016/j.ijforecast.2006.03.001
             Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 19. https://doi.org/10.1007/s44150-021-00015-8
         """
-        return float(np.sqrt(bn.nanmean(self._percentage_errors() ** 2)))
+        return float(np.sqrt(self._nan_mean(self._percentage_errors() ** 2)))
 
     @MetricRegistry.register(
         "Mean Relative Absolute Error", "MRAE", "Mean absolute error relative to the spread of the observations",
         best=0.0,
         domain_note=_skipped_mean_note,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def mean_relative_absolute_error(self) -> float:
         """Mean Relative Absolute Error (MRAE).
@@ -568,8 +568,8 @@ class _RelativeMetrics:
         Formula: mean(|obs - pred| / |obs - mean(obs)|), over the pairs where obs differs from mean(obs) by more than rounding error.
         Range: 0 and above. Best value: 0. Units: none.
         Needs: observations that differ from their mean. A pair with obs equal to mean(obs), up to rounding, is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation equals the observation mean up to rounding (constant observations, or one point). If the predictions equal the observations, the result is 0, also in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MRAE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MRAE is 2. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
-        Notes: This is NOT the MRAE of Armstrong and Collopy (1992), which divides each error by the error of a benchmark forecast. The formula here is the one in the review (row 9), which cites Ferreira (2001). Observations close to their mean give very large terms. The review divides the sum by n for all points. This library divides by the number of points that are not skipped, as MAPE does.
+        Undefined (NaN with a MetricWarning) when: every observation equals the observation mean up to rounding (constant observations, or one point). If the predictions equal the observations, the result is 0, also in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MRAE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MRAE is 2. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
+        Notes: This is NOT the MRAE of Armstrong and Collopy (1992), which divides each error by the error of a benchmark forecast. The formula here is the one in the review (row 9), which cites Ferreira (2001). Observations close to their mean give very large terms. The review divides the sum by n for all points. This library divides by the number of points that are not skipped, as MAPE does. With point_weights mean(obs) is the weighted mean and the weights of the skipped pairs are left out, and the others are scaled to sum to 1. A pair is skipped only when its observation lies within rounding of that weighted mean; an observation just outside gives a term of order 1/|obs - mean(obs)|, so a small change in the weights can change MRAE by a large amount.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.5309 (mean(obs) = 6.25).
 
         References:
@@ -588,4 +588,4 @@ class _RelativeMetrics:
         ratio = np.abs(self.diff) / safe
         if np.isnan(ratio).all():
             raise _Undefined("every observation equals the observation mean")
-        return bn.nanmean(ratio)
+        return self._nan_mean(ratio)

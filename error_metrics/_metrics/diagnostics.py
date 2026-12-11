@@ -6,7 +6,7 @@ from typing import Tuple, Optional
 
 from .._checks import is_real_number as _is_real_number, to_float as _to_float
 from .._helpers import (
-    MetricWarning, _ArgumentError, _EPS, _Undefined, _points, _reject_complex, _safe_divide, bn,
+    MetricWarning, _ArgumentError, _EPS, _Undefined, _points, _reject_complex, _safe_divide,
 )
 from .._registry import MetricRegistry, _negative_values_note
 
@@ -62,7 +62,7 @@ class _DiagnosticMetrics:
         """Share of points with obs / pred in [1 - tolerance, 1 + tolerance]."""
         return self._ratio_share(1 - tolerance, 1 + tolerance)
 
-    @MetricRegistry.register("A10 Index", "A10", "A10 Index", best=1.0, weighted=False)
+    @MetricRegistry.register("A10 Index", "A10", "A10 Index", best=1.0, weighted=True)
     def a10_index(self) -> float:
         """A10 Index (A10).
 
@@ -72,7 +72,7 @@ class _DiagnosticMetrics:
         Range: 0 to 1. Best value: 1. Units: fraction.
         Undefined (NaN with a MetricWarning) when: never for finite data.
         Names: AIndex with tolerance 0.10.
-        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019).
+        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019). With point_weights the share is the sum of the weights of the hits, and the weights sum to 1 over the points used.
         Example: obs [10, 10, 10, 10], pred [10, 11, 12, 9] gives 0.5. The ratios are 1, 0.909, 0.833 and 1.111, and the first two are inside 0.9 to 1.1.
 
         References:
@@ -82,7 +82,7 @@ class _DiagnosticMetrics:
         """
         return self._a_index(0.10)
 
-    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line", best=1.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line", best=1.0, scale_degree=0, weighted=True)
     def slope_of_best_fit_line(self) -> float:
         """Slope of Best-Fit Line (SBF).
 
@@ -91,7 +91,7 @@ class _DiagnosticMetrics:
         Formula: sum((pred - mean(pred)) * (obs - mean(obs))) / sum((obs - mean(obs))^2)
         Range: any real number. Best value: 1. Units: none.
         Needs: observations that are not all equal. A single point has no slope.
-        Undefined (NaN with a MetricWarning) when: all observations are equal. If the predictions equal the observations, the result is 1 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, SBF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], SBF is 0.9. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: all observations are equal. If the predictions equal the observations, the result is 1 even in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, SBF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], SBF is 0.9. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: Regressing the observations on the predictions gives a different slope, and this metric does not. A slope of 1 does not show agreement, because the intercept a can be nonzero. pred = obs + 10 gives a slope of 1.
         Example: obs [1, 2, 3], pred [2, 4, 6] gives 2.0.
 
@@ -99,15 +99,15 @@ class _DiagnosticMetrics:
             NIST/SEMATECH (2012). Linear Least Squares Regression. https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm
             Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 6. https://doi.org/10.1016/j.rser.2014.07.117
         """
-        numerator = bn.nansum((self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
-        denominator = bn.nansum((self.observations - self.obs_mean) ** 2)
+        numerator = self._nan_sum((self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
+        denominator = self._nan_sum((self.observations - self.obs_mean) ** 2)
         if not np.isfinite(numerator):
             raise _Undefined("a sum of products overflows")
         if not np.isfinite(denominator):
             raise _Undefined("a sum of squares overflows")
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0, scale_degree=0, weighted=True)
     def uncertainty_95(self) -> float:
         """Uncertainty at 95% (U95).
 
@@ -116,7 +116,7 @@ class _DiagnosticMetrics:
         Formula: 1.96 * sqrt(SD^2 + RMSD^2), where SD = 100 * std(pred - obs) / mean(obs) and RMSD = 100 * sqrt(mean((pred - obs)^2)) / mean(obs).
         Range: 0 and above. Best value: 0. Units: percent of the observation mean.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, U95 is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], U95 is 13.47. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, U95 is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], U95 is 13.47. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: SD and RMSD are signed. Squaring removes the sign, so a negative observation mean still gives a nonnegative result. RMSD^2 = SD^2 + MBD^2, so the spread is counted twice. For unbiased normal errors, U95 is about 2.77 standard deviations of the errors, which covers about 99.4 percent of them. It is a summary score for comparing models, not a 95 percent interval.
         Example: obs [10, 10], pred [11, 9] gives 27.72. SD and RMSD are both 10 percent.
 
@@ -160,7 +160,7 @@ class _DiagnosticMetrics:
         domain_note=_negative_values_note(
         "FoM is meant for values of 0 or more, where it lies in [0, 100]."),
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def figure_of_merit(self) -> float:
         """Figure of Merit (FoM).
@@ -170,7 +170,7 @@ class _DiagnosticMetrics:
         Formula: 100 * sum(overlap) / sum(overlap + missed + false), with overlap = min(obs, pred), missed = obs - overlap and false = pred - overlap. This equals 100 * sum(min(obs, pred)) / sum(max(obs, pred)).
         Range: 0 to 100 for nonnegative data. Negative data can give values outside it, and a MetricWarning says so. Best value: 100. Units: percent.
         Needs: nonnegative values.
-        Undefined (NaN with a MetricWarning) when: sum(max(obs, pred)) is 0. For nonnegative data this means all values are 0, where the predictions equal the observations and the result is 100 with a MetricWarning. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, FoM is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], FoM is 2e-306. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: sum(max(obs, pred)) is 0. For nonnegative data this means all values are 0, where the predictions equal the observations and the result is 100 with a MetricWarning. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, FoM is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], FoM is 2e-306. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Example: obs [2, 4], pred [4, 2] gives 50.0 (overlap 4 over a union of 8).
 
         References:
@@ -182,9 +182,9 @@ class _DiagnosticMetrics:
         Afn = np.maximum(self.observations - Aov, 0)
         Afp = np.maximum(self.predictions - Aov, 0)
 
-        Aov_sum = bn.nansum(Aov)
-        Afn_sum = bn.nansum(Afn)
-        Afp_sum = bn.nansum(Afp)
+        Aov_sum = self._nan_sum(Aov)
+        Afn_sum = self._nan_sum(Afn)
+        Afp_sum = self._nan_sum(Afp)
         total = Aov_sum + Afn_sum + Afp_sum
         if not np.isfinite(total):
             raise _Undefined("a sum overflows")
@@ -246,7 +246,7 @@ class _DiagnosticMetrics:
     @MetricRegistry.register(
         "A-Index", "AIndex", "Share of points with observation/prediction within 1 +/- tolerance",
         best=1.0,
-        weighted=False,
+        weighted=True,
     )
     def a_index(self, tolerance: float = 0.20) -> float:
         """A-Index (AIndex).
@@ -258,7 +258,7 @@ class _DiagnosticMetrics:
         Arguments: tolerance, a finite real number with 0 < tolerance < 1 (default 0.20). Any other value raises ValueError.
         Undefined (NaN with a MetricWarning) when: never for finite data.
         Names: A10 is AIndex with tolerance 0.10. A20 is AIndex with tolerance 0.20.
-        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019).
+        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019). With point_weights the share is the sum of the weights of the hits, and the weights sum to 1 over the points used.
         Example: obs [10, 10, 10, 10], pred [10, 11, 12, 9] gives 1.0, and 0.5 with tolerance=0.1.
 
         References:
@@ -267,7 +267,7 @@ class _DiagnosticMetrics:
         """
         return self._a_index(self._a_index_tolerance(tolerance))
 
-    @MetricRegistry.register("A20 Index", "A20", "A20 Index", best=1.0, weighted=False)
+    @MetricRegistry.register("A20 Index", "A20", "A20 Index", best=1.0, weighted=True)
     def a20_index(self) -> float:
         """A20 Index (A20).
 
@@ -277,7 +277,7 @@ class _DiagnosticMetrics:
         Range: 0 to 1. Best value: 1. Units: fraction.
         Undefined (NaN with a MetricWarning) when: never for finite data.
         Names: AIndex with tolerance 0.20.
-        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019).
+        Notes: A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019). With point_weights the share is the sum of the weights of the hits, and the weights sum to 1 over the points used.
         Example: obs [10, 10, 10, 10], pred [10, 11, 13, 8] gives 0.5. The ratios are 1, 0.909, 0.769 and 1.25, and the first two are inside 0.8 to 1.2.
 
         References:

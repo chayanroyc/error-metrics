@@ -482,10 +482,10 @@ class ErrorMetrics(
         self._obs_var
         self._pred_var
         if self._w is not None:
-            # Weighted covariance over the two weighted standard deviations; constant data (a standard
-            # deviation of 0) gives NaN, as np.corrcoef does.
-            spread = self._pred_std * self._obs_std
-            if not spread > 0:
+            # Weighted covariance divided by each weighted standard deviation in turn, as np.corrcoef does.
+            # Near 1e-162 the products inside the covariance still lose digits, as in np.corrcoef.
+            # Constant data (a standard deviation of 0) gives NaN.
+            if not (self._pred_std > 0 and self._obs_std > 0):
                 return np.nan
             covariance = np.sum(self._w * (self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
             return float(np.clip(covariance / self._pred_std / self._obs_std, -1.0, 1.0))

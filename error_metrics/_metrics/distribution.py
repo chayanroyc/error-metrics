@@ -385,6 +385,9 @@ class _DistributionMetrics:
         if _sum_is_zero(self.observations):
             raise _Undefined("the observations sum to 0")
 
+        if self._obs_constant:
+            return 0.0  # every share is 1 / N, so L_k = k / N for any order of the pairs
+
         # Sort by predictions in descending order, then score = (1 / N) * sum_k (L_k - k / N).
         sort_indices = np.argsort(-self.predictions)
         shares = self.observations[sort_indices] / total_losses

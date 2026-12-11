@@ -764,6 +764,10 @@ class ErrorMetrics(
             k_prime = sxy / syy if syy > 0 else nan
             r0 = 1 - self._nan_sum((y - k * yt) ** 2) / s_y if s_y > 0 and stt > 0 else nan
             r0_prime = 1 - self._nan_sum((yt - k_prime * y) ** 2) / s_t if s_t > 0 and syy > 0 else nan
+            if pred_constant and r0 == r0:
+                r0 = 0.0  # a constant yt makes k yt the mean of y, so the residual sum is s_y
+            if obs_constant and r0_prime == r0_prime:
+                r0_prime = 0.0
         values = tuple(float(v) if np.isfinite(v) else nan for v in (r2, k, k_prime, r0, r0_prime))
         return values, causes
 
@@ -839,6 +843,8 @@ class ErrorMetrics(
         if kappa:
             if denominator == 0:
                 return 1.0
+            if (self._pred_constant or self._obs_constant) and np.isfinite(denominator):
+                return 0.0  # Cov = 0 and MSE = Var + (mean difference)^2 = the denominator exactly
             return 1 - (self._nan_mean(self.diff ** 2) / denominator)
         return _safe_divide(2 * covariance, denominator)
 

@@ -44,8 +44,10 @@ class _DecompositionMetrics:
     """Decompositions that split a total error into components."""
 
     def _np_mean(self, values: np.ndarray) -> float:
-        """``np.mean``, or with point_weights the weighted mean (exactly the common value for a constant array)."""
-        return np.mean(values) if self._w is None else self._data_mean(values)
+        """``np.mean``, or with point_weights the weighted mean. A constant array gives its common value exactly."""
+        if self._w is None:
+            return values[0] if values.size and values.min() == values.max() else np.mean(values)
+        return self._data_mean(values)
 
     def _spread(self, values: np.ndarray, mean: float) -> float:
         """Population standard deviation about ``mean``: the two-pass form, or sqrt(sum(w (x - mean)^2)) with point_weights."""
@@ -324,15 +326,16 @@ class _DecompositionMetrics:
                 raise _Undefined("a sum of squares overflows")
             slope = numerator / denominator
             return (self.pred_mean - slope * self.obs_mean) + slope * obs
-        obs_dev = obs - np.mean(obs)
-        numerator = np.sum(obs_dev * (pred - np.mean(pred)))
+        mean_obs, mean_pred = self._np_mean(obs), self._np_mean(pred)
+        obs_dev = obs - mean_obs
+        numerator = np.sum(obs_dev * (pred - mean_pred))
         denominator = np.sum(obs_dev ** 2)
         if not np.isfinite(numerator):
             raise _Undefined("a sum of products overflows")
         if not np.isfinite(denominator):
             raise _Undefined("a sum of squares overflows")
         slope = numerator / denominator
-        intercept = np.mean(pred) - slope * np.mean(obs)
+        intercept = mean_pred - slope * mean_obs
         return intercept + slope * obs
 
     @MetricRegistry.register(

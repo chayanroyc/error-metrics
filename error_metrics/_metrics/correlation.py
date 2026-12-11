@@ -371,7 +371,10 @@ class _CorrelationMetrics:
         pred = self.predictions / scale
         obs = self.observations / scale
         delta = np.mean(np.abs(pred - obs))
-        mu = _mean_abs_difference_all_pairs(pred, obs)
+        if self._pred_constant or self._obs_constant:
+            mu = delta  # with one series constant, all N^2 pair distances are the N paired distances, so mu = delta
+        else:
+            mu = _mean_abs_difference_all_pairs(pred, obs)
         if mu == 0:
             raise _Undefined("every value is the same number")
         return float(1 - delta / mu)

@@ -12,7 +12,10 @@ class _EfficiencyMetrics:
 
     def _explained_variance_ratio(self) -> float:
         """Return 1 - Var(obs - pred) / Var(obs); shared by EV and VAF."""
-        if self._w is None:
+        if self._pred_constant:
+            # pred - obs is obs shifted by one number, so its variance is exactly Var(obs): the ratio is 1 and the result 0.
+            residual_var = self._obs_var
+        elif self._w is None:
             residual_var = bn.nanvar(self.diff)
         else:
             residual_var = float(np.sum(self._w * (self.diff - self._residual_mean) ** 2))

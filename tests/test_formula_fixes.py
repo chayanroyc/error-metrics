@@ -827,3 +827,37 @@ def test_bm_large_sample_needs_no_n_by_n_array():
     value = ErrorMetrics(pred, obs).get_metrics(["BM"])["BM"]
     assert time.perf_counter() - start < 5
     assert 0 < value < 1
+
+
+_NOISE_OBS = [0, 1, 2, 3, 4, 5, 7]
+_NOISE_WEIGHTS = [1.0, 2.0, 3.0, 1.5, 0.5, 2.5, 1.0]
+_NOISE_CASES = {
+    # (predictions, observations, {metric: exact value}); the metrics without a weighted form are listed under "unweighted".
+    "constant_predictions": ([0.1] * 7, _NOISE_OBS, {
+        "EV": 0.0, "VAF": 0.0, "lambda": 0.0, "MAEdecomposition[3]": 0.0, "MSEsystematic[2]": 0.0, "GTcriteria[3]": 0.0,
+    }, {"BM": 0.0}),
+    "constant_observations": ([0.5, 1, 2.5, 3, 4, 5.5, 7], [0.1] * 7, {
+        "EV": np.nan, "VAF": np.nan, "lambda": 0.0, "MAEdecomposition[3]": np.nan, "MSEsystematic[2]": np.nan,
+        "GTcriteria[4]": 0.0,
+    }, {"BM": 0.0, "Gini": 0.0}),
+}
+
+
+@pytest.mark.parametrize("weighted", [False, True], ids=["unweighted", "weighted"])
+@pytest.mark.parametrize("case", sorted(_NOISE_CASES))
+def test_constant_data_gives_exact_values_not_rounding_noise(case, weighted):
+    # The mean of [0.1] * 7 is 0.10000000000000002, so these metrics returned values such as EV -4.4e-16,
+    # VAF -4.4e-14 and lambda -2.2e-16 where the formula gives 0. The check is == 0.0, not approx.
+    pred, obs, expected, unweighted_only = _NOISE_CASES[case]
+    expected = dict(expected)
+    if not weighted:
+        expected.update(unweighted_only)
+    metrics = ErrorMetrics(pred, obs, point_weights=_NOISE_WEIGHTS if weighted else None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MetricWarning)
+        results = metrics.get_metrics(list(expected))
+    for name, value in expected.items():
+        if np.isnan(value):
+            assert np.isnan(results[name]), name
+        else:
+            assert results[name] == value, (name, results[name])

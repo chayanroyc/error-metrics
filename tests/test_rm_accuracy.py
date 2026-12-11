@@ -129,3 +129,29 @@ def test_the_accurate_sum_keeps_digits_that_a_plain_sum_loses():
     values = np.array([1e16, 1.0, -1e16, 1.0] * 250 + [0.25])
     assert _accurate_sum(values) == 500.25
     assert _accurate_sum([]) == 0.0 and _accurate_sum([3.5]) == 3.5
+
+
+def test_tiny_predictions_are_not_called_constant():
+    """Predictions about 1e-170 times the observations: their squares round to 0, and the warning says so."""
+    from error_metrics import MetricWarning
+
+    obs = np.array([1.0, 2.0, 3.0, 5.0])
+    em = ErrorMetrics(obs * 1e-170, obs)
+    with pytest.warns(MetricWarning) as caught:
+        em.get_metrics(["Rm", "GTcriteria"])
+    texts = [str(w.message) for w in caught]
+    assert all("constant" not in t for t in texts)
+    assert any("Rm is NaN" in t and "squares round to 0" in t for t in texts)
+    assert any(t.startswith("GTcriteria is NaN because the predictions are so small") and "R^2, k, R0^2 and R0'^2 are NaN" in t for t in texts)
+
+
+def test_zero_predictions_keep_their_causes():
+    from error_metrics import MetricWarning
+
+    obs = np.array([1.0, 2.0, 3.0, 5.0])
+    with pytest.warns(MetricWarning) as caught:
+        ErrorMetrics(np.zeros(4), obs).get_metrics(["GTcriteria"])
+    assert str(caught[0].message) == (
+        "GTcriteria is NaN because the predictions are constant, so R^2 and R0'^2 are NaN. "
+        "Also, every prediction is 0, so k and R0^2 are NaN."
+    )

@@ -642,14 +642,23 @@ class ErrorMetrics(
         y, yt, sums = self._origin_regression_data()
         sxy, syy, stt, s_y, s_t, cross = (sums[key] for key in ("sxy", "syy", "stt", "s_y", "s_t", "cross"))
         causes = []
+        obs_constant = bool(np.all(self.observations == self.observations[0]))
+        pred_constant = bool(np.all(self.predictions == self.predictions[0]))
+        tiny = "are so small that their squares round to 0"
         if s_y == 0:
-            causes.append(("the observations are constant", (0, 3)))
+            causes.append(("the observations are constant" if obs_constant else f"the observations {tiny}", (0, 3)))
         if s_t == 0:
-            causes.append(("the predictions are constant", (0, 4)))
+            causes.append(("the predictions are constant" if pred_constant else f"the predictions {tiny}", (0, 4)))
         if stt == 0:
-            causes.append(("every prediction is 0", (1, 3)))
+            every_zero = not np.any(self.predictions)
+            causes.append(("every prediction is 0" if every_zero else f"the predictions {tiny}", (1, 3)))
         if syy == 0:
-            causes.append(("every observation is 0", (2, 4)))
+            every_zero = not np.any(self.observations)
+            causes.append(("every observation is 0" if every_zero else f"the observations {tiny}", (2, 4)))
+        merged = {}
+        for text, indices in causes:
+            merged[text] = tuple(sorted(set(merged.get(text, ())) | set(indices)))
+        causes = list(merged.items())
         with np.errstate(all="ignore"):
             r2 = (cross ** 2 / (s_y * s_t)) if s_y > 0 and s_t > 0 else nan
             k = sxy / stt if stt > 0 else nan

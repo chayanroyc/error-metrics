@@ -308,7 +308,7 @@ def test_gtcriteria_undefined_components():
     assert texts == ["GTcriteria is NaN because the observations are constant, so R^2 and R0^2 are NaN."]
     result, texts = warned("GTcriteria", [0.0, 0.0, 0.0], [1.0, 2.0, 3.0])
     assert [nan(v) for v in result] == [True, True, False, True, True]
-    assert len(texts) == 1 and "Every prediction is 0" in texts[0]
+    assert len(texts) == 1 and "Also, every prediction is 0" in texts[0]
 
 
 def test_rm_hand_computed():

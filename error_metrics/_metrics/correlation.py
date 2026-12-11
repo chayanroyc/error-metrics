@@ -534,8 +534,12 @@ class _CorrelationMetrics:
         values, causes = self._origin_regression_scores()
         if causes:
             names = ("R^2", "k", "k'", "R0^2", "R0'^2")
-            parts = [f"{text}, so {' and '.join(names[i] for i in idx)} are NaN" for text, idx in causes]
-            raise _Undefined(". Also, ".join(q[0].upper() + q[1:] if n else q for n, q in enumerate(parts)), value=values)
+            def listed(items):
+                items = list(items)
+                return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+            parts = [f"{text}, so {listed(names[i] for i in idx)} are NaN" for text, idx in causes]
+            raise _Undefined(". Also, ".join(parts), value=values)
         return values
 
     @MetricRegistry.register(

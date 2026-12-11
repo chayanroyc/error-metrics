@@ -1,6 +1,8 @@
 """Bootstrap intervals from ``ErrorMetrics.get_metrics(ci=...)``."""
 
+import copy
 import math
+import pickle
 import warnings
 
 import numpy as np
@@ -336,3 +338,25 @@ def test_blocks_without_an_index_are_unchanged_for_labelled_observations(make):
     blocks = make(labels)
     assert (_interval_call(pred, obs, blocks).intervals
             == _interval_call(pred.to_numpy(), obs.to_numpy(), blocks).intervals)
+
+
+def test_the_kept_labels_hold_no_data_and_survive_pickle_and_deepcopy():
+    pd = pytest.importorskip("pandas")
+    n = 20000
+    pred, obs = _pair(n, 22)
+    index = pd.date_range("2024-01-01", periods=n, freq="h")
+    em = ErrorMetrics(pd.Series(pred, index=index), pd.Series(obs, index=index))
+    kept = em._labelled_observations
+    assert len(pickle.dumps(kept)) < len(pickle.dumps(index)) + 1000  # the labels and a small wrapper, not the values
+    plain = ErrorMetrics(pd.Series(pred), pd.Series(obs))._labelled_observations  # a RangeIndex is a few bytes
+    assert len(pickle.dumps(plain)) < 1000 < len(pickle.dumps(obs))
+    assert not hasattr(kept, "values") and not hasattr(kept, "columns")  # no data, and a Series has no columns
+    frame_em = ErrorMetrics(pd.DataFrame(np.zeros((200, 100))), pd.DataFrame(np.zeros((200, 100))))
+    assert len(pickle.dumps(frame_em._labelled_observations)) < len(pickle.dumps(np.zeros((200, 100))))
+    assert ErrorMetrics(pred, obs)._labelled_observations is None
+    blocks = np.repeat(np.arange(100), n // 100)
+    other_index = pd.Series(blocks)  # another index: refused
+    for clone in (pickle.loads(pickle.dumps(em)), copy.deepcopy(em)):
+        assert clone.get_metrics(["MAE"], ci=0.9, n_boot=50, seed=0, blocks=pd.Series(blocks, index=index)).intervals
+        with pytest.raises(ValueError, match="indexes of the observations and blocks differ"):
+            clone.get_metrics(["MAE"], ci=0.9, n_boot=50, seed=0, blocks=other_index)

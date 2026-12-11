@@ -38,7 +38,7 @@ from ._checks import is_real_number as _is_real_number, to_float as _to_float  #
 from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
     as_float as _as_float, as_point_weights as _as_point_weights, check_labels_aligned as _check_labels_aligned,
     cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, normalised_weights as _normalised_weights,
-    unmask as _unmask, weight_keep_mask as _weight_keep_mask, _is_data_array, _pandas_index,
+    unmask as _unmask, weight_keep_mask as _weight_keep_mask, label_view as _label_view,
 )
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 from ._resample import _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng
@@ -262,9 +262,9 @@ class ErrorMetrics(
                 f"{predictions.shape} and {observations.shape}."
             )
         _check_labels_aligned(raw_observations, raw_predictions, "the predictions")
-        # Kept only to check the labels of ``blocks`` in get_metrics; plain arrays and lists have no labels to check.
-        self._labelled_observations = (
-            raw_observations if _pandas_index(raw_observations) is not None or _is_data_array(raw_observations) else None)
+        # The labels of the observations (not the data), kept only to check the labels of ``blocks`` in get_metrics;
+        # None for plain arrays and lists, which have no labels to check.
+        self._labelled_observations = _label_view(raw_observations)
         weights = None
         if point_weights is not None:
             weights = _as_point_weights(point_weights, raw_observations, observations.shape)

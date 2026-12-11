@@ -365,3 +365,44 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False):
                     _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim), name):
                 raise ValueError(f"the coordinate {dim!r} differs between the observations and {who}; "
                                  f"align them first, e.g. {name} = {name}.reindex_like(obs){by_position}.")
+
+
+class _LabelView:
+    """The labels ``check_labels_aligned`` reads from its first input, without the data.
+
+    It has only the attributes that were present on the input: ``index`` and ``columns`` (pandas),
+    ``dims``, ``coords`` and ``indexes`` (xarray). A pandas Series therefore has no ``columns``.
+    """
+
+    def __init__(self, **labels):
+        self.__dict__.update(labels)
+
+
+def label_view(obj):
+    """A small stand-in for ``obj`` that ``check_labels_aligned`` treats as ``obj``, or None when ``obj`` has no labels.
+
+    It keeps the labels the check reads and none of the values, so an object that holds it pickles at the size of
+    the labels. pandas indexes are immutable and are kept as they are. For xarray, ``dims`` is a tuple, ``indexes``
+    holds the pandas index of each indexed dimension that has a coordinate, and ``coords`` holds that index or, for a
+    coordinate without an index, a copy of its values.
+    """
+    index = _pandas_index(obj)
+    is_array = _is_data_array(obj)
+    if index is None and not is_array:
+        return None
+    labels = {}
+    if index is not None:
+        labels["index"] = index
+        columns = getattr(obj, "columns", None)
+        if columns is not None:
+            labels["columns"] = columns
+    if is_array:
+        dims, coords, indexes = tuple(obj.dims), {}, {}
+        for dim in dims:
+            if dim in obj.coords:
+                try:
+                    indexes[dim] = coords[dim] = obj.indexes[dim]
+                except Exception:
+                    coords[dim] = np.array(obj.coords[dim])
+        labels.update(dims=dims, coords=coords, indexes=indexes)
+    return _LabelView(**labels)

@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from error_metrics import ErrorMetrics, rank
-from error_metrics._pairs import _same_times, check_labels_aligned
+from error_metrics._pairs import _same_times, check_labels_aligned, label_view
 
 WHO = "the predictions"
 VALUES = np.arange(4.0)
@@ -586,3 +586,72 @@ def test_xarray_zone_errors_through_the_public_functions(xr, utc):
         rank(candidates={"x": pred, "y": obs + 1}, observations=obs, metrics=["MAE", "RMSE"])
     ny = _da(xr, utc.tz_convert("America/New_York"), values=np.arange(1.5, 5.5))
     assert ErrorMetrics(predictions=ny, observations=obs).get_metrics(["MAE"])["MAE"] == 0.5
+
+
+# ---- label_view: the stand-in gives the same result and message as the object itself ----------------------
+def _outcome(obs, other):
+    try:
+        check_labels_aligned(obs, other, WHO)
+    except ValueError as err:
+        return str(err)
+    return None
+
+
+def test_label_view_gives_the_same_result_and_message_as_a_fake_dataarray():
+    pd = pytest.importorskip("pandas")
+    clock = pd.date_range("2024-01-01", periods=4, freq="h")
+    pairs = [
+        (_FakeDataArray(_naive64(range(4))), _FakeDataArray(_naive64(range(4), "s"))),                 # match
+        (_FakeDataArray(_naive64(range(4))), _FakeDataArray(_naive64(range(1, 5)))),                    # differ
+        (_FakeDataArray(_objects(range(4))), _FakeDataArray(_naive64(range(4)))),                       # aware vs naive
+        (_FakeDataArray(_naive64(range(4))), _FakeDataArray(_objects(range(4)))),                       # naive vs aware
+        (_FakeDataArray(clock.to_numpy()), _FakeDataArray(clock.tz_localize("UTC").to_numpy())),
+    ]
+    for obs, other in pairs:
+        view = label_view(obs)
+        assert type(view) is not type(obs) and not hasattr(view, "shape")
+        assert _outcome(view, other) == _outcome(obs, other)
+    assert _outcome(label_view(pairs[0][0]), pairs[0][1]) is None
+    assert "differs" in _outcome(label_view(pairs[1][0]), pairs[1][1])
+    assert "has no time zone" in _outcome(label_view(pairs[3][0]), pairs[3][1])
+
+    class WithIndexes(_FakeDataArray):  # xarray also offers .indexes, the pandas index that keeps the time zone
+        def __init__(self, index):
+            super().__init__(index.to_numpy())
+            self.indexes = {"time": index}
+
+    utc, naive = clock.tz_localize("UTC"), clock
+    for obs, other in [(WithIndexes(utc), WithIndexes(utc.tz_convert("Asia/Tokyo"))), (WithIndexes(utc), WithIndexes(naive)),
+                       (WithIndexes(naive), WithIndexes(utc)), (WithIndexes(naive), WithIndexes(naive[::-1]))]:
+        assert _outcome(label_view(obs), other) == _outcome(obs, other)
+    assert _outcome(label_view(WithIndexes(utc)), WithIndexes(naive)) is not None
+
+
+def test_label_view_gives_the_same_result_and_message_as_pandas():
+    pd = pytest.importorskip("pandas")
+    clock = pd.date_range("2024-01-01", periods=4, freq="h")
+    series = lambda ix: pd.Series(VALUES, index=ix)  # noqa: E731
+    frame = lambda ix, cols: pd.DataFrame(np.zeros((4, 2)), index=ix, columns=cols)  # noqa: E731
+    cases = [(series(clock), series(clock)), (series(clock), series(clock[::-1])),
+             (series(clock.tz_localize("UTC")), series(clock)), (series(clock), series(clock.tz_localize("UTC"))),
+             (frame(clock, ["a", "b"]), frame(clock, ["a", "b"])), (frame(clock, ["a", "b"]), frame(clock, ["b", "a"])),
+             (frame(clock, ["a", "b"]), frame(clock, pd.DatetimeIndex(["2024-01-01", "2024-01-02"]))),
+             (frame(clock, pd.DatetimeIndex(["2024-01-01", "2024-01-02"], tz="UTC")),
+              frame(clock, pd.DatetimeIndex(["2024-01-01", "2024-01-02"])))]
+    for obs, other in cases:
+        assert _outcome(label_view(obs), other) == _outcome(obs, other)
+    assert _outcome(label_view(cases[3][0]), cases[3][1]).startswith("the index of the observations has no time zone")
+    assert "column index" in _outcome(label_view(cases[7][0]), cases[7][1])
+    assert not hasattr(label_view(series(clock)), "columns")  # a Series has no columns, so the stand-in has none
+    assert label_view(cases[4][0]).columns.equals(cases[4][0].columns)
+    assert label_view(np.zeros(3)) is None and label_view([1, 2]) is None and label_view(range(3)) is None
+
+
+def test_label_view_of_a_real_dataarray_when_xarray_is_installed():
+    xr = pytest.importorskip("xarray")
+    pd = pytest.importorskip("pandas")
+    clock = pd.date_range("2024-01-01", periods=4, freq="h")
+    make = lambda ix: xr.DataArray(VALUES, coords={"time": ix}, dims="time")  # noqa: E731
+    for obs, other in [(make(clock), make(clock)), (make(clock), make(clock[::-1])),
+                       (make(clock.tz_localize("UTC")), make(clock)), (make(clock), make(clock.tz_localize("UTC")))]:
+        assert _outcome(label_view(obs), other) == _outcome(obs, other)

@@ -1,0 +1,4196 @@
+{
+"blocks_int/promethee": {
+"distances": {
+"A": {
+"KGE": 0.04077678040405808,
+"KGE[2]": 0.029727221348839254,
+"MAE": 0.8006646732122772,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"KGE": 0.2895340781379573,
+"KGE[2]": 0.18881274767204853,
+"MAE": 1.802616041618008,
+"RMSE": 2.069742069874304
+},
+"C": {
+"KGE": 0.18887112183354804,
+"KGE[2]": 0.09658219582473195,
+"MAE": 1.972268429940587,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"Ratio metrics KGE[2] are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are equally far from perfect.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them.",
+"Blocks are contiguous in the pairs that remain after removing non-finite pairs, so a block can span a removed gap."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 2
+},
+"raw": {
+"A": {
+"KGE": 0.9592232195959419,
+"KGE[2]": 1.0301734862893066,
+"MAE": 0.8006646732122772,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"KGE": 0.7104659218620427,
+"KGE[2]": 1.207814765179999,
+"MAE": 1.802616041618008,
+"RMSE": 2.069742069874304
+},
+"C": {
+"KGE": 0.811128878166452,
+"KGE[2]": 1.1014001079135118,
+"MAE": 1.972268429940587,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 4 metrics (PROMETHEE II, higher is better)\nMetrics: MAE, RMSE, KGE[2], KGE\n\n  #  candidate  score\n  1  A          +2.00\n  2  B          -1.00\n  2  C          -1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 40 resamples  (blocks of 12 points)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (4):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. Ratio metrics KGE[2] are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are\n     equally far from perfect.\n  3. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.\n  4. Blocks are contiguous in the pairs that remain after removing non-finite pairs, so a block\n     can span a removed gap.",
+"resample_ranks": [
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+]
+],
+"scores": {
+"A": 2.0,
+"B": -1.0,
+"C": -1.0
+},
+"stability": null
+},
+"blocks_int/vikor": {
+"distances": {
+"A": {
+"KGE": 0.04077678040405808,
+"KGE[2]": 0.029727221348839254,
+"MAE": 0.8006646732122772,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"KGE": 0.2895340781379573,
+"KGE[2]": 0.18881274767204853,
+"MAE": 1.802616041618008,
+"RMSE": 2.069742069874304
+},
+"C": {
+"KGE": 0.18887112183354804,
+"KGE[2]": 0.09658219582473195,
+"MAE": 1.972268429940587,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"Ratio metrics KGE[2] are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are equally far from perfect.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.9177, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R).",
+"Blocks are contiguous in the pairs that remain after removing non-finite pairs, so a block can span a removed gap."
+],
+"order": [
+"A",
+"C",
+"B"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 3,
+"C": 2
+},
+"raw": {
+"A": {
+"KGE": 0.9592232195959419,
+"KGE[2]": 1.0301734862893066,
+"MAE": 0.8006646732122772,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"KGE": 0.7104659218620427,
+"KGE[2]": 1.207814765179999,
+"MAE": 1.802616041618008,
+"RMSE": 2.069742069874304
+},
+"C": {
+"KGE": 0.811128878166452,
+"KGE[2]": 1.1014001079135118,
+"MAE": 1.972268429940587,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 4 metrics (VIKOR, lower is better)\nMetrics: MAE, RMSE, KGE[2], KGE\n\n  #  candidate  score\n  1  A           0.00\n  2  C           0.92\n  3  B           1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 40 resamples  (blocks of 12 points)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (6):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. Ratio metrics KGE[2] are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are\n     equally far from perfect.\n  3. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.\n  4. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  5. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.9177, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).\n  6. Blocks are contiguous in the pairs that remain after removing non-finite pairs, so a block\n     can span a removed gap.",
+"resample_ranks": [
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+]
+],
+"scores": {
+"A": 0.0,
+"B": 1.0,
+"C": 0.9176654494582339
+},
+"stability": null
+},
+"blocks_labels/promethee": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"NSE": 0.056123099529411746,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"NSE": 0.22514366848490197,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"NSE": 0.30432313492832663,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"NSE": 0.9438769004705883,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"NSE": 0.774856331515098,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"NSE": 0.6956768650716734,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 3 metrics (PROMETHEE II, higher is better)\nMetrics: MAE, RMSE, NSE\n\n  #  candidate  score\n  1  A          +2.00\n  2  B          +0.00\n  3  C          -2.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 40 resamples  (12 groups)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (2):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.",
+"resample_ranks": [
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+]
+],
+"scores": {
+"A": 2.0,
+"B": 0.0,
+"C": -2.0
+},
+"stability": null
+},
+"blocks_labels/vikor": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"NSE": 0.056123099529411746,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"NSE": 0.22514366848490197,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"NSE": 0.30432313492832663,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.8094, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R)."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"NSE": 0.9438769004705883,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"NSE": 0.774856331515098,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"NSE": 0.6956768650716734,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 3 metrics (VIKOR, lower is better)\nMetrics: MAE, RMSE, NSE\n\n  #  candidate  score\n  1  A           0.00\n  2  B           0.81\n  3  C           1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 40 resamples  (12 groups)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (4):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.\n  3. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  4. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.8094, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).",
+"resample_ranks": [
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+]
+],
+"scores": {
+"A": 0.0,
+"B": 0.8094366062044287,
+"C": 1.0
+},
+"stability": null
+},
+"critic/promethee": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"NSE": 0.056123099529411746,
+"R": 0.026719671071633422,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"NSE": 0.22514366848490197,
+"R": 0.004818024378785979,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"NSE": 0.30432313492832663,
+"R": 0.10691255377247488,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"Dropping any one candidate is not checked with weights='critic': each case would leave 2 candidates, too few for CRITIC weights."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"NSE": 0.9438769004705883,
+"R": 0.9732803289283666,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"NSE": 0.774856331515098,
+"R": 0.995181975621214,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"NSE": 0.6956768650716734,
+"R": 0.8930874462275251,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 5 metrics (PROMETHEE II, higher is better)\nMetrics: MAE, RMSE, MB, R, NSE\nCRITIC weights: MAE 0.12, RMSE 0.11, MB 0.26, R 0.40, NSE 0.11\n\n  #  candidate  score\n  1  A          +1.20\n  2  B          +0.27\n  3  C          -1.47\n\nVerdict: 'A' is best, and every check below agrees\n\nHow robust is this?\n  \u2713 All 7 ranking methods pick 'A'\n  \u2713 Resampled data: 'A' first in 100% of 30 resamples  (individual points)\n  \u2713 Dropping any one metric: 'A' still first\n  \u2713 Random metric weights: 'A' first in 96%, 'B' 4%  (1000 draws)\n  \u00b7 'C' is dominated by 'A' (no better on any metric, worse on at least one)\n\nNotes (2):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. Dropping any one candidate is not checked with weights='critic': each case would leave 2\n     candidates, too few for CRITIC weights.",
+"resample_ranks": [
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+]
+],
+"scores": {
+"A": 1.198203236828419,
+"B": 0.2724751056284771,
+"C": -1.470678342456896
+},
+"stability": {
+"leave_one_candidate_out": null,
+"leave_one_metric_out": {
+"MAE": [
+"A",
+"B",
+"C"
+],
+"MB": [
+"A",
+"B",
+"C"
+],
+"NSE": [
+"A",
+"B",
+"C"
+],
+"R": [
+"A",
+"B",
+"C"
+],
+"RMSE": [
+"A",
+"B",
+"C"
+]
+},
+"leave_one_metric_out_first": {
+"MAE": [
+"A"
+],
+"MB": [
+"A"
+],
+"NSE": [
+"A"
+],
+"R": [
+"A"
+],
+"RMSE": [
+"A"
+]
+},
+"method_agreement": {
+"first_by_method": {
+"distance_to_perfect": [
+"A"
+],
+"mean_rank": [
+"A"
+],
+"promethee": [
+"A"
+],
+"syi": [
+"A"
+],
+"topsis": [
+"A"
+],
+"topsis_kuo": [
+"A"
+],
+"vikor": [
+"A"
+]
+},
+"note": "The seven methods are related (all use distances from perfect), so agreement is weaker evidence than agreement of independent methods. PROMETHEE II with the usual criterion (no thresholds) gives the mean-rank order, so those two always agree then. Spearman is the rank correlation of the candidate orders.",
+"spearman": {
+"distance_to_perfect vs syi": 1.0,
+"distance_to_perfect vs vikor": 1.0,
+"mean_rank vs distance_to_perfect": 1.0,
+"mean_rank vs syi": 1.0,
+"mean_rank vs topsis": 1.0,
+"mean_rank vs topsis_kuo": 1.0,
+"mean_rank vs vikor": 1.0,
+"promethee vs distance_to_perfect": 1.0,
+"promethee vs mean_rank": 1.0,
+"promethee vs syi": 1.0,
+"promethee vs topsis": 1.0,
+"promethee vs topsis_kuo": 1.0,
+"promethee vs vikor": 1.0,
+"syi vs vikor": 1.0,
+"topsis vs distance_to_perfect": 1.0,
+"topsis vs syi": 1.0,
+"topsis vs topsis_kuo": 1.0,
+"topsis vs vikor": 1.0,
+"topsis_kuo vs distance_to_perfect": 1.0,
+"topsis_kuo vs syi": 1.0,
+"topsis_kuo vs vikor": 1.0
+}
+},
+"weights": {
+"median_rank": {
+"A": 1.0,
+"B": 2.0,
+"C": 3.0
+},
+"mode": "dirichlet",
+"n_draws": 1000,
+"note": "Weights were drawn flat over all weight sets (weight-agnostic). This is not a perturbation of the weights you passed.",
+"p_rank1": {
+"A": 0.962,
+"B": 0.038,
+"C": 0.0
+},
+"rank_5_95": {
+"A": [
+1,
+1
+],
+"B": [
+2,
+2
+],
+"C": [
+3,
+3
+]
+}
+}
+}
+},
+"critic/vikor": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"NSE": 0.056123099529411746,
+"R": 0.026719671071633422,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"NSE": 0.22514366848490197,
+"R": 0.004818024378785979,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"NSE": 0.30432313492832663,
+"R": 0.10691255377247488,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"Dropping any one candidate is not checked with weights='critic': each case would leave 2 candidates, too few for CRITIC weights.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.5554, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R)."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"NSE": 0.9438769004705883,
+"R": 0.9732803289283666,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"NSE": 0.774856331515098,
+"R": 0.995181975621214,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"NSE": 0.6956768650716734,
+"R": 0.8930874462275251,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 5 metrics (VIKOR, lower is better)\nMetrics: MAE, RMSE, MB, R, NSE\nCRITIC weights: MAE 0.12, RMSE 0.11, MB 0.26, R 0.40, NSE 0.11\n\n  #  candidate  score\n  1  A           0.00\n  2  B           0.56\n  3  C           1.00\n\nVerdict: 'A' is best, and every check below agrees\n\nHow robust is this?\n  \u2713 All 7 ranking methods pick 'A'\n  \u2713 Resampled data: 'A' first in 100% of 30 resamples  (individual points)\n  \u2713 Dropping any one metric: 'A' still first\n  \u2713 Random metric weights: 'A' first in >99%, 'B' <1%  (1000 draws)\n  \u00b7 'C' is dominated by 'A' (no better on any metric, worse on at least one)\n\nNotes (4):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  3. Dropping any one candidate is not checked with weights='critic': each case would leave 2\n     candidates, too few for CRITIC weights.\n  4. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.5554, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).",
+"resample_ranks": [
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+]
+],
+"scores": {
+"A": 0.0,
+"B": 0.5553799659113314,
+"C": 1.0
+},
+"stability": {
+"leave_one_candidate_out": null,
+"leave_one_metric_out": {
+"MAE": [
+"A",
+"B",
+"C"
+],
+"MB": [
+"A",
+"B",
+"C"
+],
+"NSE": [
+"A",
+"B",
+"C"
+],
+"R": [
+"A",
+"C",
+"B"
+],
+"RMSE": [
+"A",
+"B",
+"C"
+]
+},
+"leave_one_metric_out_first": {
+"MAE": [
+"A"
+],
+"MB": [
+"A"
+],
+"NSE": [
+"A"
+],
+"R": [
+"A"
+],
+"RMSE": [
+"A"
+]
+},
+"method_agreement": {
+"first_by_method": {
+"distance_to_perfect": [
+"A"
+],
+"mean_rank": [
+"A"
+],
+"promethee": [
+"A"
+],
+"syi": [
+"A"
+],
+"topsis": [
+"A"
+],
+"topsis_kuo": [
+"A"
+],
+"vikor": [
+"A"
+]
+},
+"note": "The seven methods are related (all use distances from perfect), so agreement is weaker evidence than agreement of independent methods. PROMETHEE II with the usual criterion (no thresholds) gives the mean-rank order, so those two always agree then. Spearman is the rank correlation of the candidate orders.",
+"spearman": {
+"distance_to_perfect vs syi": 1.0,
+"distance_to_perfect vs vikor": 1.0,
+"mean_rank vs distance_to_perfect": 1.0,
+"mean_rank vs syi": 1.0,
+"mean_rank vs topsis": 1.0,
+"mean_rank vs topsis_kuo": 1.0,
+"mean_rank vs vikor": 1.0,
+"promethee vs distance_to_perfect": 1.0,
+"promethee vs mean_rank": 1.0,
+"promethee vs syi": 1.0,
+"promethee vs topsis": 1.0,
+"promethee vs topsis_kuo": 1.0,
+"promethee vs vikor": 1.0,
+"syi vs vikor": 1.0,
+"topsis vs distance_to_perfect": 1.0,
+"topsis vs syi": 1.0,
+"topsis vs topsis_kuo": 1.0,
+"topsis vs vikor": 1.0,
+"topsis_kuo vs distance_to_perfect": 1.0,
+"topsis_kuo vs syi": 1.0,
+"topsis_kuo vs vikor": 1.0
+}
+},
+"weights": {
+"median_rank": {
+"A": 1.0,
+"B": 2.0,
+"C": 3.0
+},
+"mode": "dirichlet",
+"n_draws": 1000,
+"note": "Weights were drawn flat over all weight sets (weight-agnostic). This is not a perturbation of the weights you passed.",
+"p_rank1": {
+"A": 0.996,
+"B": 0.004,
+"C": 0.0
+},
+"rank_5_95": {
+"A": [
+1,
+1
+],
+"B": [
+2,
+3
+],
+"C": [
+2,
+3
+]
+}
+}
+}
+},
+"ideals/promethee": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"MEAN[1]": 0.9873090168716274
+},
+"B": {
+"MAE": 1.802616041618008,
+"MEAN[1]": 2.7321678322326335
+},
+"C": {
+"MAE": 1.972268429940587,
+"MEAN[1]": 1.9873209416911575
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 2
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"MEAN[1]": 8.987309016871627
+},
+"B": {
+"MAE": 1.802616041618008,
+"MEAN[1]": 10.732167832232633
+},
+"C": {
+"MAE": 1.972268429940587,
+"MEAN[1]": 9.987320941691157
+}
+},
+"repr": "Ranking of 3 candidates on 2 metrics (PROMETHEE II, higher is better)\nMetrics: MEAN[1], MAE\n\n  #  candidate  score\n  1  A          +2.00\n  2  B          -1.00\n  2  C          -1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 20 resamples  (individual points)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (2):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.",
+"resample_ranks": [
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+]
+],
+"scores": {
+"A": 2.0,
+"B": -1.0,
+"C": -1.0
+},
+"stability": null
+},
+"ideals/vikor": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"MEAN[1]": 0.9873090168716274
+},
+"B": {
+"MAE": 1.802616041618008,
+"MEAN[1]": 2.7321678322326335
+},
+"C": {
+"MAE": 1.972268429940587,
+"MEAN[1]": 1.9873209416911575
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.924, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R)."
+],
+"order": [
+"A",
+"C",
+"B"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 3,
+"C": 2
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"MEAN[1]": 8.987309016871627
+},
+"B": {
+"MAE": 1.802616041618008,
+"MEAN[1]": 10.732167832232633
+},
+"C": {
+"MAE": 1.972268429940587,
+"MEAN[1]": 9.987320941691157
+}
+},
+"repr": "Ranking of 3 candidates on 2 metrics (VIKOR, lower is better)\nMetrics: MEAN[1], MAE\n\n  #  candidate  score\n  1  A           0.00\n  2  C           0.92\n  3  B           1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 20 resamples  (individual points)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (4):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.\n  3. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  4. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.924, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).",
+"resample_ranks": [
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+]
+],
+"scores": {
+"A": 0.0,
+"B": 1.0,
+"C": 0.9239764230889513
+},
+"stability": null
+},
+"ine/promethee": {
+"distances": {
+"A": {
+"INE": 1.031891118769632,
+"MAE": 0.8006646732122772
+},
+"B": {
+"INE": 1.0213575687673362,
+"MAE": 1.802616041618008
+},
+"C": {
+"INE": 2.162556985819811,
+"MAE": 1.972268429940587
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.4666666666666667,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 1,
+"C": 3
+},
+"raw": {
+"A": {
+"INE": 1.031891118769632,
+"MAE": 0.8006646732122772
+},
+"B": {
+"INE": 1.0213575687673362,
+"MAE": 1.802616041618008
+},
+"C": {
+"INE": 2.162556985819811,
+"MAE": 1.972268429940587
+}
+},
+"repr": "Ranking of 3 candidates on 2 metrics (PROMETHEE II, higher is better)\nMetrics: MAE, INE\n\n  #  candidate  score\n  1  A          +1.00\n  1  B          +1.00\n  3  C          -2.00\n\nVerdict: not checked (pass stability=True to see how firm this ranking is)\n\nHow robust is this?\n  ~ Resampled data: 'A' first in 100% of 30 resamples, 'B' 47%  (individual points; ties count for each tied candidate)\n  \u00b7 'C' is dominated by 'A' and 'B' (no better on any metric, worse on at least one)\n\nNotes (1): 1 of 120 pairs were removed because the observation or a candidate was not finite, so\n  every candidate is scored on the same pairs.",
+"resample_ranks": [
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+1,
+3
+],
+[
+1,
+1,
+3
+]
+],
+"scores": {
+"A": 1.0,
+"B": 1.0,
+"C": -2.0
+},
+"stability": null
+},
+"ine/vikor": {
+"distances": {
+"A": {
+"INE": 1.031891118769632,
+"MAE": 0.8006646732122772
+},
+"B": {
+"INE": 1.0213575687673362,
+"MAE": 1.802616041618008
+},
+"C": {
+"INE": 2.162556985819811,
+"MAE": 1.972268429940587
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.6394, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R)."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"INE": 1.031891118769632,
+"MAE": 0.8006646732122772
+},
+"B": {
+"INE": 1.0213575687673362,
+"MAE": 1.802616041618008
+},
+"C": {
+"INE": 2.162556985819811,
+"MAE": 1.972268429940587
+}
+},
+"repr": "Ranking of 3 candidates on 2 metrics (VIKOR, lower is better)\nMetrics: MAE, INE\n\n  #  candidate  score\n  1  A           0.00\n  2  B           0.64\n  3  C           1.00\n\nVerdict: not checked (pass stability=True to see how firm this ranking is)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 30 resamples  (individual points)\n  \u00b7 'C' is dominated by 'A' and 'B' (no better on any metric, worse on at least one)\n\nNotes (3):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  3. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.6394, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).",
+"resample_ranks": [
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+]
+],
+"scores": {
+"A": 0.0,
+"B": 0.6393958458681158,
+"C": 1.0
+},
+"stability": null
+},
+"plain/promethee": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"R": 0.026719671071633422,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"R": 0.004818024378785979,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"R": 0.10691255377247488,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": null,
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"R": 0.9732803289283666,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"R": 0.995181975621214,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"R": 0.8930874462275251,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 4 metrics (PROMETHEE II, higher is better)\nMetrics: MAE, RMSE, MB, R\n\n  #  candidate  score\n  1  A          +1.50\n  2  B          +0.00\n  3  C          -1.50\n\nVerdict: not checked (pass stability=True to see how firm this ranking is)\n\nDominance: 'C' is dominated by 'A' (no better on any metric, worse on at least one)\n\nNotes (1): 1 of 120 pairs were removed because the observation or a candidate was not finite, so\n  every candidate is scored on the same pairs.",
+"resample_ranks": null,
+"scores": {
+"A": 1.5,
+"B": 0.0,
+"C": -1.5
+},
+"stability": null
+},
+"plain/vikor": {
+"distances": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"R": 0.026719671071633422,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"R": 0.004818024378785979,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"R": 0.10691255377247488,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.8566, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R)."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": null,
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"R": 0.9732803289283666,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"R": 0.995181975621214,
+"RMSE": 2.069742069874304
+},
+"C": {
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"R": 0.8930874462275251,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 4 metrics (VIKOR, lower is better)\nMetrics: MAE, RMSE, MB, R\n\n  #  candidate  score\n  1  A           0.00\n  2  B           0.86\n  3  C           1.00\n\nVerdict: not checked (pass stability=True to see how firm this ranking is)\n\nDominance: 'C' is dominated by 'A' (no better on any metric, worse on at least one)\n\nNotes (3):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  3. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.8566, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).",
+"resample_ranks": null,
+"scores": {
+"A": 0.0,
+"B": 0.8566254901717796,
+"C": 1.0
+},
+"stability": null
+},
+"stability/promethee": {
+"distances": {
+"A": {
+"GMB": 0.0015243536244526085,
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"GMB": 0.1820686684945555,
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"RMSE": 2.069742069874304
+},
+"C": {
+"GMB": 0.10085574678059356,
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"Ratio metrics GMB are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are equally far from perfect.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 2
+},
+"raw": {
+"A": {
+"GMB": 1.001525516042009,
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"GMB": 1.1996965724089819,
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"RMSE": 2.069742069874304
+},
+"C": {
+"GMB": 1.106117069305992,
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 4 metrics (PROMETHEE II, higher is better)\nMetrics: MAE, RMSE, MB, GMB\n\n  #  candidate  score\n  1  A          +2.00\n  2  B          -1.00\n  2  C          -1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 All 7 ranking methods pick 'A'\n  \u2713 Resampled data: 'A' first in 100% of 60 resamples  (individual points)\n  \u2713 Dropping any one metric: 'A' still first\n  \u2713 Dropping any one candidate: order of the others unchanged\n  \u2713 Random metric weights: 'A' first in 100%  (200 draws)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (3):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. Ratio metrics GMB are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are equally\n     far from perfect.\n  3. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.",
+"resample_ranks": [
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+2
+],
+[
+1,
+2,
+2
+]
+],
+"scores": {
+"A": 2.0,
+"B": -1.0,
+"C": -1.0
+},
+"stability": {
+"leave_one_candidate_out": {
+"A": {
+"order": [
+"B",
+"C"
+],
+"reversal": false
+},
+"B": {
+"order": [
+"A",
+"C"
+],
+"reversal": false
+},
+"C": {
+"order": [
+"A",
+"B"
+],
+"reversal": false
+}
+},
+"leave_one_metric_out": {
+"GMB": [
+"A",
+"B",
+"C"
+],
+"MAE": [
+"A",
+"C",
+"B"
+],
+"MB": [
+"A",
+"B",
+"C"
+],
+"RMSE": [
+"A",
+"C",
+"B"
+]
+},
+"leave_one_metric_out_first": {
+"GMB": [
+"A"
+],
+"MAE": [
+"A"
+],
+"MB": [
+"A"
+],
+"RMSE": [
+"A"
+]
+},
+"method_agreement": {
+"first_by_method": {
+"distance_to_perfect": [
+"A"
+],
+"mean_rank": [
+"A"
+],
+"promethee": [
+"A"
+],
+"syi": [
+"A"
+],
+"topsis": [
+"A"
+],
+"topsis_kuo": [
+"A"
+],
+"vikor": [
+"A"
+]
+},
+"note": "The seven methods are related (all use distances from perfect), so agreement is weaker evidence than agreement of independent methods. PROMETHEE II with the usual criterion (no thresholds) gives the mean-rank order, so those two always agree then. Spearman is the rank correlation of the candidate orders.",
+"spearman": {
+"distance_to_perfect vs syi": 1.0,
+"distance_to_perfect vs vikor": 1.0,
+"mean_rank vs distance_to_perfect": 0.8660254037844387,
+"mean_rank vs syi": 0.8660254037844387,
+"mean_rank vs topsis": 0.8660254037844387,
+"mean_rank vs topsis_kuo": 0.8660254037844387,
+"mean_rank vs vikor": 0.8660254037844387,
+"promethee vs distance_to_perfect": 0.8660254037844387,
+"promethee vs mean_rank": 1.0,
+"promethee vs syi": 0.8660254037844387,
+"promethee vs topsis": 0.8660254037844387,
+"promethee vs topsis_kuo": 0.8660254037844387,
+"promethee vs vikor": 0.8660254037844387,
+"syi vs vikor": 1.0,
+"topsis vs distance_to_perfect": 1.0,
+"topsis vs syi": 1.0,
+"topsis vs topsis_kuo": 1.0,
+"topsis vs vikor": 1.0,
+"topsis_kuo vs distance_to_perfect": 1.0,
+"topsis_kuo vs syi": 1.0,
+"topsis_kuo vs vikor": 1.0
+}
+},
+"weights": {
+"median_rank": {
+"A": 1.0,
+"B": 2.0,
+"C": 3.0
+},
+"mode": "dirichlet",
+"n_draws": 200,
+"note": "Weights were drawn flat over all weight sets (weight-agnostic). This is not a perturbation of the weights you passed.",
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"rank_5_95": {
+"A": [
+1,
+1
+],
+"B": [
+2,
+3
+],
+"C": [
+2,
+3
+]
+}
+}
+}
+},
+"stability/vikor": {
+"distances": {
+"A": {
+"GMB": 0.0015243536244526085,
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"GMB": 0.1820686684945555,
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"RMSE": 2.069742069874304
+},
+"C": {
+"GMB": 0.10085574678059356,
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"RMSE": 2.4063225600712133
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"Ratio metrics GMB are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are equally far from perfect.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.9326, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R)."
+],
+"order": [
+"A",
+"C",
+"B"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 3,
+"C": 2
+},
+"raw": {
+"A": {
+"GMB": 1.001525516042009,
+"MAE": 0.8006646732122772,
+"MB": 0.0553247732013471,
+"RMSE": 1.0333731714755443
+},
+"B": {
+"GMB": 1.1996965724089819,
+"MAE": 1.802616041618008,
+"MB": 1.8001835885623532,
+"RMSE": 2.069742069874304
+},
+"C": {
+"GMB": 1.106117069305992,
+"MAE": 1.972268429940587,
+"MB": 1.0553366980208772,
+"RMSE": 2.4063225600712133
+}
+},
+"repr": "Ranking of 3 candidates on 4 metrics (VIKOR, lower is better)\nMetrics: MAE, RMSE, MB, GMB\n\n  #  candidate  score\n  1  A           0.00\n  2  C           0.93\n  3  B           1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 All 7 ranking methods pick 'A'\n  \u2713 Resampled data: 'A' first in 100% of 60 resamples  (individual points)\n  \u2713 Dropping any one metric: 'A' still first\n  \u2713 Dropping any one candidate: order of the others unchanged\n  \u2713 Random metric weights: 'A' first in 100%  (200 draws)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (5):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. Ratio metrics GMB are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5 are equally\n     far from perfect.\n  3. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.\n  4. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  5. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.9326, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).",
+"resample_ranks": [
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+]
+],
+"scores": {
+"A": 0.0,
+"B": 1.0,
+"C": 0.9325841416532459
+},
+"stability": {
+"leave_one_candidate_out": {
+"A": {
+"order": [
+"B",
+"C"
+],
+"reversal": false
+},
+"B": {
+"order": [
+"A",
+"C"
+],
+"reversal": false
+},
+"C": {
+"order": [
+"A",
+"B"
+],
+"reversal": false
+}
+},
+"leave_one_metric_out": {
+"GMB": [
+"A",
+"C",
+"B"
+],
+"MAE": [
+"A",
+"C",
+"B"
+],
+"MB": [
+"A",
+"C",
+"B"
+],
+"RMSE": [
+"A",
+"C",
+"B"
+]
+},
+"leave_one_metric_out_first": {
+"GMB": [
+"A"
+],
+"MAE": [
+"A"
+],
+"MB": [
+"A"
+],
+"RMSE": [
+"A"
+]
+},
+"method_agreement": {
+"first_by_method": {
+"distance_to_perfect": [
+"A"
+],
+"mean_rank": [
+"A"
+],
+"promethee": [
+"A"
+],
+"syi": [
+"A"
+],
+"topsis": [
+"A"
+],
+"topsis_kuo": [
+"A"
+],
+"vikor": [
+"A"
+]
+},
+"note": "The seven methods are related (all use distances from perfect), so agreement is weaker evidence than agreement of independent methods. PROMETHEE II with the usual criterion (no thresholds) gives the mean-rank order, so those two always agree then. Spearman is the rank correlation of the candidate orders.",
+"spearman": {
+"distance_to_perfect vs syi": 1.0,
+"distance_to_perfect vs vikor": 1.0,
+"mean_rank vs distance_to_perfect": 0.8660254037844387,
+"mean_rank vs syi": 0.8660254037844387,
+"mean_rank vs topsis": 0.8660254037844387,
+"mean_rank vs topsis_kuo": 0.8660254037844387,
+"mean_rank vs vikor": 0.8660254037844387,
+"promethee vs distance_to_perfect": 0.8660254037844387,
+"promethee vs mean_rank": 1.0,
+"promethee vs syi": 0.8660254037844387,
+"promethee vs topsis": 0.8660254037844387,
+"promethee vs topsis_kuo": 0.8660254037844387,
+"promethee vs vikor": 0.8660254037844387,
+"syi vs vikor": 1.0,
+"topsis vs distance_to_perfect": 1.0,
+"topsis vs syi": 1.0,
+"topsis vs topsis_kuo": 1.0,
+"topsis vs vikor": 1.0,
+"topsis_kuo vs distance_to_perfect": 1.0,
+"topsis_kuo vs syi": 1.0,
+"topsis_kuo vs vikor": 1.0
+}
+},
+"weights": {
+"median_rank": {
+"A": 1.0,
+"B": 3.0,
+"C": 2.0
+},
+"mode": "dirichlet",
+"n_draws": 200,
+"note": "Weights were drawn flat over all weight sets (weight-agnostic). This is not a perturbation of the weights you passed.",
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"rank_5_95": {
+"A": [
+1,
+1
+],
+"B": [
+2,
+3
+],
+"C": [
+2,
+3
+]
+}
+}
+}
+},
+"weights/promethee": {
+"distances": {
+"A": {
+"MAE": 0.8203453888320199,
+"MB": 0.038583966209905896,
+"RMSE": 1.0574372299928088
+},
+"B": {
+"MAE": 1.7878755586322121,
+"MB": 1.784097786841036,
+"RMSE": 2.0546274722764646
+},
+"C": {
+"MAE": 1.8583845423271603,
+"MB": 0.8885744728586964,
+"RMSE": 2.2532056996809873
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"1 of 120 pairs had zero weight and was removed for every candidate.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them."
+],
+"order": [
+"A",
+"B",
+"C"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 2,
+"C": 3
+},
+"raw": {
+"A": {
+"MAE": 0.8203453888320199,
+"MB": 0.038583966209905896,
+"RMSE": 1.0574372299928088
+},
+"B": {
+"MAE": 1.7878755586322121,
+"MB": 1.784097786841036,
+"RMSE": 2.0546274722764646
+},
+"C": {
+"MAE": 1.8583845423271603,
+"MB": 0.8885744728586964,
+"RMSE": 2.2532056996809873
+}
+},
+"repr": "Ranking of 3 candidates on 3 metrics (PROMETHEE II, higher is better)\nMetrics: MAE, RMSE, MB\n\n  #  candidate  score\n  1  A          +2.00\n  2  B          -0.67\n  3  C          -1.33\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 40 resamples  (individual points)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (3):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. 1 of 120 pairs had zero weight and was removed for every candidate.\n  3. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.",
+"resample_ranks": [
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+]
+],
+"scores": {
+"A": 2.0,
+"B": -0.6666666666666666,
+"C": -1.3333333333333333
+},
+"stability": null
+},
+"weights/vikor": {
+"distances": {
+"A": {
+"MAE": 0.8203453888320199,
+"MB": 0.038583966209905896,
+"RMSE": 1.0574372299928088
+},
+"B": {
+"MAE": 1.7878755586322121,
+"MB": 1.784097786841036,
+"RMSE": 2.0546274722764646
+},
+"C": {
+"MAE": 1.8583845423271603,
+"MB": 0.8885744728586964,
+"RMSE": 2.2532056996809873
+}
+},
+"notes": [
+"1 of 120 pairs were removed because the observation or a candidate was not finite, so every candidate is scored on the same pairs.",
+"1 of 120 pairs had zero weight and was removed for every candidate.",
+"'A' is at least as good as every other candidate on every metric with positive weight and better on one. With positive weights it is first by mean rank, TOPSIS and distance to perfect with finite p; with p=inf it is never below the candidates it dominates but can tie with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II without thresholds. With PROMETHEE II thresholds it is never below the candidates it dominates but can tie with them.",
+"VIKOR scales each metric between the best and the worst candidate, so adding or removing a candidate (especially a very bad one) can change the order of the others. Normalization is not used. A metric with the same distance for every candidate is left out.",
+"VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q of the second candidate minus Q of the first is 0.9496, the limit is 1/(J-1) = 0.5); acceptable stability met (the first by Q is also first by S or R)."
+],
+"order": [
+"A",
+"C",
+"B"
+],
+"p_rank1": {
+"A": 1.0,
+"B": 0.0,
+"C": 0.0
+},
+"ranks": {
+"A": 1,
+"B": 3,
+"C": 2
+},
+"raw": {
+"A": {
+"MAE": 0.8203453888320199,
+"MB": 0.038583966209905896,
+"RMSE": 1.0574372299928088
+},
+"B": {
+"MAE": 1.7878755586322121,
+"MB": 1.784097786841036,
+"RMSE": 2.0546274722764646
+},
+"C": {
+"MAE": 1.8583845423271603,
+"MB": 0.8885744728586964,
+"RMSE": 2.2532056996809873
+}
+},
+"repr": "Ranking of 3 candidates on 3 metrics (VIKOR, lower is better)\nMetrics: MAE, RMSE, MB\n\n  #  candidate  score\n  1  A           0.00\n  2  C           0.95\n  3  B           1.00\n\nVerdict: 'A' is the clear winner (it dominates every other candidate)\n\nHow robust is this?\n  \u2713 Resampled data: 'A' first in 100% of 40 resamples  (individual points)\n  \u00b7 'A' dominates every other candidate (at least as good on every metric, better on at least one against each)\n\nNotes (5):\n  1. 1 of 120 pairs were removed because the observation or a candidate was not finite, so every\n     candidate is scored on the same pairs.\n  2. 1 of 120 pairs had zero weight and was removed for every candidate.\n  3. 'A' is at least as good as every other candidate on every metric with positive weight and\n     better on one. With positive weights it is first by mean rank, TOPSIS and distance to\n     perfect with finite p; with p=inf it is never below the candidates it dominates but can tie\n     with them. The same holds for SyI, SPOTIS, for VIKOR with v above 0, and for PROMETHEE II\n     without thresholds. With PROMETHEE II thresholds it is never below the candidates it\n     dominates but can tie with them.\n  4. VIKOR scales each metric between the best and the worst candidate, so adding or removing a\n     candidate (especially a very bad one) can change the order of the others. Normalization is\n     not used. A metric with the same distance for every candidate is left out.\n  5. VIKOR acceptance conditions (Opricovic and Tzeng 2004, p. 448): acceptable advantage met (Q\n     of the second candidate minus Q of the first is 0.9496, the limit is 1/(J-1) = 0.5);\n     acceptable stability met (the first by Q is also first by S or R).",
+"resample_ranks": [
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+],
+[
+1,
+2,
+3
+],
+[
+1,
+3,
+2
+],
+[
+1,
+3,
+2
+]
+],
+"scores": {
+"A": 0.0,
+"B": 1.0,
+"C": 0.9495572231650725
+},
+"stability": null
+}
+}

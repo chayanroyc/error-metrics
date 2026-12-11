@@ -10,12 +10,13 @@ import numpy as np
 
 from ._checks import is_real_number as _is_real_number, to_float as _to_float
 from ._helpers import _mean, bn
-from ._pairs import as_point_weights as _as_point_weights, unmask as _unmask
+from ._pairs import as_point_weights as _as_point_weights, check_labels_aligned
+from ._perpoint import cut_at, per_point_arrays
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
 from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
 from ._report import MetricResult
 from ._resample import (
-    _MIN_RESAMPLE_N, _check_blocks_type, _check_per_point_shape, _group_codes, _make_sampler, _resampling_rng,
+    _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng,
 )
 from .core import (
     ErrorMetrics, MetricWarning, _UNSET, _check_interval_scalars, _check_metric_params, _names_text, _parse_metric_names,
@@ -753,23 +754,10 @@ def _spot_ids(sizes: np.ndarray) -> list:
 
 # ---- the scoring -------------------------------------------------------------------------------
 
-def _per_point_params(params, bases, shape, size, order):
-    """[(base, key, flat array in the order of the sorted pairs)] for the per-point arguments (INE) that are arrays."""
-    found = []
-    for base in bases:
-        entry = params.get(base) or {}
-        for key in _spec(base).per_point:
-            value = entry.get(key)
-            if value is None or np.ndim(value) == 0:
-                continue
-            _check_per_point_shape(value, shape, f"{base} {key}")
-            arr = np.asarray(_unmask(value))
-            if arr.size != size:
-                raise ValueError(f"{base} {key} has {arr.size} values but there are {size} observations; "
-                                 f"pass one {key} value per observation.")
-            arr = arr.ravel()
-            found.append((base, key, arr if order is None else arr[order]))
-    return found
+def _per_point_params(params, bases, shape, size, index):
+    """[(base, key, flat array cut at ``index``)] for the per-point arguments (INE) that are arrays."""
+    return [(base, key, cut_at(value, index, size, base, key))
+            for base, key, value in per_point_arrays(params, bases, shape)]
 
 
 # The metric method that checks each per-point argument against the kept pairs (INE).
@@ -803,6 +791,133 @@ def _stack(name: str, rows: list) -> np.ndarray:
     return np.array([float(r) for r in rows], dtype=float)
 
 
+def _group_layout(groups, size, shape, observations=None):
+    """(labels of all groups, order, first position of each group, end of each group) for the ``groups`` argument.
+
+    ``order`` is the stable sort of the positions by group, or None when the values already lie group after
+    group. ``groups`` is "rows" (every row of 2-D input is a group) or one label per observation. Raises ValueError
+    for anything else, for labels with a missing value, and for labels that cannot be compared. With ``observations`` (as the
+    user passed them), labels that carry an index (a pandas Series) must have the index of the observations, as
+    ``point_weights`` must; a mismatch raises ValueError and nothing is aligned silently.
+    """
+    if isinstance(groups, str):
+        if groups != "rows":
+            raise ValueError(f"groups must be 'rows' or one label per observation, got {groups!r}.")
+        if len(shape) != 2:
+            raise ValueError(f"groups='rows' needs 2-D predictions and observations, got shape {tuple(shape)}.")
+        n_groups_all, width = shape
+        starts = np.arange(n_groups_all) * width
+        return np.arange(n_groups_all), None, starts, starts + width
+    if groups is None or (isinstance(groups, (int, np.integer)) and not isinstance(groups, (bool, np.bool_))):
+        raise ValueError("groups must be 'rows' or one label per observation.")
+    if observations is not None:
+        check_labels_aligned(observations, groups, "groups", name="groups")
+    _, labels = _check_blocks_type(groups, size, shape, name="groups", expected="'rows' or one label per observation")
+    try:
+        uniq, codes = np.unique(labels, return_inverse=True)
+    except TypeError:
+        raise ValueError("groups labels must be of one comparable type, for example all numbers or all strings.") from None
+    codes = codes.ravel()
+    counts = np.bincount(codes, minlength=uniq.size)
+    ends = np.cumsum(counts)
+    starts = ends - counts
+    order = None if bool(np.all(codes[1:] >= codes[:-1])) else np.argsort(codes, kind="stable")
+    return uniq, order, starts, ends
+
+
+def _group_weights(raw_w, starts, present, counts):
+    """The weight of each group that is present: its mean point weight, divided by the largest of these means.
+
+    ``raw_w`` holds the point weights in group order (0 where a pair is dropped), ``starts`` the first position
+    of every group, ``present`` the groups that have a kept pair and ``counts`` their kept pairs.
+    """
+    weights = np.add.reduceat(raw_w / raw_w.max(), starts)[present] / counts[present]
+    return weights / weights.max()
+
+
+def _score_groups(pred, obs, raw_w, keep_sorted, group_starts, group_ends, sizes, params, per_point, infos,
+                  stacklevel, who="", plan_cache=None):
+    """{name: score of every group} for the names in ``infos``: (groups,) for a number, (groups, components) for a tuple.
+
+    ``pred``, ``obs`` and ``raw_w`` (None without weights) lie group after group, ``keep_sorted`` marks the pairs
+    that are kept. ``group_starts``, ``group_ends`` and ``sizes`` (kept pairs) describe the groups that are present.
+    ``per_point`` is the list of ``_per_point_params`` in the same order. The metrics see the pairs of a group in
+    the order of the input. The metrics that the fast path claims are scored for all groups at once.
+    The MetricWarnings of the single groups are merged into one per text, with the number of groups and, when
+    ``who`` is given, that text in front. ``plan_cache`` (a dict) keeps the result of ``_fast_plan`` between calls.
+    The arrays that are returned are read-only.
+    """
+    names = list(infos)
+    n_groups = int(sizes.size)
+    fast: Dict[str, np.ndarray] = {}  # name -> score of every group, for the names that the fast path scores
+    trusted = None
+    if _FAST and names and n_groups >= _FAST_MIN_GROUPS:
+        candidates = [name for name, (base, index) in infos.items()
+                      if index is None and base in _FAST_BASES and not params.get(base)]
+        claimed: list = []
+        if candidates:
+            wanted = tuple(dict.fromkeys(infos[name][0] for name in candidates))
+            if plan_cache is not None and wanted in plan_cache:
+                claimed = list(plan_cache[wanted])
+            else:
+                claimed = _fast_plan(list(wanted))
+                if plan_cache is not None:
+                    plan_cache[wanted] = list(claimed)
+        if claimed and all(a is None or a.dtype == np.float64 for a in (pred, obs, raw_w)):
+            compact = bool(keep_sorted.all())
+            pred_k, obs_k = (pred, obs) if compact else (pred[keep_sorted], obs[keep_sorted])
+            weights_k = None if raw_w is None else (raw_w if compact else raw_w[keep_sorted])
+            values, trusted = _fast_values(claimed, pred_k, obs_k, weights_k, sizes)
+            bad = _differing(claimed, pred_k, obs_k, weights_k, sizes, values, trusted, _spot_ids(sizes))
+            claimed = [base for base in claimed if base not in bad]
+            fast = {name: values[name] for name in candidates if name in claimed}
+    rows: Dict[str, list] = {name: [None] * n_groups for name in infos}
+    slow_names = [name for name in infos if name not in fast]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        if names:
+            for position in range(n_groups):
+                need = slow_names if fast and trusted[position] else list(infos)  # a group the fast path cannot score gets every name
+                if not need:
+                    continue
+                a, b = int(group_starts[position]), int(group_ends[position])
+                group_params = params
+                if per_point:
+                    group_params = {base: dict(entry) for base, entry in params.items()}
+                    for base, key, arr in per_point:
+                        group_params.setdefault(base, {})[key] = arr[a:b]
+                sub = ErrorMetrics(pred[a:b], obs[a:b], None if raw_w is None else raw_w[a:b])
+                result = sub.get_metrics(need, params=group_params)
+                for name in need:
+                    rows[name][position] = result[name]
+    texts = Counter()
+    others = {}
+    for item in caught:
+        if issubclass(item.category, MetricWarning):
+            texts[str(item.message)] += 1
+        else:
+            others.setdefault((item.category, str(item.message)), item.message)
+    for text, count in texts.items():
+        text = text if text.endswith(".") else text + "."
+        noun = "group" if n_groups == 1 else "groups"
+        warnings.warn(f"{who}{text} This happened in {count} of {n_groups} {noun}.", MetricWarning, stacklevel=stacklevel)
+    for (category, _), message in others.items():
+        warnings.warn(message, category, stacklevel=stacklevel)
+
+    per_group = {}
+    for name, values in rows.items():
+        if name in fast:
+            scores = fast[name]  # the groups that the fast path could not score come from ErrorMetrics
+            for position in np.flatnonzero(~trusted):
+                scores[position] = float(values[position])
+            per_group[name] = scores
+        else:
+            per_group[name] = _stack(name, values)
+    for arr in per_group.values():
+        arr.flags.writeable = False
+    return per_group
+
+
 def grouped_metrics(predictions, observations, metrics, groups, summary="mean", point_weights=None,
                     params=None, *, ci: Optional[float] = None, n_boot: Any = _UNSET, blocks: Any = _UNSET,
                     seed: Any = _UNSET, method: Any = _UNSET) -> GroupedResult:
@@ -820,6 +935,8 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
         metrics: a list of abbreviations, as for ``get_metrics``, including components such as ``"KGE[2]"``.
         groups: ``"rows"`` (2-D input: every row is one group), or one label per value, with the shape of
             the observations or 1-D. Labels must not be NaN, NaT or None and must be of one comparable type.
+            A pandas Series of labels must have the index of the observations, as ``point_weights`` must
+            (a mismatch raises ValueError).
         summary: how the per-group scores are combined. One of
             ``"mean"`` (weighted mean),
             ``"median"`` (the lower middle score: for the scores 1 and 3 it is 1, not 2),
@@ -891,29 +1008,7 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
     _check_plan(plan, infos, {name: None for name in infos})
     interval = _check_interval_options(ci, n_boot, blocks, seed, method, size, shape)
 
-    if isinstance(groups, str):
-        if groups != "rows":
-            raise ValueError(f"groups must be 'rows' or one label per observation, got {groups!r}.")
-        if len(shape) != 2:
-            raise ValueError(f"groups='rows' needs 2-D predictions and observations, got shape {tuple(shape)}.")
-        n_groups_all, width = shape
-        uniq = np.arange(n_groups_all)
-        order = None
-        starts = np.arange(n_groups_all) * width
-        ends = starts + width
-    else:
-        if groups is None or (isinstance(groups, (int, np.integer)) and not isinstance(groups, (bool, np.bool_))):
-            raise ValueError("groups must be 'rows' or one label per observation.")
-        _, labels = _check_blocks_type(groups, size, shape, name="groups", expected="'rows' or one label per observation")
-        try:
-            uniq, codes = np.unique(labels, return_inverse=True)
-        except TypeError:
-            raise ValueError("groups labels must be of one comparable type, for example all numbers or all strings.") from None
-        codes = codes.ravel()
-        counts = np.bincount(codes, minlength=uniq.size)
-        ends = np.cumsum(counts)
-        starts = ends - counts
-        order = None if bool(np.all(codes[1:] >= codes[:-1])) else np.argsort(codes, kind="stable")
+    uniq, order, starts, ends = _group_layout(groups, size, shape, observations)
     keep_sorted = keep if order is None else keep[order]
     kept_count = np.add.reduceat(keep_sorted.astype(np.int64), starts)
     present = np.flatnonzero(kept_count > 0)
@@ -934,75 +1029,16 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
     del whole
 
     if weighted:
-        group_weights = np.add.reduceat(raw_w / raw_w.max(), starts)[present] / kept_count[present]
-        group_weights = group_weights / group_weights.max()
+        group_weights = _group_weights(raw_w, starts, present, kept_count)
     else:
         group_weights = np.ones(present.size)
-    n_groups = int(present.size)
     if n_empty:
         warnings.warn(f"{n_empty} of {starts.size} groups have no pair with finite values"
                       f"{' and a weight above 0' if point_weights is not None else ''} and are left out.",
                       MetricWarning, stacklevel=2)
 
-    fast: Dict[str, np.ndarray] = {}  # name -> score of every group, for the names that the fast path scores
-    trusted = None
-    if _FAST and names and n_groups >= _FAST_MIN_GROUPS:
-        candidates = [name for name, (base, index) in infos.items()
-                      if index is None and base in _FAST_BASES and not params.get(base)]
-        claimed = _fast_plan(list(dict.fromkeys(infos[name][0] for name in candidates))) if candidates else []
-        if claimed and all(a is None or a.dtype == np.float64 for a in (pred, obs, raw_w)):
-            sizes = kept_count[present]
-            compact = bool(keep_sorted.all())
-            pred_k, obs_k = (pred, obs) if compact else (pred[keep_sorted], obs[keep_sorted])
-            weights_k = None if raw_w is None else (raw_w if compact else raw_w[keep_sorted])
-            values, trusted = _fast_values(claimed, pred_k, obs_k, weights_k, sizes)
-            bad = _differing(claimed, pred_k, obs_k, weights_k, sizes, values, trusted, _spot_ids(sizes))
-            claimed = [base for base in claimed if base not in bad]
-            fast = {name: values[name] for name in candidates if name in claimed}
-    rows: Dict[str, list] = {name: [None] * n_groups for name in infos}
-    slow_names = [name for name in infos if name not in fast]
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        if names:
-            for position, g in enumerate(present):
-                need = slow_names if fast and trusted[position] else list(infos)  # a group the fast path cannot score gets every name
-                if not need:
-                    continue
-                a, b = int(starts[g]), int(ends[g])
-                group_params = params
-                if per_point:
-                    group_params = {base: dict(entry) for base, entry in params.items()}
-                    for base, key, arr in per_point:
-                        group_params.setdefault(base, {})[key] = arr[a:b]
-                sub = ErrorMetrics(pred[a:b], obs[a:b], None if raw_w is None else raw_w[a:b])
-                result = sub.get_metrics(need, params=group_params)
-                for name in need:
-                    rows[name][position] = result[name]
-    texts = Counter()
-    others = {}
-    for item in caught:
-        if issubclass(item.category, MetricWarning):
-            texts[str(item.message)] += 1
-        else:
-            others.setdefault((item.category, str(item.message)), item.message)
-    for text, count in texts.items():
-        text = text if text.endswith(".") else text + "."
-        noun = "group" if n_groups == 1 else "groups"
-        warnings.warn(f"{text} This happened in {count} of {n_groups} {noun}.", MetricWarning, stacklevel=2)
-    for (category, _), message in others.items():
-        warnings.warn(message, category, stacklevel=2)
-
-    per_group = {}
-    for name, values in rows.items():
-        if name in fast:
-            scores = fast[name]  # the groups that the fast path could not score come from ErrorMetrics
-            for position in np.flatnonzero(~trusted):
-                scores[position] = float(values[position])
-            per_group[name] = scores
-        else:
-            per_group[name] = _stack(name, values)
-    for arr in per_group.values():
-        arr.flags.writeable = False
+    per_group = _score_groups(pred, obs, raw_w, keep_sorted, starts[present], ends[present], kept_count[present],
+                              params, per_point, infos, stacklevel=3)
     group_labels = uniq[present]
     group_weights.flags.writeable = False
     return _make_result(plan, per_group, group_weights, group_labels, infos, interval)

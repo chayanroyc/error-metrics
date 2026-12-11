@@ -1,0 +1,60 @@
+"""Per-point array arguments of metrics (the climatology of INE), cut to the pairs that are kept.
+
+Shared by ``rank`` and ``grouped_metrics``. A per-point argument is an array with one value per
+observation, listed in the registry facts as ``per_point``. When pairs are removed or grouped, the array must
+follow the pairs.
+"""
+
+import numpy as np
+
+from ._pairs import unmask
+from ._registry import _spec
+from ._resample import _check_per_point_shape
+
+
+def per_point_arrays(params, bases, shape=None):
+    """(base, key, value) for every per-point argument of ``bases`` that ``params`` gives as an array.
+
+    A number (ndim 0) and an entry that is not a dict are skipped. With ``shape`` (the shape of the
+    observations) every array is checked against it. Raises ValueError for an array whose shape is another
+    arrangement of the same number of values.
+    """
+    found = []
+    for base in bases:
+        entry = (params or {}).get(base)
+        if not isinstance(entry, dict):
+            continue
+        for key in _spec(base).per_point:
+            value = entry.get(key)
+            if value is None or np.ndim(value) == 0:
+                continue
+            if shape is not None:
+                _check_per_point_shape(value, shape, f"{base} {key}")
+            found.append((base, key, value))
+    return found
+
+
+def cut_at(value, index, size, base, key):
+    """Ravel ``value`` and take the positions ``index`` (an integer array, a boolean mask or None for all).
+
+    No dtype conversion: complex, boolean and string weights must reach the core validation unchanged.
+    ``value`` must have ``size`` entries, else ValueError names the argument.
+    """
+    arr = np.asarray(unmask(value))
+    if arr.size != size:
+        raise ValueError(f"{base} {key} has {arr.size} values but there are {size} observations; "
+                         f"pass one {key} value per observation.")
+    arr = arr.ravel()
+    return arr if index is None else arr[index]
+
+
+def cut_per_point(params, bases, shape, index, size):
+    """``params`` with every per-point array of ``bases`` replaced by its values at ``index``.
+
+    The other entries are untouched, and ``params`` itself is returned when there is nothing to cut.
+    """
+    out = params
+    for base, key, value in per_point_arrays(params, bases, shape):
+        cut = cut_at(value, index, size, base, key)
+        out = {**out, base: {**out[base], key: cut}}
+    return out

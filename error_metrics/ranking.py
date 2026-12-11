@@ -50,38 +50,31 @@ from ._pairs import (
     as_float, as_point_weights, check_labels_aligned, check_same_shape, cut_by_mask, finite_mask, normalised_weights,
     weight_keep_mask,
 )
+from ._perpoint import cut_per_point
 from ._text import _freeze, _pct
 from ._helpers import _REMOVED_METRICS, _ArgumentError, _mean, bn, split_component
+from ._registry import _ideal_at
 from .core import (
     ErrorMetrics,
     MetricRegistry,
     MetricWarning,
+    _UNSET,
     _best_value_for,
+    _check_metric_params,
+    _parse_metric_names,
     _spec,
+)
+from .grouped import (
+    _check_per_point_values, _check_plan, _group_layout, _group_weights, _parse_summary, _per_point_params,
+    _score_groups, _set_up_draws, _summarise_column,
 )
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
 
 def _align_per_point(params, mask, bases, obs_shape=None):
     """Cut the per-point array arguments of the requested metrics to the pairs kept by rank, so they stay aligned with them."""
-    out = params
-    for base in bases:
-        entry = (out or {}).get(base)
-        if not isinstance(entry, dict):
-            continue
-        new_entry = dict(entry)
-        for key in _spec(base).per_point:
-            value = entry.get(key)
-            if value is None or np.ndim(value) == 0:
-                continue
-            if obs_shape is not None:
-                _check_per_point_shape(value, obs_shape, f"{base} {key}")
-            # No dtype here: complex, boolean and string weights must reach the core validation unchanged.
-            new_entry[key] = cut_by_mask(value, mask, lambda size, base=base, key=key: ValueError(
-                f"{base} {key} has {size} values but there are {mask.size} observations; "
-                f"pass one {key} value per observation."))
-        out = {**out, base: new_entry}
-    return out
+    mask = np.asarray(mask).ravel()
+    return cut_per_point(params, bases, obs_shape, mask, mask.size)
 
 
 # The seven methods that every result compares in method_ranks, the rank grid and the stability
@@ -311,7 +304,10 @@ class RankResult:
             ``block_length``, ``n_groups``, ``candidates``, ``p_rank1`` (share of ranked
             resamples in which each candidate is first; a tie counts for each tied candidate),
             ``median_rank``, ``rank_5_95``, ``n_dropped`` and ``ranks`` (resamples x candidates
-            array, 0 where a candidate was not ranked). See docs/ranking.md.
+            array, 0 where a candidate was not ranked). See docs/ranking.md. With ``groups`` the mode is
+            ``"groups"``, ``n_groups`` is the number of groups that were scored, ``n_points`` the pairs kept, and
+            two keys are added: ``summary`` (the summary across groups, as text) and ``n_blocks`` (the number of
+            blocks of groups when ``blocks`` was labels, else None).
     """
 
     order: Tuple[Any, ...]
@@ -1524,15 +1520,18 @@ class _PointwiseTable:
 
 
 def _resample_check(obs, preds, names, specs, params, method, normalization, p, w, nan_policy,
-                    n_resamples, sampler, rng, opts=None, spotis_bounds=None, critic=False, point_weights=None):
+                    n_resamples, sampler, rng, opts=None, spotis_bounds=None, critic=False, point_weights=None,
+                    group_table=None):
     """Recompute every metric on resampled pairs, rank each draw, and return the rank matrix and counts.
     With critic, the CRITIC weights are recomputed on each draw's distances and a draw needs 3 candidates.
     point_weights (None, or one weight per pair of obs) is cut with each draw's indices, so a drawn pair keeps
-    its weight. A draw with no positive weight cannot be scored and counts as unusable."""
+    its weight. A draw with no positive weight cannot be scored and counts as unusable.
+    With ``group_table`` (a function of the drawn group numbers that returns {candidate: {metric: value}}) a draw
+    is a set of whole groups: the table comes from the scores of the groups, and obs, preds and params are not used."""
     bases = list(dict.fromkeys(s.base for s in specs))
     kept_params = None
     per_point = []
-    if params:
+    if params and group_table is None:
         kept_params = {b: v for b, v in params.items() if b in bases} or None
         for base in bases:
             entry = (kept_params or {}).get(base)
@@ -1542,7 +1541,8 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
                     if value is not None and np.ndim(value) > 0:
                         per_point.append((base, key, np.asarray(value)))
     m = len(names)
-    fast = _PointwiseTable.plan(obs, preds, names, specs, kept_params, per_point, point_weights)
+    fast = None if group_table is not None else _PointwiseTable.plan(obs, preds, names, specs, kept_params, per_point,
+                                                                      point_weights)
     ranks = np.zeros((n_resamples, m), dtype=int)  # 0: not ranked in that draw
     dropped = np.zeros(m, dtype=int)
     n_with_nan = 0
@@ -1552,25 +1552,28 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
         warnings.simplefilter("ignore", MetricWarning)
         for b in range(n_resamples):
             idx = sampler(rng)
-            draw_params = kept_params
-            if per_point:
-                draw_params = {base: dict(entry) if isinstance(entry, dict) else entry
-                               for base, entry in kept_params.items()}
-                for base, key, value in per_point:
-                    draw_params[base][key] = value[idx]
-            o = obs[idx]
-            draw_weights = None if point_weights is None else point_weights[idx]
-            table = {}
-            for c in names:
-                row = None if fast is None else fast.values(c, idx, o)
-                if row is None:
-                    try:
-                        em = ErrorMetrics(preds[c][idx], o, point_weights=draw_weights)
-                    except _ArgumentError:  # invalid for this draw only: every drawn weight is 0
-                        table = None
-                        break
-                    row = em.get_metrics(bases, params=draw_params)
-                table[c] = row
+            if group_table is not None:
+                table = group_table(idx)
+            else:
+                draw_params = kept_params
+                if per_point:
+                    draw_params = {base: dict(entry) if isinstance(entry, dict) else entry
+                                   for base, entry in kept_params.items()}
+                    for base, key, value in per_point:
+                        draw_params[base][key] = value[idx]
+                o = obs[idx]
+                draw_weights = None if point_weights is None else point_weights[idx]
+                table = {}
+                for c in names:
+                    row = None if fast is None else fast.values(c, idx, o)
+                    if row is None:
+                        try:
+                            em = ErrorMetrics(preds[c][idx], o, point_weights=draw_weights)
+                        except _ArgumentError:  # invalid for this draw only: every drawn weight is 0
+                            table = None
+                            break
+                        row = em.get_metrics(bases, params=draw_params)
+                    table[c] = row
             if table is None:
                 n_unusable += 1
                 continue
@@ -1649,6 +1652,221 @@ def _resampling_summary(ranks, names, dropped, n_with_nan, n_unusable, n_no_metr
                  "candidate in each resample (0: the candidate was not ranked in that resample). Median and "
                  "5th to 95th percentile ranks use the resamples in which the candidate was ranked."),
     }
+
+
+# ---------------------------------------------------------------------------
+# Scores per group (rank with groups=)
+# ---------------------------------------------------------------------------
+
+_REFUSED_SUMMARIES = MappingProxyType({
+    "min": 'min and max do not pick the worst group for a signed metric (MB), a ratio (GMB) or a metric whose '
+           'perfect value lies inside its range. Use "worst", which takes the group farthest from the perfect '
+           'value, or "best".',
+    "max": 'min and max do not pick the worst group for a signed metric (MB), a ratio (GMB) or a metric whose '
+           'perfect value lies inside its range. Use "worst", which takes the group farthest from the perfect '
+           'value, or "best".',
+    "std": 'std and the quantile ranges measure the spread of the scores, not their level, so a candidate that is '
+           'equally bad in every group would get a spread of 0 and rank as perfect.',
+    "quantile_range": 'std and the quantile ranges measure the spread of the scores, not their level, so a '
+                      'candidate that is equally bad in every group would get a spread of 0 and rank as perfect.',
+})
+_RANK_SUMMARIES = ('"mean", "median", ("quantile", q), "worst", "best", ("trimmed_mean", share), '
+                   '("share_within", tol), "rms", or a function f(values, weights) that returns one number')
+
+
+def _check_group_summary(summary):
+    """The checked ``_Plan`` of a summary for ``rank``. Raises ValueError for a bad spec and for a spread or min/max summary."""
+    plan = _parse_summary(summary)
+    if plan.kind in _REFUSED_SUMMARIES:
+        raise ValueError(f"summary {plan.text} cannot be used in rank: {_REFUSED_SUMMARIES[plan.kind]} "
+                         f"Allowed in rank: {_RANK_SUMMARIES}.")
+    return plan
+
+
+def _group_specs(plan, metrics, ideals, params):
+    """(specs, ideals of the table that rank_table gets) for the metrics, after the rules for the ideal of the summarised score.
+
+    The ideal of the summarised score is the metric's own for the mean, the median, a quantile, "worst", "best"
+    and the trimmed mean, 1 for "share_within" (a share, larger is better, not a ratio), the metric's own for "rms"
+    when that is 0, and otherwise the one the user gives in ``ideals``. A given ideal is the ideal of the summary and
+    switches the ratio handling of that metric off. Raises ValueError where an ideal is missing or not allowed.
+    """
+    kind = plan.kind
+    if kind == "share_within":
+        if ideals:
+            raise ValueError(f'ideals cannot be used with summary {plan.text}: the ranked value is a share of groups, '
+                             f'and its perfect value is 1. The perfect value of each metric comes from the metric.')
+        registry = MetricRegistry.get_all_metrics()
+        for m in metrics:
+            base = split_component(m)[0]
+            if base in registry and _spec(base).ideal is None:
+                raise ValueError(f"summary {plan.text} needs a perfect value, and {m} has none. "
+                                 f"Use another summary, or leave {m} out of metrics.")
+        specs = [_resolve_metric(m, {}, params) for m in metrics]
+        _check_plan(plan, {s.name: (s.base, _component_at(s)) for s in specs}, {s.name: None for s in specs})
+        return specs, {s.name: 1.0 for s in specs}
+    specs = [_resolve_metric(m, ideals, params) for m in metrics]
+    if kind == "callable":
+        missing = [s.name for s in specs if s.name not in ideals]
+        if missing:
+            raise ValueError(f"A summary function has no known perfect value. Pass ideals={{metric: perfect value}} "
+                             f"for {_list(missing)}.")
+    elif kind == "rms":
+        missing = [s.name for s in specs if s.name not in ideals and s.ideal != 0]
+        if missing:
+            raise ValueError(f'summary "rms" keeps the perfect value of a metric only when it is 0, and the perfect '
+                             f'value of {_list(missing)} is not. Pass ideals={{metric: perfect value of the '
+                             f'root mean square}} for {"it" if len(missing) == 1 else "them"}.')
+    return specs, ideals
+
+
+def _component_at(spec):
+    """The component of a metric that is ranked: its index, 0 for the overall score of a tuple metric, None for a number."""
+    if spec.index is not None:
+        return spec.index
+    return 0 if isinstance(_spec(spec.base).ideal, tuple) else None
+
+
+def _geometric(plan, v, weights):
+    """A mean or trimmed mean of scores of a ratio metric on the log scale, brought back by exp. Scores of 0 or below are left out."""
+    with np.errstate(all="ignore"):
+        positive = v > 0
+        logs = np.where(positive, np.log(np.where(positive, v, 1.0)), np.nan)
+        kept = v[positive]
+        if kept.size and kept.min() == kept.max():
+            return float(kept[0])  # one common score stays itself, with no round trip through log
+        x = _summarise_column(plan, logs, weights, None, False)
+        return float(np.exp(x))
+
+
+class _GroupRun:
+    """Per-group scores of every candidate and their summary across the groups of ``rank``.
+
+    ``table`` is {candidate: {metric name: summary}}, the input of ``rank_table``. ``value`` gives the summary of the
+    groups drawn by a resample. Scores of single groups are computed once.
+    """
+
+    def __init__(self, plan, specs, columns, group_weights, kept_pairs, layout):
+        self.plan, self.specs, self.columns, self.weights = plan, specs, columns, group_weights
+        self.k, self.kept_pairs, self.layout = int(group_weights.size), kept_pairs, layout
+        self.rules = {}
+        for s in specs:
+            facts = _spec(s.base)
+            at = _component_at(s)
+            if plan.kind == "share_within":
+                self.rules[s.name] = (_ideal_at(s.base, at), facts.is_ratio(at), False)
+            elif plan.kind in ("worst", "best"):
+                self.rules[s.name] = (s.ideal, s.ratio, False)
+            else:
+                self.rules[s.name] = (None, False, plan.kind in ("mean", "trimmed_mean") and s.ratio)
+        self.geometric = [s.name for s in specs if self.rules[s.name][2]]
+        self.table = {c: {s.name: self.value(c, s.name) for s in specs} for c in columns}
+
+    def value(self, candidate, name, idx=None):
+        """The summary of the scores of one candidate on one metric over all groups, or over the groups drawn as ``idx``."""
+        v, w = self.columns[candidate][name], self.weights
+        if idx is not None:
+            v, w = v[idx], w[idx]
+        best, ratio, geometric = self.rules[name]
+        if geometric:
+            return _geometric(self.plan, v, w)
+        return _summarise_column(self.plan, v, w, best, ratio)
+
+    def draw(self, idx, names, specs):
+        """{candidate: {metric: value}} for the groups drawn as ``idx``, for the candidates ``names`` and the metrics ``specs``."""
+        return {c: {s.name: self.value(c, s.name, idx) for s in specs} for c in names}
+
+    def warnings(self):
+        """The texts about groups left out of a summary: scores that are NaN, and scores of a ratio metric that are 0 or below."""
+        texts = []
+        for s in self.specs:
+            nan = {c: int(np.isnan(cols[s.name]).sum()) for c, cols in self.columns.items()}
+            nan = {c: n for c, n in nan.items() if n}
+            if nan:
+                shown = ", ".join(f"{n} of {self.k} for candidate {c!r}" for c, n in nan.items())
+                text = f"{s.name}: groups with a NaN score are left out of the summary ({shown})."
+                if any(n == self.k for n in nan.values()):
+                    text += " A candidate with a NaN score in every group has a NaN summary."
+                texts.append(text)
+            if s.name in self.geometric:
+                low = {c: int((cols[s.name] <= 0).sum()) for c, cols in self.columns.items()}
+                low = {c: n for c, n in low.items() if n}
+                if low:
+                    shown = ", ".join(f"{n} of {self.k} for candidate {c!r}" for c, n in low.items())
+                    texts.append(f"{s.name} is a ratio, so its mean across groups is the geometric mean, which needs "
+                                 f"scores above 0. Groups with a score of 0 or below are left out ({shown}).")
+        return texts
+
+
+def _score_by_group(plan, specs, params, preds, obs, shape, mask, raw_weights, weighted, layout, stacklevel):
+    """The ``_GroupRun`` of ``rank``: every candidate scored in every group on the kept pairs.
+
+    ``layout`` is ``_group_layout`` of the groups. ``mask`` marks the pairs kept for every candidate and
+    ``raw_weights`` (None without weights) holds the point weights of all pairs. A group left with no kept pair
+    is dropped, with one MetricWarning.
+    """
+    uniq, order, starts, ends = layout
+    names = [s.name for s in specs]
+    _, parsed, bases = _parse_metric_names(names, weighted)  # unknown names, and a metric with no weighted form
+    infos = {name: parsed[name] for name in names}
+    params = _check_metric_params(params, bases)
+    keep_sorted = mask if order is None else mask[order]
+    kept_count = np.add.reduceat(keep_sorted.astype(np.int64), starts)
+    present = np.flatnonzero(kept_count > 0)
+    n_empty = int(starts.size - present.size)
+    sizes = kept_count[present]
+    sel = np.flatnonzero(mask) if order is None else order[keep_sorted]  # the kept pairs, group after group
+    first = np.cumsum(sizes) - sizes
+    obs_k = obs[sel]
+    raw_k = raw_weights[sel] if weighted else None
+    if weighted:  # as grouped_metrics: the weights of all pairs in group order, 0 where a pair is dropped
+        everywhere = np.where(mask, raw_weights, 0.0)
+        group_weights = _group_weights(everywhere if order is None else everywhere[order], starts, present, kept_count)
+    else:
+        group_weights = np.ones(sizes.size)
+    per_point = _per_point_params(params, bases, shape, obs.size, sel)
+    if per_point:  # a climatology that is NaN where the pair is kept raises here, before any group is scored
+        whole = ErrorMetrics(np.where(mask, next(iter(preds.values())), np.nan).reshape(shape),
+                             np.where(mask, obs, np.nan).reshape(shape))
+        _check_per_point_values(whole, params, bases)
+    if n_empty:
+        text = (f"{n_empty} of {starts.size} groups have no pair left after the pairs with a non-finite value or a "
+                f"weight of 0 were removed for every candidate, and are left out.")
+        warnings.warn(text, MetricWarning, stacklevel=stacklevel)
+    all_kept = np.ones(sel.size, dtype=bool)
+    columns, cache = {}, {}
+    for c, arr in preds.items():
+        scored = _score_groups(arr[sel], obs_k, raw_k, all_kept, first, first + sizes, sizes, params, per_point, infos,
+                               stacklevel + 1, who=f"Candidate {c!r}: ", plan_cache=cache)
+        columns[c] = {name: (v if v.ndim == 1 else v[:, 0]) for name, v in scored.items()}  # a tuple metric: its overall score
+    run = _GroupRun(plan, specs, columns, group_weights, int(sel.size), (uniq, order, starts, present))
+    run.n_empty, run.n_all = n_empty, int(starts.size)
+    return run
+
+
+def _group_notes(plan, run, weighted):
+    """The notes of a ranking by groups. Groups or scores that are left out also give a MetricWarning."""
+    notes = []
+    if run.n_empty:
+        notes.append(f"{run.n_empty} of {run.n_all} groups had no pair left after the pairs with a non-finite value "
+                     f"or a weight of 0 were removed for every candidate, and were left out.")
+    notes.append(f"Every metric was scored separately in each of {run.k} groups ({run.kept_pairs} pairs) and the scores "
+                 f"were combined across the groups with the summary {plan.text} before ranking.")
+    if weighted:
+        notes.append("Across the groups, each group weighs the mean point weight of its pairs.")
+    if run.geometric:
+        what = "geometric mean" if plan.kind == "mean" else "trimmed geometric mean"
+        notes.append(f"Ratio metrics {', '.join(run.geometric)}: the {plan.kind.replace('_', ' ')} across groups is the "
+                     f"{what} (the {plan.kind.replace('_', ' ')} of ln of the group scores, brought back by exp), because a "
+                     f"ratio of 2 and a ratio of 0.5 are equally far from perfect. A perfect value given in ideals "
+                     f"switches this off for that metric.")
+    if plan.kind == "share_within":
+        notes.append(f"With {plan.text} the ranked value of each metric is the weighted share of groups within the "
+                     f"tolerance of the perfect value of the metric. Its own perfect value is 1.")
+    for text in run.warnings():
+        warnings.warn(text, MetricWarning, stacklevel=3)
+        notes.append(text)
+    return notes
 
 
 # ---------------------------------------------------------------------------
@@ -2104,7 +2322,8 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
 def rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
          params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
          p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5,
-         promethee_thresholds=None, spotis_bounds=None, point_weights=None) -> RankResult:
+         promethee_thresholds=None, spotis_bounds=None, point_weights=None, groups=None,
+         summary=_UNSET) -> RankResult:
     """Score every candidate with library metrics and rank them.
 
     Args:
@@ -2151,6 +2370,44 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             weight is ignored, whatever its value. A metric without a weighted form raises ``ValueError`` when weights
             are set (weights that are all equal count as no weights). Do not confuse it with ``weights``,
             which weights the metrics.
+        groups: None (default) scores every metric once on all pairs. ``"rows"`` (2-D input: every row is one group) or
+            one label per observation (the shape of the observations, or 1-D) scores every metric
+            separately in each group, summarises the scores across the groups with ``summary``, and ranks the
+            candidates on the summarised scores. The labels follow the rules of ``blocks`` labels (no NaN, NaT
+            or None, one comparable type), as in ``grouped_metrics``. A pandas Series of labels
+            must have the index of the observations, as ``point_weights`` must. With groups, ``blocks`` can only be None
+            or labels that keep every group inside one block (an integer raises ValueError), and a resample draws
+            whole groups (or whole blocks of groups): the scores of the groups are computed once for each candidate
+            and only the summary is computed again in each resample, with the same draws for every candidate.
+            Pairs are removed first as without groups (a pair that is not finite for the observation or any
+            candidate, or has weight 0, goes for every candidate); a group left with no pair is dropped, with one
+            MetricWarning. With ``point_weights`` the weight of a group is the mean point weight of its pairs, and
+            within a group the metrics use the point weights as usual. Per-point arguments in ``params`` (the
+            climatology of INE) are cut into the groups with the data. A group score that is NaN is left out of the
+            summary of that metric, with a MetricWarning that counts them.
+        summary: only with ``groups`` (default ``"mean"``; giving it without ``groups`` raises ValueError). How the scores of
+            the groups are combined: ``"mean"`` (weighted), ``"median"`` (the lower middle score), ``("quantile", q)``,
+            ``"worst"`` and ``"best"`` (the score of the group farthest from, or nearest to, the perfect value),
+            ``("trimmed_mean", share)``, ``("share_within", tol)`` (the weighted share of groups whose score is
+            within ``tol`` of the perfect value, for a ratio metric within a factor ``tol``), ``"rms"`` (root mean
+            square of the scores) or a function ``f(values, weights)`` that returns one number (the weights sum to 1).
+            The details are those of ``grouped_metrics``. ``"min"``, ``"max"``, ``"std"`` and ``"iqr"`` (the quantile
+            ranges) raise ValueError: min and max do not pick the worst group for a signed metric or a ratio, and a
+            candidate that is equally bad in every group has a spread of 0 and would rank as perfect.
+            The perfect value of the summarised score is the metric's own for ``"mean"``, ``"median"``,
+            ``"quantile"``, ``"worst"``, ``"best"`` and ``"trimmed_mean"``; 1 for ``"share_within"`` (larger is
+            better, not a ratio; ``ideals`` is then not allowed); the metric's own for ``"rms"`` only when it is 0,
+            otherwise ValueError asks for ``ideals`` for that metric; and a function always needs ``ideals`` for
+            every metric. A perfect value that you give in ``ideals`` is the perfect value of the summarised score
+            and switches the ratio handling of that metric off (the score is then ranked by |value - ideal|, and its mean
+            across groups is the arithmetic mean). For a ratio metric (GMB, MBF) the ``"mean"`` and the
+            ``"trimmed_mean"`` are taken on the log scale, as the geometric mean (the mean of ln of the group
+            scores, with the group weights, brought back by exp), and a note says so. A group with a score of 0 or
+            below is left out of that mean, with a MetricWarning that counts them.
+            With ``stability=True`` the checks of metrics and candidates work on the summarised scores.
+            SPOTIS: with ``"share_within"`` every metric gets the bounds (0, 1) of a share unless ``spotis_bounds``
+            gives others. With a function as summary the registry range of a metric (R, KendallTau, ...) is still
+            used, so give ``spotis_bounds`` for such a metric if the function can return a value outside it.
 
     Pairs where the observation or any candidate is not finite are removed for
     every candidate, so all candidates are scored on the same pairs.
@@ -2159,6 +2416,10 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         RankResult.
     """
     p = _check_options(method, normalization, nan_policy, stability, n_draws, p)
+    if groups is None and summary is not _UNSET:
+        raise ValueError("summary needs groups, for example groups='rows'. Without groups every metric is scored "
+                         "once on all pairs, and there is nothing to summarise.")
+    plan = None if groups is None else _check_group_summary("mean" if summary is _UNSET else summary)
     n_res, n_res_explicit = _check_n_resamples(n_resamples, stability)
     v = _check_v(v)
     w_plus = _check_w_plus(w_plus)
@@ -2173,7 +2434,10 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
     ideals = _check_ideals(ideals, metrics)
     thresholds = _check_thresholds(promethee_thresholds, metrics)
     user_bounds = _check_spotis_bounds(spotis_bounds, metrics)
-    specs = [_resolve_metric(m, ideals, params or {}) for m in metrics]
+    if groups is None:
+        specs, table_ideals = [_resolve_metric(m, ideals, params or {}) for m in metrics], ideals
+    else:
+        specs, table_ideals = _group_specs(plan, metrics, ideals, params or {})
     bases = list(dict.fromkeys(s.base for s in specs))
 
     obs_full = as_float(observations)
@@ -2186,6 +2450,13 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         check_labels_aligned(observations, series, who)
         preds[name] = arr.ravel()
     kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape)
+    layout = None
+    if groups is not None:
+        if kind == "blocks":
+            raise ValueError(f"blocks={spec} is a block length for single pairs. With groups, leave blocks out to draw "
+                             f"whole groups, or pass one block label per observation with every group inside one "
+                             f"block (for example the day that holds several profiles).")
+        layout = _group_layout(groups, obs.size, obs_full.shape, observations)
     finite = finite_mask(obs, *preds.values())
     mask = finite
     pair_weights = None  # the normalised weights of the kept pairs, or None (no weights, or all equal)
@@ -2204,30 +2475,55 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
     if n_zero_weight:
         extra.append(f"{n_zero_weight} of {obs.size} pairs had zero weight and "
                      f"{'was' if n_zero_weight == 1 else 'were'} removed for every candidate.")
-    params = _align_per_point(params, mask, bases, obs_full.shape)
-    table = {name: ErrorMetrics(arr[mask], obs[mask], point_weights=pair_weights).get_metrics(bases, params=params)
-             for name, arr in preds.items()}
+    run = None
+    group_notes = []
+    if groups is None:
+        params = _align_per_point(params, mask, bases, obs_full.shape)
+        table = {name: ErrorMetrics(arr[mask], obs[mask], point_weights=pair_weights).get_metrics(bases, params=params)
+                 for name, arr in preds.items()}
+    else:
+        run = _score_by_group(plan, specs, params, preds, obs, obs_full.shape, mask,
+                              None if point_weights is None else pair_values, pair_weights is not None, layout, 3)
+        table = run.table
+        group_notes = _group_notes(plan, run, pair_weights is not None)
+        if plan.kind == "share_within":  # the ranked value is a share, so the registry range of the metric does not apply
+            user_bounds = {**{s.name: (0.0, 1.0) for s in specs}, **user_bounds}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,
-                        weights=weights, ideals=ideals, nan_policy=nan_policy,
+                        weights=weights, ideals=table_ideals, nan_policy=nan_policy,
                         stability=stability, n_draws=n_draws, seed=seed, p=p, v=v, w_plus=w_plus,
                         promethee_thresholds=thresholds, spotis_bounds=user_bounds)
     notes = list(extra)
+    notes.extend(group_notes)
     notes.extend(result.notes)
     resampling = None
     if n_res > 0:
         n_kept = int(mask.sum())
-        if n_kept < _MIN_RESAMPLE_N:
+        if run is None:
             text = (f"Resampling needs at least {_MIN_RESAMPLE_N} finite pairs and there are {n_kept}.")
+        else:
+            text = (f"Resampling needs at least {_MIN_RESAMPLE_N} groups and there are {run.k}.")
+        if (n_kept if run is None else run.k) < _MIN_RESAMPLE_N:
             if n_res_explicit:
                 raise ValueError(text)
             notes.append(text + " The data-resampling check was skipped.")
         else:
             names = list(result.raw)
-            cands = {c: preds[c][mask] for c in names}
-            kept_obs = obs[mask]
+            cands = kept_obs = group_table = None
+            if run is None:
+                cands = {c: preds[c][mask] for c in names}
+                kept_obs = obs[mask]
             labels = None
             n_groups = None
-            if kind == "blocks":
+            n_blocks_drawn = None
+            if run is not None:
+                uniq, order, starts, present = run.layout
+                draws = {"block_labels": spec if kind == "groups" else None, "notes": [], "resampling": "",
+                         "kind": "points", "block_codes": None}
+                _set_up_draws(draws, uniq, starts, order, mask, present, 0, False)
+                if draws["block_codes"] is not None:
+                    n_blocks_drawn = int(np.unique(draws["block_codes"]).size)
+                sampler = _make_sampler(draws["kind"], run.k, draws["block_codes"])
+            elif kind == "blocks":
                 n_blocks = -(-n_kept // spec)
                 if n_blocks < 2:
                     raise ValueError(f"blocks={spec} leaves {n_blocks} block for {n_kept} pairs. Use a block "
@@ -2246,10 +2542,13 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                 if n_groups < 2:
                     raise ValueError("blocks has fewer than 2 distinct labels among the finite pairs, so "
                                      "there is nothing to resample.")
-            sampler = _make_sampler(kind, n_kept, spec if kind != "groups" else labels)
-            res_specs = [_resolve_metric(mn, ideals, params or {}) for mn in result.weights]
+            if run is None:
+                sampler = _make_sampler(kind, n_kept, spec if kind != "groups" else labels)
+            res_specs = [_resolve_metric(mn, table_ideals, params or {}) for mn in result.weights]
+            if run is not None:
+                group_table = lambda idx: run.draw(idx, names, res_specs)  # noqa: E731
             ordered = []
-            for sp in res_specs:
+            for sp in (res_specs if run is None else ()):  # the scores of a group use its own order of pairs
                 try:
                     if MetricRegistry.taxonomy(sp.base)["properties"]["requires_time_order"]:
                         ordered.append(sp.name)
@@ -2273,10 +2572,20 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                 nan_policy, n_res, sampler, _resampling_rng(seed),
                 _Opts.build(list(result.weights), v, w_plus, thresholds),
                 result.method_details["bounds"] if method == "spotis" else None,
-                critic=critic_used, point_weights=pair_weights)
-            summary = _resampling_summary(
-                ranks, names, dropped, n_nan, n_unusable, n_no_metric, kind, n_kept,
-                spec if kind == "blocks" else None, n_groups, critic=critic_used)
+                critic=critic_used, point_weights=pair_weights, group_table=group_table)
+            if run is None:
+                rs_summary = _resampling_summary(
+                    ranks, names, dropped, n_nan, n_unusable, n_no_metric, kind, n_kept,
+                    spec if kind == "blocks" else None, n_groups, critic=critic_used)
+            else:
+                rs_summary = _resampling_summary(
+                    ranks, names, dropped, n_nan, n_unusable, n_no_metric, "groups", n_kept, None, run.k,
+                    critic=critic_used)
+                rs_summary["summary"] = plan.text
+                rs_summary["n_blocks"] = n_blocks_drawn
+                rs_summary["note"] += (" With groups, the scores of the groups are computed once for each candidate. A resample "
+                                       "draws whole groups (or whole blocks of groups) with replacement, the same draws for "
+                                       "every candidate, and computes only the summary across the drawn groups again.")
             if n_nan:
                 notes.append(f"In {n_nan} of {n_res} resamples a metric was undefined for some candidate "
                              f"(nan_policy={nan_policy!r} was applied in those resamples).")
@@ -2285,5 +2594,5 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                        if critic_used else "fewer than 2 candidates were left, or every metric was undefined")
                 notes.append(f"{n_unusable} of {n_res} resamples could not be ranked and are left out of the "
                              f"shares ({why}).")
-            resampling = _freeze(summary)
+            resampling = _freeze(rs_summary)
     return replace(result, notes=tuple(notes), resampling=resampling)

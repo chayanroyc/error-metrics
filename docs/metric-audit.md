@@ -5741,7 +5741,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: Observed peaks = scipy.signal.find_peaks(obs, distance=distance, prominence=std(obs)) (population std; prominence argument overrides). Peaks with i - window < 0 or i + window >= N are dropped. Predicted peak index j = i when pred[i] > pred[i-1] and pred[i] > pred[i+1], else the first argmax of pred[i-window : i+window+1]. offset = j - i Result = (mean |offset|, number of peaks).
+- Formula: Observed peaks = scipy.signal.find_peaks(obs, distance=distance, prominence=std(obs)) (population std; prominence argument overrides). Peaks with i - window < 0 or i + window >= N are dropped. Predicted peak index j = i when pred[i] > pred[i-1] and pred[i] > pred[i+1], else the first argmax of pred[i-window : i+window+1]. offset = j - i Result = (mean |offset|, number of peaks). With a flat-topped observed peak, the first point of a plateau of equal predictions wins the tie: for obs [0.25, 0.25, 0.5, 0.5, 0.5, 0.25, 0.25] (observed peak at index 3), pred [0.125, 0.25, 0.5, 0.5, 0.5, 0.25, 0.25] has the same plateau but gets offset 1 (predicted peak at index 2), where pred equal to obs gets 0.
 - Preprocessing:
   - Convert, flatten, and drop nonfinite pairs; the series is not resampled, so dropped interior pairs make the time steps uneven and a MetricWarning says so.
   - Validate window, distance (integers >= 1, no bool) and prominence (None or finite number >= 0) before any computation.

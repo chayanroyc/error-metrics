@@ -861,3 +861,88 @@ def test_constant_data_gives_exact_values_not_rounding_noise(case, weighted):
             assert np.isnan(results[name]), name
         else:
             assert results[name] == value, (name, results[name])
+
+
+# ---- fixes found by the Hypothesis property tests (tests/test_metric_properties_hypothesis.py) ----
+
+def _value(pred, obs, name, **kwargs):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MetricWarning)
+        return ErrorMetrics(pred, obs, **kwargs).get_metrics([name])[name]
+
+
+def test_de_b_area_is_exactly_0_for_two_constant_series():
+    # b_rel is the same number at every point, but b_rel - mean(b_rel) was 1.1e-16 for 0.025 and 0.05625.
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MetricWarning)
+        results = ErrorMetrics([0.025] * 6, [0.05625] * 6).get_metrics(["DE[2]", "DE[3]"])
+    assert results["DE[2]"] == 0.0
+    assert results["DE[3]"] == pytest.approx(0.025 / 0.05625 - 1, rel=1e-12)
+
+
+def test_kld_is_exactly_0_for_two_constant_nonzero_series():
+    # obs / sum(obs) and pred / sum(pred) differed in the last bit, which gave 1.7e-16.
+    assert _value([0.025] * 3, [0.075] * 3, "KLD") == 0.0
+
+
+def test_bds_sequence_is_exactly_0_for_constant_observations_and_for_constant_predictions():
+    # Var(e) - Var(w) is 2.7e-20 by rounding, where the exact value is 0: e and w hold the same values.
+    sequence = "BDSdecomposition[3]"
+    assert _value([0.05, 0.025, 0.025, 0.025], [0.025] * 4, sequence) == 0.0
+    assert _value([0.025] * 4, [0.05, 0.025, 0.025, 0.025], sequence) == 0.0
+    # Two constant series: every sorted error is the same number, so the Distribution component is 0 too.
+    assert _value([0.025] * 10, [0.0625] * 10, "BDSdecomposition[2]") == 0.0
+    assert _value([0.025] * 10, [0.0625] * 10, sequence) == 0.0
+    assert _value([3.0, 1.0, 2.0], [1.0, 3.0, 2.0], sequence) > 0  # varying data keep their sequence error
+
+
+def test_phi_does_not_exceed_1():
+    # The probabilities of a complete overlap added to 1.0000000000000002.
+    pred = [0.0, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25, 0.5, 0.5, -0.5, -0.75]
+    obs = [0.0, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25, 0.5, -0.5, -0.75, 0.5]
+    assert _value(pred, obs, "PHI") == 1.0
+
+
+def test_wia_does_not_go_below_0():
+    # 1 - SSE / denominator with SSE equal to the denominator gave -2.2e-16.
+    pred = [1 / 12, 1 / 12, 1 / 6, 0.5]
+    obs = [0.5, 0.5, 2 / 3, 1 / 12]
+    assert _value(pred, obs, "WIA") == 0.0
+
+
+def test_lambda_does_not_go_below_0():
+    # The covariance is 0 up to rounding (3.5e-18), so lambda took the 1 - MSE / D branch and gave -2.2e-16.
+    pred = [1 / 6, 1 / 3, 0.5, 1 / 12]
+    obs = [0.75, 0.25, 0.75, 0.5833333333333333]
+    assert _value(pred, obs, "lambda") == 0.0
+
+
+def test_range_clip_leaves_inner_values_alone():
+    pred, obs = [1, 2, 3, 5], [1, 3, 2, 4]
+    assert _value(pred, obs, "WIA") == pytest.approx(0.8889, abs=1e-4)
+    assert _value(pred, obs, "lambda") == pytest.approx(0.7857, abs=1e-4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", MetricWarning)
+        phi = ErrorMetrics([1, 2, 3, 10], [1, 2, 3, 4]).get_metrics(["PHI"], params={"PHI": {"n_bins": 2}})["PHI"]
+    assert phi == 0.75
+
+
+def test_sma_on_perfect_data_of_size_1e4_gives_no_formula_alone_warning():
+    # MLP (units of the data squared) is 5.6e-9 by rounding at this size, above the absolute 1e-9 the registry allowed.
+    data = [4096.0, 4096.0, 8192.0, 16384.0]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = ErrorMetrics(data, data).get_metrics(["SMAdecomposition[4]"])
+    assert [str(w.message) for w in caught if "formula alone" in str(w.message)] == []
+    assert result["SMAdecomposition[4]"] == 0.0
+
+
+def test_matches_best_tolerance_follows_the_data_scale_of_each_component():
+    from error_metrics._registry import _matches_best
+    best = (1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    value = (1.0, 0.0, 0.0, 0.0, 5.6e-9, 0.0, 0.0)
+    large = [None, 16384.0, 16384.0 ** 2, 16384.0 ** 2, 16384.0 ** 2, None, None]
+    small = [None, 1.0, 1.0, 1.0, 1.0, None, None]
+    assert _matches_best(value, best, large)       # 5.6e-9 is noise next to 16384 ** 2 = 2.7e8
+    assert not _matches_best(value, best, small)   # the same number is a real difference for data of size 1
+    assert not _matches_best(value, best)          # no floors: the absolute 1e-9 of before

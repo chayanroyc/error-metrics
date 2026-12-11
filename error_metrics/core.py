@@ -845,7 +845,9 @@ class ErrorMetrics(
                 return 1.0
             if (self._pred_constant or self._obs_constant) and np.isfinite(denominator):
                 return 0.0  # Cov = 0 and MSE = Var + (mean difference)^2 = the denominator exactly
-            return 1 - (self._nan_mean(self.diff ** 2) / denominator)
+            # 1 - MSE / D is in [0, 1] in exact arithmetic (kappa makes it 0 for Cov < 0); rounding can leave it 2e-16 outside.
+            value = 1 - (self._nan_mean(self.diff ** 2) / denominator)
+            return float(np.clip(value, 0.0, 1.0)) if np.isfinite(value) else value
         return _safe_divide(2 * covariance, denominator)
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,

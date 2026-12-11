@@ -307,7 +307,8 @@ class _CorrelationMetrics:
             raise _Undefined("a sum of squares overflows")
         if not np.isfinite(denominator):
             raise _Undefined("a sum of squares overflows")
-        return 1 - _safe_divide(numerator, denominator)
+        # 1 - SSE / D is in [0, 1] in exact arithmetic; rounding can leave it 2e-16 outside. NaN stays NaN.
+        return float(np.clip(1 - _safe_divide(numerator, denominator), 0.0, 1.0))
 
     @MetricRegistry.register(
         "Refined Index of Agreement", "WIAr", "Refined Index of Agreement (Willmott et al. 2012)",

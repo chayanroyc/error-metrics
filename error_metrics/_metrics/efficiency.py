@@ -301,6 +301,8 @@ class _EfficiencyMetrics:
         exceedance_prob = np.linspace(0, 1, n)
         integrate = getattr(np, "trapezoid", None) or np.trapz
         b_area = integrate(np.abs(b_res), exceedance_prob)
+        if np.all(obs_fdc == obs_fdc[0]) and np.all(sim_fdc == sim_fdc[0]) and np.isfinite(b_area):
+            b_area = 0.0  # B_rel is one value, so B_rel - mean(B_rel) is 0; what is left is rounding of the mean
         
         # --- Final Calculation ---
         de = np.sqrt(b_rel_mean**2 + b_area**2 + (r - 1)**2)

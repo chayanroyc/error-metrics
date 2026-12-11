@@ -257,7 +257,11 @@ class _DecompositionMetrics:
         bias = float(np.mean(errors))
         distribution = float(np.mean((sorted_errors - np.mean(sorted_errors)) ** 2))
         error_variance = float(np.mean((errors - bias) ** 2))
+        if self._obs_constant and self._pred_constant and np.isfinite(distribution):
+            distribution = 0.0  # one error value at every rank: its variance is 0, not the rounding residue of the mean
         sequence = error_variance - distribution
+        if (self._obs_constant or self._pred_constant) and np.isfinite(sequence):
+            sequence = 0.0  # the errors and the sorted errors are then the same values, so their variances are equal
         if sequence < 0:
             sequence = 0.0
         return mse, bias ** 2, distribution, sequence

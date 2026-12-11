@@ -37,24 +37,18 @@ MAX_EXAMPLES = 30
 EXEMPT = {
     ("PCD", "perfect"): "documented: a flat step is not a correct direction, so the formula alone gives less than 1 on "
                         "a perfect forecast with a plateau; the docstring says the result is then set to 1 with a warning",
+    ("PeakTiming", "perfect"): "documented tie rule: a flat-topped observed peak is matched to the first point of the "
+                               "predicted plateau, so with obs [0.25, 0.25, 0.5, 0.5, 0.5, 0.25, 0.25] a prediction with the "
+                               "same plateau but a first value of 0.125 scores offset 1 instead of 0; the registry hides that "
+                               "only when the predictions equal the observations exactly, so the formula alone gives offset 1 there",
     ("SPAEF", "row_order"): "its histogram overlap g bins z-scores, and on tied data a z-score lies on a bin edge: the mean "
                             "differs by 1 ulp between row orders and moves that value to the next bin (checked: z = 0.69810346290004, "
                             "1e-16 from an interior edge), so g jumps by one count",
 }
 
-# (metric, property) -> (reason, smallest failing case as a dict for Case.from_dict). Filled from the stress run.
+# (metric, property) -> (reason, smallest failing case as a dict for Case.from_dict). An entry is a strict xfail pinned to
+# its case.
 KNOWN_BUGS = {
-    ("PeakTiming", "perfect"): (
-        "a flat-topped observed peak is matched to the first point of the predicted plateau (the documented tie rule), so "
-        "the formula alone gives offset 1 for predictions equal to the observations; the registry hides that on exact "
-        "equality only (one prediction away from the peak changed, the result is (1.0, 1))",
-        dict(kind="positive", pred=[0.25, 0.25, 0.5, 0.5, 0.5, 0.25, 0.25], obs=[0.25, 0.25, 0.5, 0.5, 0.5, 0.25, 0.25],
-             perm=list(range(7)), c=1.0)),
-    ("SMAdecomposition", "perfect"): (
-        "on perfect data of size about 1e4 and above the formula gives rounding noise in component 4 (1.4e-6 at 2e5), above the "
-        "registry's absolute tolerance 1e-9, so a spurious 'formula alone gives' warning is emitted; the returned value is right",
-        dict(kind="positive", pred=[4096.0, 4096.0, 8192.0, 16384.0], obs=[4096.0, 4096.0, 8192.0, 16384.0],
-             perm=[0, 1, 2, 3], c=1.0)),
     ("CRM", "row_order"): (
         "CRM tests pred_mean * obs_mean < 0 directly, so a prediction mean that is 0 up to rounding (the library's own "
         "_pred_mean_is_zero flag is True) gives NaN or -1 depending on the row order",
@@ -63,25 +57,6 @@ KNOWN_BUGS = {
         "same defect as CRM row_order: this data gives -1, the same data times 3 gives NaN",
         dict(kind="signed", pred=[-0.05, 0.07500000000000001, 0.125, -0.15000000000000002], obs=[0.0, 0.0, 0.0, 0.025],
              perm=[0, 1, 2, 3], c=3.0)),
-    ("DE", "constant"): (
-        "B_area is 1.1e-16 for two constant series, where the exact value is 0 (b_rel - mean(b_rel) is rounding noise)",
-        dict(kind="two_constants", pred=[0.025] * 6, obs=[0.05625] * 6, perm=list(range(6)), c=1.0)),
-    ("KLD", "constant"): (
-        "two constant series give 1.7e-16 where the docstring says the result is 0 (obs / sum(obs) and pred / sum(pred) differ in the last bit)",
-        dict(kind="two_constants", pred=[0.025] * 3, obs=[0.075] * 3, perm=[0, 1, 2], c=1.0)),
-    ("BDSdecomposition", "constant"): (
-        "Sequence is 2.7e-20 for constant observations, where the exact value is 0 (Var(e) - Var(w) is rounding noise)",
-        dict(kind='constant_obs', pred=[0.05, 0.025, 0.025, 0.025], obs=[0.025, 0.025, 0.025, 0.025], perm=[0, 1, 2, 3], c=1.0)),
-    ("PHI", "range"): (
-        "PHI is 1.0000000000000002, above its upper bound 1: the probabilities of a complete overlap add to a hair above 1 and nothing clamps",
-        dict(kind='signed', pred=[0.0, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25, 0.5, 0.5, -0.5, -0.75], obs=[0.0, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25, 0.5, -0.5, -0.75, 0.5], perm=[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], c=1.0)),
-    ("lambda", "range"): (
-        "lambda is -2.2e-16, below its lower bound 0: the covariance is 0 up to rounding but computed positive (3.5e-18), so it takes the 1 - MSE / D branch, which has no clamp (the covariance < 0 branch returns exactly 0)",
-        dict(kind="positive", pred=[0.16666666666666666, 0.3333333333333333, 0.5, 0.08333333333333333],
-             obs=[0.75, 0.25, 0.75, 0.5833333333333333], perm=[0, 1, 2, 3], c=1.0)),
-    ("WIA", "range"): (
-        "WIA is -2.2e-16, below its lower bound 0: 1 - SSE / denominator with SSE equal to the denominator in exact arithmetic, no clamp",
-        dict(kind='positive', pred=[0.08333333333333333, 0.08333333333333333, 0.16666666666666666, 0.5], obs=[0.5, 0.5, 0.6666666666666666, 0.08333333333333333], perm=[0, 1, 2, 3], c=1.0)),
 }
 
 

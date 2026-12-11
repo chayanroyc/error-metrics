@@ -217,14 +217,47 @@ def _without_infinities(value):
     return np.nan if np.isinf(value) else value
 
 
-def _matches_best(value, best) -> bool:
+def _matches_best(value, best, floors=None) -> bool:
+    """True when the value equals the best value up to rounding noise (rtol 1e-9).
+
+    ``floors`` has one entry per component: the absolute tolerance is 1e-9 * floor, where the floor is
+    scale ** degree for a component with a nonzero scale_degree (see ``_noise_floors``). Without a
+    floor, or where it is 0, the absolute tolerance is 1e-9.
+    """
     if isinstance(best, tuple):
         if not isinstance(value, tuple) or len(value) != len(best):
             return False
-        return bool(np.allclose(value, best, rtol=1e-9, atol=1e-9))
+        atol = 1e-9 if floors is None else _absolute_tolerance(floors, len(best))
+        return bool(np.all(np.abs(np.asarray(value, dtype=float) - np.asarray(best, dtype=float))
+                           <= atol + 1e-9 * np.abs(np.asarray(best, dtype=float))))
     if isinstance(value, tuple):
         return False
-    return bool(np.isclose(value, best, rtol=1e-9, atol=1e-9))
+    atol = 1e-9 if floors is None else _absolute_tolerance(floors, 1)[0]
+    return bool(np.isclose(value, best, rtol=1e-9, atol=atol))
+
+
+def _absolute_tolerance(floors, length):
+    """1e-9 times the floor of each component; 1e-9 where the floor is missing, 0 or not finite."""
+    floors = (list(floors) + [None] * length)[:length]
+    return np.array([1e-9 * f if f is not None and np.isfinite(f) and f > 0 else 1e-9 for f in floors])
+
+
+def _noise_floors(self, degree, length):
+    """The size of the data in the units of each component: scale ** degree with scale the largest absolute value.
+
+    A component with a scale_degree of 0, None or a ratio has no floor (None): it is compared with the
+    absolute tolerance 1e-9. A floor that overflows or underflows is also None.
+    """
+    degrees = list(degree) if isinstance(degree, tuple) else [degree] * length
+    degrees = (degrees + [None] * length)[:length]
+    if not any(d for d in degrees):
+        return None
+    values = np.abs(np.concatenate((np.asarray(self.predictions, dtype=float).ravel(),
+                                    np.asarray(self.observations, dtype=float).ravel())))
+    values = values[np.isfinite(values)]
+    scale = np.float64(values.max() if values.size else 1.0)
+    with np.errstate(all="ignore"):
+        return [scale ** d if d else None for d in degrees]
 
 
 def _best_value_for(abbr, args, kwargs):
@@ -436,7 +469,8 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
                    and bool(np.isfinite(value[-1])))
         best = best + (int(value[-1]) if counted else 0,)
     if best is not None and self._is_perfect:
-        if not undefined and _matches_best(value, best):
+        if not undefined and _matches_best(
+                value, best, _noise_floors(self, facts.scale_degree, len(best) if isinstance(best, tuple) else 1)):
             return _best_output(best)
         if undefined:
             formula = "NaN"

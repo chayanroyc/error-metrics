@@ -99,7 +99,8 @@ class _DistributionMetrics:
         obs_counts, _ = np.histogram(self.observations, bins=edges)
         pred_probability = pred_counts / pred_counts.sum()
         obs_probability = obs_counts / obs_counts.sum()
-        return float(np.sum(np.minimum(pred_probability, obs_probability)))
+        # The overlap is in [0, 1] in exact arithmetic; the sum of the minima can round to 1 + 2e-16.
+        return float(np.clip(np.sum(np.minimum(pred_probability, obs_probability)), 0.0, 1.0))
 
     @staticmethod
     def _shannon_entropy(data: np.ndarray, edges: np.ndarray) -> float:
@@ -294,6 +295,8 @@ class _DistributionMetrics:
         obs_total = bn.nansum(obs)
         if pred_total == 0 or obs_total == 0 or not np.isfinite(pred_total * obs_total):
             return np.nan
+        if self._pred_constant and self._obs_constant:
+            return 0.0  # both distributions are uniform and equal; obs / sum and pred / sum can differ in the last bit
         pred = pred / pred_total
         obs = obs / obs_total
     

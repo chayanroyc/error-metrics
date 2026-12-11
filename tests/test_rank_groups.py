@@ -459,7 +459,7 @@ def test_a_given_ideal_turns_the_ratio_handling_off():
     assert not any("geometric" in n for n in result.notes)
 
 
-@pytest.mark.filterwarnings("ignore:Candidate .*: KGE is NaN:error_metrics.MetricWarning")
+@pytest.mark.filterwarnings("ignore:Candidate .*KGE is NaN:error_metrics.MetricWarning")
 def test_a_ratio_score_of_0_or_below_is_left_out_of_the_geometric_mean_and_counted():
     cands, obs = _data(14, 9, seed=20)
     cands["B"][4, :] = 3.0                      # constant prediction: alpha (KGE[2]) is 0
@@ -479,7 +479,7 @@ def test_a_ratio_score_of_0_or_below_is_left_out_of_the_geometric_mean_and_count
 
 # ---- NaN group scores ----------------------------------------------------------------------------
 
-@pytest.mark.filterwarnings("ignore:Candidate .*: R is NaN:error_metrics.MetricWarning")
+@pytest.mark.filterwarnings("ignore:Candidate .*R is NaN:error_metrics.MetricWarning")
 def test_a_group_score_that_is_nan_is_left_out_with_a_counted_warning():
     cands, obs = _data(14, 9, seed=21)
     obs[2, :] = 4.0                             # R is undefined where the observations are constant
@@ -494,7 +494,7 @@ def test_a_group_score_that_is_nan_is_left_out_with_a_counted_warning():
     assert any("groups with a NaN score" in n for n in result.notes)
 
 
-@pytest.mark.filterwarnings("ignore:Candidate .*: R is NaN:error_metrics.MetricWarning")
+@pytest.mark.filterwarnings("ignore:Candidate .*R is NaN:error_metrics.MetricWarning")
 @pytest.mark.filterwarnings("ignore:R. groups with a NaN score:error_metrics.MetricWarning")
 def test_a_candidate_that_is_nan_in_every_group_follows_nan_policy():
     cands, obs = _data(14, 9, seed=22)

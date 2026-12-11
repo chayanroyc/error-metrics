@@ -64,7 +64,9 @@ def _check_blocks_type(blocks, n_obs, obs_shape=None, name="blocks", expected=_B
         arr = None
     if isinstance(blocks, np.ma.MaskedArray) and np.ma.getmaskarray(blocks).any():
         raise ValueError(f"{name} labels must not contain NaN, NaT or None.")
-    if arr is None or arr.ndim == 0 or arr.dtype == bool or arr.size != n_obs:
+    if arr is not None and arr.dtype == bool:
+        raise ValueError(f"{name} labels must not be True/False values; use integers or strings.")
+    if arr is None or arr.ndim == 0 or arr.size != n_obs:
         got = f" (got {arr.size} labels for {n_obs} observations)" if arr is not None and arr.ndim else ""
         raise ValueError(f"{name} must be {expected}{got}.")
     if obs_shape is not None:

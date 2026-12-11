@@ -507,7 +507,7 @@ def test_a_component_with_a_perfect_value_is_accepted_for_worst():
     (dict(groups=np.array([0, 1, np.nan] * 4)), "groups labels must not contain"),
     (dict(groups=np.array([None] * 12, dtype=object)), "groups labels must not contain"),
     (dict(groups=np.array([1, "a", 2.5, (1,)] * 3, dtype=object)), "comparable type"),
-    (dict(groups=np.ones(12, dtype=bool)), "groups must be"),
+    (dict(groups=np.ones(12, dtype=bool)), "groups labels must not be True/False"),
     (dict(groups="rows", metrics=["NOPE"]), "Unknown metric"),
     (dict(groups="rows", metrics="MAE"), "not a single string"),
     (dict(groups="rows", metrics=["MAE"], params={"RMSE": {}}), "not in metric_names"),
@@ -1250,7 +1250,7 @@ def test_blocks_none_with_ci_is_the_default_and_a_coarser_block_than_a_group_is_
     (np.int64(1), "block length"),
     (np.arange(10), "one block label per observation"),
     (np.array([0.0, np.nan] * 168), "must not contain"),
-    (np.ones(336, dtype=bool), "one block label per observation"),
+    (np.ones(336, dtype=bool), "must not be True/False values"),
     (np.zeros(336), "fewer than 2 distinct"),
     (np.tile(np.arange(2), 168), "inside one block"),
     ("day", "one block label per observation"),
@@ -1568,3 +1568,9 @@ def test_a_bit_generator_that_cannot_be_copied_works_once_and_summarize_says_why
     with pytest.raises(ValueError, match="cannot be made again"):
         first.summarize("median")
     assert not grouped_metrics(pred, obs, ["RMSE"], "rows", "mean").summarize("median").intervals  # without ci: fine
+
+
+def test_true_false_labels_are_refused_with_a_message_that_names_them():
+    obs = np.arange(12.0)
+    with pytest.raises(ValueError, match="blocks labels must not be True/False values"):
+        ErrorMetrics(obs + 1, obs).get_metrics(["MAE"], ci=0.9, blocks=np.array([True, False] * 6))

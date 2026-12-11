@@ -62,6 +62,7 @@ class _SpatialMetrics:
             ("D", "standard deviation ratio term"),
         ),
         overall_first=True,
+        weighted=False,
     )
     def modified_spatial_efficiency(self) -> Tuple[float, float, float, float, float]:
         """Modified Spatial Efficiency (MSPAEF).
@@ -110,6 +111,7 @@ class _SpatialMetrics:
         ),
         overall_first=True,
         ratio=frozenset([2]),
+        weighted=False,
     )
     def spatial_efficiency(self, n_bins: Optional[int] = None) -> Tuple[float, float, float, float]:
         """Spatial Efficiency (SPAEF).
@@ -163,6 +165,7 @@ class _SpatialMetrics:
         ),
         overall_first=True,
         ratio=frozenset([2]),
+        weighted=False,
     )
     def spatial_pattern_efficiency(self) -> Tuple[float, float, float, float]:
         """Spatial Pattern Efficiency (Esp).
@@ -204,6 +207,7 @@ class _SpatialMetrics:
         ),
         overall_first=True,
         ratio=frozenset([2]),
+        weighted=False,
     )
     def wasserstein_spatial_efficiency(self) -> Tuple[float, float, float, float]:
         """Wasserstein Spatial Efficiency (WASPAEF).

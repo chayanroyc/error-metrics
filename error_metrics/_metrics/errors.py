@@ -9,7 +9,7 @@ from .._registry import MetricRegistry, _negative_value_note
 class _ErrorMetrics:
     """Core error metrics: absolute, squared and spread-of-residual errors."""
 
-    @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error", best=0.0, scale_degree=1)
+    @MetricRegistry.register("Mean Absolute Error", "MAE", "Mean Absolute Error", best=0.0, scale_degree=1, weighted=False)
     def mean_absolute_error(self) -> float:
         """Mean Absolute Error (MAE).
 
@@ -27,7 +27,7 @@ class _ErrorMetrics:
         """
         return self._mean_absolute_error_value()
 
-    @MetricRegistry.register("Median Absolute Error", "MedAE", "Median Absolute Error", best=0.0)
+    @MetricRegistry.register("Median Absolute Error", "MedAE", "Median Absolute Error", best=0.0, weighted=False)
     def median_absolute_error(self) -> float:
         """Median Absolute Error (MedAE).
 
@@ -44,7 +44,7 @@ class _ErrorMetrics:
         """
         return bn.nanmedian(np.abs(self.diff))
 
-    @MetricRegistry.register("Root Mean Squared Error", "RMSE", "Root Mean Squared Error", best=0.0, scale_degree=1)
+    @MetricRegistry.register("Root Mean Squared Error", "RMSE", "Root Mean Squared Error", best=0.0, scale_degree=1, weighted=False)
     def root_mean_squared_error(self) -> float:
         """Root Mean Squared Error (RMSE).
 
@@ -61,7 +61,7 @@ class _ErrorMetrics:
         """
         return np.sqrt(bn.nanmean(self.diff ** 2))
 
-    @MetricRegistry.register("Max Error", "ME", "Max Error", best=0.0)
+    @MetricRegistry.register("Max Error", "ME", "Max Error", best=0.0, weighted=False)
     def max_error(self) -> float:
         """Max Error (ME).
 
@@ -82,7 +82,7 @@ class _ErrorMetrics:
         # Return maximum error
         return bn.nanmax(abs_diff)
 
-    @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error", best=0.0, scale_degree=1)
+    @MetricRegistry.register("Mean Absolute Gross Error", "MAGE", "Mean Absolute Gross Error", best=0.0, scale_degree=1, weighted=False)
     def mean_absolute_gross_error(self) -> float:
         """Mean Absolute Gross Error (MAGE).
 
@@ -105,6 +105,7 @@ class _ErrorMetrics:
         best=0.0,
         domain_note=_negative_value_note,
         scale_degree=0,
+        weighted=False,
     )
     def root_mean_square_difference(self) -> float:
         """Root Mean Square Difference (RMSD).
@@ -129,6 +130,7 @@ class _ErrorMetrics:
         best=0.0,
         domain_note=_negative_value_note,
         scale_degree=0,
+        weighted=False,
     )
     def mean_absolute_difference(self) -> float:
         """Mean Absolute Difference (MAD).
@@ -153,6 +155,7 @@ class _ErrorMetrics:
         best=0.0,
         domain_note=_negative_value_note,
         scale_degree=0,
+        weighted=False,
     )
     def standard_deviation_of_residual(self) -> float:
         """Standard Deviation of Residual (SD).
@@ -173,7 +176,7 @@ class _ErrorMetrics:
         """
         return 100 * self._over_obs_mean(self._residual_std)
 
-    @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error", best=0.0, scale_degree=1)
+    @MetricRegistry.register("Residual Standard Error", "RSE", "Residual Standard Error", best=0.0, scale_degree=1, weighted=False)
     def residual_standard_error(self, p: int = 1) -> float:
         """Residual Standard Error (RSE).
 
@@ -209,6 +212,7 @@ class _ErrorMetrics:
         "Continuous Ranked Probability Score", "CRPS", "Continuous ranked probability score",
         best=0.0,
         scale_degree=1,
+        weighted=False,
     )
     def continuous_ranked_probability_score(self) -> float:
         """Continuous Ranked Probability Score (CRPS).
@@ -230,6 +234,7 @@ class _ErrorMetrics:
         "Centered Root Mean Square", "CRMSE", "Centered root mean square error",
         best=0.0,
         scale_degree=1,
+        weighted=False,
     )
     def centered_root_mean_square(self) -> float:
         """Centered Root Mean Square (CRMSE).
@@ -258,6 +263,7 @@ class _ErrorMetrics:
     @MetricRegistry.register(
         "Mean Squared Logarithmic Error", "MSLE", "Mean squared logarithmic error",
         best=0.0,
+        weighted=False,
     )
     def mean_squared_logarithmic_error(self) -> float:
         """Mean Squared Logarithmic Error (MSLE).
@@ -282,7 +288,7 @@ class _ErrorMetrics:
         log_obs = np.log1p(self.observations)
         return bn.nanmean((log_pred - log_obs) ** 2)
 
-    @MetricRegistry.register("Mean Squared Error", "MSE", "Mean squared error", best=0.0, scale_degree=2)
+    @MetricRegistry.register("Mean Squared Error", "MSE", "Mean squared error", best=0.0, scale_degree=2, weighted=False)
     def mean_squared_error(self) -> float:
         """Mean Squared Error (MSE).
 
@@ -300,7 +306,7 @@ class _ErrorMetrics:
         """
         return bn.nanmean(self.diff ** 2)
 
-    @MetricRegistry.register("Sum of Squared Errors", "SSE", "Sum of squared errors", best=0.0)
+    @MetricRegistry.register("Sum of Squared Errors", "SSE", "Sum of squared errors", best=0.0, weighted=False)
     def sum_of_squared_errors(self) -> float:
         """Sum of Squared Errors (SSE).
 
@@ -317,7 +323,7 @@ class _ErrorMetrics:
         """
         return bn.nansum(self.diff ** 2)
 
-    @MetricRegistry.register("Geometric Mean Absolute Error", "GMAE", "Geometric mean absolute error", best=0.0)
+    @MetricRegistry.register("Geometric Mean Absolute Error", "GMAE", "Geometric mean absolute error", best=0.0, weighted=False)
     def geometric_mean_absolute_error(self) -> float:
         """Geometric Mean Absolute Error (GMAE).
 
@@ -336,6 +342,7 @@ class _ErrorMetrics:
 
     @MetricRegistry.register(
         "Geometric Root Mean Squared Error", "GRMSE", "Geometric root mean squared error", best=0.0,
+        weighted=False,
     )
     def geometric_root_mean_squared_error(self) -> float:
         """Geometric Root Mean Squared Error (GRMSE).

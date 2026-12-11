@@ -11,7 +11,7 @@ from .._registry import MetricRegistry, _negative_values_note, _skipped_zero_not
 class _BiasMetrics:
     """Bias metrics: signed, fractional and factor-based bias."""
 
-    @MetricRegistry.register("Mean Bias", "MB", "Mean Bias", best=0.0, scale_degree=1)
+    @MetricRegistry.register("Mean Bias", "MB", "Mean Bias", best=0.0, scale_degree=1, weighted=False)
     def mean_bias(self) -> float:
         """Mean Bias (MB).
 
@@ -29,7 +29,7 @@ class _BiasMetrics:
         """
         return self.pred_mean - self.obs_mean
 
-    @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass", best=0.0, scale_degree=0)
+    @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass", best=0.0, scale_degree=0, weighted=False)
     def coefficient_of_residual_mass(self) -> float:
         """Coefficient of Residual Mass (CRM).
 
@@ -54,6 +54,7 @@ class _BiasMetrics:
         "Mean Normalized Bias", "MNB", "Mean Normalized Bias",
         best=0.0,
         domain_note=_skipped_zero_note,
+        weighted=False,
     )
     def mean_normalized_bias(self) -> float:
         """Mean Normalized Bias (MNB).
@@ -77,6 +78,7 @@ class _BiasMetrics:
         best=0.0,
         domain_note=_negative_values_note(
         "FB is meant for values of 0 or more, where it lies in [-2, 2]."),
+        weighted=False,
     )
     def fb(self) -> float:
         """Fractional Bias (FB).
@@ -100,7 +102,7 @@ class _BiasMetrics:
             raise _Undefined("a sum overflows")
         return 2 * bn.nanmean(self.diff / self.sum_)
 
-    @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias", best=0.0)
+    @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias", best=0.0, weighted=False)
     def mean_fractional_bias(self) -> float:
         """Mean Fractional Bias (MFB).
 
@@ -130,6 +132,7 @@ class _BiasMetrics:
     @MetricRegistry.register(
         "Mean Fractional Error", "MFE", "Pointwise mean fractional absolute error",
         best=0.0,
+        weighted=False,
     )
     def mean_fractional_error(self) -> float:
         """Mean Fractional Error (MFE).
@@ -153,6 +156,7 @@ class _BiasMetrics:
         "Geometric Mean Bias", "GMB", "Geometric Mean Bias",
         best=1.0,
         ratio=True,
+        weighted=False,
     )
     def geometric_mean_bias(self) -> float:
         """Geometric Mean Bias (GMB).
@@ -188,7 +192,7 @@ class _BiasMetrics:
         log_ratio = np.log(ratio)
         return np.exp(bn.nanmean(log_ratio))
 
-    @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference", best=0.0, scale_degree=0)
+    @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference", best=0.0, scale_degree=0, weighted=False)
     def mean_bias_difference(self) -> float:
         """Mean Bias Difference (MBD).
 
@@ -212,6 +216,7 @@ class _BiasMetrics:
         best=1.0,
         ratio=True,
         scale_degree=0,
+        weighted=False,
     )
     def mean_bias_factor(self) -> float:
         """Mean Bias Factor (MBF).
@@ -246,7 +251,7 @@ class _BiasMetrics:
             return abs(m) / abs(o) - 1
         return 1 - abs(o) / abs(m)
 
-    @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor", best=0.0, scale_degree=0)
+    @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor", best=0.0, scale_degree=0, weighted=False)
     def nmbf(self) -> float:
         """Normalized Mean Bias Factor (NMBF).
 
@@ -299,6 +304,7 @@ class _BiasMetrics:
         domain_note=_negative_values_note(
             "FBCH is meant for values of 0 or more, where it lies in [-2, 2]."),
         scale_degree=0,
+        weighted=False,
     )
     def fractional_bias_of_means(self) -> float:
         """Fractional Bias of the Means (FBCH).

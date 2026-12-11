@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 import numpy as np
 
+from ._helpers import _ArgumentError
+
 
 def unmask(values):
     """Return ``values`` with every masked entry of a NumPy masked array turned into NaN.
@@ -58,6 +60,80 @@ def cut_by_mask(values, mask, on_mismatch=None):
             raise on_mismatch(arr.size)
         raise ValueError(f"expected {mask.size} values but got {arr.size}.")
     return arr.ravel()[mask.ravel()]
+
+
+def as_point_weights(point_weights, observations, shape):
+    """``point_weights`` as a flat float array with one value per observation.
+
+    ``point_weights`` has the shape of the observations (``shape``), or is 1-D with one value per
+    observation. A masked entry becomes NaN. A single number, a boolean, complex, string or object
+    array and a wrong size raise ``_ArgumentError``. Two labelled inputs (pandas, xarray) must carry
+    equal labels, as for the candidates of ``rank``; with labels on one side only, the values pair
+    by position. The values are checked by ``weight_keep_mask``. The weight at a pair that is dropped
+    because its prediction or observation is not finite is ignored, whatever its value.
+    """
+    message = "point_weights must be an array of finite, non-negative real numbers"
+    try:
+        raw = np.asarray(unmask(point_weights))
+    except (TypeError, ValueError) as exc:
+        raise _ArgumentError(message + f". {exc}") from None
+    if raw.ndim == 0:
+        raise _ArgumentError("point_weights is a single number. A constant weight is the same as "
+                             "point_weights=None, pass None.")
+    if raw.dtype.kind not in "iuf":
+        raise _ArgumentError(message + f"; {raw.dtype} values are not accepted.")
+    shape = tuple(shape)
+    size = int(np.prod(shape, dtype=np.int64))
+    if raw.shape != shape and not (raw.ndim == 1 and raw.size == size):
+        raise _ArgumentError(f"point_weights has shape {raw.shape}, but the observations have shape {shape}. "
+                             f"Pass an array of that shape, or a 1-D array with {size} values.")
+    check_labels_aligned(observations, point_weights, "point_weights", name="point_weights")
+    return raw.astype(float).ravel()
+
+
+def weight_keep_mask(weights, finite):
+    """The mask of the pairs to keep: finite pairs whose normalised weight is above 0.
+
+    ``weights`` is the flat array from ``as_point_weights`` and ``finite`` the mask of the pairs with a
+    finite prediction and observation (and, in ``rank``, finite candidates). A weight must be finite and
+    not negative at every finite pair. The weight at any other pair is ignored, whatever its value (NaN,
+    infinite or negative). Raises ``_ArgumentError`` when a weight at a finite pair is NaN, infinite or
+    negative, or when every weight at the finite pairs is 0. With no finite pair the mask is all False and
+    the caller reports it.
+
+    A weight counts as 0 when it is 0, or when its share of the total, after division by the largest
+    weight and by the sum (see ``normalised_weights``), is too small to store. Such a pair would carry
+    weight 0 in the stored weights, so it is dropped here, and the pair counts, the notes and the gaps
+    agree with the weights that the metrics use.
+    """
+    at = weights[finite]
+    if at.size == 0:
+        return finite
+    if not np.all(np.isfinite(at)):
+        raise _ArgumentError("point_weights has a NaN or infinite value at a pair that has a finite prediction "
+                             "and observation. Give every such pair a finite weight.")
+    if np.any(at < 0):
+        raise _ArgumentError("point_weights has a negative value. A weight must be 0 or more.")
+    top = at.max()
+    if not top > 0:
+        raise _ArgumentError("point_weights are 0 at every pair that has a finite prediction and observation, "
+                             "so no pair is left.")
+    with np.errstate(under="ignore", invalid="ignore"):
+        scaled = np.where(finite, weights / top, 0.0)
+        return finite & (scaled / scaled.sum() > 0)
+
+
+def normalised_weights(kept):
+    """``kept`` divided by its maximum and then by the sum of that, or None when all values are equal.
+
+    ``kept`` holds the finite, positive weights of the kept pairs. Equal weights are the unweighted
+    case, so None tells the caller to use the plain code path. The division by the maximum comes first,
+    so the sum cannot overflow.
+    """
+    if kept.size == 0 or kept.min() == kept.max():
+        return None
+    scaled = kept / kept.max()
+    return scaled / scaled.sum()
 
 
 def check_same_shape(obs_shape, other_shape, label):
@@ -234,7 +310,7 @@ def _xarray_fix(dim):
         f"{var} = {var}.assign_coords({{{dim!r}: pd.DatetimeIndex({var}.indexes[{dim!r}]).tz_localize('UTC')}})")
 
 
-def _same_labels(a, b, noun, who, fix):
+def _same_labels(a, b, noun, who, fix, name="pred"):
     """``_labels_equal``, with a ValueError when only one of the two time labels has a time zone.
 
     ``noun`` names the labels in the message and ``fix(var, level)`` gives the code that sets the zone.
@@ -242,7 +318,7 @@ def _same_labels(a, b, noun, who, fix):
     try:
         return _labels_equal(a, b)
     except _ZoneMismatch as err:
-        var, owner, other = ("obs", "the observations", who) if err.naive == 0 else ("pred", who, "the observations")
+        var, owner, other = ("obs", "the observations", who) if err.naive == 0 else (name, who, "the observations")
         where = f"the {noun}" if err.level is None else f"level {err.level} of the {noun}"
         code = fix(var, err.level)
         hint = f"Set the zone the clock times are in, for example {code}" if code else (
@@ -251,11 +327,12 @@ def _same_labels(a, b, noun, who, fix):
                          f"The times cannot be compared. {hint}.") from None
 
 
-def check_labels_aligned(obs, other, who):
+def check_labels_aligned(obs, other, who, name="pred"):
     """Raise ValueError when two labelled inputs would be paired against their labels.
 
     ``obs`` and ``other`` are the inputs as the user passed them, ``who`` names the second one in a
-    message (for example "the predictions" or "candidate 'x'"). Nothing is aligned silently.
+    message (for example "the predictions" or "candidate 'x'"). ``name`` is the variable the hints use for the second input.
+    Nothing is aligned silently.
 
     * pandas (both have an ``index``): the indexes must be equal, same labels in the same order. A
       DataFrame pair must also have equal ``columns``.
@@ -268,20 +345,20 @@ def check_labels_aligned(obs, other, who):
     """
     a, b = _pandas_index(obs), _pandas_index(other)
     if a is not None and b is not None:
-        if not _same_labels(a, b, "index", who, _pandas_fix("index")):
+        if not _same_labels(a, b, "index", who, _pandas_fix("index"), name):
             raise ValueError(f"the indexes of the observations and {who} differ; align them first, "
-                             f"e.g. pred = pred.reindex(obs.index).")
+                             f"e.g. {name} = {name}.reindex(obs.index).")
         ca, cb = getattr(obs, "columns", None), getattr(other, "columns", None)
-        if ca is not None and cb is not None and not _same_labels(ca, cb, "column index", who, _pandas_fix("columns")):
+        if ca is not None and cb is not None and not _same_labels(ca, cb, "column index", who, _pandas_fix("columns"), name):
             raise ValueError(f"the columns of the observations and {who} differ; align them first, "
-                             f"e.g. pred = pred[obs.columns].")
+                             f"e.g. {name} = {name}[obs.columns].")
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
         if da != db:
             raise ValueError(f"the observations have dimensions {da} but {who} has dimensions {db}; "
-                             f"transpose first, e.g. pred = pred.transpose(*obs.dims).")
+                             f"transpose first, e.g. {name} = {name}.transpose(*obs.dims).")
         for dim in da:
             if dim in obs.coords and dim in other.coords and not _same_labels(
-                    _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim)):
+                    _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim), name):
                 raise ValueError(f"the coordinate {dim!r} differs between the observations and {who}; "
-                                 f"align them first, e.g. pred = pred.reindex_like(obs).")
+                                 f"align them first, e.g. {name} = {name}.reindex_like(obs).")

@@ -18,7 +18,7 @@ from ._helpers import (  # noqa: F401
 )
 from ._registry import (  # noqa: F401
     _RETRY_CHECK_STEP, MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
-    _apply_edge_case_rule, _best_output, _best_value_for, _few_points_note, _is_finite, _is_undefined_value,
+    _apply_edge_case_rule, _best_output, _best_value_for, _few_points_note, _no_weighted_form_text, _is_finite, _is_undefined_value,
     _matches_best, _negative_value_note, _negative_values_note, _skipped_zero_note, _spec, _state,
     _validate_facts, _without_infinities,
 )
@@ -35,7 +35,11 @@ from ._metrics.decompositions import _DecompositionMetrics
 from ._metrics.spatial import _SpatialMetrics
 from ._metrics.events import _EventMetrics
 from ._checks import is_real_number as _is_real_number, to_float as _to_float  # noqa: F401 (kept importable here)
-from ._pairs import as_float as _as_float, check_labels_aligned as _check_labels_aligned, cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, unmask as _unmask  # noqa: F401 (_cut_by_mask kept importable here)
+from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
+    as_float as _as_float, as_point_weights as _as_point_weights, check_labels_aligned as _check_labels_aligned,
+    cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, normalised_weights as _normalised_weights,
+    unmask as _unmask, weight_keep_mask as _weight_keep_mask,
+)
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 from ._resample import _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng
 from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
@@ -137,18 +141,35 @@ class ErrorMetrics(
     """
     
     def __init__(self, predictions: Union[np.ndarray, List[float]], 
-                 observations: Union[np.ndarray, List[float]]):
+                 observations: Union[np.ndarray, List[float]],
+                 point_weights: Optional[Union[np.ndarray, List[float]]] = None):
         """
         Initialize ErrorMetrics with predictions and observations.
         
         Args:
             predictions: Array-like of predicted values
             observations: Array-like of observed values
+            point_weights: None (default) or one non-negative weight per prediction and
+                observation pair, for example the area of a grid cell. Weighted metrics then
+                average with these weights. See below.
 
         Both inputs must have the same shape; a shape of ``(n,)`` against ``(n, 1)`` raises. Two
         pandas objects must have equal indexes (same labels in the same order), and two xarray
         DataArrays equal dims and coordinates, or ``ValueError`` asks you to align them first.
         When only one input has labels, the values pair by position.
+
+        ``point_weights`` has the shape of the observations, or is 1-D with one value per
+        observation. It is checked against the observations like a candidate in ``rank`` is: two
+        pandas objects need equal indexes, two xarray DataArrays equal dims and coordinates. A
+        masked entry counts as NaN. Weights must be finite and 0 or more at every pair that has a
+        finite prediction and observation, and not all 0 there. At a pair that is dropped because its
+        prediction or observation is not finite, the weight is ignored, whatever its value (NaN,
+        infinite or negative included). A single number raises, because a constant weight is the
+        same as None. A pair with weight 0, or with a weight so small next to the others that it
+        rounds to 0 once the weights are scaled, is removed like a pair with a NaN, so N counts the
+        pairs with a positive weight. Only the ratios of the weights matter. Equal weights give the
+        same values as ``point_weights=None``. A metric without a weighted form raises ``ValueError`` when
+        weights are set; ``all_metrics`` skips such metrics and says so in one warning.
         """
         raw_predictions, raw_observations = predictions, observations
         predictions = self._as_float_array(predictions)
@@ -159,10 +180,13 @@ class ErrorMetrics(
                 f"{predictions.shape} and {observations.shape}."
             )
         _check_labels_aligned(raw_observations, raw_predictions, "the predictions")
+        weights = None
+        if point_weights is not None:
+            weights = _as_point_weights(point_weights, raw_observations, observations.shape)
         self._input_shape = predictions.shape
         self.predictions = predictions.ravel()
         self.observations = observations.ravel()
-        self._preprocess_data()
+        self._preprocess_data(weights)
         
         self.N = len(self.predictions)
         if self.N == 0:
@@ -172,8 +196,21 @@ class ErrorMetrics(
         with np.errstate(over="ignore"):
             self.diff = self.predictions - self.observations
             self.sum_ = self.predictions + self.observations
-            self.pred_mean = _mean(self.predictions)
-            self.obs_mean = _mean(self.observations)
+            self._set_means()
+
+    def _data_mean(self, values: np.ndarray) -> float:
+        """Mean of one series over the kept pairs: the plain mean, or the weighted mean with point_weights.
+
+        Like ``_mean``, a constant series gives its common value exactly.
+        """
+        if self._w is None:
+            return _mean(values)
+        return values[0] if values.min() == values.max() else float(np.sum(self._w * values))
+
+    def _set_means(self) -> None:
+        """Set pred_mean and obs_mean from the current predictions and observations."""
+        self.pred_mean = self._data_mean(self.predictions)
+        self.obs_mean = self._data_mean(self.observations)
 
     @staticmethod
     def _as_float_array(values) -> np.ndarray:
@@ -305,7 +342,8 @@ class ErrorMetrics(
     def _rescaled(self, shift: int) -> "ErrorMetrics":
         """A copy of this object with the predictions and observations divided by 2 ** shift.
 
-        The copy keeps the class, the input shape, the kept-pair mask, the count of dropped pairs and the gap flag. The
+        The copy keeps the class, the input shape, the kept-pair mask, the count of dropped pairs, the gap flag
+        and the normalised point weights (weights are not data, so they are not scaled). The
         derived values (diff, sum_, the means and every cached property) are computed again from
         the divided data.
         """
@@ -319,8 +357,7 @@ class ErrorMetrics(
         with np.errstate(over="ignore"):
             twin.diff = twin.predictions - twin.observations
             twin.sum_ = twin.predictions + twin.observations
-            twin.pred_mean = _mean(twin.predictions)
-            twin.obs_mean = _mean(twin.observations)
+            twin._set_means()
         return twin
 
     def _undefined_causes(self) -> List[str]:
@@ -357,13 +394,38 @@ class ErrorMetrics(
     def _gap_sentence(self) -> str:
         return " Inner gaps make the time steps uneven." if self._inner_gap else ""
 
-    def _preprocess_data(self):
-        """Remove NaNs and infinities from predictions and observations."""
-        mask = _finite_mask(self.predictions, self.observations)
-        self._keep_mask = mask
-        self._n_dropped = int((~mask).sum())
-        kept = np.flatnonzero(mask)
+    def _skipped_text(self) -> str:
+        """The removed pairs as text for the time-order warnings, for example "2 points with NaN or infinite values"."""
+        total = self._n_dropped + self._n_zero_weight
+        if not self._n_zero_weight:
+            reason = "NaN or infinite values"
+        elif not self._n_dropped:
+            reason = "zero weight"
+        else:
+            reason = "NaN, infinite or zero-weight values"
+        return f"{_points(total)} with {reason}"
+
+    def _preprocess_data(self, weights=None):
+        """Remove NaNs and infinities, and with point weights the pairs of weight 0, from predictions and observations.
+
+        _n_dropped counts only the non-finite pairs. _n_zero_weight counts the finite pairs removed for a
+        weight of 0. _inner_gap is True when any pair between the first and last kept pair was removed,
+        for either reason. _w holds the weights of the kept pairs, divided by their
+        maximum and then by their sum, or None without weights and when the kept weights are all
+        equal (the unweighted case).
+        """
+        finite = _finite_mask(self.predictions, self.observations)
+        self._n_dropped = int((~finite).sum())
+        mask = finite
+        self._w = None
+        self._n_zero_weight = 0
+        if weights is not None:
+            mask = _weight_keep_mask(weights, finite)
+            self._n_zero_weight = int(finite.sum() - mask.sum())
+            self._w = _normalised_weights(weights[mask])
+        kept = np.flatnonzero(mask)  # a zero-weight pair is a dropped pair, so it can open a gap like a NaN
         self._inner_gap = bool(kept.size and (~mask[kept[0]:kept[-1] + 1]).any())
+        self._keep_mask = mask
         self.predictions = self.predictions[mask]
         self.observations = self.observations[mask]
 
@@ -651,6 +713,8 @@ class ErrorMetrics(
                 close = difflib.get_close_matches(str(base), list(registry), n=3)
                 hint = f" Close matches: {', '.join(close)}." if close else ""
                 raise ValueError(f"Unknown metric {name!r}.{hint}")
+            if self._w is not None and not _spec(base).weighted:
+                raise _ArgumentError(_no_weighted_form_text(base))
             parsed[name] = (base, index)
         bases = list(dict.fromkeys(base for base, _ in parsed.values()))
         if round_factor is not None and (
@@ -726,6 +790,22 @@ class ErrorMetrics(
         return self._attach_intervals(result, targets, params, bases, interval,
                                       None if round_factor is None else int(round_factor))
 
+    def _removed_pairs_text(self) -> str:
+        """One or two sentences on the pairs removed before scoring, or "" when none was removed."""
+        size = self._keep_mask.size
+        parts = []
+        if self._n_dropped:
+            parts.append(f"{self._n_dropped} of {size} pairs were removed because the observation or the "
+                         f"prediction was not finite.")
+        zero = self._n_zero_weight
+        if zero:
+            verb = "was" if zero == 1 else "were"
+            if parts:
+                parts.append(f"{zero} more {'pair' if zero == 1 else 'pairs'} had zero weight and {verb} removed too.")
+            else:
+                parts.append(f"{zero} of {size} pairs had zero weight and {verb} removed.")
+        return " ".join(parts)
+
     def _check_interval_args(self, ci, n_boot, blocks, seed, method, bases) -> Dict[str, Any]:
         """Validate the interval arguments before any metric is computed, and return what the bootstrap needs."""
         level = _to_float(ci) if _is_real_number(ci) else None
@@ -751,10 +831,9 @@ class ErrorMetrics(
                          f"No interval is given.")
             resampling, labels = "none", None
         else:
-            if self._n_dropped:
-                notes.append(f"{self._n_dropped} of {self._keep_mask.size} pairs were removed because the "
-                             f"observation or the prediction was not finite. The intervals use the {n_kept} "
-                             f"pairs that remain.")
+            removed = self._removed_pairs_text()
+            if removed:
+                notes.append(f"{removed} The intervals use the {n_kept} pairs that remain.")
             labels = None
             if kind == "blocks":
                 n_blocks = -(-n_kept // spec)
@@ -764,9 +843,11 @@ class ErrorMetrics(
                 if n_blocks < _FEW_BLOCKS:
                     notes.append(f"Only {n_blocks} blocks of {spec} points: each resample is close to the "
                                  f"original series, so the intervals may be too narrow.")
-                if self._n_dropped:
-                    notes.append("Blocks are contiguous in the pairs that remain after removing non-finite "
-                                 "pairs, so a block can span a removed gap.")
+                if self._n_dropped or self._n_zero_weight:
+                    what = "non-finite pairs" if not self._n_zero_weight else (
+                        "zero-weight pairs" if not self._n_dropped else "non-finite and zero-weight pairs")
+                    notes.append(f"Blocks are contiguous in the pairs that remain after removing {what}, "
+                                 f"so a block can span a removed gap.")
                 resampling = f"moving blocks of {spec} pairs"
             elif kind == "groups":
                 labels = _cut_by_mask(spec, self._keep_mask)
@@ -812,10 +893,15 @@ class ErrorMetrics(
                     value = entry.get(key)
                     if value is not None and np.ndim(value) > 0:
                         per_point.append((base, key, _cut_by_mask(value, keep)))
-            kept_pred, kept_obs = self.predictions, self.observations
+            kept_pred, kept_obs, kept_w = self.predictions, self.observations, self._w
 
             def evaluate(idx):
-                sub = ErrorMetrics(kept_pred[idx], kept_obs[idx])
+                # The weights are cut with the same rows, so a draw (and a jackknife subset) keeps each pair's weight.
+                try:
+                    sub = ErrorMetrics(kept_pred[idx], kept_obs[idx],
+                                       point_weights=None if kept_w is None else kept_w[idx])
+                except _ArgumentError:  # invalid for this resample only (every drawn weight is 0)
+                    return np.full(len(targets), np.nan)
                 sub_params = {b: dict(e) for b, e in static.items()}
                 for base, key, value in per_point:
                     sub_params[base][key] = value[idx]
@@ -871,6 +957,9 @@ class ErrorMetrics(
         """
         Calculate all available metrics.
 
+        With point_weights, the metrics that have no weighted form are skipped, and one MetricWarning
+        lists them.
+
         Metrics that declare requires (REQUIRED_PARAMS) need an argument (EventScores, ClassScores and
         DiagRatios need a threshold, PinballLoss needs alpha), so each is skipped unless params has
         an entry for it, for example params={"EventScores": {"threshold": 5},
@@ -886,6 +975,16 @@ class ErrorMetrics(
         """
         names = list(MetricRegistry.get_all_metrics().keys())
         names = [n for n in names if not _spec(n).requires or n in (params or {})]
+        if self._w is not None:
+            refused = [n for n in names if not _spec(n).weighted]
+            if refused:
+                names = [n for n in names if _spec(n).weighted]
+                if isinstance(params, dict):
+                    params = {k: v for k, v in params.items() if k not in refused}
+                warnings.warn(
+                    f"point_weights are set, so all_metrics skipped {len(refused)} metrics that have no weighted "
+                    f"form in this library: {_names_text(refused)}. Leave point_weights out to compute them.",
+                    MetricWarning, stacklevel=2)
         return self.get_metrics(names, round_factor, params)
 
     def print_abbreviations(self, verbose: bool = False) -> None:
@@ -951,7 +1050,7 @@ for _abbr, _info, _fact in zip(_ORDER, _infos, _facts):
 del _registered, _infos, _facts, _abbr, _info, _fact
 
 
-_validate_facts(MetricRegistry._facts)
+_validate_facts(MetricRegistry._facts, require_weighted=True)
 
 # Snapshot views of the facts, for code that reads one fact for all metrics. They hold the
 # metrics registered by this module; a custom metric registered later is not added.

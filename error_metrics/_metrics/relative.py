@@ -20,6 +20,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_negative_value_note,
         scale_degree=0,
+        weighted=False,
     )
     def nmse(self) -> float:
         """Normalized Mean Square Error (NMSE).
@@ -47,6 +48,7 @@ class _RelativeMetrics:
         "Relative Error", "RE", "Relative Error",
         best=0.0,
         domain_note=_skipped_zero_note,
+        weighted=False,
     )
     def relative_error(self) -> float:
         """Relative Error (RE).
@@ -66,7 +68,7 @@ class _RelativeMetrics:
         """
         return self._mean_absolute_percentage_error(scale=1)
 
-    @MetricRegistry.register("Mean Absolute Scaled Error", "MASE", "Mean Absolute Scaled Error", best=0.0)
+    @MetricRegistry.register("Mean Absolute Scaled Error", "MASE", "Mean Absolute Scaled Error", best=0.0, weighted=False)
     def mean_absolute_scaled_error(self, m: int = 1) -> float:
         """Mean Absolute Scaled Error (MASE).
 
@@ -88,9 +90,9 @@ class _RelativeMetrics:
         if isinstance(m, (bool, np.bool_)) or not isinstance(m, (int, np.integer)) or m < 1:
             raise _ArgumentError("m must be an integer >= 1")
         m = int(m)
-        if self._n_dropped:
+        if self._n_dropped or self._n_zero_weight:
             warnings.warn(
-                f"MASE skipped {_points(self._n_dropped)} with NaN or infinite values."
+                f"MASE skipped {self._skipped_text()}."
                 + self._gap_sentence(),
                 MetricWarning,
                 stacklevel=2,
@@ -130,6 +132,7 @@ class _RelativeMetrics:
     @MetricRegistry.register(
         "Mean Arctangent Absolute Percentage Error", "MAAPE", "Mean Arctangent Absolute Percentage Error",
         best=0.0,
+        weighted=False,
     )
     def mean_arctangent_absolute_percentage_error(self) -> float:
         """Mean Arctangent Absolute Percentage Error (MAAPE).
@@ -181,6 +184,7 @@ class _RelativeMetrics:
         "Mean Normalized Absolute Error", "MNAE", "Mean Normalized Absolute Error",
         best=0.0,
         domain_note=_skipped_zero_note,
+        weighted=False,
     )
     def mean_normalized_absolute_error(self) -> float:
         """Mean Normalized Absolute Error (MNAE).
@@ -206,6 +210,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_negative_values_note(
         "FAE is meant for values of 0 or more, where it lies in [0, 2]."),
+        weighted=False,
     )
     def fae(self) -> float:
         """Fractional Absolute Error (FAE).
@@ -229,6 +234,7 @@ class _RelativeMetrics:
         "Factor of Observations 2", "FAC2", "Factor of Observations 2",
         best=1.0,
         domain_note=_negative_values_note("FAC2 is meant for values of 0 or more."),
+        weighted=False,
     )
     def factor_of_observations2(self) -> float:
         """Factor of Observations 2 (FAC2).
@@ -248,7 +254,7 @@ class _RelativeMetrics:
         """
         return self._ratio_share(0.5, 2.0)
 
-    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0, scale_degree=0)
+    @MetricRegistry.register("Relative Absolute Error", "RAE", "Relative Absolute Error", best=0.0, scale_degree=0, weighted=False)
     def relative_absolute_error(self) -> float:
         """Relative Absolute Error (RAE).
 
@@ -273,7 +279,7 @@ class _RelativeMetrics:
             raise _Undefined("a sum overflows")
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0, scale_degree=0)
+    @MetricRegistry.register("Relative Euclidean Distance", "RED", "Measure of relative distance", best=0.0, scale_degree=0, weighted=False)
     def red(self) -> float:
         """Relative Euclidean Distance (RED).
 
@@ -298,6 +304,7 @@ class _RelativeMetrics:
         "Mean Percentage Error", "MPE", "Mean percentage error",
         best=0.0,
         domain_note=_skipped_zero_note,
+        weighted=False,
     )
     def mean_percentage_error(self) -> float:
         """Mean Percentage Error (MPE).
@@ -321,6 +328,7 @@ class _RelativeMetrics:
         "Mean Absolute Percentage Error", "MAPE", "Mean absolute percentage error",
         best=0.0,
         domain_note=_skipped_zero_note,
+        weighted=False,
     )
     def mean_absolute_percentage_error(self) -> float:
         """Mean Absolute Percentage Error (MAPE).
@@ -343,6 +351,7 @@ class _RelativeMetrics:
     @MetricRegistry.register(
         "Symmetric Mean Absolute Percentage Error", "sMAPE", "Symmetric mean absolute percentage error",
         best=0.0,
+        weighted=False,
     )
     def symmetric_mean_absolute_percentage_error(self) -> float:
         """Symmetric Mean Absolute Percentage Error (sMAPE).
@@ -371,6 +380,7 @@ class _RelativeMetrics:
     @MetricRegistry.register(
         "Theil's Inequality Coefficient", "U2", "Theil's U2: error relative to a no-change forecast",
         best=0.0,
+        weighted=False,
     )
     def theils_u2(self) -> float:
         """Theil's Inequality Coefficient (U2).
@@ -390,9 +400,9 @@ class _RelativeMetrics:
             Bliemel (1973). Theil's Forecast Accuracy Coefficient: A Clarification. Journal of Marketing Research 10(4):444-446. https://doi.org/10.1177/002224377301000413 (paywalled; not read).
             Kyriakidis, Kukkonen, Karatzas, Papadourakis and Ware (2015). New Statistical Indices for Evaluating Model Forecasting Performance. Conference paper, Skiathos Island, Greece, pp. 105-118. https://www.researchgate.net/publication/301542011_New_Statistical_Indices_for_Evaluating_Model_Forecasting_Performance
         """
-        if self._n_dropped:
+        if self._n_dropped or self._n_zero_weight:
             warnings.warn(
-                f"U2 skipped {_points(self._n_dropped)} with NaN or infinite values."
+                f"U2 skipped {self._skipped_text()}."
                 + self._gap_sentence(),
                 MetricWarning,
                 stacklevel=2,
@@ -423,6 +433,7 @@ class _RelativeMetrics:
         "Inter-Quartile RMSE", "iqRMSE", "Inter-Quartile Root Mean Squared Error",
         best=0.0,
         scale_degree=0,
+        weighted=False,
     )
     def interquartile_rmse(self) -> float:
         """Inter-Quartile RMSE (iqRMSE).
@@ -455,6 +466,7 @@ class _RelativeMetrics:
         "Normalized Mean Absolute p-Error", "NMAEp", "Lp-norm accuracy normalized by mean observation",
         best=0.0,
         scale_degree=0,
+        weighted=False,
     )
     def nmaep(self, p: float = 1.0) -> float:
         """Normalized Mean Absolute p-Error (NMAEp).
@@ -493,6 +505,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_skipped_zero_note,
         scale_degree=0,
+        weighted=False,
     )
     def mean_square_percentage_error(self) -> float:
         """Mean Square Percentage Error (MSPE).
@@ -517,6 +530,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_skipped_zero_note,
         scale_degree=0,
+        weighted=False,
     )
     def root_mean_square_percentage_error(self) -> float:
         """Root Mean Square Percentage Error (RMSPE).
@@ -541,6 +555,7 @@ class _RelativeMetrics:
         best=0.0,
         domain_note=_skipped_mean_note,
         scale_degree=0,
+        weighted=False,
     )
     def mean_relative_absolute_error(self) -> float:
         """Mean Relative Absolute Error (MRAE).

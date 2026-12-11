@@ -72,6 +72,7 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=2,
+        weighted=False,
     )
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
         """MSD Decomposition (MSDdecomposition).
@@ -113,6 +114,7 @@ class _DecompositionMetrics:
         ),
         overall_first=False,
         scale_degree=(0, 1, 2, 2, 2, 0, 0),
+        weighted=False,
     )
     def sma_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """SMA Decomposition (SMAdecomposition).
@@ -180,6 +182,7 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=2,
+        weighted=False,
     )
     def bias_variance_decomposition(self) -> Tuple[float, float, float]:
         """Bias-Variance Decomposition (BVdecomposition).
@@ -213,6 +216,7 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=2,
+        weighted=False,
     )
     def bias_distribution_sequence_decomposition(self) -> Tuple[float, float, float, float]:
         """Bias-Distribution-Sequence Decomposition (BDSdecomposition).
@@ -255,6 +259,7 @@ class _DecompositionMetrics:
         overall_first=True,
         domain_note=_quantile_empty_note,
         scale_degree=2,
+        weighted=False,
     )
     def quantile_decomposition(self, n_bins: int = 4) -> Tuple[float, ...]:
         """Quantile Decomposition (QuantileDecomposition).
@@ -318,6 +323,7 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=1,
+        weighted=False,
     )
     def mae_decomposition(self) -> Tuple[float, float, float, float]:
         """MAE Decomposition (MAEdecomposition).
@@ -362,6 +368,7 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=2,
+        weighted=False,
     )
     def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
         """Systematic and Unsystematic MSE (MSEsystematic).
@@ -397,6 +404,7 @@ class _DecompositionMetrics:
             ("LCS/MSD", "share of the MSD from LCS"),
         ),
         overall_first=True,
+        weighted=False,
     )
     def kobayashi_salam_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """Kobayashi-Salam MSD Decomposition (KSdecomposition).
@@ -464,6 +472,7 @@ class _DecompositionMetrics:
             ("C", "unconditional bias"),
         ),
         overall_first=True,
+        weighted=False,
     )
     def nse_decomposition(self) -> Tuple[float, float, float, float]:
         """Murphy NSE Decomposition (NSEdecomposition).

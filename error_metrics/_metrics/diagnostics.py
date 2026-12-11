@@ -62,7 +62,7 @@ class _DiagnosticMetrics:
         """Share of points with obs / pred in [1 - tolerance, 1 + tolerance]."""
         return self._ratio_share(1 - tolerance, 1 + tolerance)
 
-    @MetricRegistry.register("A10 Index", "A10", "A10 Index", best=1.0)
+    @MetricRegistry.register("A10 Index", "A10", "A10 Index", best=1.0, weighted=False)
     def a10_index(self) -> float:
         """A10 Index (A10).
 
@@ -82,7 +82,7 @@ class _DiagnosticMetrics:
         """
         return self._a_index(0.10)
 
-    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line", best=1.0, scale_degree=0)
+    @MetricRegistry.register("Slope of Best-Fit Line", "SBF", "Slope of Best-Fit Line", best=1.0, scale_degree=0, weighted=False)
     def slope_of_best_fit_line(self) -> float:
         """Slope of Best-Fit Line (SBF).
 
@@ -107,7 +107,7 @@ class _DiagnosticMetrics:
             raise _Undefined("a sum of squares overflows")
         return _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0, scale_degree=0)
+    @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0, scale_degree=0, weighted=False)
     def uncertainty_95(self) -> float:
         """Uncertainty at 95% (U95).
 
@@ -128,7 +128,7 @@ class _DiagnosticMetrics:
         rmsd = self.root_mean_square_difference()
         return 1.96 * np.sqrt(sd ** 2 + rmsd ** 2)
 
-    @MetricRegistry.register("t-Statistic", "TS", "t-Statistic", best=0.0, scale_degree=0)
+    @MetricRegistry.register("t-Statistic", "TS", "t-Statistic", best=0.0, scale_degree=0, weighted=False)
     def t_statistic(self) -> float:
         """t-Statistic (TS).
 
@@ -160,6 +160,7 @@ class _DiagnosticMetrics:
         domain_note=_negative_values_note(
         "FoM is meant for values of 0 or more, where it lies in [0, 100]."),
         scale_degree=0,
+        weighted=False,
     )
     def figure_of_merit(self) -> float:
         """Figure of Merit (FoM).
@@ -193,6 +194,7 @@ class _DiagnosticMetrics:
     @MetricRegistry.register(
         "Prediction of Change in Direction", "PCD", "Prediction of Change in Direction",
         best=1.0,
+        weighted=False,
     )
     def prediction_of_change_in_direction(self) -> float:
         """Prediction of Change in Direction (PCD).
@@ -210,9 +212,9 @@ class _DiagnosticMetrics:
             Pesaran and Timmermann (1992). A Simple Nonparametric Test of Predictive Performance. J. Bus. Econ. Stat. 10:461-465. https://doi.org/10.1080/07350015.1992.10509922
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/PCD.html (this library follows the docs, strict > 0; the permetrics code counts a flat step in both series as correct).
         """
-        if self._n_dropped:
+        if self._n_dropped or self._n_zero_weight:
             warnings.warn(
-                f"PCD skipped {_points(self._n_dropped)} with NaN or infinite values."
+                f"PCD skipped {self._skipped_text()}."
                 + self._gap_sentence(),
                 MetricWarning,
                 stacklevel=2,
@@ -244,6 +246,7 @@ class _DiagnosticMetrics:
     @MetricRegistry.register(
         "A-Index", "AIndex", "Share of points with observation/prediction within 1 +/- tolerance",
         best=1.0,
+        weighted=False,
     )
     def a_index(self, tolerance: float = 0.20) -> float:
         """A-Index (AIndex).
@@ -264,7 +267,7 @@ class _DiagnosticMetrics:
         """
         return self._a_index(self._a_index_tolerance(tolerance))
 
-    @MetricRegistry.register("A20 Index", "A20", "A20 Index", best=1.0)
+    @MetricRegistry.register("A20 Index", "A20", "A20 Index", best=1.0, weighted=False)
     def a20_index(self) -> float:
         """A20 Index (A20).
 
@@ -292,6 +295,7 @@ class _DiagnosticMetrics:
         ),
         trailing_count=True,
         overall_first=True,
+        weighted=False,
     )
     def peak_timing(self, window: int = 3, distance: int = 100,
                     prominence: Optional[float] = None) -> Tuple[float, int]:
@@ -325,9 +329,9 @@ class _DiagnosticMetrics:
                 raise _ArgumentError(message)
             if not np.isfinite(prominence) or prominence < 0:
                 raise _ArgumentError(message)
-        if self._n_dropped:
+        if self._n_dropped or self._n_zero_weight:
             warnings.warn(
-                f"PeakTiming skipped {_points(self._n_dropped)} with NaN or infinite values."
+                f"PeakTiming skipped {self._skipped_text()}."
                 + self._gap_sentence(),
                 MetricWarning,
                 stacklevel=2,

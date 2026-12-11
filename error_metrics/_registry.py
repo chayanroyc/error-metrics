@@ -107,6 +107,10 @@ class _MetricFacts:
         the data overflows, the registry computes it again on the data divided by one power of two
         and multiplies the result back (see ``_apply_edge_case_rule``). A metric with a parameter in
         data units, such as a threshold, declares None.
+    weighted: True when the metric has a weighted form, so that it runs on an ``ErrorMetrics`` built with
+        point_weights. False when it has none: it then raises ValueError with point_weights set, and
+        all_metrics skips it. None means undeclared. Every built-in metric declares True or False, and a
+        custom metric that declares nothing counts as False.
     """
     best: Any = None
     per_bin_default: Optional[int] = None
@@ -119,6 +123,7 @@ class _MetricFacts:
     per_point: Tuple[str, ...] = ()
     components: Optional[Tuple[Tuple[str, str], ...]] = None
     scale_degree: Any = None
+    weighted: Optional[bool] = None
 
     @property
     def ideal(self):
@@ -464,11 +469,17 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
     return value
 
 
-def _validate_facts(facts_by_abbr, registry=None) -> None:
+def _no_weighted_form_text(abbr) -> str:
+    """Text of the error for a metric without a weighted form, called on data with point_weights."""
+    return f"{abbr} has no weighted form in this library; leave point_weights out to compute it"
+
+
+def _validate_facts(facts_by_abbr, registry=None, require_weighted=False) -> None:
     """Raise ValueError when the facts of a metric contradict each other or its signature.
 
     registry maps abbreviation to MetricInfo and is used to read the keyword names and the
     n_bins default of each function. It defaults to the metrics registered so far.
+    require_weighted is True for the built-in metrics, which must declare ``weighted`` as True or False.
     """
     registry = MetricRegistry._metrics if registry is None else registry
     for abbr, facts in facts_by_abbr.items():
@@ -551,6 +562,11 @@ def _validate_facts(facts_by_abbr, registry=None) -> None:
                     bad("a scale_degree tuple needs a tuple metric with one entry per component")
             elif not is_int(degree):
                 bad("scale_degree must be None, an int, or a tuple of int or None")
+        if facts.weighted is None:
+            if require_weighted:
+                bad("weighted is not declared (use True or False)")
+        elif not isinstance(facts.weighted, bool):
+            bad("weighted must be True or False")
         if params is not None:
             for name in (*facts.requires, *facts.per_point):
                 if name not in params:
@@ -574,7 +590,7 @@ class MetricRegistry:
         """Decorator to register a new metric.
 
         Keyword-only facts (best, per_bin_default, trailing_count, nan_length, requires,
-        overall_first, ratio, domain_note, per_point, components, scale_degree) are described in _MetricFacts. A
+        overall_first, ratio, domain_note, per_point, components, scale_degree, weighted) are described in _MetricFacts. A
         custom metric needs none of them.
 
         The registered function is wrapped so that the edge-case rule (perfect
@@ -595,6 +611,9 @@ class MetricRegistry:
 
             @wraps(func)
             def wrapper(self, *args, **kwargs):
+                # Before the depth guard, so that no nested call can compute a refused metric on weighted data.
+                if getattr(self, "_w", None) is not None and not _spec(abbreviation).weighted:
+                    raise _ArgumentError(_no_weighted_form_text(abbreviation))
                 if getattr(_state, "depth", 0):
                     return func(self, *args, **kwargs)
                 _state.depth = 1

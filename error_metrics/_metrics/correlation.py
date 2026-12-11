@@ -154,7 +154,7 @@ def _dcor_exact(x, y):
 class _CorrelationMetrics:
     """Correlation and agreement metrics."""
 
-    @MetricRegistry.register("Correlation Coefficient", "R", "Pearson correlation coefficient", best=1.0, scale_degree=0)
+    @MetricRegistry.register("Correlation Coefficient", "R", "Pearson correlation coefficient", best=1.0, scale_degree=0, weighted=False)
     def correlation_coefficient(self) -> float:
         """Pearson Correlation Coefficient (R).
 
@@ -175,6 +175,7 @@ class _CorrelationMetrics:
     @MetricRegistry.register(
         "Spearman Rank Correlation", "SpearmanR", "Spearman rank correlation coefficient",
         best=1.0,
+        weighted=False,
     )
     def spearman_r(self) -> float:
         """Spearman Rank Correlation (SpearmanR).
@@ -197,6 +198,7 @@ class _CorrelationMetrics:
     @MetricRegistry.register(
         "Kendall Tau Correlation", "KendallTau", "Kendall's tau rank correlation coefficient",
         best=1.0,
+        weighted=False,
     )
     def kendall_tau(self) -> float:
         """Kendall Tau Correlation (KendallTau).
@@ -216,7 +218,7 @@ class _CorrelationMetrics:
         correlation, _ = kendalltau(self.observations, self.predictions, nan_policy='omit')
         return correlation
 
-    @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement", best=1.0, scale_degree=0)
+    @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement", best=1.0, scale_degree=0, weighted=False)
     def lccc(self) -> float:
         """Lin's Concordance Correlation Coefficient (LCCC).
 
@@ -233,7 +235,7 @@ class _CorrelationMetrics:
         """
         return self._concordance(kappa=False)
 
-    @MetricRegistry.register("Confidence Index", "CI", "Confidence Index", best=1.0, scale_degree=0)
+    @MetricRegistry.register("Confidence Index", "CI", "Confidence Index", best=1.0, scale_degree=0, weighted=False)
     def confidence_index(self) -> float:
         """Confidence Index (CI).
 
@@ -259,7 +261,7 @@ class _CorrelationMetrics:
         # Calculate Confidence Index
         return r * wi
 
-    @MetricRegistry.register("Coefficient of Determination", "R2", "R-squared", best=1.0, scale_degree=0)
+    @MetricRegistry.register("Coefficient of Determination", "R2", "R-squared", best=1.0, scale_degree=0, weighted=False)
     def coefficient_of_determination(self) -> float:
         """Coefficient of Determination (R2).
 
@@ -282,6 +284,7 @@ class _CorrelationMetrics:
         "Willmott's Index of Agreement", "WIA", "Willmott's Index of Agreement",
         best=1.0,
         scale_degree=0,
+        weighted=False,
     )
     def willmotts_index_of_agreement(self) -> float:
         """Willmott's Index of Agreement (WIA).
@@ -310,6 +313,7 @@ class _CorrelationMetrics:
         "Refined Index of Agreement", "WIAr", "Refined Index of Agreement (Willmott et al. 2012)",
         best=1.0,
         scale_degree=0,
+        weighted=False,
     )
     def refined_index_of_agreement(self) -> float:
         """Refined Index of Agreement (WIAr).
@@ -345,7 +349,7 @@ class _CorrelationMetrics:
         
         return dr
 
-    @MetricRegistry.register("Berry-Mielke Index", "BM", "Berry & Mielke's agreement score", best=1.0)
+    @MetricRegistry.register("Berry-Mielke Index", "BM", "Berry & Mielke's agreement score", best=1.0, weighted=False)
     def berry_mielke_score(self) -> float:
         """Berry-Mielke Index (BM).
 
@@ -375,6 +379,7 @@ class _CorrelationMetrics:
     @MetricRegistry.register(
         "Distance Correlation", "dCor", "Distance correlation (Székely et al. 2007)",
         best=1.0,
+        weighted=False,
     )
     def distance_correlation(self) -> float:
         """Distance Correlation (dCor).
@@ -422,6 +427,7 @@ class _CorrelationMetrics:
         "Duveiller Agreement Coefficient", "lambda", "Symmetric agreement coefficient (Duveiller et al. 2016)",
         best=1.0,
         scale_degree=0,
+        weighted=False,
     )
     def duveiller_agreement_coefficient(self) -> float:
         """Duveiller Agreement Coefficient (lambda).
@@ -444,6 +450,7 @@ class _CorrelationMetrics:
         "Relative Index of Agreement", "RD", "Relative index of agreement (Krause et al. 2005)",
         best=1.0,
         scale_degree=0,
+        weighted=False,
     )
     def relative_index_of_agreement(self) -> float:
         """Relative Index of Agreement (RD).
@@ -495,6 +502,7 @@ class _CorrelationMetrics:
             ("R0'^2", "determination coefficient of y~ = k' y"),
         ),
         overall_first=False,
+        weighted=False,
     )
     def golbraikh_tropsha_criteria(self) -> Tuple[float, float, float, float, float]:
         """Golbraikh-Tropsha criteria (GTcriteria).
@@ -532,6 +540,7 @@ class _CorrelationMetrics:
 
     @MetricRegistry.register(
         "Modified Squared Correlation", "Rm", "Roy and Roy modified squared correlation r_m^2", best=1.0,
+        weighted=False,
     )
     def modified_squared_correlation(self) -> float:
         """Modified squared correlation (Rm).

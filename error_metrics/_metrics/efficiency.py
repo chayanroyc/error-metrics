@@ -17,7 +17,7 @@ class _EfficiencyMetrics:
             raise _Undefined("a sum of squares overflows")
         return 1 - _safe_divide(residual_var, self._obs_var)
 
-    @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained", best=1.0, scale_degree=0)
+    @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained", best=1.0, scale_degree=0, weighted=False)
     def ev(self) -> float:
         """Explained Variance (EV).
 
@@ -35,7 +35,7 @@ class _EfficiencyMetrics:
         """
         return self._explained_variance_ratio()
 
-    @MetricRegistry.register("Efficiency Coefficient", "EC", "Efficiency Coefficient", best=1.0)
+    @MetricRegistry.register("Efficiency Coefficient", "EC", "Efficiency Coefficient", best=1.0, weighted=False)
     def efficiency_coefficient(self) -> float:
         """Efficiency Coefficient (EC).
 
@@ -53,7 +53,7 @@ class _EfficiencyMetrics:
         """
         return self._skill_vs_mean_baseline()
 
-    @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency", best=1.0)
+    @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency", best=1.0, weighted=False)
     def nash_sutcliffe_efficiency(self) -> float:
         """Nash-Sutcliffe Efficiency (NSE).
 
@@ -71,7 +71,7 @@ class _EfficiencyMetrics:
         """
         return self._skill_vs_mean_baseline()
 
-    @MetricRegistry.register("Normalized NSE", "NNSE", "Normalized Nash-Sutcliffe Efficiency", best=1.0)
+    @MetricRegistry.register("Normalized NSE", "NNSE", "Normalized Nash-Sutcliffe Efficiency", best=1.0, weighted=False)
     def normalized_nse(self) -> float:
         """Normalized Nash-Sutcliffe Efficiency (NNSE).
 
@@ -90,7 +90,7 @@ class _EfficiencyMetrics:
         nse = self._skill_vs_mean_baseline()
         return _safe_divide(1, 2 - nse)
 
-    @MetricRegistry.register("Variance Accounted For", "VAF", "Variance Accounted For", best=100.0, scale_degree=0)
+    @MetricRegistry.register("Variance Accounted For", "VAF", "Variance Accounted For", best=100.0, scale_degree=0, weighted=False)
     def variance_accounted_for(self) -> float:
         """Variance Accounted For (VAF).
 
@@ -130,6 +130,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
+        weighted=False,
     )
     def kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency, 2009 form (KGE).
@@ -162,6 +163,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
+        weighted=False,
     )
     def modified_kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Modified Kling-Gupta Efficiency, 2012 form (KGE2012).
@@ -202,6 +204,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2]),
         scale_degree=0,
+        weighted=False,
     )
     def kling_gupta_efficiency_double_prime(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency Double Prime (KGEdp).
@@ -239,6 +242,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         domain_note=_nonpositive_obs_note,
         scale_degree=0,
+        weighted=False,
     )
     def diagnostic_efficiency(self) -> Tuple[float, float, float, float]:
         """Diagnostic Efficiency (DE).
@@ -310,6 +314,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
+        weighted=False,
     )
     def liu_model_efficiency(self) -> Tuple[float, float, float, float, float]:
         """Liu Model Efficiency (LME).
@@ -357,6 +362,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
+        weighted=False,
     )
     def least_squares_combined_efficiency(self) -> Tuple[float, float, float, float, float, float]:
         """Least-squares Combined Efficiency (LCEf).
@@ -397,6 +403,7 @@ class _EfficiencyMetrics:
         "Legates Coefficient of Efficiency", "LCE", "Legates Coefficient of Efficiency",
         best=1.0,
         scale_degree=0,
+        weighted=False,
     )
     def legates_coefficient_of_efficiency(self) -> float:
         """Legates Coefficient of Efficiency (LCE).
@@ -421,7 +428,7 @@ class _EfficiencyMetrics:
             raise _Undefined("a sum overflows")
         return 1 - _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology", best=1.0)
+    @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology", best=1.0, weighted=False)
     def skill_score_against_climatology(self) -> float:
         """Skill Score vs Climatology (SS).
 
@@ -450,6 +457,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([3]),
         scale_degree=0,
+        weighted=False,
     )
     def rnp(self) -> Tuple[float, float, float, float]:
         """Non-parametric Kling-Gupta Efficiency (RNP).
@@ -493,7 +501,7 @@ class _EfficiencyMetrics:
         
         return rnp, rnp_r, rnp_alpha, rnp_beta
 
-    @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score", best=1.0, scale_degree=0)
+    @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score", best=1.0, scale_degree=0, weighted=False)
     def taylor_skill_score(self) -> float:
         """Taylor Skill Score (TSS).
 
@@ -515,7 +523,7 @@ class _EfficiencyMetrics:
             (_safe_divide(1, std_ratio) + std_ratio)**2 * (1 + 1)**4,
         )
 
-    @MetricRegistry.register("Relative Squared Error", "RelSE", "Relative squared error", best=0.0)
+    @MetricRegistry.register("Relative Squared Error", "RelSE", "Relative squared error", best=0.0, weighted=False)
     def relative_squared_error(self) -> float:
         """Relative Squared Error (RelSE).
 
@@ -533,7 +541,7 @@ class _EfficiencyMetrics:
         """
         return self._squared_error_ratio()
 
-    @MetricRegistry.register("Root Relative Squared Error", "RRSE", "Root relative squared error", best=0.0)
+    @MetricRegistry.register("Root Relative Squared Error", "RRSE", "Root relative squared error", best=0.0, weighted=False)
     def root_relative_squared_error(self) -> float:
         """Root Relative Squared Error (RRSE).
 

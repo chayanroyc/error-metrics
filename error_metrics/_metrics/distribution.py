@@ -35,6 +35,7 @@ class _DistributionMetrics:
     @MetricRegistry.register(
         "Kolmogorov-Smirnov Test Integral", "KSI", "Measure of distribution similarity",
         best=0.0,
+        weighted=False,
     )
     def ksi(self, normed: bool = True) -> float:
         """Kolmogorov-Smirnov Test Integral (KSI).
@@ -71,6 +72,7 @@ class _DistributionMetrics:
         "Percentage of Histogram Intersection", "PHI", "Histogram-overlap distribution similarity",
         best=1.0,
         domain_note=_few_points_note,
+        weighted=False,
     )
     def phi(self, n_bins: int = 10) -> float:
         """Percentage of Histogram Intersection (PHI).
@@ -110,6 +112,7 @@ class _DistributionMetrics:
         "Scaled and Unscaled Shannon Entropy Difference", "SUSE", "Entropy-based variability similarity",
         best=0.0,
         domain_note=_few_points_note,
+        weighted=False,
     )
     def suse(self, n_bins: int = 10) -> float:
         """Scaled and Unscaled Shannon Entropy Difference (SUSE).
@@ -141,7 +144,7 @@ class _DistributionMetrics:
         unscaled = abs(self._shannon_entropy(self.predictions, pred_edges) - self._shannon_entropy(self.observations, obs_edges))
         return float(max(scaled, unscaled))
 
-    @MetricRegistry.register("OVER Statistic", "OVER", "KSI area above the critical value", best=0.0)
+    @MetricRegistry.register("OVER Statistic", "OVER", "KSI area above the critical value", best=0.0, weighted=False)
     def over_metric(self, normed: bool = True) -> float:
         """OVER Statistic (OVER).
 
@@ -175,7 +178,7 @@ class _DistributionMetrics:
             return 100 * over / a_critical
         return over
 
-    @MetricRegistry.register("Interquartile Range", "IQR", "Measure of statistical dispersion", best=NO_IDEAL)
+    @MetricRegistry.register("Interquartile Range", "IQR", "Measure of statistical dispersion", best=NO_IDEAL, weighted=False)
     def IQR(self) -> float:
         """Interquartile Range (IQR).
 
@@ -192,7 +195,7 @@ class _DistributionMetrics:
         """
         return np.percentile(self.observations, 75) - np.percentile(self.observations, 25)
 
-    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread", best=NO_IDEAL, scale_degree=1)
+    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread", best=NO_IDEAL, scale_degree=1, weighted=False)
     def STD(self) -> float:
         """Standard Deviation (STD).
 
@@ -209,7 +212,7 @@ class _DistributionMetrics:
         """
         return self._obs_std
 
-    @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure", best=0.0, scale_degree=1)
+    @MetricRegistry.register("Combined Performance Index", "CPI", "Overall performance measure", best=0.0, scale_degree=1, weighted=False)
     def cpi(self) -> float:
         """Combined Performance Index (CPI).
 
@@ -234,6 +237,7 @@ class _DistributionMetrics:
     @MetricRegistry.register(
         "Anderson-Darling Distance", "AD", "Two-sample Anderson-Darling rank statistic (Scholz and Stephens 1987)",
         best=0.0,
+        weighted=False,
     )
     def anderson_darling_distance(self) -> float:
         """Anderson-Darling Distance (AD).
@@ -259,6 +263,7 @@ class _DistributionMetrics:
         domain_note=_negative_values_note(
         "KLD uses their absolute values, so the signs are lost."),
         scale_degree=0,
+        weighted=False,
     )
     def kullback_leibler_divergence(self) -> float:
         """Kullback-Leibler Divergence (KLD).
@@ -303,6 +308,7 @@ class _DistributionMetrics:
         ),
         nan_length=2,
         scale_degree=1,
+        weighted=False,
     )
     def meann(self) -> Tuple[float, float]:
         """Mean Values (MEAN).
@@ -328,6 +334,7 @@ class _DistributionMetrics:
             ("pred", "median of the predictions"),
         ),
         nan_length=2,
+        weighted=False,
     )
     def mediann(self) -> Tuple[float, float]:
         """Median Values (MEDIAN).
@@ -349,6 +356,7 @@ class _DistributionMetrics:
         "Gini Coefficient", "Gini", "Gini coefficient for ranking evaluation",
         best=NO_IDEAL,
         scale_degree=0,
+        weighted=False,
     )
     def gini_coefficient(self) -> float:
         """Gini Coefficient (Gini).

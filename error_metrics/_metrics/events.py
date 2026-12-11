@@ -73,6 +73,7 @@ class _EventMetrics:
         overall_first=True,
         ratio=frozenset([5]),
         per_point=("climatology", "weights"),
+        weighted=False,
     )
     def information_noise(self, climatology=None, subtract_mean: bool = True, weights=None) -> Tuple[float, float, float, float, float, float]:
         """Information and Noise Error (INE).
@@ -113,10 +114,14 @@ class _EventMetrics:
             clim = 0.0
         else:
             clim = self._climatology_at_kept(climatology)
-        if weights is None:
+        if weights is not None and self._w is not None:
+            raise _ArgumentError("INE got weights and the data has point_weights. Pass one of them: "
+                                 "point_weights alone weights every metric, weights alone only INE.")
+        # Without its own weights, INE uses the point_weights of the data (already kept pairs only, normalised).
+        w = self._w if weights is None else self._weights_at_kept(weights)
+        if w is None:
             mean = _mean
         else:
-            w = self._weights_at_kept(weights)
 
             def mean(x):
                 return x[0] if x.min() == x.max() else float(np.sum(w * x))
@@ -137,7 +142,7 @@ class _EventMetrics:
         # max(1, largest |climatology| after the same centring and rescaling) is rounding noise, and
         # dividing by it gives a meaningless FI. Data scaled by 1e-6 or 1e-12 is unaffected, because
         # the rescaling removes the data's unit.
-        clim_max = np.abs(clim) if weights is None else np.abs(clim)[w > 0]
+        clim_max = np.abs(clim) if w is None else np.abs(clim)[w > 0]
         floor = 1e-12 * max(1.0, float(np.max(clim_max)))
         sd_f, sd_t = np.sqrt(var_f), np.sqrt(var_t)
         if sd_t <= floor:
@@ -221,6 +226,7 @@ class _EventMetrics:
         ),
         requires=('threshold',),
         overall_first=False,
+        weighted=False,
     )
     def event_scores(self, threshold=None, inclusive: bool = True, *, direction: str = "above") -> Tuple[float, float, float, float, float, float, float, float, float]:
         """Binary event scores (EventScores).
@@ -314,6 +320,7 @@ class _EventMetrics:
         ),
         requires=('threshold',),
         overall_first=False,
+        weighted=False,
     )
     def class_scores(self, threshold=None, inclusive: bool = True, *, direction: str = "above") -> Tuple[float, float, float, float, float, float, float, float, float, float]:
         """Binary classification scores (ClassScores).
@@ -393,6 +400,7 @@ class _EventMetrics:
         ),
         nan_length=2,
         requires=('threshold',),
+        weighted=False,
     )
     def diagnostic_ratios(self, threshold=None, inclusive: bool = True, *, direction: str = "above") -> Tuple[float, float]:
         """Positive likelihood ratio and diagnostic odds ratio (DiagRatios).
@@ -437,6 +445,7 @@ class _EventMetrics:
         best=0.0,
         requires=('alpha',),
         scale_degree=1,
+        weighted=False,
     )
     def pinball_loss(self, alpha=None) -> float:
         """Mean pinball loss (PinballLoss).

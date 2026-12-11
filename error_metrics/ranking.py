@@ -46,9 +46,12 @@ from ._checks import is_real_number, to_float as _to_float
 from ._resample import (  # noqa: F401 (re-exported for the tests and diagnose)
     _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _check_per_point_shape, _group_codes, _make_sampler, _resampling_rng,
 )
-from ._pairs import as_float, check_labels_aligned, check_same_shape, cut_by_mask, finite_mask
+from ._pairs import (
+    as_float, as_point_weights, check_labels_aligned, check_same_shape, cut_by_mask, finite_mask, normalised_weights,
+    weight_keep_mask,
+)
 from ._text import _freeze, _pct
-from ._helpers import _REMOVED_METRICS, _mean, bn, split_component
+from ._helpers import _REMOVED_METRICS, _ArgumentError, _mean, bn, split_component
 from .core import (
     ErrorMetrics,
     MetricRegistry,
@@ -1473,9 +1476,12 @@ class _PointwiseTable:
                 self.sq_diff[c] = diff ** 2
 
     @classmethod
-    def plan(cls, obs, preds, names, specs, kept_params, per_point):
-        """The table for these metrics, or None when any metric is not covered or fails the self-check."""
-        if per_point or any(s.base not in cls.BASES or s.index is not None or s.name != s.base for s in specs):
+    def plan(cls, obs, preds, names, specs, kept_params, per_point, point_weights=None):
+        """The table for these metrics, or None when any metric is not covered or fails the self-check.
+
+        With point weights the metrics are weighted means, which the table does not compute, so it is None.
+        """
+        if point_weights is not None or per_point or any(s.base not in cls.BASES or s.index is not None or s.name != s.base for s in specs):
             return None
         if kept_params and any(kept_params.get(s.base) for s in specs):
             return None
@@ -1518,9 +1524,11 @@ class _PointwiseTable:
 
 
 def _resample_check(obs, preds, names, specs, params, method, normalization, p, w, nan_policy,
-                    n_resamples, sampler, rng, opts=None, spotis_bounds=None, critic=False):
+                    n_resamples, sampler, rng, opts=None, spotis_bounds=None, critic=False, point_weights=None):
     """Recompute every metric on resampled pairs, rank each draw, and return the rank matrix and counts.
-    With critic, the CRITIC weights are recomputed on each draw's distances and a draw needs 3 candidates."""
+    With critic, the CRITIC weights are recomputed on each draw's distances and a draw needs 3 candidates.
+    point_weights (None, or one weight per pair of obs) is cut with each draw's indices, so a drawn pair keeps
+    its weight. A draw with no positive weight cannot be scored and counts as unusable."""
     bases = list(dict.fromkeys(s.base for s in specs))
     kept_params = None
     per_point = []
@@ -1534,7 +1542,7 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
                     if value is not None and np.ndim(value) > 0:
                         per_point.append((base, key, np.asarray(value)))
     m = len(names)
-    fast = _PointwiseTable.plan(obs, preds, names, specs, kept_params, per_point)
+    fast = _PointwiseTable.plan(obs, preds, names, specs, kept_params, per_point, point_weights)
     ranks = np.zeros((n_resamples, m), dtype=int)  # 0: not ranked in that draw
     dropped = np.zeros(m, dtype=int)
     n_with_nan = 0
@@ -1551,11 +1559,21 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
                 for base, key, value in per_point:
                     draw_params[base][key] = value[idx]
             o = obs[idx]
+            draw_weights = None if point_weights is None else point_weights[idx]
             table = {}
             for c in names:
                 row = None if fast is None else fast.values(c, idx, o)
-                table[c] = (ErrorMetrics(preds[c][idx], o).get_metrics(bases, params=draw_params)
-                            if row is None else row)
+                if row is None:
+                    try:
+                        em = ErrorMetrics(preds[c][idx], o, point_weights=draw_weights)
+                    except _ArgumentError:  # invalid for this draw only: every drawn weight is 0
+                        table = None
+                        break
+                    row = em.get_metrics(bases, params=draw_params)
+                table[c] = row
+            if table is None:
+                n_unusable += 1
+                continue
             raw_draw, D, reason = _distances(table, names, specs)
             bad = np.isnan(D)
             sp_draw = None
@@ -2086,7 +2104,7 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
 def rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
          params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
          p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5,
-         promethee_thresholds=None, spotis_bounds=None) -> RankResult:
+         promethee_thresholds=None, spotis_bounds=None, point_weights=None) -> RankResult:
     """Score every candidate with library metrics and rank them.
 
     Args:
@@ -2124,6 +2142,15 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             An array of one label per observation (the shape of the observations, or 1-D) resamples whole labelled groups (a profile,
             a station, a map tile) with replacement, and keeps each group's order. The
             blocks are taken over the pairs that remain after non-finite pairs are removed.
+        point_weights: None (default) or one non-negative weight per pair, for example the area of a
+            grid cell. The candidates share them, so every candidate is scored with the same weights,
+            and a resample keeps the weight of each pair it draws. The shape, the label check and the
+            rules are those of ``ErrorMetrics(..., point_weights=...)``, with the label check against
+            the observations as for a candidate. A pair with weight 0 is removed for every candidate,
+            like a pair with a NaN. At a pair where the observation or a candidate is not finite, the
+            weight is ignored, whatever its value. A metric without a weighted form raises ``ValueError`` when weights
+            are set (weights that are all equal count as no weights). Do not confuse it with ``weights``,
+            which weights the metrics.
 
     Pairs where the observation or any candidate is not finite are removed for
     every candidate, so all candidates are scored on the same pairs.
@@ -2159,15 +2186,26 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         check_labels_aligned(observations, series, who)
         preds[name] = arr.ravel()
     kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape)
-    mask = finite_mask(obs, *preds.values())
-    if not mask.any():
+    finite = finite_mask(obs, *preds.values())
+    mask = finite
+    pair_weights = None  # the normalised weights of the kept pairs, or None (no weights, or all equal)
+    n_zero_weight = 0
+    if point_weights is not None:
+        pair_values = as_point_weights(point_weights, observations, obs_full.shape)
+        mask = weight_keep_mask(pair_values, finite)
+        n_zero_weight = int(finite.sum() - mask.sum())
+        pair_weights = normalised_weights(pair_values[mask])
+    if not finite.any():
         raise ValueError("No pair is finite for the observations and every candidate.")
     extra = []
-    if not mask.all():
-        extra.append(f"{int((~mask).sum())} of {obs.size} pairs were removed because the observation or a "
+    if not finite.all():
+        extra.append(f"{int((~finite).sum())} of {obs.size} pairs were removed because the observation or a "
                      f"candidate was not finite, so every candidate is scored on the same pairs.")
+    if n_zero_weight:
+        extra.append(f"{n_zero_weight} of {obs.size} pairs had zero weight and "
+                     f"{'was' if n_zero_weight == 1 else 'were'} removed for every candidate.")
     params = _align_per_point(params, mask, bases, obs_full.shape)
-    table = {name: ErrorMetrics(arr[mask], obs[mask]).get_metrics(bases, params=params)
+    table = {name: ErrorMetrics(arr[mask], obs[mask], point_weights=pair_weights).get_metrics(bases, params=params)
              for name, arr in preds.items()}
     result = rank_table(table, metrics=metrics, method=method, normalization=normalization,
                         weights=weights, ideals=ideals, nan_policy=nan_policy,
@@ -2198,8 +2236,10 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                     notes.append(f"Only {n_blocks} blocks of {spec} points: each resample is close to the "
                                  f"original series, so the shares are optimistic.")
                 if not mask.all():
-                    notes.append("Blocks are contiguous in the pairs that remain after removing non-finite "
-                                 "pairs, so a block can span a removed gap.")
+                    what = ("non-finite pairs" if not n_zero_weight else "zero-weight pairs" if finite.all()
+                            else "non-finite and zero-weight pairs")
+                    notes.append(f"Blocks are contiguous in the pairs that remain after removing {what}, "
+                                 f"so a block can span a removed gap.")
             elif kind == "groups":
                 labels = cut_by_mask(spec, mask)
                 n_groups = _group_codes(labels)[1]
@@ -2233,7 +2273,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                 nan_policy, n_res, sampler, _resampling_rng(seed),
                 _Opts.build(list(result.weights), v, w_plus, thresholds),
                 result.method_details["bounds"] if method == "spotis" else None,
-                critic=critic_used)
+                critic=critic_used, point_weights=pair_weights)
             summary = _resampling_summary(
                 ranks, names, dropped, n_nan, n_unusable, n_no_metric, kind, n_kept,
                 spec if kind == "blocks" else None, n_groups, critic=critic_used)

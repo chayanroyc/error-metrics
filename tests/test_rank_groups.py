@@ -589,7 +589,7 @@ def test_resampling_draws_whole_groups_with_the_same_draws_for_every_candidate(m
     result = _quiet(rank, cands, obs, metrics, groups="rows", summary="mean", n_resamples=40, seed=7)
     rs = result.resampling
     assert rs["mode"] == "groups" and rs["n_groups"] == 20 and rs["n_resamples"] == 40
-    assert rs["summary"] == '"mean"' and rs["n_blocks"] is None and rs["n_points"] == obs.size
+    assert rs["summary"] == "mean" and rs["n_blocks"] is None and rs["n_points"] == obs.size
     assert "computed once" in rs["note"]
     assert len(spy.scored) == 3                       # every candidate is scored by group once, not once per draw
     assert len(spy.draws) == 40
@@ -652,6 +652,55 @@ def test_block_labels_that_split_a_group_are_refused():
     one = np.zeros(obs.shape)
     with pytest.raises(ValueError, match="fewer than 2 distinct labels"):
         rank(cands, obs, ["MAE", "RMSE"], groups="rows", blocks=one, n_resamples=10, seed=1)
+
+
+def test_block_labels_that_split_a_group_are_refused_before_scoring_even_without_resampling(monkeypatch):
+    cands, obs = _data(24, 6, seed=28)
+    blocks = np.tile(np.arange(6), 24).reshape(obs.shape)
+    monkeypatch.setattr(ranking_module, "_score_groups",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("scored")))
+    for kwargs in ({}, {"n_resamples": 0}, {"n_resamples": 10, "seed": 1}):
+        with pytest.raises(ValueError, match="keep every group inside one block"):
+            rank(cands, obs, ["MAE", "RMSE"], groups="rows", blocks=blocks, **kwargs)
+    monkeypatch.undo()
+    # labels that keep every group inside one block are accepted without resampling, as blocks without groups are
+    good = np.repeat(np.arange(24) // 4, 6).reshape(obs.shape)
+    result = _quiet(rank, cands, obs, ["MAE", "RMSE"], groups="rows", blocks=good)
+    assert result.resampling is None
+
+
+def test_blocks_without_groups_and_without_resampling_stay_silently_accepted():
+    cands, obs = _data(24, 6, seed=28)
+    flat = {c: p.ravel() for c, p in cands.items()}
+    result = _quiet(rank, flat, obs.ravel(), ["MAE", "RMSE"], blocks=np.tile(np.arange(6), 24))
+    assert result.resampling is None
+
+
+def test_resampling_summary_is_the_summary_spec_of_grouped_metrics():
+    cands, obs = _data(14, 9, seed=31)
+    for spec in ("mean", ("quantile", 0.9), ["share_within", 3.0]):
+        result = _quiet(rank, cands, obs, ["MAE", "RMSE"], groups="rows", summary=spec, n_resamples=10, seed=1)
+        grouped = _quiet(grouped_metrics, cands["A"], obs, ["MAE"], "rows", spec)
+        assert result.resampling["summary"] == grouped.summary
+        assert type(result.resampling["summary"]) is type(grouped.summary)
+
+    def lowest(values, weights):
+        return float(values.min())
+
+    result = _quiet(rank, cands, obs, ["MAE", "RMSE"], groups="rows", summary=lowest,
+                    ideals={"MAE": 0.0, "RMSE": 0.0}, n_resamples=10, seed=1)
+    assert result.resampling["summary"] is lowest
+
+
+def test_a_ratio_metric_mean_in_rank_is_the_geometric_mean_and_not_the_grouped_metrics_mean():
+    cands, obs = _data(14, 9, seed=32)
+    ranked = _quiet(rank, cands, obs, ["GMB", "MAE"], groups="rows", summary="mean")
+    per_group = _quiet(grouped_metrics, cands["B"], obs, ["GMB"], "rows").per_group["GMB"]
+    arithmetic = _quiet(grouped_metrics, cands["B"], obs, ["GMB"], "rows", "mean")["GMB"]
+    assert ranked.raw["B"]["GMB"] == pytest.approx(float(np.exp(np.mean(np.log(per_group)))), rel=1e-12)
+    assert ranked.raw["B"]["GMB"] != pytest.approx(arithmetic, rel=1e-9)
+    median = _quiet(rank, cands, obs, ["GMB"], groups="rows", summary="median").raw["B"]["GMB"]
+    assert median == _quiet(grouped_metrics, cands["B"], obs, ["GMB"], "rows", "median")["GMB"]
 
 
 def test_resampling_needs_at_least_10_groups():

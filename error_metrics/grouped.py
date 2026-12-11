@@ -97,18 +97,28 @@ def _parse_summary(spec) -> _Plan:
     return _Plan(name, args, spec, _spec_text(spec))
 
 
+def _summary_spec(plan: _Plan):
+    """The summary spec as the user gave it (a tuple for a list): ``GroupedResult.summary`` and ``resampling["summary"]`` of ``rank``."""
+    return plan.spec if not isinstance(plan.spec, list) else tuple(plan.spec)
+
+
 def _component_label(name: str, base: str, index: Optional[int], position: Optional[int]) -> str:
     if position is None or index is not None:
         return name
     return f"{base}[{position}]"
 
 
+_DISTANCE_KINDS = ("worst", "best", "share_within")  # the summaries that measure the distance from the perfect value
+
+
 def _check_plan(plan: _Plan, infos: Dict[str, Tuple[str, Optional[int]]], sizes: Dict[str, Optional[int]]) -> None:
     """Refuse a summary that does not fit a metric: no perfect value for worst, best and share_within, tol below 1 for a ratio.
 
-    ``sizes[name]`` is the number of components of a whole tuple metric, None while it is not known yet.
+    ``sizes[name]`` is the number of components of a whole tuple metric, None while it is not known yet. The
+    trailing count of a whole tuple metric (``PeakTiming``) is not checked: it has no perfect value and gets no
+    summary by distance (``_summarise`` gives NaN), as it gets no interval.
     """
-    if plan.kind not in ("worst", "best", "share_within"):
+    if plan.kind not in _DISTANCE_KINDS:
         return
     for name, (base, index) in infos.items():
         facts = _spec(base)
@@ -116,16 +126,45 @@ def _check_plan(plan: _Plan, infos: Dict[str, Tuple[str, Optional[int]]], sizes:
             positions: List[Optional[int]] = [None]  # one number: a scalar metric, or one component
         else:
             count = sizes.get(name) or (len(facts.ideal) + (1 if facts.trailing_count else 0))
-            positions = list(range(count))
+            positions = [j for j in range(count) if not _is_count(base, j)]
         for position in positions:
             at = index if position is None else position
             label = _component_label(name, base, index, position)
             if _ideal_at(base, at) is None:
-                raise ValueError(f"summary {plan.text} needs a perfect value, and {label} has none. "
-                                 f"Use another summary, or leave {label} out of metrics.")
+                if position is None:
+                    advice = f"Use another summary, or leave {name} out of metrics."
+                else:
+                    advice = (f"Use another summary, or name the components that have one, for example "
+                              f"{_first_component_with_ideal(base)}.")
+                    label = f"component {position} of {name}"
+                raise ValueError(f"summary {plan.text} needs a perfect value, and {label} has none. {advice}")
             if plan.kind == "share_within" and facts.is_ratio(at) and plan.args[0] < 1:
                 raise ValueError(f"summary {plan.text}: {label} is a ratio, so tol is a factor of at least 1 "
                                  f"(tol=2 counts the groups within a factor of 2 of the perfect value).")
+
+
+def _first_component_with_ideal(base: str) -> str:
+    """``base[j]`` for the first component j that has a perfect value, or ``base[0]``."""
+    size = len(_spec(base).ideal)
+    return f"{base}[{next((j for j in range(size) if _ideal_at(base, j) is not None), 0)}]"
+
+
+def _summary_perfect(kind: str, best: Optional[float]) -> Optional[float]:
+    """The perfect value of a summarised score, for a metric whose own perfect value is ``best``. None when it has none.
+
+    The metric's own value for every summary that keeps the scale of the score (mean, median, quantile, worst, best,
+    min, max, trimmed mean), 0 for the spread summaries (std, quantile ranges), 1 for ``share_within`` (a share), the
+    metric's own for ``rms`` only when it is 0, and none for a function.
+    """
+    if kind in ("std", "quantile_range"):
+        return 0.0
+    if kind == "share_within":
+        return 1.0
+    if kind == "rms":
+        return 0.0 if best == 0 else None
+    if kind == "callable":
+        return None
+    return best
 
 
 # ---- the summaries -----------------------------------------------------------------------------
@@ -247,6 +286,9 @@ def _summarise(plan: _Plan, per_group: Dict[str, np.ndarray], gw: np.ndarray,
             columns = [(arr[:, j], j, f"{base}[{j}]") for j in range(arr.shape[1])]
         values = []
         for column, at, label in columns:
+            if plan.kind in _DISTANCE_KINDS and _is_count(base, at):
+                values.append(float("nan"))  # a count has no perfect value to measure a distance from
+                continue
             best, ratio = _ideal_at(base, at), facts.is_ratio(at)
             values.append(_summarise_column(plan, column, gw, best, ratio))
             n_nan = int(np.isnan(column).sum())
@@ -411,32 +453,43 @@ def _attach_intervals(result: "GroupedResult") -> None:
     result.interval_settings = settings
 
 
-def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighted) -> None:
-    """Fill in how the draws are made, and check the block labels against the groups. Raises ValueError.
+def _block_of_group(labels, uniq, starts, order, keep, present) -> np.ndarray:
+    """The block code of each present group, from one block label per observation. Raises ValueError when a group spans blocks.
 
     ``present`` holds the groups that have a kept pair, ``uniq`` the labels of all groups, ``starts`` the first
     position of each group among the values sorted by group and ``order`` that sorting (None when it is the identity).
+    ``keep`` marks the pairs that are kept. ``rank`` calls it before any scoring, so bad labels are refused at once.
+    """
+    kept_codes, n_blocks = _group_codes(labels[keep])
+    codes = np.full(keep.size, -1, dtype=np.int64)
+    codes[keep] = kept_codes
+    if order is not None:
+        codes = codes[order]
+    if not present.size:
+        return np.empty(0, dtype=np.int64)
+    highest = np.maximum.reduceat(codes, starts)[present]
+    lowest = np.minimum.reduceat(np.where(codes < 0, n_blocks, codes), starts)[present]
+    split = np.flatnonzero(highest != lowest)
+    if split.size:
+        label = uniq[present][int(split[0])]
+        label = label.item() if hasattr(label, "item") else label
+        more = "" if split.size == 1 else f", as do {split.size - 1} other groups"
+        raise ValueError(f"blocks must keep every group inside one block, but group {label!r} has values in "
+                         f"more than one block{more}. Use block labels that are the same for all values of "
+                         f"a group, or leave blocks out to draw whole groups.")
+    return highest
+
+
+def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighted) -> None:
+    """Fill in how the draws are made, and check the block labels against the groups. Raises ValueError.
+
+    The arguments are those of ``_block_of_group``.
     """
     k = int(present.size)
     notes = interval["notes"]
     if interval["block_labels"] is not None:
-        kept_codes, n_blocks = _group_codes(interval["block_labels"][keep])
-        codes = np.full(keep.size, -1, dtype=np.int64)
-        codes[keep] = kept_codes
-        if order is not None:
-            codes = codes[order]
+        block_of_group = _block_of_group(interval["block_labels"], uniq, starts, order, keep, present)
         if k:
-            highest = np.maximum.reduceat(codes, starts)[present]
-            lowest = np.minimum.reduceat(np.where(codes < 0, n_blocks, codes), starts)[present]
-            split = np.flatnonzero(highest != lowest)
-            if split.size:
-                label = uniq[present][int(split[0])]
-                label = label.item() if hasattr(label, "item") else label
-                more = "" if split.size == 1 else f", as do {split.size - 1} other groups"
-                raise ValueError(f"blocks must keep every group inside one block, but group {label!r} has values in "
-                                 f"more than one block{more}. Use block labels that are the same for all values of "
-                                 f"a group, or leave blocks out to draw whole groups.")
-            block_of_group = highest
             n_drawn = int(np.unique(block_of_group).size)
             if k >= _MIN_RESAMPLE_N and n_drawn < 2:
                 raise ValueError("blocks has fewer than 2 distinct labels among the groups that are scored, so "
@@ -515,18 +568,9 @@ class GroupedResult(MetricResult):
     _interval_options: Optional[Dict[str, Any]] = None
 
     def _perfect_cell_at(self, base: str, index: Optional[int]) -> str:
-        best = _ideal_at(base, index)
-        kind = self._plan.kind
-        if kind in ("std", "quantile_range"):
-            perfect: Optional[float] = 0.0
-        elif kind == "share_within":
-            perfect = 1.0
-        elif kind == "rms":
-            perfect = 0.0 if best == 0 else None
-        elif kind == "callable":
-            perfect = None
-        else:
-            perfect = best
+        if _is_count(base, index):
+            return ""  # a count has no perfect value under any summary
+        perfect = _summary_perfect(self._plan.kind, _ideal_at(base, index))
         return "" if perfect is None else _perfect_cell(perfect)
 
     def _footer_lines(self) -> List[str]:
@@ -552,7 +596,7 @@ def _make_result(plan, per_group, group_weights, group_labels, infos, interval=N
     result.group_labels = group_labels
     result.per_group = per_group
     result.group_weights = group_weights
-    result.summary = plan.spec if not isinstance(plan.spec, list) else tuple(plan.spec)
+    result.summary = _summary_spec(plan)
     if interval is not None:
         result._interval_options = interval
         _attach_intervals(result)

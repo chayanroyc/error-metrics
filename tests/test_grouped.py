@@ -483,12 +483,51 @@ def test_a_bad_summary_raises_before_anything_is_computed(summary, text, monkeyp
 
 
 @pytest.mark.parametrize("summary", ["worst", "best", ("share_within", 1.0)])
-@pytest.mark.parametrize("metrics", [["STD"], ["MAE", "IQR"], ["PeakTiming"]])
+@pytest.mark.parametrize("metrics", [["STD"], ["MAE", "IQR"], ["PeakTiming[1]"]])
 def test_summaries_that_need_a_perfect_value_refuse_a_metric_without_one(summary, metrics, monkeypatch):
     monkeypatch.setattr(ErrorMetrics, "get_metrics", lambda *a, **k: (_ for _ in ()).throw(AssertionError("computed")))
     pred, obs = _curves(3, 4)
     with pytest.raises(ValueError, match="needs a perfect value"):
         grouped_metrics(pred, obs, metrics, "rows", summary)
+
+
+@pytest.mark.parametrize("summary", ["worst", "best", ("share_within", 0.5)])
+def test_a_bare_tuple_name_with_a_trailing_count_skips_the_count(summary):
+    pred, obs = _curves(12, 12, seed=11)
+    result = _quiet(grouped_metrics, pred, obs, ["PeakTiming", "RMSE"], "rows", summary, ci=0.9, n_boot=20, seed=1)
+    timing = _quiet(grouped_metrics, pred, obs, ["PeakTiming[0]"], "rows", summary)["PeakTiming[0]"]
+    assert result["PeakTiming"][0] == timing or (np.isnan(timing) and np.isnan(result["PeakTiming"][0]))
+    assert np.isnan(result["PeakTiming"][1])                      # the count has no perfect value to measure from
+    assert "PeakTiming[1]" not in result.intervals
+    assert np.isfinite(result["RMSE"])
+    again = _quiet(result.summarize, "mean")                              # summarize checks the same way, and the count gets a mean
+    assert np.isfinite(again["PeakTiming"][1])
+
+
+def test_an_explicit_count_component_is_refused_by_the_name_the_user_gave():
+    pred, obs = _curves(3, 4)
+    with pytest.raises(ValueError, match=r"PeakTiming\[1\] has none"):
+        grouped_metrics(pred, obs, ["PeakTiming[1]"], "rows", "worst")
+
+
+def test_a_scored_component_without_a_perfect_value_names_the_name_passed_and_suggests_a_component(monkeypatch):
+    import error_metrics.grouped as grouped_module
+    real = grouped_module._ideal_at
+    monkeypatch.setattr(grouped_module, "_ideal_at",
+                        lambda base, at: None if (base, at) == ("KGE", 2) else real(base, at))
+    pred, obs = _curves(3, 6)
+    with pytest.raises(ValueError, match=r"component 2 of KGE has none.*for example KGE\[0\]"):
+        grouped_metrics(pred, obs, ["KGE"], "rows", "worst")
+
+
+def test_the_perfect_value_of_a_summary_has_one_rule():
+    from error_metrics.grouped import _summary_perfect
+    assert [_summary_perfect(k, 3.0) for k in ("mean", "median", "quantile", "worst", "best", "min", "max",
+                                               "trimmed_mean")] == [3.0] * 8
+    assert _summary_perfect("std", 3.0) == 0.0 and _summary_perfect("quantile_range", None) == 0.0
+    assert _summary_perfect("share_within", None) == 1.0
+    assert _summary_perfect("rms", 0.0) == 0.0 and _summary_perfect("rms", 1.0) is None and _summary_perfect("rms", None) is None
+    assert _summary_perfect("callable", 0.0) is None and _summary_perfect("mean", None) is None
 
 
 def test_a_component_with_a_perfect_value_is_accepted_for_worst():
@@ -1574,3 +1613,13 @@ def test_true_false_labels_are_refused_with_a_message_that_names_them():
     obs = np.arange(12.0)
     with pytest.raises(ValueError, match="blocks labels must not be True/False values"):
         ErrorMetrics(obs + 1, obs).get_metrics(["MAE"], ci=0.9, blocks=np.array([True, False] * 6))
+
+
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
+@pytest.mark.parametrize("summary", ["mean", "worst", "best", ("share_within", 1.5), "std", "rms"])
+def test_the_count_of_a_tuple_metric_has_no_perfect_value_in_the_printout(summary):
+    rng = np.random.default_rng(1)
+    obs = rng.gamma(2, 1, (12, 48))
+    pred = obs + rng.normal(0, 0.2, obs.shape)
+    result = grouped_metrics(pred, obs, ["PeakTiming"], groups="rows", summary=summary)
+    assert result._perfect_cell_at("PeakTiming", 1) == ""

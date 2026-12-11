@@ -65,8 +65,8 @@ from .core import (
     _spec,
 )
 from .grouped import (
-    _check_per_point_values, _check_plan, _group_layout, _group_weights, _parse_summary, _per_point_params,
-    _score_groups, _set_up_draws, _summarise_column,
+    _block_of_group, _check_per_point_values, _check_plan, _group_layout, _group_weights, _parse_summary,
+    _per_point_params, _score_groups, _set_up_draws, _summarise_column, _summary_perfect, _summary_spec,
 )
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
@@ -306,7 +306,8 @@ class RankResult:
             ``median_rank``, ``rank_5_95``, ``n_dropped`` and ``ranks`` (resamples x candidates
             array, 0 where a candidate was not ranked). See docs/ranking.md. With ``groups`` the mode is
             ``"groups"``, ``n_groups`` is the number of groups that were scored, ``n_points`` the pairs kept, and
-            two keys are added: ``summary`` (the summary across groups, as text) and ``n_blocks`` (the number of
+            two keys are added: ``summary`` (the summary across groups, as you passed it, the same as
+            ``GroupedResult.summary``) and ``n_blocks`` (the number of
             blocks of groups when ``blocks`` was labels, else None).
     """
 
@@ -1704,15 +1705,15 @@ def _group_specs(plan, metrics, ideals, params):
                                  f"Use another summary, or leave {m} out of metrics.")
         specs = [_resolve_metric(m, {}, params) for m in metrics]
         _check_plan(plan, {s.name: (s.base, _component_at(s)) for s in specs}, {s.name: None for s in specs})
-        return specs, {s.name: 1.0 for s in specs}
+        return specs, {s.name: _summary_perfect(kind, None) for s in specs}
     specs = [_resolve_metric(m, ideals, params) for m in metrics]
     if kind == "callable":
-        missing = [s.name for s in specs if s.name not in ideals]
+        missing = [s.name for s in specs if s.name not in ideals and _summary_perfect(kind, s.ideal) is None]
         if missing:
             raise ValueError(f"A summary function has no known perfect value. Pass ideals={{metric: perfect value}} "
                              f"for {_list(missing)}.")
     elif kind == "rms":
-        missing = [s.name for s in specs if s.name not in ideals and s.ideal != 0]
+        missing = [s.name for s in specs if s.name not in ideals and _summary_perfect(kind, s.ideal) is None]
         if missing:
             raise ValueError(f'summary "rms" keeps the perfect value of a metric only when it is 0, and the perfect '
                              f'value of {_list(missing)} is not. Pass ideals={{metric: perfect value of the '
@@ -2376,7 +2377,8 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             candidates on the summarised scores. The labels follow the rules of ``blocks`` labels (no NaN, NaT
             or None, one comparable type), as in ``grouped_metrics``. A pandas Series of labels
             must have the index of the observations, as ``point_weights`` must. With groups, ``blocks`` can only be None
-            or labels that keep every group inside one block (an integer raises ValueError), and a resample draws
+            or labels that keep every group inside one block (an integer raises ValueError, and so do labels that
+            put one group into two blocks, before any scoring and also when no resampling runs), and a resample draws
             whole groups (or whole blocks of groups): the scores of the groups are computed once for each candidate
             and only the summary is computed again in each resample, with the same draws for every candidate.
             Pairs are removed first as without groups (a pair that is not finite for the observation or any
@@ -2403,7 +2405,9 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             across groups is the arithmetic mean). For a ratio metric (GMB, MBF) the ``"mean"`` and the
             ``"trimmed_mean"`` are taken on the log scale, as the geometric mean (the mean of ln of the group
             scores, with the group weights, brought back by exp), and a note says so. A group with a score of 0 or
-            below is left out of that mean, with a MetricWarning that counts them.
+            below is left out of that mean, with a MetricWarning that counts them. ``grouped_metrics`` takes the
+            arithmetic mean of the same scores, so for a ratio metric with ``"mean"`` or ``"trimmed_mean"`` the
+            value that ``rank`` ranks differs from the ``grouped_metrics`` summary; the other summaries agree.
             With ``stability=True`` the checks of metrics and candidates work on the summarised scores.
             SPOTIS: with ``"share_within"`` every metric gets the bounds (0, 1) of a share unless ``spotis_bounds``
             gives others. With a function as summary the registry range of a metric (R, KendallTau, ...) is still
@@ -2468,6 +2472,11 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         pair_weights = normalised_weights(pair_values[mask])
     if not finite.any():
         raise ValueError("No pair is finite for the observations and every candidate.")
+    if layout is not None and kind == "groups":  # refuse block labels that split a group before any scoring, whether or not resampling runs
+        uniq_, order_, starts_, _ = layout
+        kept_ = mask if order_ is None else mask[order_]
+        present_ = np.flatnonzero(np.add.reduceat(kept_.astype(np.int64), starts_) > 0)
+        _block_of_group(spec, uniq_, starts_, order_, mask, present_)
     extra = []
     if not finite.all():
         extra.append(f"{int((~finite).sum())} of {obs.size} pairs were removed because the observation or a "
@@ -2581,7 +2590,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                 rs_summary = _resampling_summary(
                     ranks, names, dropped, n_nan, n_unusable, n_no_metric, "groups", n_kept, None, run.k,
                     critic=critic_used)
-                rs_summary["summary"] = plan.text
+                rs_summary["summary"] = _summary_spec(plan)
                 rs_summary["n_blocks"] = n_blocks_drawn
                 rs_summary["note"] += (" With groups, the scores of the groups are computed once for each candidate. A resample "
                                        "draws whole groups (or whole blocks of groups) with replacement, the same draws for "

@@ -291,3 +291,48 @@ def test_xarray_inputs_give_the_same_intervals_as_arrays():
         ["MAE"], ci=0.9, n_boot=100, seed=0)
     plain = ErrorMetrics(pred, obs).get_metrics(["MAE"], ci=0.9, n_boot=100, seed=0)
     assert labelled.intervals == plain.intervals
+
+
+# ---- blocks labels must have the index of the observations --------------------------------------------
+
+def _labelled_blocks_data():
+    pd = pytest.importorskip("pandas")
+    pred, obs = _pair(60, 21)
+    index = pd.date_range("2024-01-01", periods=60, freq="h")
+    labels = np.repeat(np.arange(6), 10)
+    return pd, pd.Series(pred, index=index), pd.Series(obs, index=index), labels
+
+
+def _interval_call(pred, obs, blocks):
+    return ErrorMetrics(pred, obs).get_metrics(["MAE", "RMSE"], ci=0.9, n_boot=100, seed=0, blocks=blocks)
+
+
+def test_blocks_series_with_the_index_of_the_observations_is_accepted():
+    pd, pred, obs, labels = _labelled_blocks_data()
+    same = _interval_call(pred, obs, pd.Series(labels, index=obs.index))
+    assert same.intervals == _interval_call(pred.to_numpy(), obs.to_numpy(), labels).intervals
+
+
+def test_blocks_series_in_another_order_is_refused():
+    pd, pred, obs, labels = _labelled_blocks_data()
+    reordered = pd.Series(labels, index=obs.index).iloc[::-1]
+    with pytest.raises(ValueError, match="indexes of the observations and blocks differ"):
+        _interval_call(pred, obs, reordered)
+
+
+def test_blocks_series_with_another_index_is_refused_and_the_message_names_to_numpy():
+    pd, pred, obs, labels = _labelled_blocks_data()
+    with pytest.raises(ValueError, match=r"blocks = blocks\.reindex\(obs\.index\), or, to pair by position, "
+                                         r"pass blocks\.to_numpy\(\)"):
+        _interval_call(pred, obs, pd.Series(labels))
+    # the way out the message names pairs by position
+    by_position = _interval_call(pred, obs, pd.Series(labels).to_numpy())
+    assert by_position.intervals == _interval_call(pred.to_numpy(), obs.to_numpy(), labels).intervals
+
+
+@pytest.mark.parametrize("make", [list, np.asarray, lambda labels: 5, lambda labels: None], ids=["list", "ndarray", "int", "None"])
+def test_blocks_without_an_index_are_unchanged_for_labelled_observations(make):
+    pd, pred, obs, labels = _labelled_blocks_data()
+    blocks = make(labels)
+    assert (_interval_call(pred, obs, blocks).intervals
+            == _interval_call(pred.to_numpy(), obs.to_numpy(), blocks).intervals)

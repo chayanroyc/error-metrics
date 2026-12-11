@@ -2362,6 +2362,8 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             An array of one label per observation (the shape of the observations, or 1-D) resamples whole labelled groups (a profile,
             a station, a map tile) with replacement, and keeps each group's order. The
             blocks are taken over the pairs that remain after non-finite pairs are removed.
+            A pandas Series of labels must have the index of the observations, as ``point_weights`` must;
+            otherwise ValueError.
         point_weights: None (default) or one non-negative weight per pair, for example the area of a
             grid cell. The candidates share them, so every candidate is scored with the same weights,
             and a resample keeps the weight of each pair it draws. The shape, the label check and the
@@ -2453,6 +2455,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         check_same_shape(obs_full.shape, arr.shape, who)
         check_labels_aligned(observations, series, who)
         preds[name] = arr.ravel()
+    check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True)
     kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape)
     layout = None
     if groups is not None:

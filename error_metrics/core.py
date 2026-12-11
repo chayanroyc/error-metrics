@@ -38,7 +38,7 @@ from ._checks import is_real_number as _is_real_number, to_float as _to_float  #
 from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
     as_float as _as_float, as_point_weights as _as_point_weights, check_labels_aligned as _check_labels_aligned,
     cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, normalised_weights as _normalised_weights,
-    unmask as _unmask, weight_keep_mask as _weight_keep_mask,
+    unmask as _unmask, weight_keep_mask as _weight_keep_mask, _is_data_array, _pandas_index,
 )
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 from ._resample import _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng
@@ -262,6 +262,9 @@ class ErrorMetrics(
                 f"{predictions.shape} and {observations.shape}."
             )
         _check_labels_aligned(raw_observations, raw_predictions, "the predictions")
+        # Kept only to check the labels of ``blocks`` in get_metrics; plain arrays and lists have no labels to check.
+        self._labelled_observations = (
+            raw_observations if _pandas_index(raw_observations) is not None or _is_data_array(raw_observations) else None)
         weights = None
         if point_weights is not None:
             weights = _as_point_weights(point_weights, raw_observations, observations.shape)
@@ -870,7 +873,8 @@ class ErrorMetrics(
                 pairs with replacement. An integer L draws moving blocks of L
                 contiguous pairs (Kunsch 1989). An array with one label per
                 observation draws whole groups, for example one label per year,
-                station or profile.
+                station or profile. A pandas Series of labels must have the index of the
+                observations, as ``point_weights`` must; otherwise ValueError.
             seed: None (default), an integer of 0 or more, or a numpy Generator.
                 Only with ci: the same seed gives the same intervals. Passing it
                 without ci raises ValueError.
@@ -963,6 +967,7 @@ class ErrorMetrics(
     def _check_interval_args(self, ci, n_boot, blocks, seed, method, bases) -> Dict[str, Any]:
         """Validate the interval arguments before any metric is computed, and return what the bootstrap needs."""
         level, count = _check_interval_scalars(ci, n_boot, seed, method)
+        _check_labels_aligned(self._labelled_observations, blocks, "blocks", name="blocks", labels=True)
         kind, spec = _check_blocks_type(blocks, self._keep_mask.size, self._input_shape)
         if method == "bca" and kind != "points":
             raise ValueError("method='bca' needs blocks=None. Its acceleration comes from a jackknife that drops one "

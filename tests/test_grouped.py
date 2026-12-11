@@ -1623,3 +1623,59 @@ def test_the_count_of_a_tuple_metric_has_no_perfect_value_in_the_printout(summar
     pred = obs + rng.normal(0, 0.2, obs.shape)
     result = grouped_metrics(pred, obs, ["PeakTiming"], groups="rows", summary=summary)
     assert result._perfect_cell_at("PeakTiming", 1) == ""
+
+
+# ---- blocks labels must have the index of the observations --------------------------------------------
+
+def _labelled_block_data():
+    pd = pytest.importorskip("pandas")
+    pred, obs = _curves(20, 6, seed=31)
+    index = pd.date_range("2024-01-01", periods=obs.size, freq="h")
+    groups = np.repeat(np.arange(20), 6)
+    blocks = np.repeat(np.arange(10), 12)  # two groups in every block
+    return pd, pd.Series(pred.ravel(), index=index), pd.Series(obs.ravel(), index=index), groups, blocks
+
+
+def _block_call(pred, obs, groups, blocks):
+    result = _quiet(grouped_metrics, pred, obs, ["MAE", "RMSE"], groups, "mean", ci=0.9, n_boot=60, seed=3, blocks=blocks)
+    return {k: (iv.low, iv.high, iv.n_undefined) for k, iv in result.intervals.items()}
+
+
+def test_grouped_blocks_series_with_the_index_of_the_observations_is_accepted():
+    pd, pred, obs, groups, blocks = _labelled_block_data()
+    same = _block_call(pred, obs, groups, pd.Series(blocks, index=obs.index))
+    assert same == _block_call(pred.to_numpy(), obs.to_numpy(), groups, blocks)
+
+
+def test_grouped_blocks_series_in_another_order_is_refused():
+    pd, pred, obs, groups, blocks = _labelled_block_data()
+    with pytest.raises(ValueError, match="indexes of the observations and blocks differ"):
+        _block_call(pred, obs, groups, pd.Series(blocks, index=obs.index).iloc[::-1])
+
+
+def test_grouped_blocks_series_with_another_index_is_refused_and_the_message_names_to_numpy():
+    pd, pred, obs, groups, blocks = _labelled_block_data()
+    with pytest.raises(ValueError, match=r"blocks\.reindex\(obs\.index\), or, to pair by position, pass blocks\.to_numpy\(\)"):
+        _block_call(pred, obs, groups, pd.Series(blocks))
+    assert (_block_call(pred, obs, groups, pd.Series(blocks).to_numpy())
+            == _block_call(pred.to_numpy(), obs.to_numpy(), groups, blocks))
+
+
+@pytest.mark.parametrize("make", [list, np.asarray, lambda labels: None], ids=["list", "ndarray", "None"])
+def test_grouped_blocks_without_an_index_are_unchanged_for_labelled_observations(make):
+    pd, pred, obs, groups, blocks = _labelled_block_data()
+    labels = make(blocks)
+    assert (_block_call(pred, obs, groups, labels)
+            == _block_call(pred.to_numpy(), obs.to_numpy(), groups, labels))
+
+
+def test_grouped_integer_blocks_still_raise_for_labelled_observations():
+    pd, pred, obs, groups, blocks = _labelled_block_data()
+    with pytest.raises(ValueError, match="block length for single points"):
+        _block_call(pred, obs, groups, 5)
+
+
+def test_groups_message_names_to_numpy_too():
+    pd, pred, obs, groups, blocks = _labelled_block_data()
+    with pytest.raises(ValueError, match=r"groups\.reindex\(obs\.index\), or, to pair by position, pass groups\.to_numpy\(\)"):
+        grouped_metrics(pred, obs, ["MAE"], pd.Series(groups))

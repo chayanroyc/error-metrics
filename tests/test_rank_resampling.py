@@ -340,3 +340,42 @@ def test_dominator_verdict_names_challengers_with_at_least_five_percent():
     share_b = res.resampling["p_rank1"]["b"]
     assert share_b >= 0.05
     assert f"; 'b' is first in {round(100 * share_b)}%" in _verdict_line(res)
+
+
+# ---- blocks labels must have the index of the observations --------------------------------------------
+
+def _labelled_rank_data():
+    pd = pytest.importorskip("pandas")
+    index = pd.date_range("2024-01-01", periods=N, freq="h")
+    cands = {name: pd.Series(values, index=index) for name, values in CANDS.items()}
+    return pd, cands, pd.Series(OBS, index=index), np.repeat(np.arange(6), 10)
+
+
+def _ranks(cands, obs, blocks):
+    return rank(cands, obs, METRICS, n_resamples=50, seed=0, blocks=blocks).resampling["ranks"]
+
+
+def test_rank_blocks_series_with_the_index_of_the_observations_is_accepted():
+    pd, cands, obs, labels = _labelled_rank_data()
+    same = _ranks(cands, obs, pd.Series(labels, index=obs.index))
+    assert np.array_equal(same, _ranks(CANDS, OBS, labels))
+
+
+def test_rank_blocks_series_in_another_order_is_refused():
+    pd, cands, obs, labels = _labelled_rank_data()
+    with pytest.raises(ValueError, match="indexes of the observations and blocks differ"):
+        _ranks(cands, obs, pd.Series(labels, index=obs.index).iloc[::-1])
+
+
+def test_rank_blocks_series_with_another_index_is_refused_and_the_message_names_to_numpy():
+    pd, cands, obs, labels = _labelled_rank_data()
+    with pytest.raises(ValueError, match=r"blocks\.reindex\(obs\.index\), or, to pair by position, pass blocks\.to_numpy\(\)"):
+        _ranks(cands, obs, pd.Series(labels))
+    assert np.array_equal(_ranks(cands, obs, pd.Series(labels).to_numpy()), _ranks(CANDS, OBS, labels))
+
+
+@pytest.mark.parametrize("make", [list, np.asarray, lambda labels: 5, lambda labels: None], ids=["list", "ndarray", "int", "None"])
+def test_rank_blocks_without_an_index_are_unchanged_for_labelled_observations(make):
+    pd, cands, obs, labels = _labelled_rank_data()
+    blocks = make(labels)
+    assert np.array_equal(_ranks(cands, obs, blocks), _ranks(CANDS, OBS, blocks))

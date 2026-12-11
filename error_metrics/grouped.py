@@ -508,7 +508,7 @@ def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighte
                      f"The intervals use the {k} groups that remain.")
 
 
-def _check_interval_options(ci, n_boot, blocks, seed, method, size, shape) -> Optional[Dict[str, Any]]:
+def _check_interval_options(ci, n_boot, blocks, seed, method, size, shape, observations) -> Optional[Dict[str, Any]]:
     """Check ci, n_boot, blocks, seed and method before any scoring. None without ci, else what the draws need.
 
     The labels of ``blocks`` are checked against the groups later, in ``_set_up_draws``.
@@ -521,6 +521,7 @@ def _check_interval_options(ci, n_boot, blocks, seed, method, size, shape) -> Op
                                            "percentile" if method is _UNSET else method)
     method = "percentile" if method is _UNSET else method
     blocks = None if blocks is _UNSET else blocks
+    check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True)
     kind, labels = _check_blocks_type(blocks, size, shape, name="blocks", expected=_BLOCKS_EXPECTED)
     if kind == "blocks":
         raise ValueError(f"blocks={labels} is a block length for single points. With groups, leave blocks out to draw "
@@ -855,7 +856,7 @@ def _group_layout(groups, size, shape, observations=None):
     if groups is None or (isinstance(groups, (int, np.integer)) and not isinstance(groups, (bool, np.bool_))):
         raise ValueError("groups must be 'rows' or one label per observation.")
     if observations is not None:
-        check_labels_aligned(observations, groups, "groups", name="groups")
+        check_labels_aligned(observations, groups, "groups", name="groups", labels=True)
     _, labels = _check_blocks_type(groups, size, shape, name="groups", expected="'rows' or one label per observation")
     try:
         uniq, codes = np.unique(labels, return_inverse=True)
@@ -1022,7 +1023,8 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
         n_boot: number of resamples, an integer of 1 or more. Default 1000. Only with ci.
         blocks: only with ci. None (default) draws whole groups. One label per observation draws whole blocks of
             groups, for example the day that holds several profiles: every group must lie inside one block, and
-            a drawn block brings all its groups. An integer block length raises ValueError.
+            a drawn block brings all its groups. An integer block length raises ValueError. A pandas Series of
+            labels must have the index of the observations, as ``point_weights`` must; otherwise ValueError.
         seed: None (default), an integer of 0 or more, or a numpy Generator. Only with ci: the same seed gives
             the same draws. A Generator is advanced by this call, as in ``get_metrics``.
         method: "percentile" (default). "bca" raises ValueError with groups. Only with ci.
@@ -1052,7 +1054,7 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
     weighted = whole._w is not None
     infos = {name: parsed[name] for name in dict.fromkeys(names)}
     _check_plan(plan, infos, {name: None for name in infos})
-    interval = _check_interval_options(ci, n_boot, blocks, seed, method, size, shape)
+    interval = _check_interval_options(ci, n_boot, blocks, seed, method, size, shape, observations)
 
     uniq, order, starts, ends = _group_layout(groups, size, shape, observations)
     keep_sorted = keep if order is None else keep[order]

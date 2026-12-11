@@ -327,11 +327,13 @@ def _same_labels(a, b, noun, who, fix, name="pred"):
                          f"The times cannot be compared. {hint}.") from None
 
 
-def check_labels_aligned(obs, other, who, name="pred"):
+def check_labels_aligned(obs, other, who, name="pred", labels=False):
     """Raise ValueError when two labelled inputs would be paired against their labels.
 
     ``obs`` and ``other`` are the inputs as the user passed them, ``who`` names the second one in a
     message (for example "the predictions" or "candidate 'x'"). ``name`` is the variable the hints use for the second input.
+    ``labels`` is True when the second input is a set of labels (``groups``, ``blocks``): the hints then also name the
+    by-position way out, ``name.to_numpy()``, because reindexing labels that have another kind of index gives all NaN.
     Nothing is aligned silently.
 
     * pandas (both have an ``index``): the indexes must be equal, same labels in the same order. A
@@ -343,22 +345,23 @@ def check_labels_aligned(obs, other, who, name="pred"):
       on only one, a ValueError says which input has none, even when the clock times match.
     * Only one input has labels, or neither: nothing is checked and the data pair by position.
     """
+    by_position = f", or, to pair by position, pass {name}.to_numpy()" if labels else ""
     a, b = _pandas_index(obs), _pandas_index(other)
     if a is not None and b is not None:
         if not _same_labels(a, b, "index", who, _pandas_fix("index"), name):
             raise ValueError(f"the indexes of the observations and {who} differ; align them first, "
-                             f"e.g. {name} = {name}.reindex(obs.index).")
+                             f"e.g. {name} = {name}.reindex(obs.index){by_position}.")
         ca, cb = getattr(obs, "columns", None), getattr(other, "columns", None)
         if ca is not None and cb is not None and not _same_labels(ca, cb, "column index", who, _pandas_fix("columns"), name):
             raise ValueError(f"the columns of the observations and {who} differ; align them first, "
-                             f"e.g. {name} = {name}[obs.columns].")
+                             f"e.g. {name} = {name}[obs.columns]{by_position}.")
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
         if da != db:
             raise ValueError(f"the observations have dimensions {da} but {who} has dimensions {db}; "
-                             f"transpose first, e.g. {name} = {name}.transpose(*obs.dims).")
+                             f"transpose first, e.g. {name} = {name}.transpose(*obs.dims){by_position}.")
         for dim in da:
             if dim in obs.coords and dim in other.coords and not _same_labels(
                     _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim), name):
                 raise ValueError(f"the coordinate {dim!r} differs between the observations and {who}; "
-                                 f"align them first, e.g. {name} = {name}.reindex_like(obs).")
+                                 f"align them first, e.g. {name} = {name}.reindex_like(obs){by_position}.")

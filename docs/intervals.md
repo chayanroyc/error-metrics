@@ -11,7 +11,7 @@ get_metrics(metric_names, round_factor=None, params=None, *, ci=None, n_boot=100
 | --- | --- |
 | `ci` | `None` (default) gives point values only, with output identical to a call without the new arguments. A level between 0 and 1, such as `0.95`, adds the intervals. |
 | `n_boot` | Number of resamples, an integer of 1 or more. Default 1000. Passing it without `ci` raises `ValueError`. |
-| `blocks` | `None` (default) draws single pairs with replacement. Passing it without `ci` raises `ValueError`. An integer `L` draws moving blocks of `L` contiguous pairs (Kunsch 1989). An array with one label per observation draws whole groups, for example one label per day, station or profile. Same rules as `rank`, see [Data resampling](ranking.md#data-resampling-n_resamples-blocks). |
+| `blocks` | `None` (default) draws single pairs with replacement. Passing it without `ci` raises `ValueError`. An integer `L` draws moving blocks of `L` contiguous pairs (Kunsch 1989). An array with one label per observation draws whole groups, for example one label per day, station or profile. A pandas Series of labels must have the index of the observations, as `point_weights` must; otherwise `ValueError`. Same rules as `rank`, see [Data resampling](ranking.md#data-resampling-n_resamples-blocks). |
 | `seed` | `None` (default), an integer of 0 or more, or a numpy `Generator`. The same seed gives the same intervals. Passing it without `ci` raises `ValueError`. |
 | `method` | `"percentile"` (default): the 2.5% and 97.5% points of the resampled values for `ci=0.95`. `"bca"`: bias-corrected and accelerated, Efron (1987). `"bca"` needs `blocks=None`. Passing it without `ci` raises `ValueError`. |
 

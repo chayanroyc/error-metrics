@@ -377,6 +377,16 @@ class ErrorMetrics(
         return value
 
     @cached_property
+    def _obs_constant(self) -> bool:
+        """True when every kept observation is exactly equal (compared with ==, not by a rounded deviation)."""
+        return bool(np.all(self.observations == self.observations[0]))
+
+    @cached_property
+    def _pred_constant(self) -> bool:
+        """True when every kept prediction is exactly equal (compared with ==, not by a rounded deviation)."""
+        return bool(np.all(self.predictions == self.predictions[0]))
+
+    @cached_property
     def _obs_std(self) -> float:
         return np.sqrt(self._obs_var)
 
@@ -563,10 +573,15 @@ class ErrorMetrics(
         # The sums of squares of the deviations must be finite, or np.corrcoef overflows silently.
         self._obs_var
         self._pred_var
+        # A series whose values are exactly equal has no correlation, so r is NaN. The test compares the values,
+        # because the mean of equal values can round away from them (the mean of [.1, .1, .1] is 0.10000000000000002),
+        # which leaves deviations of about 1e-17 and a meaningless r.
+        if self._pred_constant or self._obs_constant:
+            return np.nan
         if self._w is not None:
             # Weighted covariance divided by each weighted standard deviation in turn, as np.corrcoef does.
             # Near 1e-162 the products inside the covariance still lose digits, as in np.corrcoef.
-            # Constant data (a standard deviation of 0) gives NaN.
+            # A weighted standard deviation of 0 also gives NaN.
             if not (self._pred_std > 0 and self._obs_std > 0):
                 return np.nan
             covariance = np.sum(self._w * (self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
@@ -703,8 +718,8 @@ class ErrorMetrics(
             total_of, mean_of = self._nan_sum, self._data_mean
         sxy, syy, stt = total_of(y * yt), total_of(y ** 2), total_of(yt ** 2)
         mean_y, mean_yt = mean_of(y), mean_of(yt)
-        s_y = total_of((y - mean_y) ** 2) if not np.all(self.observations == self.observations[0]) else 0.0
-        s_t = total_of((yt - mean_yt) ** 2) if not np.all(self.predictions == self.predictions[0]) else 0.0
+        s_y = total_of((y - mean_y) ** 2) if not self._obs_constant else 0.0
+        s_t = total_of((yt - mean_yt) ** 2) if not self._pred_constant else 0.0
         cross = total_of((y - mean_y) * (yt - mean_yt))
         total = float(self.N) if self._w is None else 1.0
         sums = dict(sxy=sxy, syy=syy, stt=stt, s_y=s_y, s_t=s_t, cross=cross, mean_y=mean_y, mean_yt=mean_yt, total=total)
@@ -723,8 +738,8 @@ class ErrorMetrics(
         y, yt, sums = self._origin_regression_data()
         sxy, syy, stt, s_y, s_t, cross = (sums[key] for key in ("sxy", "syy", "stt", "s_y", "s_t", "cross"))
         causes = []
-        obs_constant = bool(np.all(self.observations == self.observations[0]))
-        pred_constant = bool(np.all(self.predictions == self.predictions[0]))
+        obs_constant = self._obs_constant
+        pred_constant = self._pred_constant
         tiny = "are so small that their squares round to 0"
         if s_y == 0:
             causes.append(("the observations are constant" if obs_constant else f"the observations {tiny}", (0, 3)))

@@ -64,6 +64,28 @@ def test_r2_is_squared_pearson_correlation():
         assert np.isnan(ErrorMetrics([1, 3, 5], [2, 2, 2]).coefficient_of_determination())
 
 
+@pytest.mark.parametrize("weights", [None, [1.0, 2.0, 3.0]], ids=["unweighted", "weighted"])
+@pytest.mark.parametrize(
+    "pred, obs",
+    [([0.1, 0.1, 0.1], [0, 1, 2.5]), ([0, 1, 2.5], [0.1, 0.1, 0.1])],
+    ids=["constant_predictions", "constant_observations"],
+)
+def test_r_r2_and_kge_are_nan_for_exactly_constant_data(pred, obs, weights):
+    # The mean of [0.1, 0.1, 0.1] is 0.10000000000000002, so the deviations are about 1e-17 and np.corrcoef
+    # used to return 7e-17 (R), 5e-33 (R2) and -0.68 (KGE) instead of NaN. 0.5 has an exact mean.
+    metrics = ErrorMetrics(pred, obs, point_weights=weights)
+    with pytest.warns(MetricWarning):
+        results = metrics.get_metrics(["R", "R2", "KGE"])
+    assert np.isnan(results["R"])
+    assert np.isnan(results["R2"])
+    assert np.isnan(results["KGE"][0]) and np.isnan(results["KGE"][1])
+
+
+def test_r_is_still_defined_for_varying_data_with_equal_ties():
+    metrics = ErrorMetrics([0.1, 0.1, 0.2], [0, 1, 2.5])
+    assert metrics.get_metrics(["R"])["R"] == pytest.approx(np.corrcoef([0.1, 0.1, 0.2], [0, 1, 2.5])[0, 1])
+
+
 def test_mase_honors_m():
     obs = [1, 3, 2, 4, 3, 5]
     metrics = ErrorMetrics([x + 1 for x in obs], obs)

@@ -46,18 +46,9 @@ EXEMPT = {
                             "1e-16 from an interior edge), so g jumps by one count",
 }
 
-# (metric, property) -> (reason, smallest failing case as a dict for Case.from_dict). An entry is a strict xfail pinned to
-# its case.
-KNOWN_BUGS = {
-    ("CRM", "row_order"): (
-        "CRM tests pred_mean * obs_mean < 0 directly, so a prediction mean that is 0 up to rounding (the library's own "
-        "_pred_mean_is_zero flag is True) gives NaN or -1 depending on the row order",
-        dict(kind="signed", pred=[-0.1, -0.2, 0.3, 0.7, -0.7], obs=[1.0] * 5, perm=[0, 1, 3, 4, 2], c=1.0)),
-    ("CRM", "scaling"): (
-        "same defect as CRM row_order: this data gives -1, the same data times 3 gives NaN",
-        dict(kind="signed", pred=[-0.05, 0.07500000000000001, 0.125, -0.15000000000000002], obs=[0.0, 0.0, 0.0, 0.025],
-             perm=[0, 1, 2, 3], c=3.0)),
-}
+# (metric, property) -> (reason, smallest failing case as a dict for Case.from_dict). Empty while the stress run finds
+# no defect; an entry is a strict xfail pinned to its case.
+KNOWN_BUGS = {}
 
 
 def _applicable(prop):

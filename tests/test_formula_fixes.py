@@ -1,4 +1,5 @@
 """Examples for the published-formula fixes (VAF, MAGE, NMBF, R2, MASE, WIAr, A10, CRM, RED)."""
+import itertools
 import re
 import warnings
 
@@ -869,6 +870,51 @@ def _value(pred, obs, name, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", MetricWarning)
         return ErrorMetrics(pred, obs, **kwargs).get_metrics([name])[name]
+
+
+def _crm_in_every_order(pred, obs):
+    return {repr(_value([pred[i] for i in order], [obs[i] for i in order], "CRM"))
+            for order in itertools.permutations(range(len(pred)))}
+
+
+def test_crm_gives_one_value_in_every_row_order_when_the_prediction_sum_is_zero_up_to_rounding():
+    # 0.1 + 0.2 - 0.1 - 0.2 is exactly 0 for these values, but the float sum leaves -5.5e-17 in the order [-0.1, -0.2, 0.1, 0.2],
+    # so CRM was NaN there and -1 in other orders.
+    assert _crm_in_every_order([0.1, 0.2, -0.1, -0.2], [1.0] * 4) == {"-1.0"}
+    # The floats of these values sum to exactly -2.8e-17 (not 0): the prediction sum is negative, the observations positive,
+    # so the published rule (means of the same sign) gives NaN in every order.
+    assert _crm_in_every_order([-0.1, -0.2, 0.3, 0.7, -0.7], [1.0] * 5) == {"nan"}
+
+
+def test_crm_uses_the_exact_prediction_sum_for_the_value_too():
+    # The float sum of [1e16, 1, 1, -1e16] is 0, 1 or 2 by order (CRM -1, -0.75, -0.5); the exact sum is 2, so CRM is -0.5.
+    assert _crm_in_every_order([1e16, 1.0, 1.0, -1e16], [1.0] * 4) == {"-0.5"}
+    # The exact sum is 2, the observation sum 6: CRM is -2/3 in every order (it was -1.5 or -0.17 by order, below -1 included).
+    pred = [2.0, 1.8014398509481984e16, 1.0, 2.0, -1.8014398509481984e16, -3.0]
+    values = {_value([pred[i] for i in order], [1.0] * 6, "CRM") for order in itertools.permutations(range(6))}
+    assert all(abs(value + 2 / 3) <= 2 * np.spacing(2 / 3) for value in values), values
+
+
+def test_crm_in_the_rounding_band_keeps_a_small_real_prediction_sum():
+    # sum(pred) = 1e-9 is real (exact for these floats), so it is neither zero nor of another sign than the observations.
+    assert _value([1e6, -1e6, 1e-9], [1e-10] * 3, "CRM") == pytest.approx(7 / 3, rel=4e-16)
+    assert np.isnan(_value([1e6, -1e6, -1e-9], [1e-10] * 3, "CRM"))  # the sums differ in sign: NaN, as before
+
+
+def test_crm_band_covers_the_worst_case_rounding_of_a_long_float_sum():
+    # n = 100002: the exact prediction sum is +2.2e-12, but a left-to-right float sum gives -4.4e-12 (4 times the typical
+    # 4 sqrt(n) eps sum|p| band), so CRM was NaN in this order and -1 in another. The exact sum is positive: CRM is -1.
+    eps = np.finfo(float).eps
+    pred = np.array([1.0] + [0.3 * eps] * 100000 + [-(1 + 2 * 10000 * eps)])
+    obs = np.ones(pred.size)
+    for order in (np.arange(pred.size), np.arange(pred.size)[::-1], np.random.default_rng(1).permutation(pred.size)):
+        assert abs(_value(pred[order], obs[order], "CRM") + 1.0) <= 2 * np.spacing(1.0)
+
+
+def test_crm_ordinary_data_and_overflow_are_unchanged():
+    assert _value([2, 5, 9, 7], [3, 4, 8, 10], "CRM") == -0.08
+    assert _value([1e308, 1e308, 1], [1, 2, 3], "CRM") == pytest.approx(3.333e307, rel=1e-3)
+    assert np.isnan(_value([-1.0, -2.0], [1.0, 2.0], "CRM"))
 
 
 def test_de_b_area_is_exactly_0_for_two_constant_series():

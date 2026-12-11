@@ -3,6 +3,7 @@
 import copy
 import difflib
 import inspect
+import math
 import warnings
 import numpy as np
 from functools import cached_property
@@ -792,6 +793,30 @@ class ErrorMetrics(
             raise _Undefined("every observation is 0")
         return percentage
 
+    def _exact_sums_near_zero_prediction_sum(self):
+        """(prediction sum, observation sum) as exactly rounded sums (math.fsum), or None.
+
+        None unless the sum of the predictions is zero up to rounding: |P| <= (n + 1) eps sum|p|, a bound on the error
+        of a left-to-right float sum (any backend), with P the float sum that the ratio uses (weighted: the sums of w * p).
+        There the sign of P is a rounding residue that changes with the row order, so the exact sums decide.
+        None also when a sum overflows or fsum fails, which keeps the overflow paths as they are.
+        """
+        if _sum_overflows(self.predictions, self._w):
+            return None
+        total = self._nan_sum(self.predictions)
+        allowance = (len(self.predictions) + 1) * _EPS * self._nan_sum(np.abs(self.predictions))
+        if not (np.isfinite(total) and np.isfinite(allowance) and abs(total) <= allowance):
+            return None
+        sums = []
+        for values in (self.predictions, self.observations):
+            values = np.asarray(values, dtype=float)
+            terms = values if self._w is None else self._w * values
+            try:
+                sums.append(math.fsum(terms[~np.isnan(values)].tolist()))
+            except (OverflowError, ValueError):
+                return None
+        return (sums[0], sums[1]) if all(np.isfinite(sums)) and sums[1] != 0.0 else None
+
     def _bias_over_obs_mean(self, scale: float, same_sign_means: bool) -> float:
         """scale * mean(pred - obs) / mean(obs); shared by MBD (100) and CRM (1).
 
@@ -803,6 +828,14 @@ class ErrorMetrics(
         if self._obs_mean_is_zero:
             return np.nan
         if same_sign_means:
+            exact = self._exact_sums_near_zero_prediction_sum()
+            if exact is not None:
+                exact_pred, exact_obs = exact
+                if exact_pred == 0.0:
+                    return -float(scale)
+                if (exact_pred < 0) != (exact_obs < 0):
+                    raise _Undefined("the prediction and observation means have different signs")
+                return scale * _safe_divide(exact_pred - exact_obs, exact_obs)
             if self.pred_mean * self.obs_mean < 0:
                 raise _Undefined("the prediction and observation means have different signs")
             sum_observations = self._nan_sum(self.observations)

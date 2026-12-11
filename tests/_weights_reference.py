@@ -8,6 +8,9 @@ averages over the points it keeps. A reference returns None where the metric is 
 A metric whose value contains a square root is compared through its square: the reference of RMSE is the
 MSE formula and ``SQUARED`` lists the metrics whose library value has to be squared first.
 
+A tuple metric whose components are all rational (``TUPLES``) has a reference that returns a tuple, with None
+for a component that is undefined for the data.
+
 ``REFERENCES[abbr] = (function, kinds)``. ``function(pred, obs, w, **arguments)`` takes three lists of
 Fractions and returns a Fraction or None. ``kinds`` names the data kinds the metric accepts (see ``DATASETS``).
 """
@@ -352,6 +355,29 @@ def rd(p, o, w):
     return None if denominator == 0 else 1 - numerator / denominator
 
 
+def ci_squared(p, o, w):
+    """The square of CI: CI = R * WIA, so CI^2 = R^2 * WIA^2."""
+    value, index = r2(p, o, w), wia(p, o, w)
+    return None if value is None or index is None else value * index ** 2
+
+
+def gt_criteria(p, o, w):
+    """(R^2, k, k', R0^2, R0'^2) with y the observation and yt the prediction (Golbraikh and Tropsha)."""
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    sxy = _wsum(w, [x * y for x, y in zip(p, o)])
+    syy = _wsum(w, [y * y for y in o])
+    stt = _wsum(w, [x * x for x in p])
+    s_y = _wsum(w, [(y - om) ** 2 for y in o])
+    s_t = _wsum(w, [(x - pm) ** 2 for x in p])
+    r_squared = None if vp == 0 or vo == 0 else cov ** 2 / (vp * vo)
+    k = None if stt == 0 else sxy / stt
+    k_prime = None if syy == 0 else sxy / syy
+    r0 = None if k is None or s_y == 0 else 1 - _wsum(w, [(y - k * x) ** 2 for x, y in zip(p, o)]) / s_y
+    r0_prime = (None if k_prime is None or s_t == 0
+                else 1 - _wsum(w, [(x - k_prime * y) ** 2 for x, y in zip(p, o)]) / s_t)
+    return r_squared, k, k_prime, r0, r0_prime
+
+
 def fom(p, o, w):
     overlap = [min(x, y) for x, y in zip(p, o)]
     misses = [max(y - m, F(0)) for y, m in zip(o, overlap)]
@@ -419,11 +445,16 @@ REFERENCES = {
     "WIA": (wia, KINDS_ALL),
     "WIAr": (wiar, KINDS_ALL),
     "RD": (rd, KINDS_POSITIVE),
+    "CI": (ci_squared, KINDS_ALL),        # compared as the square
+    "GTcriteria": (gt_criteria, KINDS_ALL),  # a tuple: every component is compared
     "FoM": (fom, KINDS_NONNEG),
 }
 
 # Metrics whose library value is squared before it is compared with the reference.
-SQUARED = frozenset({"RMSE", "CRMSE", "STD", "RMSD", "RMSPE", "RRSE", "R", "SD"})
+SQUARED = frozenset({"RMSE", "CRMSE", "STD", "RMSD", "RMSPE", "RRSE", "R", "SD", "CI"})
+
+# Tuple metrics whose references return one Fraction (or None) per component.
+TUPLES = frozenset({"GTcriteria"})
 
 # Keyword arguments of the library call and of the reference, per metric.
 ARGUMENTS = {

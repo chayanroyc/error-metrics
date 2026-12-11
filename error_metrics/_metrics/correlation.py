@@ -3,7 +3,7 @@
 import numpy as np
 from typing import Tuple
 
-from .._helpers import _Undefined, _safe_divide, _sum_overflows, bn
+from .._helpers import _Undefined, _safe_divide, _sum_overflows
 from .._registry import MetricRegistry
 
 
@@ -154,15 +154,15 @@ def _dcor_exact(x, y):
 class _CorrelationMetrics:
     """Correlation and agreement metrics."""
 
-    @MetricRegistry.register("Correlation Coefficient", "R", "Pearson correlation coefficient", best=1.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Correlation Coefficient", "R", "Pearson correlation coefficient", best=1.0, scale_degree=0, weighted=True)
     def correlation_coefficient(self) -> float:
         """Pearson Correlation Coefficient (R).
 
         Strength of the linear relationship between the predictions and the observations.
 
-        Formula: cov(pred, obs) / (std(pred) * std(obs)), computed with numpy.corrcoef(pred, obs)[0, 1].
+        Formula: cov(pred, obs) / (std(pred) * std(obs)), computed with numpy.corrcoef(pred, obs)[0, 1]. With point_weights the covariance and the standard deviations are the weighted population forms.
         Range: -1 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, R is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], R is 0.9979. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, R is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], R is 0.9979. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: R ignores bias and scale, so pred = 2 * obs + 5 also gives 1. R is -1 for an inverted series.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.8315.
 
@@ -218,7 +218,7 @@ class _CorrelationMetrics:
         correlation, _ = kendalltau(self.observations, self.predictions, nan_policy='omit')
         return correlation
 
-    @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement", best=1.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Lin's Concordance Correlation", "LCCC", "Measure of agreement", best=1.0, scale_degree=0, weighted=True)
     def lccc(self) -> float:
         """Lin's Concordance Correlation Coefficient (LCCC).
 
@@ -226,7 +226,7 @@ class _CorrelationMetrics:
 
         Formula: 2 * cov(pred, obs) / (var(pred) + var(obs) + (mean(pred) - mean(obs))^2), using population (divisor N) moments.
         Range: -1 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Two constant series with different values give 0, not NaN. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LCCC is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], LCCC is 0.9917. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Two constant series with different values give 0, not NaN. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LCCC is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], LCCC is 0.9917. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: Lambda has the same value when the covariance is not negative. For a negative covariance, lambda is 0 and LCCC is negative.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.7857.
 
@@ -235,7 +235,7 @@ class _CorrelationMetrics:
         """
         return self._concordance(kappa=False)
 
-    @MetricRegistry.register("Confidence Index", "CI", "Confidence Index", best=1.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Confidence Index", "CI", "Confidence Index", best=1.0, scale_degree=0, weighted=True)
     def confidence_index(self) -> float:
         """Confidence Index (CI).
 
@@ -243,7 +243,7 @@ class _CorrelationMetrics:
 
         Formula: R * WIA.
         Range: -1 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: R is undefined (only 1 point, either series constant). If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CI is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], CI is 0.9938. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: R is undefined (only 1 point, either series constant). If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CI is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], CI is 0.9938. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: Conceição (2004) quotes the classes of Camargo and Sentelhas (1997): above 0.85 optimal, 0.76 to 0.85 very good, 0.66 to 0.75 good, 0.51 to 0.65 fair, 0.41 to 0.50 poor, below 0.40 very poor. The source assigns no class to 0.40 to 0.41.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.7391.
 
@@ -261,7 +261,7 @@ class _CorrelationMetrics:
         # Calculate Confidence Index
         return r * wi
 
-    @MetricRegistry.register("Coefficient of Determination", "R2", "R-squared", best=1.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Coefficient of Determination", "R2", "R-squared", best=1.0, scale_degree=0, weighted=True)
     def coefficient_of_determination(self) -> float:
         """Coefficient of Determination (R2).
 
@@ -269,7 +269,7 @@ class _CorrelationMetrics:
 
         Formula: r^2, where r is the Pearson correlation of pred and obs.
         Range: 0 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, R2 is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], R2 is 0.9959. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, R2 is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], R2 is 0.9959. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: R2 ignores the sign of the correlation, so an inverted series (obs [1, 2, 3, 4], pred [4, 3, 2, 1]) scores 1. It also ignores bias and scale. scikit-learn r2_score computes 1 - SSE/SST, which is NSE here, not this metric.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.6914.
 
@@ -284,7 +284,7 @@ class _CorrelationMetrics:
         "Willmott's Index of Agreement", "WIA", "Willmott's Index of Agreement",
         best=1.0,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def willmotts_index_of_agreement(self) -> float:
         """Willmott's Index of Agreement (WIA).
@@ -293,16 +293,16 @@ class _CorrelationMetrics:
 
         Formula: 1 - sum((pred - obs)^2) / sum((|pred - mean(obs)| + |obs - mean(obs)|)^2)
         Range: 0 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant observations do not give NaN (the value is 0 unless pred equals obs, which gives 1). Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, WIA is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], WIA is 0.9959. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant observations do not give NaN (the value is 0 unless pred equals obs, which gives 1). Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, WIA is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], WIA is 0.9959. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.8889.
 
         References:
             Willmott (1981). On the validation of models. https://doi.org/10.1080/02723646.1981.10642213
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/WI.html (same formula).
         """
-        numerator = bn.nansum((self.predictions - self.observations) ** 2)
-        denominator = bn.nansum((np.abs(self.predictions - self.obs_mean) + 
-                               np.abs(self.observations - self.obs_mean)) ** 2)
+        numerator = self._nan_sum((self.predictions - self.observations) ** 2)
+        denominator = self._nan_sum((np.abs(self.predictions - self.obs_mean) + 
+                                    np.abs(self.observations - self.obs_mean)) ** 2)
         if not np.isfinite(numerator):
             raise _Undefined("a sum of squares overflows")
         if not np.isfinite(denominator):
@@ -313,7 +313,7 @@ class _CorrelationMetrics:
         "Refined Index of Agreement", "WIAr", "Refined Index of Agreement (Willmott et al. 2012)",
         best=1.0,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def refined_index_of_agreement(self) -> float:
         """Refined Index of Agreement (WIAr).
@@ -322,7 +322,7 @@ class _CorrelationMetrics:
 
         Formula: with A = sum(|pred - obs|) and B = 2 * sum(|obs - mean(obs)|), the value is 1 - A / B if A <= B, and B / A - 1 if A > B (eq 5).
         Range: -1 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant observations with a nonzero error give -1. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, WIAr is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], WIAr is -1. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Constant observations with a nonzero error give -1. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, WIAr is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], WIAr is -1. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.625.
 
         References:
@@ -335,8 +335,8 @@ class _CorrelationMetrics:
         c = 2
         
         # Components of the formula
-        A = bn.nansum(np.abs(self.predictions - self.observations))
-        B = c * bn.nansum(np.abs(self.observations - Om))
+        A = self._nan_sum(np.abs(self.predictions - self.observations))
+        B = c * self._nan_sum(np.abs(self.observations - Om))
         if self._diff_overflows:
             raise _Undefined("a difference overflows")
         if not (np.isfinite(A) and np.isfinite(B)):
@@ -427,7 +427,7 @@ class _CorrelationMetrics:
         "Duveiller Agreement Coefficient", "lambda", "Symmetric agreement coefficient (Duveiller et al. 2016)",
         best=1.0,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def duveiller_agreement_coefficient(self) -> float:
         """Duveiller Agreement Coefficient (lambda).
@@ -436,7 +436,7 @@ class _CorrelationMetrics:
 
         Formula (eq 13 to 15, per-N form): 1 - MSE / (var(obs) + var(pred) + (mean(obs) - mean(pred))^2 + kappa), with kappa = 0 if cov(obs, pred) >= 0 and kappa = 2 * |cov(obs, pred)| otherwise. MSE is mean((pred - obs)^2). Var and cov are population (divisor N) moments.
         Range: 0 to 1. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Two constant series with different values give 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, lambda is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], lambda is 0.9917. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Two constant series with different values give 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, lambda is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], lambda is 0.9917. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: When cov < 0, MSE equals the denominator exactly, so lambda is 0.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.7857.
 
@@ -450,7 +450,7 @@ class _CorrelationMetrics:
         "Relative Index of Agreement", "RD", "Relative index of agreement (Krause et al. 2005)",
         best=1.0,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def relative_index_of_agreement(self) -> float:
         """Relative Index of Agreement (RD).
@@ -460,7 +460,7 @@ class _CorrelationMetrics:
         Formula: 1 - sum(((obs - pred) / obs)^2) / sum(((|pred - mean(obs)| + |obs - mean(obs)|) / mean(obs))^2)
         Range: 1 or below, with no lower limit. Best value: 1. Units: none.
         Needs: observations that are not 0, and an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: any observation is 0, the observation mean is 0 (up to rounding), or the denominator is 0. If pred equals obs exactly, the result is 1 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], RD is 0.2941. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: any observation is 0, the observation mean is 0 (up to rounding), or the denominator is 0. If pred equals obs exactly, the result is 1 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, RD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], RD is 0.2941. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Names: d_rel in Krause et al. (2005).
         Notes: The review (row 36) prints the formula wrongly and cites Willmott (1981). The formula here is Eq. 8 of Krause et al. (2005). The numerator is divided by each observation and the denominator by the observation mean, so the two sums have different scales. The value is therefore not limited to 0 to 1, unlike WIA. An observation close to 0 gives a very large numerator term, so the value can be far below 0.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.8999 (mean(obs) = 6.25).
@@ -472,15 +472,15 @@ class _CorrelationMetrics:
         """
         if not np.isfinite(self.obs_mean):
             raise _Undefined("a sum overflows")
-        if _sum_overflows(self.observations):
+        if _sum_overflows(self.observations, self._w):
             raise _Undefined("a sum of the values overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
         if np.any(self.observations == 0):
             raise _Undefined("some observations are 0")
         mean = self.obs_mean
-        numerator = bn.nansum((self.diff / self.observations) ** 2)
-        denominator = bn.nansum(
+        numerator = self._nan_sum((self.diff / self.observations) ** 2)
+        denominator = self._nan_sum(
             ((np.abs(self.predictions - mean) + np.abs(self.observations - mean)) / mean) ** 2)
         if self._diff_overflows:
             raise _Undefined("a difference overflows")
@@ -502,7 +502,7 @@ class _CorrelationMetrics:
             ("R0'^2", "determination coefficient of y~ = k' y"),
         ),
         overall_first=False,
-        weighted=False,
+        weighted=True,
     )
     def golbraikh_tropsha_criteria(self) -> Tuple[float, float, float, float, float]:
         """Golbraikh-Tropsha criteria (GTcriteria).

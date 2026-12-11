@@ -20,7 +20,7 @@ class _EfficiencyMetrics:
             raise _Undefined("a sum of squares overflows")
         return 1 - _safe_divide(residual_var, self._obs_var)
 
-    @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained", best=1.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Explained Variance", "EV", "Proportion of variance explained", best=1.0, scale_degree=0, weighted=True)
     def ev(self) -> float:
         """Explained Variance (EV).
 
@@ -28,7 +28,7 @@ class _EfficiencyMetrics:
 
         Formula: 1 - var(pred - obs) / var(obs), using population variances.
         Range: 1 or below, with no lower limit. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, EV is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], EV is 0.9867. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, EV is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], EV is 0.9867. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: VAF is the same value times 100. scikit-learn explained_variance_score returns 0 where the observations are constant and the predictions are not equal to them. EV is NaN there.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.45.
 
@@ -38,7 +38,7 @@ class _EfficiencyMetrics:
         """
         return self._explained_variance_ratio()
 
-    @MetricRegistry.register("Efficiency Coefficient", "EC", "Efficiency Coefficient", best=1.0, weighted=False)
+    @MetricRegistry.register("Efficiency Coefficient", "EC", "Efficiency Coefficient", best=1.0, weighted=True)
     def efficiency_coefficient(self) -> float:
         """Efficiency Coefficient (EC).
 
@@ -56,7 +56,7 @@ class _EfficiencyMetrics:
         """
         return self._skill_vs_mean_baseline()
 
-    @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency", best=1.0, weighted=False)
+    @MetricRegistry.register("Nash-Sutcliffe Efficiency", "NSE", "Nash-Sutcliffe Efficiency", best=1.0, weighted=True)
     def nash_sutcliffe_efficiency(self) -> float:
         """Nash-Sutcliffe Efficiency (NSE).
 
@@ -74,7 +74,7 @@ class _EfficiencyMetrics:
         """
         return self._skill_vs_mean_baseline()
 
-    @MetricRegistry.register("Normalized NSE", "NNSE", "Normalized Nash-Sutcliffe Efficiency", best=1.0, weighted=False)
+    @MetricRegistry.register("Normalized NSE", "NNSE", "Normalized Nash-Sutcliffe Efficiency", best=1.0, weighted=True)
     def normalized_nse(self) -> float:
         """Normalized Nash-Sutcliffe Efficiency (NNSE).
 
@@ -93,7 +93,7 @@ class _EfficiencyMetrics:
         nse = self._skill_vs_mean_baseline()
         return _safe_divide(1, 2 - nse)
 
-    @MetricRegistry.register("Variance Accounted For", "VAF", "Variance Accounted For", best=100.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Variance Accounted For", "VAF", "Variance Accounted For", best=100.0, scale_degree=0, weighted=True)
     def variance_accounted_for(self) -> float:
         """Variance Accounted For (VAF).
 
@@ -101,7 +101,7 @@ class _EfficiencyMetrics:
 
         Formula: 100 * (1 - var(obs - pred) / var(obs)), using population variances.
         Range: 100 or below, with no lower limit. Best value: 100. Units: percent.
-        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 100 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, VAF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], VAF is 98.67. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 100 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, VAF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], VAF is 98.67. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: EV is the same value divided by 100.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 45.
 
@@ -133,7 +133,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency, 2009 form (KGE).
@@ -143,7 +143,7 @@ class _EfficiencyMetrics:
         Formula: 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta = mean(pred) / mean(obs).
         Returns: the tuple (KGE, r, alpha, beta). KGE is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta the ratio of means.
         Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, KGE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], KGE is (0.9004, 0.9979, 0.9018, 1.017). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, KGE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], KGE is (0.9004, 0.9979, 0.9018, 1.017). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: RED is 1 - KGE. KGE2012 is the 2012 form.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.6223, 0.8315, 1.3229, 1.1).
 
@@ -166,7 +166,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def modified_kling_gupta_efficiency(self) -> Tuple[float, float, float, float]:
         """Modified Kling-Gupta Efficiency, 2012 form (KGE2012).
@@ -176,7 +176,7 @@ class _EfficiencyMetrics:
         Formula: 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = (std(pred) / mean(pred)) / (std(obs) / mean(obs)), beta = mean(pred) / mean(obs).
         Returns: the tuple (KGE2012, r, alpha, beta). KGE2012 is the score, r the Pearson correlation, alpha the ratio of coefficients of variation, beta the ratio of means.
         Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or either mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, KGE2012 is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], KGE2012 is (0.8858, 0.9979, 0.8871, 1.017). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or either mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, KGE2012 is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], KGE2012 is (0.8858, 0.9979, 0.8871, 1.017). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: The paper calls alpha gamma.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.7182, 0.8315, 1.2026, 1.1).
 
@@ -207,7 +207,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2]),
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def kling_gupta_efficiency_double_prime(self) -> Tuple[float, float, float, float]:
         """Kling-Gupta Efficiency Double Prime (KGEdp).
@@ -217,7 +217,7 @@ class _EfficiencyMetrics:
         Formula: 1 - sqrt((r - 1)^2 + (alpha - 1)^2 + beta_n^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta_n = (mean(pred) - mean(obs)) / std(obs).
         Returns: the tuple (KGEdp, r, alpha, beta_n). KGEdp is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta_n the normalized bias. beta_n enters the distance as beta_n^2 because its ideal value is 0.
         Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 0) for the tuple. Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is (1, 1, 1, 0) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, KGEdp is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], KGEdp is (0.8937, 0.9979, 0.9018, 0.04082). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is (1, 1, 1, 0) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, KGEdp is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], KGEdp is (0.8937, 0.9979, 0.9018, 0.04082). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.5726, 0.8315, 1.3229, 0.2236).
 
         References:
@@ -317,7 +317,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def liu_model_efficiency(self) -> Tuple[float, float, float, float, float]:
         """Liu Model Efficiency (LME).
@@ -327,7 +327,7 @@ class _EfficiencyMetrics:
         Formula: 1 - sqrt((r * alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta = mean(pred) / mean(obs).
         Returns: the tuple (LME, r, alpha, beta, r * alpha). LME is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta the ratio of means, r * alpha the slope term.
         Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LME is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], LME starts with 0.8986, 0.9979, 0.9018. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LME is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], LME starts with 0.8986, 0.9979, 0.9018. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.8586, 0.8315, 1.3229, 1.1, 1.1).
 
         References:
@@ -365,7 +365,7 @@ class _EfficiencyMetrics:
         overall_first=True,
         ratio=frozenset([2, 3]),
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def least_squares_combined_efficiency(self) -> Tuple[float, float, float, float, float, float]:
         """Least-squares Combined Efficiency (LCEf).
@@ -375,7 +375,7 @@ class _EfficiencyMetrics:
         Formula: 1 - sqrt((r * alpha - 1)^2 + (r / alpha - 1)^2 + (beta - 1)^2), with r the Pearson correlation, alpha = std(pred) / std(obs), beta = mean(pred) / mean(obs).
         Returns: the tuple (LCEf, r, alpha, beta, r * alpha, r / alpha). LCEf is the score, r the Pearson correlation, alpha the ratio of standard deviations, beta the ratio of means, r * alpha the forward slope, r / alpha the reverse slope.
         Range: the score is 1 or below, with no lower limit. Best value: 1 for the score, (1, 1, 1, 1, 1, 1) for the tuple. Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LCEf is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], LCEf starts with 0.8529, 0.9979, 0.9018. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point, either series is constant, or the observation mean is 0. If pred equals obs exactly, the result is (1, 1, 1, 1, 1, 1) even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LCEf is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], LCEf starts with 0.8529, 0.9979, 0.9018. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Names: LCE in the paper. The abbreviation LCEf avoids a clash with the Legates metric LCE.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives (0.6026, 0.8315, 1.3229, 1.1, 1.1, 0.6286).
 
@@ -406,7 +406,7 @@ class _EfficiencyMetrics:
         "Legates Coefficient of Efficiency", "LCE", "Legates Coefficient of Efficiency",
         best=1.0,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def legates_coefficient_of_efficiency(self) -> float:
         """Legates Coefficient of Efficiency (LCE).
@@ -415,7 +415,7 @@ class _EfficiencyMetrics:
 
         Formula: 1 - sum(|pred - obs|) / sum(|obs - mean(obs)|)
         Range: 1 or below, with no lower limit. Best value: 1. Units: none.
-        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LCE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], LCE is -1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: the observations are constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, LCE is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], LCE is -1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Names: E1.
         Notes: Equals 1 - RAE. Lee and Choi (2022) use the name LCE for a different metric, which is LCEf here.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.25.
@@ -423,15 +423,15 @@ class _EfficiencyMetrics:
         References:
             Legates and McCabe (1999). Evaluating the use of goodness-of-fit measures in hydrologic and hydroclimatic model validation. https://doi.org/10.1029/1998WR900018
         """
-        numerator = bn.nansum(np.abs(self.predictions - self.observations))
-        denominator = bn.nansum(np.abs(self.observations - self.obs_mean))
+        numerator = self._nan_sum(np.abs(self.predictions - self.observations))
+        denominator = self._nan_sum(np.abs(self.observations - self.obs_mean))
         if self._diff_overflows:
             raise _Undefined("a difference overflows")
         if not (np.isfinite(numerator) and np.isfinite(denominator)):
             raise _Undefined("a sum overflows")
         return 1 - _safe_divide(numerator, denominator)
 
-    @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology", best=1.0, weighted=False)
+    @MetricRegistry.register("Skill Score vs Climatology", "SS", "Skill score against climatology", best=1.0, weighted=True)
     def skill_score_against_climatology(self) -> float:
         """Skill Score vs Climatology (SS).
 
@@ -504,7 +504,7 @@ class _EfficiencyMetrics:
         
         return rnp, rnp_r, rnp_alpha, rnp_beta
 
-    @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score", best=1.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Taylor Skill Score", "TSS", "Taylor skill score", best=1.0, scale_degree=0, weighted=True)
     def taylor_skill_score(self) -> float:
         """Taylor Skill Score (TSS).
 
@@ -512,7 +512,7 @@ class _EfficiencyMetrics:
 
         Formula: 4 * (1 + r)^4 / ((s + 1 / s)^2 * (1 + R0)^4), with r the Pearson correlation, s = std(pred) / std(obs) and R0 = 1 (the largest attainable correlation).
         Range: 0 to 1. Best value: 1 (r = 1 and s = 1). Units: none.
-        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, TSS is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], TSS is 0.9854. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there is only 1 point or either series is constant. If pred equals obs exactly, the result is 1 even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, TSS is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], TSS is 0.9854. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: The value is 0 when r = -1. s is a ratio of two standard deviations over the same points, so the divisor (N or N - 1) does not matter.
         Example: obs [1, 3, 2, 4], pred [1, 2, 3, 5] gives 0.651.
 
@@ -526,7 +526,7 @@ class _EfficiencyMetrics:
             (_safe_divide(1, std_ratio) + std_ratio)**2 * (1 + 1)**4,
         )
 
-    @MetricRegistry.register("Relative Squared Error", "RelSE", "Relative squared error", best=0.0, weighted=False)
+    @MetricRegistry.register("Relative Squared Error", "RelSE", "Relative squared error", best=0.0, weighted=True)
     def relative_squared_error(self) -> float:
         """Relative Squared Error (RelSE).
 
@@ -544,7 +544,7 @@ class _EfficiencyMetrics:
         """
         return self._squared_error_ratio()
 
-    @MetricRegistry.register("Root Relative Squared Error", "RRSE", "Root relative squared error", best=0.0, weighted=False)
+    @MetricRegistry.register("Root Relative Squared Error", "RRSE", "Root relative squared error", best=0.0, weighted=True)
     def root_relative_squared_error(self) -> float:
         """Root Relative Squared Error (RRSE).
 

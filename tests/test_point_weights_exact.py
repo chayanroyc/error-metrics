@@ -66,8 +66,20 @@ def _library(abbr, pred, obs, w=None):
         warnings.simplefilter("ignore")
         em = ErrorMetrics(pred, obs, point_weights=w)
         value = MetricRegistry.get_metric(abbr).function(em, **R.ARGUMENTS.get(abbr, {}))
+    if abbr in R.TUPLES:
+        return tuple(value)
     value = value[0] if isinstance(value, tuple) else value
     return value ** 2 if abbr in R.SQUARED else value
+
+
+def _each(reference, value):
+    """(reference, library) pairs: one for a scalar metric, one per component for a tuple metric.
+
+    A reference of None means the metric is undefined for the data, so the library value must be NaN.
+    """
+    if isinstance(reference, tuple):
+        return list(zip(reference, value))
+    return [(reference, value)]
 
 
 def _parametrize(abbrs):
@@ -92,12 +104,13 @@ def test_the_reference_equals_the_library_without_weights(abbr):
         ones = [1] * len(pred)
         reference = R.evaluate(abbr, pred, obs, ones)
         value = _library(abbr, pred, obs)
-        if reference is None:
-            assert np.isnan(value), (abbr, label, value)
-            continue
-        compared += 1
-        expected = float(reference)
-        assert abs(value - expected) <= UNWEIGHTED_TOLERANCE * max(1.0, abs(expected)), (abbr, label, value, expected)
+        for part, got in _each(reference, value):
+            if part is None:
+                assert np.isnan(got), (abbr, label, got)
+                continue
+            compared += 1
+            expected = float(part)
+            assert abs(got - expected) <= UNWEIGHTED_TOLERANCE * max(1.0, abs(expected)), (abbr, label, got, expected)
     assert compared, f"{abbr}: the reference was undefined on every data set"
 
 
@@ -130,13 +143,14 @@ def check_against_reference(abbr, reference=None, ulps=None):
     for label, pred, obs, w in _cases(reference):
         exact = R.evaluate(reference, pred, obs, w)
         value = _library(abbr, pred, obs, w)
-        if exact is None:
-            assert np.isnan(value), (abbr, label, value)
-            continue
-        compared += 1
-        expected = float(exact)
-        bound = ulps * EPS * max(1.0, abs(expected))
-        assert abs(value - expected) <= bound, (abbr, label, value, expected, (value - expected) / EPS)
+        for part, got in _each(exact, value):
+            if part is None:
+                assert np.isnan(got), (abbr, label, got)
+                continue
+            compared += 1
+            expected = float(part)
+            bound = ulps * EPS * max(1.0, abs(expected))
+            assert abs(got - expected) <= bound, (abbr, label, got, expected, (got - expected) / EPS)
     assert compared
 
 
@@ -151,10 +165,10 @@ def test_the_weighted_library_value_equals_the_unweighted_value_on_repeated_rows
         p, o, _ = R.duplicated(pred, obs, w)
         repeated = _library(abbr, [float(x) for x in p], [float(x) for x in o])
         weighted = _library(abbr, pred, obs, w)
-        if np.isnan(repeated):
-            assert np.isnan(weighted), (abbr, label)
-        else:
-            assert weighted == pytest.approx(repeated, rel=1e-12, abs=1e-12), (abbr, label)
+        assert np.array_equal(np.isnan(weighted), np.isnan(repeated)), (abbr, label)
+        finite = ~np.isnan(np.asarray(repeated, dtype=float))
+        assert np.asarray(weighted, dtype=float)[finite] == pytest.approx(
+            np.asarray(repeated, dtype=float)[finite], rel=1e-12, abs=1e-12), (abbr, label)
 
 
 def test_the_unweighted_and_weighted_paths_agree_for_all_ones_on_the_reference_data():
@@ -163,7 +177,7 @@ def test_the_unweighted_and_weighted_paths_agree_for_all_ones_on_the_reference_d
         for label, pred, obs, w in _cases(abbr):
             a = _library(abbr, pred, obs)
             b = _library(abbr, pred, obs, [3] * len(pred))
-            assert (np.isnan(a) and np.isnan(b)) or a == b, (abbr, label)
+            assert np.array_equal(a, b, equal_nan=True), (abbr, label)
 
 
 def test_the_comparison_runs_on_test_only_weighted_metrics():

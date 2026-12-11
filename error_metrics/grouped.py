@@ -1,5 +1,6 @@
 """Score every group of points separately, then summarise the scores across the groups."""
 
+import copy
 import math
 import warnings
 from collections import Counter
@@ -11,9 +12,15 @@ from ._checks import is_real_number as _is_real_number, to_float as _to_float
 from ._helpers import _mean, bn
 from ._pairs import as_point_weights as _as_point_weights, unmask as _unmask
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
+from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
 from ._report import MetricResult
-from ._resample import _check_blocks_type, _check_per_point_shape
-from .core import ErrorMetrics, MetricWarning, _check_metric_params, _parse_metric_names
+from ._resample import (
+    _MIN_RESAMPLE_N, _check_blocks_type, _check_per_point_shape, _group_codes, _make_sampler, _resampling_rng,
+)
+from .core import (
+    ErrorMetrics, MetricWarning, _UNSET, _check_interval_scalars, _check_metric_params, _names_text, _parse_metric_names,
+    _refuse_without_ci,
+)
 
 __all__ = ["grouped_metrics", "GroupedResult"]
 
@@ -257,6 +264,222 @@ def _summarise(plan: _Plan, per_group: Dict[str, np.ndarray], gw: np.ndarray,
     return out
 
 
+# ---- intervals -----------------------------------------------------------------------------------
+#
+# The score of a group does not change when whole groups are drawn again, so the scores are computed once. Each
+# resample draws indices into the kept groups (a group drawn twice counts twice, with its group weight) and computes
+# only the summary of the drawn scores. The indices are stored on the result, so ``summarize`` gives the intervals
+# of another summary from the same draws.
+
+_BLOCKS_EXPECTED = "None, or one block label per observation (every group must lie inside one block)"
+
+
+def _is_count(base: str, at: Optional[int]) -> bool:
+    """True for the trailing count of a tuple metric (PeakTiming), which get_metrics gives no interval."""
+    facts = _spec(base)
+    return bool(facts.trailing_count) and isinstance(facts.ideal, tuple) and at == len(facts.ideal)
+
+
+def _targets(result) -> list:
+    """[(key, column of scores, perfect value, ratio flag, summary)] for every value that gets an interval.
+
+    The keys are those of ``get_metrics``: the name of a number or of one component, ``KGE[0]``, ``KGE[1]``, ... for
+    a whole tuple metric. A key that two names share (``KGE`` and ``KGE[2]``) appears once. A count has none.
+    """
+    targets, seen = [], set()
+    for name, (base, index) in result._infos.items():
+        arr = result.per_group[name]
+        facts = _spec(base)
+        if arr.ndim == 1:
+            columns = [(name, arr, index, result[name])]
+        else:
+            columns = [(f"{base}[{j}]", arr[:, j], j, result[name][j]) for j in range(arr.shape[1])]
+        for key, column, at, value in columns:
+            if key in seen or _is_count(base, at):
+                continue
+            seen.add(key)
+            targets.append((key, column, _ideal_at(base, at), facts.is_ratio(at), value))
+    return targets
+
+
+def _save_generator(rng: np.random.Generator):
+    """What is needed to make a generator again at its present point, small and picklable, or the tuple ('none',) when it cannot be.
+
+    First choice: the class of its bit generator and the state. That rebuilds a subclass of PCG64, or any bit generator
+    that can be made without arguments and takes ``state``. numpy's own copy and pickle rebuild a bit generator by its
+    name in numpy, so they fail for such classes. Second choice: a deep copy of the generator.
+    """
+    bit_generator = rng.bit_generator
+    state = copy.deepcopy(bit_generator.state)
+    try:
+        rebuilt = type(bit_generator)()
+        rebuilt.state = copy.deepcopy(state)
+        return ("state", type(bit_generator), state)
+    except Exception:  # a bit generator that needs arguments, or does not take its own state back
+        pass
+    try:
+        return ("copy", copy.deepcopy(rng))
+    except Exception:
+        return ("none",)
+
+
+def _saved_generator(saved) -> np.random.Generator:
+    """A new generator at the point that ``_save_generator`` saw. ``saved`` stays as it is."""
+    if saved[0] == "none":
+        raise ValueError("The draws of this result cannot be made again: the bit generator of the Generator that was "
+                         "passed as seed cannot be copied. Pass an integer seed, or a Generator over a numpy "
+                         "bit generator such as PCG64.")
+    if saved[0] == "state":
+        bit_generator = saved[1]()
+        bit_generator.state = copy.deepcopy(saved[2])
+        return np.random.Generator(bit_generator)
+    return copy.deepcopy(saved[1])
+
+
+def _replay_draws(options: Dict[str, Any], n_groups: int):
+    """The draws of the resamples, one array of group numbers at a time, from the saved state of the generator.
+
+    They are the draws that the first call made: the same sampler, group count and block mapping, and a generator
+    that is a copy of the one saved just before the first draw. Only one draw is in memory at a time.
+    """
+    sampler = _make_sampler(options["kind"], n_groups, options["block_codes"])
+    rng = _saved_generator(options["rng_state"])
+    for _ in range(options["n_boot"]):
+        yield sampler(rng)
+
+
+def _attach_intervals(result: "GroupedResult") -> None:
+    """Put ``intervals``, ``interval_settings`` and ``interval_notes`` on ``result``.
+
+    The first time (``rng_state`` not saved yet) the draws come from the seed, or from the user's Generator, which
+    advances as in ``get_metrics``. Its state, copied just before the first draw, goes into the options, so that
+    ``summarize`` makes the same draws from a new Generator and leaves the user's untouched. The draws themselves
+    are never stored.
+    """
+    options = result._interval_options
+    gw = result.group_weights
+    n_groups = gw.size
+    plan = result._plan
+    targets = _targets(result)
+    names = [t[0] for t in targets]
+    notes = list(options["notes"])
+    settings = {"level": options["level"], "method": "percentile", "n_boot": options["n_boot"],
+                "resampling": options["resampling"]}
+    if n_groups < _MIN_RESAMPLE_N:
+        intervals = {key: Interval(np.nan, np.nan, 0) for key in names}
+        settings["reason"] = f"The resampling check needs at least {_MIN_RESAMPLE_N} groups."
+    elif not targets:
+        intervals = {}
+        settings["resampling"] = "none"
+        settings["reason"] = "No value is a float, so none gets an interval."
+    else:
+        def evaluate(idx):
+            weights = gw[idx]
+            out = np.full(len(targets), np.nan)
+            for t, (_, column, best, ratio, _) in enumerate(targets):
+                x = _summarise_column(plan, column[idx], weights, best, ratio)
+                if np.isfinite(x):
+                    out[t] = x
+            return out
+
+        if options["rng_state"] is None:
+            rng = _resampling_rng(options["seed"])
+            # The seed is dropped: an int is spent in the state, and a Generator must not stay referenced here.
+            result._interval_options = dict(options, rng_state=_save_generator(rng), seed=None)
+            sampler = _make_sampler(options["kind"], n_groups, options["block_codes"])
+        else:
+            rng = None
+            replay = _replay_draws(options, n_groups)
+
+            def sampler(_):
+                return next(replay)
+
+        points = np.array([t[4] for t in targets], dtype=float)
+        with warnings.catch_warnings(), np.errstate(all="ignore"):
+            warnings.simplefilter("ignore", MetricWarning)
+            values, interval_notes, too_many = interval_table(
+                points, evaluate, sampler, rng, options["n_boot"], options["level"], "percentile", n_groups, names)
+        if too_many:
+            warnings.warn(f"More than {int(UNDEFINED_SHARE_WARNING * 100)}% of the resamples are undefined "
+                          f"for {_names_text(too_many)}. Those intervals rest on fewer resamples and can be "
+                          f"unreliable.", MetricWarning, stacklevel=4)  # _attach_intervals, _make_result, grouped_metrics or summarize, the caller
+        notes.extend(interval_notes)
+        intervals = dict(zip(names, values))
+    result.intervals = intervals
+    result.interval_notes = tuple(notes)
+    result.interval_settings = settings
+
+
+def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighted) -> None:
+    """Fill in how the draws are made, and check the block labels against the groups. Raises ValueError.
+
+    ``present`` holds the groups that have a kept pair, ``uniq`` the labels of all groups, ``starts`` the first
+    position of each group among the values sorted by group and ``order`` that sorting (None when it is the identity).
+    """
+    k = int(present.size)
+    notes = interval["notes"]
+    if interval["block_labels"] is not None:
+        kept_codes, n_blocks = _group_codes(interval["block_labels"][keep])
+        codes = np.full(keep.size, -1, dtype=np.int64)
+        codes[keep] = kept_codes
+        if order is not None:
+            codes = codes[order]
+        if k:
+            highest = np.maximum.reduceat(codes, starts)[present]
+            lowest = np.minimum.reduceat(np.where(codes < 0, n_blocks, codes), starts)[present]
+            split = np.flatnonzero(highest != lowest)
+            if split.size:
+                label = uniq[present][int(split[0])]
+                label = label.item() if hasattr(label, "item") else label
+                more = "" if split.size == 1 else f", as do {split.size - 1} other groups"
+                raise ValueError(f"blocks must keep every group inside one block, but group {label!r} has values in "
+                                 f"more than one block{more}. Use block labels that are the same for all values of "
+                                 f"a group, or leave blocks out to draw whole groups.")
+            block_of_group = highest
+            n_drawn = int(np.unique(block_of_group).size)
+            if k >= _MIN_RESAMPLE_N and n_drawn < 2:
+                raise ValueError("blocks has fewer than 2 distinct labels among the groups that are scored, so "
+                                 "there is nothing to resample.")
+            interval["kind"], interval["block_codes"] = "groups", block_of_group
+            interval["block_labels"] = None  # one number per group is kept, not the label of every value
+            interval["resampling"] = f"{n_drawn} whole blocks of groups"
+    if not interval["resampling"]:
+        interval["resampling"] = f"{k} whole groups"
+    if k < _MIN_RESAMPLE_N:
+        notes.append(f"Resampling needs at least {_MIN_RESAMPLE_N} groups and there are {k}. No interval is given.")
+        interval["resampling"] = "none"
+    elif n_empty:
+        notes.append(f"{n_empty} of {uniq.size} groups had no pair with finite values"
+                     f"{' and a weight above 0' if weighted else ''} and were left out. "
+                     f"The intervals use the {k} groups that remain.")
+
+
+def _check_interval_options(ci, n_boot, blocks, seed, method, size, shape) -> Optional[Dict[str, Any]]:
+    """Check ci, n_boot, blocks, seed and method before any scoring. None without ci, else what the draws need.
+
+    The labels of ``blocks`` are checked against the groups later, in ``_block_codes``.
+    """
+    _refuse_without_ci(ci, n_boot, blocks, seed, method)
+    if ci is None:
+        return None
+    level, count = _check_interval_scalars(ci, 1000 if n_boot is _UNSET else n_boot,
+                                           None if seed is _UNSET else seed,
+                                           "percentile" if method is _UNSET else method)
+    method = "percentile" if method is _UNSET else method
+    blocks = None if blocks is _UNSET else blocks
+    kind, labels = _check_blocks_type(blocks, size, shape, name="blocks", expected=_BLOCKS_EXPECTED)
+    if kind == "blocks":
+        raise ValueError(f"blocks={labels} is a block length for single points. With groups, leave blocks out to draw "
+                         f"whole groups, or pass one block label per observation with every group inside one block "
+                         f"(for example the day that holds several profiles).")
+    if method == "bca":
+        raise ValueError("method='bca' is not available with groups. Its acceleration comes from a jackknife that "
+                         "drops one point at a time, which does not keep the points of a group together. "
+                         "Use method='percentile'.")
+    return {"level": level, "n_boot": count, "seed": None if seed is _UNSET else seed, "kind": "points",
+            "block_labels": labels, "block_codes": None, "rng_state": None, "notes": [], "resampling": "", "method": method}
+
+
 # ---- the result --------------------------------------------------------------------------------
 
 class GroupedResult(MetricResult):
@@ -273,8 +496,14 @@ class GroupedResult(MetricResult):
       the heaviest group has weight 1 and only the ratios matter.
     * ``summary``: the summary spec in use.
 
-    ``summarize(spec)`` returns a new result with another summary and recomputes no metric. The printout adds
-    a line with the summary and the number of groups. Its ``perfect`` column shows the perfect value of the
+    ``summarize(spec)`` returns a new result with another summary and recomputes no metric. With ``ci`` its
+    intervals come from the same draws as the intervals of this result.
+    With ``ci``, ``intervals``, ``interval_settings`` and ``interval_notes`` are set as for ``get_metrics``, and
+    The draws are not stored: the result keeps the state of the random generator from just before the first draw
+    (a few hundred bytes, whatever ``n_boot``), and ``summarize`` makes the same draws again, one at a time. A
+    Generator passed as ``seed`` is advanced by the call that makes the draws, as in ``get_metrics``, and never by
+    ``summarize``.
+    The printout adds a line with the summary and the number of groups. Its ``perfect`` column shows the perfect value of the
     summary: the metric's own for ``mean``, ``median``, ``quantile``, ``min``, ``max``, ``worst``, ``best`` and
     ``trimmed_mean``, 0 for ``std`` and the quantile ranges, 1 for ``share_within``, the metric's own for
     ``rms`` when it is 0. It is blank where there is none.
@@ -282,6 +511,7 @@ class GroupedResult(MetricResult):
 
     _plan: _Plan
     _infos: Dict[str, Tuple[str, Optional[int]]]
+    _interval_options: Optional[Dict[str, Any]] = None
 
     def _perfect_cell_at(self, base: str, index: Optional[int]) -> str:
         best = _ideal_at(base, index)
@@ -307,13 +537,14 @@ class GroupedResult(MetricResult):
         plan = _parse_summary(spec)
         sizes = {name: (arr.shape[1] if arr.ndim == 2 else None) for name, arr in self.per_group.items()}
         _check_plan(plan, self._infos, sizes)
-        return _make_result(plan, self.per_group, self.group_weights, self.group_labels, self._infos)
+        return _make_result(plan, self.per_group, self.group_weights, self.group_labels, self._infos,
+                            self._interval_options)
 
 
 GroupedResult.__module__ = "error_metrics.grouped"
 
 
-def _make_result(plan, per_group, group_weights, group_labels, infos) -> GroupedResult:
+def _make_result(plan, per_group, group_weights, group_labels, infos, interval=None) -> GroupedResult:
     result = GroupedResult(_summarise(plan, per_group, group_weights, infos))
     result._plan = plan
     result._infos = infos
@@ -321,6 +552,9 @@ def _make_result(plan, per_group, group_weights, group_labels, infos) -> Grouped
     result.per_group = per_group
     result.group_weights = group_weights
     result.summary = plan.spec if not isinstance(plan.spec, list) else tuple(plan.spec)
+    if interval is not None:
+        result._interval_options = interval
+        _attach_intervals(result)
     return result
 
 
@@ -570,7 +804,8 @@ def _stack(name: str, rows: list) -> np.ndarray:
 
 
 def grouped_metrics(predictions, observations, metrics, groups, summary="mean", point_weights=None,
-                    params=None) -> GroupedResult:
+                    params=None, *, ci: Optional[float] = None, n_boot: Any = _UNSET, blocks: Any = _UNSET,
+                    seed: Any = _UNSET, method: Any = _UNSET) -> GroupedResult:
     """Score every group of points separately with each metric, then summarise the scores across the groups.
 
     For example, with one row per curve of 99 quantile levels, ``groups="rows"`` and ``metrics=["RMSE"]``
@@ -613,6 +848,21 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
             pairs are not all equal.
         params: as for ``get_metrics``. An array argument with one value per observation (the climatology of
             INE) is cut into the groups with the data.
+        ci: None (default) for point values only. A level between 0 and 1, for example 0.95, adds a bootstrap
+            interval to every value that is a float, as for ``get_metrics`` (see ``MetricResult.intervals``).
+            The scores of the groups are computed once. Each resample draws whole groups with replacement
+            (a group drawn twice counts twice, with its group weight) and computes only the summary again.
+            With fewer than 10 groups no interval is given. A draw in which no group has a finite score is
+            undefined for that value. The result keeps the state of the random generator from just before the
+            first draw, so ``result.summarize(spec)`` makes the same draws again (one at a time, so the memory
+            does not grow with n_boot) and has the intervals of the new summary.
+        n_boot: number of resamples, an integer of 1 or more. Default 1000. Only with ci.
+        blocks: only with ci. None (default) draws whole groups. One label per observation draws whole blocks of
+            groups, for example the day that holds several profiles: every group must lie inside one block, and
+            a drawn block brings all its groups. An integer block length raises ValueError.
+        seed: None (default), an integer of 0 or more, or a numpy Generator. Only with ci: the same seed gives
+            the same draws. A Generator is advanced by this call, as in ``get_metrics``.
+        method: "percentile" (default). "bca" raises ValueError with groups. Only with ci.
 
     Pairs are removed as ``ErrorMetrics`` removes them (non-finite values, zero weight). A group left with no
     pair is dropped, with one MetricWarning. A group score that is NaN is left out of the summary of that
@@ -626,7 +876,9 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
 
     Raises:
         ValueError: bad inputs, labels, metric names, params, weights or summary, a summary that does not fit a
-            metric, or ``groups="rows"`` with input that is not 2-D.
+            metric, ``groups="rows"`` with input that is not 2-D, n_boot, blocks, seed or method without ci,
+            a bad ci, n_boot, seed or method, an integer ``blocks``, block labels that split a group, or
+            method="bca".
     """
     plan = _parse_summary(summary)
     whole = ErrorMetrics(predictions, observations, point_weights)  # shapes, labels and weights are checked here
@@ -637,8 +889,8 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
     weighted = whole._w is not None
     infos = {name: parsed[name] for name in dict.fromkeys(names)}
     _check_plan(plan, infos, {name: None for name in infos})
+    interval = _check_interval_options(ci, n_boot, blocks, seed, method, size, shape)
 
-    sorted_already = True
     if isinstance(groups, str):
         if groups != "rows":
             raise ValueError(f"groups must be 'rows' or one label per observation, got {groups!r}.")
@@ -666,6 +918,8 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
     kept_count = np.add.reduceat(keep_sorted.astype(np.int64), starts)
     present = np.flatnonzero(kept_count > 0)
     n_empty = int(starts.size - present.size)
+    if interval is not None:
+        _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, point_weights is not None)
     per_point = _per_point_params(params, bases, shape, size, order)
 
     _check_per_point_values(whole, params, bases)
@@ -751,4 +1005,4 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
         arr.flags.writeable = False
     group_labels = uniq[present]
     group_weights.flags.writeable = False
-    return _make_result(plan, per_group, group_weights, group_labels, infos)
+    return _make_result(plan, per_group, group_weights, group_labels, infos, interval)

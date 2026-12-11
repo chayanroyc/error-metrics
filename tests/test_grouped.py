@@ -1068,3 +1068,503 @@ def test_fast_path_keeps_the_sign_of_a_zero_exactly_as_error_metrics_does(monkey
         assert scored >= 990
     plain, _, _, _ = _scored(monkeypatch, True, pred, obs, ["MB"], "rows")
     assert np.signbit(plain.per_group["MB"][500]) and not np.signbit(plain.per_group["MB"][501])
+
+
+# ---- intervals: ci, n_boot, blocks, seed, method ------------------------------------------------------------------
+
+from error_metrics import grouped as _grouped  # noqa: E402
+
+_CI = dict(ci=0.9, n_boot=60, seed=3)
+
+
+def _rows_data(n_groups=24, width=10, seed=31):
+    pred, obs = _curves(n_groups, width, seed=seed)
+    return pred, obs
+
+
+def _draws(result):
+    """The draws of a result, as arrays of group numbers (the result stores only the state of the generator)."""
+    return list(_grouped._replay_draws(result._interval_options, result.group_weights.size))
+
+
+def _interval_tuples(result):
+    return {k: (iv.low, iv.high, iv.n_undefined) for k, iv in result.intervals.items()}
+
+
+def _same_intervals(a, b):
+    assert _interval_tuples(a).keys() == _interval_tuples(b).keys()
+    for key, (low, high, n) in _interval_tuples(a).items():
+        other = _interval_tuples(b)[key]
+        assert (_bits(low) == _bits(other[0]) and _bits(high) == _bits(other[1])) and n == other[2], key
+    assert a.interval_notes == b.interval_notes
+    assert dict(a.interval_settings) == dict(b.interval_settings)
+    assert repr(a) == repr(b)
+
+
+def test_a_seed_gives_the_same_draws_and_intervals_and_another_seed_gives_others():
+    pred, obs = _rows_data()
+    first = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", "mean", **_CI)
+    again = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", "mean", **_CI)
+    other = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", "mean", ci=0.9, n_boot=60, seed=4)
+    _same_intervals(first, again)
+    assert all(np.array_equal(a, b) for a, b in zip(_draws(first), _draws(again)))
+    assert _interval_tuples(first) != _interval_tuples(other)
+    gen = grouped_metrics(pred, obs, ["RMSE"], "rows", ci=0.9, n_boot=60, seed=np.random.default_rng(5))
+    gen2 = grouped_metrics(pred, obs, ["RMSE"], "rows", ci=0.9, n_boot=60, seed=np.random.default_rng(5))
+    _same_intervals(gen, gen2)
+    assert dict(first) == dict(grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", "mean"))  # values do not change
+
+
+def test_the_draws_use_the_resampling_stream_of_the_library():
+    pred, obs = _rows_data(24)
+    result = grouped_metrics(pred, obs, ["RMSE"], "rows", "mean", ci=0.9, n_boot=5, seed=7)
+    rng = np.random.default_rng(np.random.SeedSequence(7, spawn_key=(1,)))
+    draws = _draws(result)
+    assert len(draws) == 5
+    for draw in draws:
+        np.testing.assert_array_equal(draw, rng.integers(0, 24, size=24))
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_summarize_gives_the_intervals_of_a_fresh_call_with_the_same_seed(weighted, monkeypatch):
+    pred, obs, labels = _flat(seed=41, n=400, k=30)
+    weights = np.random.default_rng(2).uniform(0.5, 2.0, 400) if weighted else None
+    names = ["RMSE", "KGE", "KGE[2]", "MB"]
+    first = grouped_metrics(pred, obs, names, labels, "mean", point_weights=weights, **_CI)
+    specs = ["median", ("quantile", 0.9), "worst", ("trimmed_mean", 0.1), "iqr", "rms", "std", "min", "max",
+             ("share_within", 2.0), lambda v, w: float(np.sum(w * v ** 2))]
+    for spec in specs:
+        again = first.summarize(spec)
+        fresh = grouped_metrics(pred, obs, names, labels, spec, point_weights=weights, **_CI)
+        if callable(spec):  # two different lambdas print the same, so compare the numbers
+            assert _interval_tuples(again) == _interval_tuples(fresh) and dict(again) == dict(fresh)
+        else:
+            _same_intervals(again, fresh)
+        assert all(np.array_equal(a, b) for a, b in zip(_draws(again), _draws(first)))
+
+
+def test_summarize_with_a_generator_seed_uses_the_stored_draws():
+    pred, obs = _rows_data()
+    first = grouped_metrics(pred, obs, ["MAE"], "rows", ci=0.9, n_boot=40, seed=np.random.default_rng(9))
+    again = first.summarize("median")
+    fresh = grouped_metrics(pred, obs, ["MAE"], "rows", "median", ci=0.9, n_boot=40, seed=np.random.default_rng(9))
+    _same_intervals(again, fresh)
+
+
+def test_a_result_without_ci_has_no_intervals_and_summarize_adds_none():
+    pred, obs = _rows_data()
+    result = grouped_metrics(pred, obs, ["MAE"], "rows")
+    assert not result.intervals and not result.interval_settings and result._interval_options is None
+    assert not result.summarize("median").intervals
+    assert "interval" not in repr(result)
+
+
+def test_every_draw_takes_whole_groups_with_their_scores_and_group_weights():
+    pred, obs, labels = _flat(seed=43, n=300, k=25)
+    weights = np.random.default_rng(3).uniform(0.5, 2.0, 300)
+    seen = []
+
+    def record(values, group_weights):
+        seen.append((values.copy(), group_weights.copy()))
+        return float(np.sum(values * group_weights))
+
+    result = grouped_metrics(pred, obs, ["MB"], labels, record, point_weights=weights, ci=0.9, n_boot=30, seed=1)
+    scores, gw = result.per_group["MB"], result.group_weights
+    draws = _draws(result)
+    assert len(seen) == 1 + 30 and len(draws) == 30
+    for (values, weights_seen), idx in zip(seen[1:], draws):
+        assert idx.size == scores.size and idx.min() >= 0 and idx.max() < scores.size
+        np.testing.assert_array_equal(values, scores[idx])  # each value is the score of one whole group
+        np.testing.assert_allclose(weights_seen, gw[idx] / gw[idx].sum(), rtol=1e-14)  # and comes with its group weight
+        # the group weight of a drawn group is the mean point weight of that whole group, never of part of it
+    assert not np.array_equal(draws[0], np.arange(scores.size))
+
+
+def test_a_group_drawn_twice_counts_twice():
+    pred, obs = _rows_data(12, 6)
+    result = grouped_metrics(pred, obs, ["MAE"], "rows", "mean", ci=0.9, n_boot=200, seed=5)
+    scores = result.per_group["MAE"]
+    draws = _draws(result)
+    assert any(np.unique(idx).size < idx.size for idx in draws)  # duplicates occur
+    means = np.array([scores[idx].mean() for idx in draws])  # a duplicate adds its score twice
+    expected = (np.quantile(means, 0.05), np.quantile(means, 0.95))
+    iv = result.intervals["MAE"]
+    np.testing.assert_allclose((iv.low, iv.high), expected, rtol=1e-12)
+    weighted = np.random.default_rng(1).uniform(0.5, 2.0, (12, 6))
+    weighted[:, :] = weighted[:, :1] * np.linspace(1, 3, 12)[:, None]
+    res_w = grouped_metrics(pred, obs, ["MAE"], "rows", "mean", point_weights=weighted, ci=0.9, n_boot=200, seed=5)
+    gw, v = res_w.group_weights, res_w.per_group["MAE"]
+    means = np.array([np.sum(gw[i] * v[i]) / gw[i].sum() for i in _draws(res_w)])
+    iv = res_w.intervals["MAE"]
+    np.testing.assert_allclose((iv.low, iv.high), (np.quantile(means, 0.05), np.quantile(means, 0.95)), rtol=1e-12)
+
+
+def _profiles_in_days(n_days=14, per_day=3, width=8, seed=51):
+    rng = np.random.default_rng(seed)
+    n = n_days * per_day
+    obs = rng.gamma(4.0, 2.0, (n, width)) + 1
+    pred = obs * rng.uniform(0.7, 1.3, (n, 1)) + rng.normal(0, 0.8, (n, width))
+    profile = np.repeat(np.arange(n), width)
+    day = np.repeat(np.arange(n) // per_day, width)
+    return pred.ravel(), obs.ravel(), profile, day
+
+
+def test_block_labels_draw_whole_blocks_with_all_their_groups():
+    pred, obs, profile, day = _profiles_in_days()
+    result = grouped_metrics(pred, obs, ["RMSE"], profile, "mean", blocks=day, ci=0.9, n_boot=50, seed=2)
+    draws = _draws(result)
+    assert len(draws) == 50
+    block_of_group = np.arange(42) // 3
+    for idx in draws:
+        assert idx.size % 3 == 0
+        counts = np.bincount(idx, minlength=42).reshape(14, 3)
+        assert (counts == counts[:, :1]).all()  # every group of a drawn block comes the same number of times
+        assert counts.sum() == idx.size
+    assert any(np.bincount(block_of_group[idx], minlength=14).max() > 3 for idx in draws)  # a block twice
+    assert "14 whole blocks of groups" in result.interval_settings["resampling"]
+    assert "Intervals: 90% percentile, 50 resamples of 14 whole blocks of groups." in repr(result)
+    plain = grouped_metrics(pred, obs, ["RMSE"], profile, "mean", ci=0.9, n_boot=50, seed=2)
+    assert "42 whole groups" in plain.interval_settings["resampling"]
+    assert _interval_tuples(plain) != _interval_tuples(result)
+    fresh = grouped_metrics(pred, obs, ["RMSE"], profile, "median", blocks=day, ci=0.9, n_boot=50, seed=2)
+    _same_intervals(result.summarize("median"), fresh)
+
+
+def test_blocks_none_with_ci_is_the_default_and_a_coarser_block_than_a_group_is_checked_on_kept_pairs():
+    pred, obs, profile, day = _profiles_in_days()
+    a = grouped_metrics(pred, obs, ["RMSE"], profile, **_CI)
+    b = grouped_metrics(pred, obs, ["RMSE"], profile, blocks=None, **_CI)
+    _same_intervals(a, b)
+    day = day.copy()
+    day[profile == 5] = 99
+    day[(profile == 5) & (np.arange(day.size) % 8 == 0)] = 98
+    pred2 = pred.copy()
+    pred2[(profile == 5) & (np.arange(day.size) % 8 == 0)] = np.nan  # the odd label sits on a removed pair
+    grouped_metrics(pred2, obs, ["RMSE"], profile, blocks=day, **_CI)  # accepted: only kept pairs count
+    with pytest.raises(ValueError, match="inside one block"):
+        grouped_metrics(pred, obs, ["RMSE"], profile, blocks=day, **_CI)
+
+
+@pytest.mark.parametrize("blocks,text", [
+    (4, "block length"),
+    (np.int64(1), "block length"),
+    (np.arange(10), "one block label per observation"),
+    (np.array([0.0, np.nan] * 168), "must not contain"),
+    (np.ones(336, dtype=bool), "one block label per observation"),
+    (np.zeros(336), "fewer than 2 distinct"),
+    (np.tile(np.arange(2), 168), "inside one block"),
+    ("day", "one block label per observation"),
+])
+def test_bad_blocks_are_refused_with_a_plain_message(blocks, text, monkeypatch):
+    pred, obs, profile, _ = _profiles_in_days()
+    monkeypatch.setattr(ErrorMetrics, "get_metrics", lambda *a, **k: (_ for _ in ()).throw(AssertionError("computed")))
+    with pytest.raises(ValueError, match=text):
+        grouped_metrics(pred, obs, ["RMSE"], profile, blocks=blocks, **_CI)
+
+
+def test_blocks_that_split_a_group_name_the_group_and_the_fix():
+    pred, obs, profile, day = _profiles_in_days()
+    day = day.copy()
+    day[(profile == 7) & (np.arange(day.size) % 2 == 0)] = 500
+    with pytest.raises(ValueError, match=r"group 7 has values in more than one block.*leave blocks out"):
+        grouped_metrics(pred, obs, ["RMSE"], profile, blocks=day, **_CI)
+
+
+def test_bca_is_refused_for_groups_with_the_reason(monkeypatch):
+    pred, obs = _rows_data()
+    monkeypatch.setattr(ErrorMetrics, "get_metrics", lambda *a, **k: (_ for _ in ()).throw(AssertionError("computed")))
+    with pytest.raises(ValueError, match=r"method='bca' is not available with groups.*jackknife"):
+        grouped_metrics(pred, obs, ["RMSE"], "rows", method="bca", **_CI)
+    monkeypatch.undo()
+    assert grouped_metrics(pred, obs, ["RMSE"], "rows", method="percentile", **_CI).interval_settings["method"] == "percentile"
+
+
+@pytest.mark.parametrize("extra,text", [
+    (dict(n_boot=50), "n_boot needs ci"),
+    (dict(blocks=None), "blocks needs ci"),
+    (dict(seed=1), "seed needs ci"),
+    (dict(method="percentile"), "method needs ci"),
+    (dict(n_boot=5, seed=1), "n_boot and seed need ci"),
+    (dict(ci=None, seed=1), "seed needs ci"),
+])
+def test_interval_arguments_without_ci_are_refused_as_get_metrics_does(extra, text, monkeypatch):
+    pred, obs = _rows_data(12, 5)
+    monkeypatch.setattr(ErrorMetrics, "get_metrics", lambda *a, **k: (_ for _ in ()).throw(AssertionError("computed")))
+    with pytest.raises(ValueError, match=text):
+        grouped_metrics(pred, obs, ["MAE"], "rows", **extra)
+    monkeypatch.undo()
+    with pytest.raises(ValueError, match=text):  # the same words as ErrorMetrics.get_metrics
+        ErrorMetrics(pred.ravel(), obs.ravel()).get_metrics(["MAE"], **extra)
+
+
+@pytest.mark.parametrize("kwargs,text", [
+    (dict(ci=1.5), "ci must be"),
+    (dict(ci=0), "ci must be"),
+    (dict(ci="0.9"), "ci must be"),
+    (dict(ci=0.9, n_boot=0), "n_boot must be"),
+    (dict(ci=0.9, n_boot=2.5), "n_boot must be"),
+    (dict(ci=0.9, seed=-1), "seed must be"),
+    (dict(ci=0.9, seed=1.5), "seed must be"),
+    (dict(ci=0.9, method="boot"), "method must be"),
+])
+def test_bad_interval_arguments_raise_the_get_metrics_errors(kwargs, text, monkeypatch):
+    pred, obs = _rows_data(12, 5)
+    monkeypatch.setattr(ErrorMetrics, "get_metrics", lambda *a, **k: (_ for _ in ()).throw(AssertionError("computed")))
+    with pytest.raises(ValueError, match=text):
+        grouped_metrics(pred, obs, ["MAE"], "rows", **kwargs)
+
+
+def test_the_intervals_are_keyed_like_get_metrics():
+    pred, obs = _rows_data(20, 40)
+    names = ["RMSE", "KGE", "KGE[2]", "PeakTiming", "MB"]
+    grouped = _quiet(grouped_metrics, pred, obs, names, "rows", "mean", ci=0.9, n_boot=20, seed=0)
+    plain = _quiet(ErrorMetrics(pred.ravel(), obs.ravel()).get_metrics, names, ci=0.9, n_boot=20, seed=0)
+    assert set(grouped.intervals) == set(plain.intervals)
+    assert "PeakTiming[1]" not in grouped.intervals  # the count of peaks gets none
+    assert {"KGE[0]", "KGE[1]", "KGE[2]", "KGE[3]", "RMSE", "MB"} <= set(grouped.intervals)
+    assert all(isinstance(iv, type(plain.intervals["RMSE"])) for iv in grouped.intervals.values())
+
+
+def test_the_printout_has_the_interval_column_and_the_footer_of_get_metrics():
+    pred, obs = _rows_data(20, 40)
+    names = ["RMSE", "KGE", "PeakTiming"]
+    grouped = _quiet(grouped_metrics, pred, obs, names, "rows", ("quantile", 0.9), ci=0.95, n_boot=30, seed=0)
+    text = repr(grouped)
+    lines = text.split("\n")
+    assert lines[0].split()[:3] == ["metric", "value", "interval"]
+    rmse = next(line for line in lines if line.startswith("RMSE"))
+    iv = grouped.intervals["RMSE"]
+    assert f"[{iv.low:.2f}, {iv.high:.2f}]" in rmse
+    assert "summary: (\"quantile\", 0.9) across 20 groups" in lines
+    assert ("Intervals: 95% percentile, 30 resamples of 20 whole groups. Bootstrap intervals show sampling spread "
+            "only, not model or data error.") in lines
+    assert text.index("summary:") < text.index("Intervals:")
+    count_row = next(line for line in lines if line.strip().startswith("peaks used"))
+    assert "[" not in count_row  # a count has no interval, as in get_metrics
+    plain = _quiet(ErrorMetrics(pred.ravel(), obs.ravel()).get_metrics, names, ci=0.95, n_boot=30, seed=0)
+    assert lines[0].split() == repr(plain).split("\n")[0].split()  # the same header
+    assert repr(plain).split("\n")[-1].startswith("Intervals: 95% percentile, 30 resamples of single pairs.")
+    html = grouped._repr_html_()
+    assert "<th style='text-align:right'>interval</th>" in html and "Intervals: 95% percentile" in html
+    assert "[" + f"{iv.low:.2f}" in html
+
+
+def test_fewer_than_10_groups_give_nan_intervals_and_a_note():
+    pred, obs = _rows_data(9, 6)
+    result = grouped_metrics(pred, obs, ["MAE", "KGE"], "rows", **_CI)
+    assert result._interval_options["rng_state"] is None  # nothing was drawn
+    assert all(np.isnan(iv.low) and np.isnan(iv.high) and iv.n_undefined == 0 for iv in result.intervals.values())
+    assert set(result.intervals) == {"MAE", "KGE[0]", "KGE[1]", "KGE[2]", "KGE[3]"}
+    assert result.interval_notes == ("Resampling needs at least 10 groups and there are 9. No interval is given.",)
+    assert "Intervals: none. The resampling check needs at least 10 groups." in repr(result)
+    assert np.isnan(result.summarize("median").intervals["MAE"].low)
+    ten = grouped_metrics(*_rows_data(10, 6), ["MAE"], "rows", **_CI)
+    assert ten._interval_options["rng_state"] is not None and np.isfinite(ten.intervals["MAE"].low)
+
+
+def test_groups_left_out_are_named_in_a_note():
+    pred, obs = _rows_data(14, 6)
+    pred[3, :] = np.nan
+    with pytest.warns(MetricWarning, match="1 of 14 groups have no pair"):
+        result = grouped_metrics(pred, obs, ["MAE"], "rows", **_CI)
+    assert any("1 of 14 groups had no pair with finite values and were left out. The intervals use the 13 groups"
+               in note for note in result.interval_notes)
+    assert "resamples of 13 whole groups" in repr(result)
+
+
+def _one_finite_group(n_groups=12):
+    """Group 0 has 6 points, every other group one point, so R is finite in group 0 only."""
+    rng = np.random.default_rng(81)
+    labels = np.concatenate([np.zeros(6, dtype=int), np.arange(1, n_groups)])
+    obs = rng.gamma(4.0, 2.0, labels.size) + 1
+    return obs + rng.normal(0, 1, labels.size), obs, labels
+
+
+def test_nan_group_scores_are_left_out_in_every_draw_and_a_draw_without_a_finite_group_is_undefined():
+    pred, obs, labels = _one_finite_group()
+    result = _quiet(grouped_metrics, pred, obs, ["R"], labels, "mean", ci=0.9, n_boot=300, seed=8)
+    scores = result.per_group["R"]
+    assert np.isfinite(scores[0]) and np.isnan(scores[1:]).all()
+    missing = sum(1 for idx in _draws(result) if 0 not in idx)
+    assert 0 < missing < 300
+    assert result.intervals["R"].n_undefined == missing
+    assert f"Undefined in {missing} of 300 resamples: R." in " ".join(result.interval_notes)
+    iv = result.intervals["R"]
+    assert iv.low == iv.high == scores[0]  # every defined draw is the one finite group
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        result.summarize("median")
+    assert any("More than 10% of the resamples are undefined for R" in str(w.message) for w in record)
+
+
+def test_a_mix_of_nan_and_finite_groups_matches_a_hand_computation():
+    pred, obs, labels = _flat(seed=61, n=400, k=20)
+    pred = pred.copy()
+    pred[np.isin(labels, [2, 5, 11])] = np.nan  # three groups have no pair left
+    keep7 = np.flatnonzero(labels == 7)
+    pred[keep7[1:]] = np.nan  # one pair left in group 7: R is NaN there
+    result = _quiet(grouped_metrics, pred, obs, ["R"], labels, "mean", ci=0.9, n_boot=120, seed=4)
+    scores = result.per_group["R"]
+    assert np.isnan(scores).sum() == 1 and scores.size == 17
+    means = np.array([np.nanmean(scores[idx]) if np.isfinite(scores[idx]).any() else np.nan for idx in _draws(result)])
+    iv = result.intervals["R"]
+    assert iv.n_undefined == int(np.isnan(means).sum()) == 0
+    np.testing.assert_allclose((iv.low, iv.high), (np.quantile(means, 0.05), np.quantile(means, 0.95)), rtol=1e-12)
+
+
+def test_all_groups_nan_gives_nan_intervals_with_the_get_metrics_note():
+    pred, obs = _rows_data(12, 5)
+    result = _quiet(grouped_metrics, pred[:, :1], obs[:, :1], ["R"], "rows", **_CI)  # one point per group: R is NaN
+    iv = result.intervals["R"]
+    assert np.isnan(result["R"]) and np.isnan(iv.low) and np.isnan(iv.high)
+    assert "R is undefined for the full data, so it has no interval." in result.interval_notes
+
+
+def test_equal_point_weights_give_the_intervals_of_no_weights_bit_for_bit():
+    pred, obs, labels = _flat(seed=71, n=300, k=20)
+    names = ["RMSE", "KGE", "MB"]
+    plain = grouped_metrics(pred, obs, names, labels, "median", **_CI)
+    for value in (1.0, 3.7):
+        equal = grouped_metrics(pred, obs, names, labels, "median", point_weights=np.full(300, value), **_CI)
+        _same_intervals(plain, equal)
+        assert all(np.array_equal(a, b) for a, b in zip(_draws(plain), _draws(equal)))
+
+
+def test_a_different_weight_per_group_changes_the_intervals():
+    pred, obs, labels = _flat(seed=72, n=300, k=20)
+    weights = (1.0 + labels).astype(float)
+    plain = grouped_metrics(pred, obs, ["MAE"], labels, "mean", **_CI)
+    weighted = grouped_metrics(pred, obs, ["MAE"], labels, "mean", point_weights=weights, **_CI)
+    assert _interval_tuples(plain) != _interval_tuples(weighted)
+
+
+def test_the_too_many_undefined_warning_points_at_the_callers_line():
+    pred, obs, labels = _one_finite_group()
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        result = grouped_metrics(pred, obs, ["R"], labels, "mean", ci=0.9, n_boot=100, seed=8)
+        result.summarize("median")
+    texts = [w for w in record if "More than 10%" in str(w.message)]
+    assert len(texts) == 2 and {w.filename for w in texts} == {__file__}
+
+
+def test_a_result_with_intervals_survives_copy_and_pickle():
+    pred, obs = _rows_data()
+    result = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", **_CI)
+    for clone in (copy.copy(result), copy.deepcopy(result), pickle.loads(pickle.dumps(result))):
+        assert dict(clone) == dict(result) and repr(clone) == repr(result)
+        assert _interval_tuples(clone) == _interval_tuples(result)
+        _same_intervals(clone.summarize("median"), result.summarize("median"))
+
+
+@pytest.mark.parametrize("kind", ["array", "pandas", "xarray"])
+def test_intervals_are_the_same_for_every_input_type(kind):
+    pred, obs = _rows_data(16, 6)
+    labels = np.repeat(np.arange(16), 6)
+    reference = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", **_CI)
+    if kind == "pandas":
+        pd = pytest.importorskip("pandas")
+        got = grouped_metrics(pd.DataFrame(pred), pd.DataFrame(obs), ["RMSE", "KGE"], "rows", **_CI)
+    elif kind == "xarray":
+        xr = pytest.importorskip("xarray")
+        got = grouped_metrics(xr.DataArray(pred, dims=("g", "t")), xr.DataArray(obs, dims=("g", "t")),
+                              ["RMSE", "KGE"], labels.reshape(16, 6), **_CI)
+    else:
+        got = grouped_metrics(pred.ravel(), obs.ravel(), ["RMSE", "KGE"], labels, **_CI)
+    _same_intervals(reference, got)
+
+
+@pytest.mark.parametrize("summary,truth", [("mean", 0.0), ("median", 0.0), (("quantile", 0.9), 1.2816 * math.sqrt(1.2))])
+def test_the_intervals_cover_a_known_population_value_about_as_often_as_asked(summary, truth):
+    """Group scores are N(0, 1.2): MB of 5 points with obs 0, a group mean N(0, 1) and noise N(0, 1)."""
+    rng = np.random.default_rng(20261211)
+    hits, runs, n_groups = 0, 120, 60
+    for _ in range(runs):
+        centre = rng.normal(0.0, 1.0, (n_groups, 1))
+        pred = centre + rng.normal(0.0, 1.0, (n_groups, 5))
+        result = grouped_metrics(pred, np.zeros_like(pred), ["MB"], "rows", summary, ci=0.9, n_boot=200,
+                                 seed=int(rng.integers(0, 2 ** 31)))
+        iv = result.intervals["MB"]
+        hits += iv.low <= truth <= iv.high
+    assert 0.74 <= hits / runs <= 0.99, hits / runs
+
+
+def test_the_result_stores_no_draws_so_its_size_does_not_grow_with_n_boot():
+    pred, obs = _rows_data(40, 6)
+    small = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", ci=0.9, n_boot=200, seed=1)
+    large = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", ci=0.9, n_boot=2000, seed=1)
+    assert not hasattr(large, "draw_indices")
+    sizes = [len(pickle.dumps(r)) for r in (small, large)]
+    assert abs(sizes[1] - sizes[0]) < 200, sizes
+    assert all(not isinstance(v, np.ndarray) or v.size <= 40 * 4 for v in vars(large).values())
+
+
+def test_summarize_makes_the_draws_again_without_touching_a_generator_seed():
+    pred, obs = _rows_data(30, 6)
+    gen = np.random.default_rng(12)
+    first = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", ci=0.9, n_boot=80, seed=gen)
+    after_call = copy.deepcopy(gen.bit_generator.state)
+    assert after_call != np.random.default_rng(12).bit_generator.state  # the call advanced it, as get_metrics does
+    again = first.summarize("median")
+    assert gen.bit_generator.state == after_call  # summarize leaves it alone
+    first.summarize("mean")
+    assert gen.bit_generator.state == after_call
+    fresh = grouped_metrics(pred, obs, ["RMSE", "KGE"], "rows", "median", ci=0.9, n_boot=80, seed=np.random.default_rng(12))
+    _same_intervals(again, fresh)
+    same = first.summarize("mean")
+    _same_intervals(same, first)  # the same summary again gives the same intervals
+    assert first._interval_options["seed"] is None  # no reference to the user's Generator is kept
+
+
+def test_a_result_made_without_a_seed_summarizes_with_its_own_draws():
+    pred, obs = _rows_data(30, 6)
+    first = grouped_metrics(pred, obs, ["RMSE"], "rows", "mean", ci=0.9, n_boot=50)
+    _same_intervals(first.summarize("mean"), first)
+    assert _interval_tuples(first.summarize("mean")) != _interval_tuples(
+        grouped_metrics(pred, obs, ["RMSE"], "rows", "mean", ci=0.9, n_boot=50))
+
+
+@pytest.mark.parametrize("bit_generator", ["PCG64", "MT19937", "Philox", "SFC64"])
+def test_any_generator_type_is_replayed_exactly(bit_generator):
+    pred, obs = _rows_data(30, 6)
+    make = lambda: np.random.Generator(getattr(np.random, bit_generator)(3))  # noqa: E731
+    first = grouped_metrics(pred, obs, ["RMSE"], "rows", "mean", ci=0.9, n_boot=40, seed=make())
+    fresh = grouped_metrics(pred, obs, ["RMSE"], "rows", "median", ci=0.9, n_boot=40, seed=make())
+    _same_intervals(first.summarize("median"), fresh)
+
+
+class _SubclassedPCG64(np.random.PCG64):
+    """A bit generator that differs from PCG64 by its class only."""
+
+
+def test_a_bit_generator_subclass_is_replayed_exactly():
+    pred, obs = _rows_data(30, 6)
+    make = lambda: np.random.Generator(_SubclassedPCG64(3))  # noqa: E731
+    gen = make()
+    first = grouped_metrics(pred, obs, ["RMSE"], "rows", "mean", ci=0.9, n_boot=40, seed=gen)
+    fresh = grouped_metrics(pred, obs, ["RMSE"], "rows", "median", ci=0.9, n_boot=40, seed=make())
+    again = first.summarize("median")
+    _same_intervals(again, fresh)
+    assert first._interval_options["rng_state"][1] is _SubclassedPCG64
+    assert len(pickle.dumps(first._interval_options["rng_state"])) < 1000
+    assert first._interval_options["seed"] is None
+    assert gen.bit_generator.state != _SubclassedPCG64(3).state  # the user's Generator was advanced by the call only
+    after = copy.deepcopy(gen.bit_generator.state)
+    first.summarize("mean")
+    assert gen.bit_generator.state == after
+    _same_intervals(pickle.loads(pickle.dumps(first)).summarize("median"), fresh)
+
+
+class _NeedsAnArgument(np.random.PCG64):
+    def __init__(self, seed):
+        super().__init__(seed)
+
+
+def test_a_bit_generator_that_cannot_be_copied_works_once_and_summarize_says_why():
+    pred, obs = _rows_data(30, 6)
+    first = grouped_metrics(pred, obs, ["RMSE"], "rows", "mean", ci=0.9, n_boot=40,
+                            seed=np.random.Generator(_NeedsAnArgument(3)))
+    assert np.isfinite(first.intervals["RMSE"].low)
+    with pytest.raises(ValueError, match="cannot be made again"):
+        first.summarize("median")
+    assert not grouped_metrics(pred, obs, ["RMSE"], "rows", "mean").summarize("median").intervals  # without ci: fine

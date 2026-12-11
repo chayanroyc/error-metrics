@@ -95,6 +95,33 @@ def _names_text(names) -> str:
     return ", ".join(names[:-1]) + " and " + names[-1]
 
 
+def _refuse_without_ci(ci, n_boot, blocks, seed, method) -> None:
+    """Raise ValueError when n_boot, blocks, seed or method was passed (is not ``_UNSET``) while ci is None."""
+    if ci is not None:
+        return
+    given = [name for name, value in (("n_boot", n_boot), ("blocks", blocks), ("seed", seed),
+                                      ("method", method)) if value is not _UNSET]
+    if given:
+        verb = "needs" if len(given) == 1 else "need"
+        raise ValueError(f"{_names_text(given)} {verb} ci, for example ci=0.95.")
+
+
+def _check_interval_scalars(ci, n_boot, seed, method):
+    """(level, number of resamples) after checking ci, n_boot, seed and method. Raises ValueError."""
+    level = _to_float(ci) if _is_real_number(ci) else None
+    if level is None or not 0 < level < 1:
+        raise ValueError("ci must be None or a level between 0 and 1, for example 0.95.")
+    count = _to_float(n_boot) if _is_real_number(n_boot) else None
+    if count is None or not np.isfinite(count) or count < 1 or int(count) != count:
+        raise ValueError("n_boot must be an integer of 1 or more.")
+    if not (seed is None or isinstance(seed, np.random.Generator)
+            or (isinstance(seed, (int, np.integer)) and not isinstance(seed, (bool, np.bool_)) and seed >= 0)):
+        raise ValueError("seed must be None, an integer of 0 or more, or a numpy Generator.")
+    if method not in ("percentile", "bca"):
+        raise ValueError("method must be 'percentile' or 'bca'.")
+    return level, int(count)
+
+
 def _is_float(value) -> bool:
     return isinstance(value, (float, np.floating)) and not isinstance(value, (bool, np.bool_))
 
@@ -876,12 +903,8 @@ class ErrorMetrics(
                 return round(value, int(round_factor))
             return value
 
-        given = [name for name, value in (("n_boot", n_boot), ("blocks", blocks), ("seed", seed),
-                                          ("method", method)) if value is not _UNSET]
+        _refuse_without_ci(ci, n_boot, blocks, seed, method)
         if ci is None:
-            if given:
-                verb = "needs" if len(given) == 1 else "need"
-                raise ValueError(f"{_names_text(given)} {verb} ci, for example ci=0.95.")
             interval = None
         else:
             interval = self._check_interval_args(
@@ -924,17 +947,7 @@ class ErrorMetrics(
 
     def _check_interval_args(self, ci, n_boot, blocks, seed, method, bases) -> Dict[str, Any]:
         """Validate the interval arguments before any metric is computed, and return what the bootstrap needs."""
-        level = _to_float(ci) if _is_real_number(ci) else None
-        if level is None or not 0 < level < 1:
-            raise ValueError("ci must be None or a level between 0 and 1, for example 0.95.")
-        count = _to_float(n_boot) if _is_real_number(n_boot) else None
-        if count is None or not np.isfinite(count) or count < 1 or int(count) != count:
-            raise ValueError("n_boot must be an integer of 1 or more.")
-        if not (seed is None or isinstance(seed, np.random.Generator)
-                or (isinstance(seed, (int, np.integer)) and not isinstance(seed, (bool, np.bool_)) and seed >= 0)):
-            raise ValueError("seed must be None, an integer of 0 or more, or a numpy Generator.")
-        if method not in ("percentile", "bca"):
-            raise ValueError("method must be 'percentile' or 'bca'.")
+        level, count = _check_interval_scalars(ci, n_boot, seed, method)
         kind, spec = _check_blocks_type(blocks, self._keep_mask.size, self._input_shape)
         if method == "bca" and kind != "points":
             raise ValueError("method='bca' needs blocks=None. Its acceleration comes from a jackknife that drops one "
@@ -974,7 +987,7 @@ class ErrorMetrics(
                 resampling = f"{n_groups} whole groups"
             else:
                 resampling = "single pairs"
-        return {"level": level, "n_boot": int(count), "seed": seed, "method": method, "kind": kind,
+        return {"level": level, "n_boot": count, "seed": seed, "method": method, "kind": kind,
                 "spec": spec, "labels": labels, "n_kept": n_kept, "notes": notes,
                 "resampling": resampling if n_kept >= _MIN_RESAMPLE_N else "none",
                 "ordered": [b for b in bases if _requires_time_order(b)]}

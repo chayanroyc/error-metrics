@@ -661,7 +661,7 @@ Every other metric uses the per-group path. Measured on one machine (Python 3.10
 | 20,000 | 0.033 s | 0.904 s |
 | 139,000 | 0.248 s | not run |
 
-`KGE` on 2,000 curves takes 0.163 s on the per-group path, about 80 microseconds per group.
+`KGE` on 2,000 curves takes 0.176 s on the per-group path, about 88 microseconds per group.
 
 ## How the results are checked
 

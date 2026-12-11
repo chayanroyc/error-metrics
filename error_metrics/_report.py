@@ -64,7 +64,7 @@ def _rows(result) -> List[_Row]:
             first = info is not None and facts.overall_first is True and len(value) > 0
             if first:
                 rows.append((text, False, _number(value[0], decimals), _interval_cell(result, f"{text}[0]", decimals),
-                             _perfect_cell(_ideal_at(base, 0)), meaning))
+                             result._perfect_cell_at(base, 0), meaning))
             else:
                 rows.append((text, False, None, "", "", meaning))
             for i, item in enumerate(value):
@@ -72,14 +72,14 @@ def _rows(result) -> List[_Row]:
                     continue
                 name, what = _component_label(base, i)
                 rows.append((name, True, _number(item, decimals), _interval_cell(result, f"{text}[{i}]", decimals),
-                             _perfect_cell(_ideal_at(base, i)), " ".join(what.split())))
+                             result._perfect_cell_at(base, i), " ".join(what.split())))
         elif info is not None and index is not None:
             name, what = _component_label(base, index)
             rows.append((text, False, _number(value, decimals), _interval_cell(result, text, decimals),
-                         _perfect_cell(_ideal_at(base, index)), what))
+                         result._perfect_cell_at(base, index), what))
         else:
             rows.append((text, False, _number(value, decimals), _interval_cell(result, text, decimals),
-                         _perfect_cell(_ideal_at(base, None)) if info is not None else "none", meaning))
+                         result._perfect_cell_at(base, None) if info is not None else "none", meaning))
     return rows
 
 
@@ -121,6 +121,14 @@ class MetricResult(dict):
         super().__init__(data, **items)
         self._round_factor = round_factor
 
+    def _perfect_cell_at(self, base: str, index: Optional[int]) -> str:
+        """The text of the ``perfect`` column for a metric (``index`` None) or one component of it."""
+        return _perfect_cell(_ideal_at(base, index))
+
+    def _footer_lines(self) -> List[str]:
+        """Lines printed under the table, before the note on NaN. None for a plain result."""
+        return []
+
     def _table(self):
         rows = _rows(self)
         show = bool(self.interval_settings)
@@ -147,6 +155,9 @@ class MetricResult(dict):
             if show:
                 line += f"{interval:<{interval_w}}  "
             lines.append((line + f"{perfect:<{perfect_w}}  {'  ' if indented else ''}{text}").rstrip())
+        footer = self._footer_lines()
+        if footer:
+            lines += [""] + footer
         if _has_nan(self):
             lines += ["", _NAN_NOTE]
         if show:
@@ -169,6 +180,7 @@ class MetricResult(dict):
             out.append(f"<tr><td{pad}>{e(name)}</td><td style='text-align:right'>{e(value or '')}</td>"
                        f"{interval_cell}<td>{e(perfect)}</td><td{pad}>{e(meaning)}</td></tr>")
         out.append("</tbody></table>")
+        out.extend(f"<p>{e(line)}</p>" for line in self._footer_lines())
         if _has_nan(self):
             out.append(f"<p>{e(_NAN_NOTE)}</p>")
         if show:

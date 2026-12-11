@@ -43,8 +43,15 @@ def _has_missing_label(arr):
     return False
 
 
-def _check_blocks_type(blocks, n_obs, obs_shape=None):
-    """Classify ``blocks``: ("points", None), ("blocks", L) or ("groups", labels array)."""
+_BLOCKS_EXPECTED = "None, an integer block length, or one group label per observation"
+
+
+def _check_blocks_type(blocks, n_obs, obs_shape=None, name="blocks", expected=_BLOCKS_EXPECTED):
+    """Classify ``blocks``: ("points", None), ("blocks", L) or ("groups", labels array).
+
+    ``name`` and ``expected`` only change the wording of the errors, for callers (``grouped_metrics``)
+    that take labels under another argument name.
+    """
     if blocks is None:
         return "points", None
     if isinstance(blocks, (int, np.integer)) and not isinstance(blocks, (bool, np.bool_)):
@@ -56,16 +63,15 @@ def _check_blocks_type(blocks, n_obs, obs_shape=None):
     except (TypeError, ValueError):
         arr = None
     if isinstance(blocks, np.ma.MaskedArray) and np.ma.getmaskarray(blocks).any():
-        raise ValueError("blocks labels must not contain NaN, NaT or None.")
+        raise ValueError(f"{name} labels must not contain NaN, NaT or None.")
     if arr is None or arr.ndim == 0 or arr.dtype == bool or arr.size != n_obs:
         got = f" (got {arr.size} labels for {n_obs} observations)" if arr is not None and arr.ndim else ""
-        raise ValueError("blocks must be None, an integer block length, or one group label per "
-                         f"observation{got}.")
+        raise ValueError(f"{name} must be {expected}{got}.")
     if obs_shape is not None:
-        _check_per_point_shape(arr, obs_shape, "blocks")
+        _check_per_point_shape(arr, obs_shape, name)
     arr = arr.ravel()
     if _has_missing_label(arr):
-        raise ValueError("blocks labels must not contain NaN, NaT or None.")
+        raise ValueError(f"{name} labels must not contain NaN, NaT or None.")
     return "groups", arr
 
 

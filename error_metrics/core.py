@@ -123,6 +123,60 @@ def _interval_targets(names, parsed, computed):
     return targets
 
 
+def _parse_metric_names(metric_names, weighted):
+    """(names as a list, {name: (base, component index or None)}, distinct bases) for the names of ``get_metrics``.
+
+    Raises ValueError for a single string, a non-string name, a removed or unknown metric, and, when
+    ``weighted`` is True (unequal point weights), a metric that has no weighted form.
+    """
+    if isinstance(metric_names, str):
+        raise ValueError("metric_names must be a list of abbreviations, not a single string")
+    metric_names = list(metric_names)
+    registry = MetricRegistry.get_all_metrics()
+    parsed = {}
+    for name in metric_names:
+        if not isinstance(name, str):
+            raise ValueError(f"Metric names must be strings, got {type(name).__name__}.")
+        base, index = (name, None) if name in registry else split_component(name)
+        if base in _REMOVED_METRICS:
+            raise ValueError(_REMOVED_METRICS[base])
+        if base not in registry:
+            close = difflib.get_close_matches(str(base), list(registry), n=3)
+            hint = f" Close matches: {', '.join(close)}." if close else ""
+            raise ValueError(f"Unknown metric {name!r}.{hint}")
+        if weighted and not _spec(base).weighted:
+            raise _ArgumentError(_no_weighted_form_text(base))
+        parsed[name] = (base, index)
+    bases = list(dict.fromkeys(base for base, _ in parsed.values()))
+    return metric_names, parsed, bases
+
+
+def _check_metric_params(params, bases):
+    """``params`` of ``get_metrics`` as a dict, after checking its keys and keyword names against ``bases``."""
+    registry = MetricRegistry.get_all_metrics()
+    if params is None:
+        params = {}
+    elif not isinstance(params, dict):
+        raise ValueError("params must be None or a dict of {abbreviation: dict}")
+    for key, kwargs in params.items():
+        if key not in bases:
+            raise ValueError(f"params has a key {key!r} that is not in metric_names. Key params by the "
+                             f"base abbreviation, for example 'KGE' for 'KGE[2]'.")
+        if not isinstance(kwargs, dict):
+            raise ValueError(f"params[{key!r}] must be a dict of keyword arguments")
+        accepted = [
+            p.name for p in list(inspect.signature(registry[key].function).parameters.values())[1:]
+            if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+        ]
+        for keyword in kwargs:
+            if keyword not in accepted:
+                raise ValueError(
+                    f"{key} does not accept {keyword!r}. "
+                    f"Accepted: {', '.join(accepted) if accepted else 'none'}."
+                )
+    return params
+
+
 class ErrorMetrics(
         _ErrorMetrics,
         _BiasMetrics,
@@ -796,50 +850,14 @@ class ErrorMetrics(
                 round_factor, bad params, or a bad ci, n_boot, blocks, seed or method,
                 including method="bca" with blocks.
         """
-        if isinstance(metric_names, str):
-            raise ValueError("metric_names must be a list of abbreviations, not a single string")
-        metric_names = list(metric_names)
-        registry = MetricRegistry.get_all_metrics()
-        parsed = {}
-        for name in metric_names:
-            if not isinstance(name, str):
-                raise ValueError(f"Metric names must be strings, got {type(name).__name__}.")
-            base, index = (name, None) if name in registry else split_component(name)
-            if base in _REMOVED_METRICS:
-                raise ValueError(_REMOVED_METRICS[base])
-            if base not in registry:
-                close = difflib.get_close_matches(str(base), list(registry), n=3)
-                hint = f" Close matches: {', '.join(close)}." if close else ""
-                raise ValueError(f"Unknown metric {name!r}.{hint}")
-            if self._w is not None and not _spec(base).weighted:
-                raise _ArgumentError(_no_weighted_form_text(base))
-            parsed[name] = (base, index)
-        bases = list(dict.fromkeys(base for base, _ in parsed.values()))
+        metric_names, parsed, bases = _parse_metric_names(metric_names, self._w is not None)
         if round_factor is not None and (
                 isinstance(round_factor, (bool, np.bool_))
                 or not isinstance(round_factor, (int, np.integer))
                 or round_factor < 0):
             raise ValueError("round_factor must be None or an integer >= 0")
-        if params is None:
-            params = {}
-        elif not isinstance(params, dict):
-            raise ValueError("params must be None or a dict of {abbreviation: dict}")
-        for key, kwargs in params.items():
-            if key not in bases:
-                raise ValueError(f"params has a key {key!r} that is not in metric_names. Key params by the "
-                                 f"base abbreviation, for example 'KGE' for 'KGE[2]'.")
-            if not isinstance(kwargs, dict):
-                raise ValueError(f"params[{key!r}] must be a dict of keyword arguments")
-            accepted = [
-                p.name for p in list(inspect.signature(registry[key].function).parameters.values())[1:]
-                if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
-            ]
-            for keyword in kwargs:
-                if keyword not in accepted:
-                    raise ValueError(
-                        f"{key} does not accept {keyword!r}. "
-                        f"Accepted: {', '.join(accepted) if accepted else 'none'}."
-                    )
+        params = _check_metric_params(params, bases)
+        registry = MetricRegistry.get_all_metrics()
 
         def _plain(value):
             if isinstance(value, np.floating):

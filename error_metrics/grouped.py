@@ -8,7 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from ._checks import is_real_number as _is_real_number, to_float as _to_float
-from ._helpers import _mean
+from ._helpers import _mean, bn
 from ._pairs import as_point_weights as _as_point_weights, unmask as _unmask
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
 from ._report import MetricResult
@@ -324,6 +324,199 @@ def _make_result(plan, per_group, group_weights, group_labels, infos) -> Grouped
     return result
 
 
+# ---- the fast path -----------------------------------------------------------------------------
+#
+# MAE, MAGE, CRPS, MSE, RMSE and MB are one (weighted) mean of a number per pair, MSE and RMSE followed by a
+# monotone square root, MB as the difference of two means. For these the scores of all groups are computed at once.
+# The result must equal the ErrorMetrics of each group bit for bit, and that depends on the order in which the
+# values are added. np.add.reduceat adds in another order than ErrorMetrics does (it differs in the last digits
+# in about half of the groups, and MB sums cancel), so the groups are bucketed by their number of pairs and
+# every bucket is reduced along axis 1 of a (groups, pairs) array with the very reducers that ErrorMetrics
+# uses on one group. Before the path is used, ``_fast_plan`` and ``_spot_check`` compare it with ErrorMetrics.
+
+_FAST_BASES = ("MAE", "MAGE", "CRPS", "MSE", "RMSE", "MB")
+_FAST = True              # tests set it to False to force the reference path
+_FAST_MIN_GROUPS = 500    # below this the checks cost more than the groups
+_FAST_CHUNK = 1 << 21     # most values of one temporary array
+_FAST_TINY_WEIGHT = 1e-300  # a group with a normalised weight below this is left to ErrorMetrics (it may drop the pair)
+_FAST_SPOTS = 8
+
+
+def _row_mean(terms: np.ndarray, weights: Optional[np.ndarray]) -> np.ndarray:
+    """``ErrorMetrics._nan_mean`` of every row of ``terms``, for terms that are not NaN.
+
+    Without weights it is ``bn.nanmean`` with no shortcut. With the normalised weights of each row it is
+    sum(w * x), and a row of one common value gives that value.
+    """
+    if weights is None:
+        return bn.nanmean(terms, axis=1)
+    return np.where(terms.min(axis=1) == terms.max(axis=1), terms[:, 0], np.sum(weights * terms, axis=1))
+
+
+def _row_data_mean(values: np.ndarray, weights: Optional[np.ndarray]) -> np.ndarray:
+    """``_mean`` (no weights) or ``ErrorMetrics._data_mean`` (weights) of every row: a row of one common value gives that value."""
+    mean = bn.nanmean(values, axis=1) if weights is None else np.sum(weights * values, axis=1)
+    return np.where(values.min(axis=1) == values.max(axis=1), values[:, 0], mean)
+
+
+def _block_values(bases, pred: np.ndarray, obs: np.ndarray, weights: Optional[np.ndarray]) -> Dict[str, np.ndarray]:
+    """The scores of every row of ``pred`` and ``obs`` (groups of equal size) for the fast bases, as ErrorMetrics computes them."""
+    out: Dict[str, np.ndarray] = {}
+    absolute = squares = None
+    for base in bases:
+        if base in ("MAE", "MAGE", "CRPS"):
+            if absolute is None:
+                absolute = _row_mean(np.abs(pred - obs), weights)
+            out[base] = absolute
+        elif base in ("MSE", "RMSE"):
+            if squares is None:
+                squares = _row_mean((pred - obs) ** 2, weights)
+            out[base] = squares if base == "MSE" else np.sqrt(squares)
+        else:  # MB
+            out[base] = _row_data_mean(pred, weights) - _row_data_mean(obs, weights)
+    perfect = (pred == obs).all(axis=1)  # ErrorMetrics returns the best value, +0.0, for a perfect fit; any other group keeps its sign
+    if perfect.any():
+        out = {base: np.where(perfect, 0.0, value) for base, value in out.items()}
+    return out
+
+
+def _rows(values: np.ndarray, starts: np.ndarray, size: int) -> np.ndarray:
+    """The groups that start at ``starts`` (all of ``size`` values) as a C-contiguous (groups, size) array."""
+    if starts.size == 1 or bool(np.all(np.diff(starts) == size)):
+        return values[int(starts[0]):int(starts[0]) + starts.size * size].reshape(starts.size, size)
+    return values[starts[:, None] + np.arange(size)]
+
+
+def _fast_values(bases, pred, obs, weights, sizes):
+    """({base: score of every group}, trusted) for groups laid out one after the other in ``pred`` and ``obs``.
+
+    ``sizes`` is the number of pairs of each group. The pairs are the kept ones, so every value is finite and every
+    weight is above 0. ``trusted[i]`` is False when a score of group i is not finite or the group's weights are so
+    small that ErrorMetrics might drop a pair: ErrorMetrics must score such a group.
+    """
+    n = sizes.size
+    values = {base: np.full(n, np.nan) for base in bases}
+    trusted = np.ones(n, dtype=bool)
+    starts = np.cumsum(sizes) - sizes
+    order = np.argsort(sizes, kind="stable")
+    distinct, first, count = np.unique(sizes[order], return_index=True, return_counts=True)
+    with np.errstate(all="ignore"):
+        for size, lo, cnt in zip(distinct.tolist(), first.tolist(), count.tolist()):
+            members = order[lo:lo + cnt]
+            step = max(1, _FAST_CHUNK // size)
+            for c in range(0, cnt, step):
+                ids = members[c:c + step]
+                at = starts[ids]
+                pred_rows, obs_rows = _rows(pred, at, size), _rows(obs, at, size)
+                if weights is None:
+                    parts = [(None, None)]
+                else:
+                    raw = _rows(weights, at, size)
+                    equal = raw.min(axis=1) == raw.max(axis=1)  # equal weights run the unweighted code
+                    parts = [(np.flatnonzero(equal), None), (np.flatnonzero(~equal), raw)]
+                for rows, raw in parts:
+                    if rows is not None and rows.size == 0:
+                        continue
+                    p, o, target = pred_rows, obs_rows, ids
+                    w = None
+                    if rows is not None:
+                        p, o, target = pred_rows[rows], obs_rows[rows], ids[rows]
+                    if raw is not None:
+                        raw = raw[rows]
+                        scaled = raw / raw.max(axis=1, keepdims=True)
+                        w = scaled / scaled.sum(axis=1, keepdims=True)
+                        trusted[target[w.min(axis=1) < _FAST_TINY_WEIGHT]] = False
+                    for base, value in _block_values(bases, p, o, w).items():
+                        values[base][target] = value
+    for base in bases:
+        trusted &= np.isfinite(values[base])
+    return values, trusted
+
+
+def _same_bits(a, b) -> bool:
+    return np.float64(a).tobytes() == np.float64(b).tobytes()
+
+
+def _differing(bases, pred, obs, weights, sizes, values, trusted, ids) -> set:
+    """The bases whose fast score differs in any bit from ErrorMetrics, or that make ErrorMetrics warn, in the groups ``ids``."""
+    starts = np.cumsum(sizes) - sizes
+    bad = set()
+    for i in ids:
+        if not trusted[i]:
+            continue
+        a, b = int(starts[i]), int(starts[i] + sizes[i])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            slow = ErrorMetrics(pred[a:b], obs[a:b], None if weights is None else weights[a:b]).get_metrics(list(bases))
+        for base in bases:
+            if caught or not _same_bits(values[base][i], slow[base]):
+                bad.add(base)
+    return bad
+
+
+def _probe():
+    """Small fixed data for the check of the fast path: (pred, obs, weights, sizes).
+
+    The sizes surround the points where a sum changes its order (8, 16, 128), twin sizes make buckets of several
+    groups, and some groups have a constant prediction, a constant error, a perfect fit, huge or tiny values or
+    equal weights.
+    """
+    rng = np.random.default_rng(20261211)
+    sizes = [1, 1, 2, 2, 3, 5, 7, 8, 8, 9, 15, 16, 16, 17, 17, 40, 64, 99, 99, 99, 129, 130, 131, 300, 1000]
+    pred, obs, weights = [], [], []
+    for k, size in enumerate(sizes):
+        scale = (1.0, 1e-9, 1e9)[k % 3] if size == 99 else 1.0
+        o = rng.normal(5.0, 3.0, size) * scale
+        p = o + rng.normal(0.0, 1.0, size) * scale
+        w = rng.lognormal(0.0, 1.0, size)
+        if size == 9:
+            p = np.full(size, 2.5)  # constant prediction
+        elif size == 16 and k % 2 == 0:
+            p = 0.5 * np.arange(size)
+            o = p + 0.25  # constant error
+        elif size == 17 and k % 2 == 1:
+            p = o.copy()  # perfect fit
+        elif size in (8, 40):
+            w = np.full(size, 3.0)  # equal weights inside a weighted call
+        pred.append(p)
+        obs.append(o)
+        weights.append(w)
+    return np.concatenate(pred), np.concatenate(obs), np.concatenate(weights), np.array(sizes)
+
+
+def _fast_plan(bases) -> list:
+    """The bases in ``bases`` for which the fast path is used, after checks that it equals ErrorMetrics.
+
+    A base is dropped when its registry facts say it is more than a mean (a domain note, a per-point argument
+    or a required argument), or when its fast score differs in any bit from the ErrorMetrics score on the probe
+    data, with and without weights, or when ErrorMetrics warns there. So a later change of one of these formulas
+    sends the metric to the reference path instead of changing its scores.
+    """
+    keep = []
+    for base in bases:
+        facts = _spec(base)
+        if base in _FAST_BASES and facts.domain_note is None and not facts.per_point and not facts.requires:
+            keep.append(base)
+    if not keep:
+        return []
+    pred, obs, weights, sizes = _probe()
+    bad = set()
+    for w in (None, weights):
+        values, trusted = _fast_values(keep, pred, obs, w, sizes)
+        if not trusted.all():
+            return []
+        bad |= _differing(keep, pred, obs, w, sizes, values, trusted, range(sizes.size))
+    return [base for base in keep if base not in bad]
+
+
+def _spot_ids(sizes: np.ndarray) -> list:
+    """One group of each of at most ``_FAST_SPOTS`` sizes: the smallest, the largest and sizes between."""
+    distinct, first = np.unique(sizes, return_index=True)
+    pick = np.unique(np.linspace(0, distinct.size - 1, min(_FAST_SPOTS, distinct.size)).round().astype(int))
+    return [int(first[j]) for j in pick]
+
+
+
 # ---- the scoring -------------------------------------------------------------------------------
 
 def _per_point_params(params, bases, shape, size, order):
@@ -497,11 +690,30 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
                       f"{' and a weight above 0' if point_weights is not None else ''} and are left out.",
                       MetricWarning, stacklevel=2)
 
-    rows: Dict[str, list] = {name: [] for name in infos}
+    fast: Dict[str, np.ndarray] = {}  # name -> score of every group, for the names that the fast path scores
+    trusted = None
+    if _FAST and names and n_groups >= _FAST_MIN_GROUPS:
+        candidates = [name for name, (base, index) in infos.items()
+                      if index is None and base in _FAST_BASES and not params.get(base)]
+        claimed = _fast_plan(list(dict.fromkeys(infos[name][0] for name in candidates))) if candidates else []
+        if claimed and all(a is None or a.dtype == np.float64 for a in (pred, obs, raw_w)):
+            sizes = kept_count[present]
+            compact = bool(keep_sorted.all())
+            pred_k, obs_k = (pred, obs) if compact else (pred[keep_sorted], obs[keep_sorted])
+            weights_k = None if raw_w is None else (raw_w if compact else raw_w[keep_sorted])
+            values, trusted = _fast_values(claimed, pred_k, obs_k, weights_k, sizes)
+            bad = _differing(claimed, pred_k, obs_k, weights_k, sizes, values, trusted, _spot_ids(sizes))
+            claimed = [base for base in claimed if base not in bad]
+            fast = {name: values[name] for name in candidates if name in claimed}
+    rows: Dict[str, list] = {name: [None] * n_groups for name in infos}
+    slow_names = [name for name in infos if name not in fast]
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         if names:
-            for g in present:
+            for position, g in enumerate(present):
+                need = slow_names if fast and trusted[position] else list(infos)  # a group the fast path cannot score gets every name
+                if not need:
+                    continue
                 a, b = int(starts[g]), int(ends[g])
                 group_params = params
                 if per_point:
@@ -509,9 +721,9 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
                     for base, key, arr in per_point:
                         group_params.setdefault(base, {})[key] = arr[a:b]
                 sub = ErrorMetrics(pred[a:b], obs[a:b], None if raw_w is None else raw_w[a:b])
-                result = sub.get_metrics(names, params=group_params)
-                for name in rows:
-                    rows[name].append(result[name])
+                result = sub.get_metrics(need, params=group_params)
+                for name in need:
+                    rows[name][position] = result[name]
     texts = Counter()
     others = {}
     for item in caught:
@@ -526,7 +738,15 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
     for (category, _), message in others.items():
         warnings.warn(message, category, stacklevel=2)
 
-    per_group = {name: _stack(name, values) for name, values in rows.items()}
+    per_group = {}
+    for name, values in rows.items():
+        if name in fast:
+            scores = fast[name]  # the groups that the fast path could not score come from ErrorMetrics
+            for position in np.flatnonzero(~trusted):
+                scores[position] = float(values[position])
+            per_group[name] = scores
+        else:
+            per_group[name] = _stack(name, values)
     for arr in per_group.values():
         arr.flags.writeable = False
     group_labels = uniq[present]

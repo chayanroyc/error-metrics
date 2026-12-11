@@ -4,6 +4,7 @@ The summaries are checked against references written apart from the library code
 inverted-CDF quantile, scipy.stats.trim_mean, np.std, exact Fraction arithmetic and hand-built cases.
 """
 import copy
+import dataclasses
 import math
 import pickle
 import warnings
@@ -792,3 +793,278 @@ def test_warnings_point_at_the_callers_line():
         grouped_metrics(np.where(np.arange(4) == 1, np.nan, pred), obs, ["MB"], np.arange(4))  # dropped group
     assert len(record) == 4
     assert {w.filename for w in record} == {here}
+
+
+# ---- the fast path: scores of all groups at once, equal to ErrorMetrics bit for bit ----------------
+
+from error_metrics import grouped as grouped_module  # noqa: E402
+
+FAST_BASES = list(grouped_module._FAST_BASES)
+
+
+def _bits(a):
+    return np.asarray(a, dtype=float).tobytes()
+
+
+def _scored(monkeypatch, fast, *args, **kwargs):
+    """(result, warnings as (category, text) in order, ErrorMetrics constructed, groups scored by the fast path)."""
+    real = grouped_module.ErrorMetrics
+    trusted_seen = []
+    built = []
+
+    class Counting(real):
+        def __init__(self, *a, **k):
+            built.append(1)
+            super().__init__(*a, **k)
+
+    real_values, real_plan = grouped_module._fast_values, grouped_module._fast_plan
+    planning = []
+
+    def spy(*a, **k):
+        values, trusted = real_values(*a, **k)
+        if not planning:  # the calls of the plan (its probe data) do not count
+            trusted_seen.append(int(trusted.sum()))
+        return values, trusted
+
+    def plan(*a, **k):
+        planning.append(1)
+        try:
+            return real_plan(*a, **k)
+        finally:
+            planning.pop()
+
+    monkeypatch.setattr(grouped_module, "_FAST", fast)
+    monkeypatch.setattr(grouped_module, "ErrorMetrics", Counting)
+    monkeypatch.setattr(grouped_module, "_fast_values", spy)
+    monkeypatch.setattr(grouped_module, "_fast_plan", plan)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = grouped_metrics(*args, **kwargs)
+    return result, [(w.category, str(w.message)) for w in caught], len(built), sum(trusted_seen)
+
+
+def _same_result(a, b):
+    assert list(a) == list(b)
+    for name in a.per_group:
+        assert _bits(a.per_group[name]) == _bits(b.per_group[name]), name
+    assert _bits(a.group_weights) == _bits(b.group_weights)
+    np.testing.assert_array_equal(a.group_labels, b.group_labels)
+    for name in a:
+        assert _bits(a[name]) == _bits(b[name]), name
+
+
+def _messy_flat(seed, n_groups, max_size, weighted):
+    """Flat predictions, observations, weights and group labels in random order: ties, NaN, inf, one-point groups."""
+    rng = np.random.default_rng(seed)
+    sizes = rng.integers(1, max_size + 1, n_groups)
+    sizes[:3] = 1
+    labels = np.repeat(rng.permutation(n_groups) * 3 - 5, sizes)
+    n = labels.size
+    obs = np.round(rng.lognormal(1.0, 1.0, n), 1)  # one decimal: many ties and equal values
+    pred = np.round(obs + rng.normal(0.0, 1.0, n), 1)
+    pred[rng.random(n) < 0.03] = np.nan
+    obs[rng.random(n) < 0.02] = np.inf
+    if n_groups > 5:
+        pred[labels == labels[sizes[:4].sum()]] = np.nan  # one group with no usable pair
+    weights = None
+    if weighted:
+        weights = rng.lognormal(0.0, 1.0, n)
+        weights[rng.random(n) < 0.03] = 0.0
+        if n_groups > 8:
+            weights[labels == labels[sizes[:6].sum()]] = 2.5  # a group whose weights are all equal
+    shuffle = rng.permutation(n)
+    return pred[shuffle], obs[shuffle], (None if weights is None else weights[shuffle]), labels[shuffle]
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("n_groups, max_size", [(3, 5), (40, 12), (300, 30), (50, 140)])
+def test_fast_path_equals_the_reference_path_bit_for_bit_on_messy_labelled_data(monkeypatch, n_groups, max_size, weighted):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    pred, obs, weights, labels = _messy_flat(n_groups * 7 + max_size, n_groups, max_size, weighted)
+    kwargs = dict(point_weights=weights, summary=("quantile", 0.9))
+    fast, fast_warnings, fast_built, fast_scored = _scored(monkeypatch, True, pred, obs, FAST_BASES, labels, **kwargs)
+    ref, ref_warnings, ref_built, ref_scored = _scored(monkeypatch, False, pred, obs, FAST_BASES, labels, **kwargs)
+    _same_result(fast, ref)
+    assert fast_warnings == ref_warnings
+    assert ref_scored == 0 and fast_scored >= 1  # the fast path ran, and the reference run did not use it
+    if n_groups >= 300:
+        assert fast_built < ref_built // 2  # most groups were not given an ErrorMetrics
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+@pytest.mark.parametrize("width", [1, 2, 7, 8, 9, 16, 99, 130, 257])
+def test_fast_path_equals_the_reference_path_for_rows_of_every_width(monkeypatch, width, weighted):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    rng = np.random.default_rng(width)
+    obs = rng.gamma(3.0, 2.0, (60, width))
+    pred = obs * rng.uniform(0.6, 1.4, (60, 1)) + rng.normal(0, 1, (60, width))
+    pred[::9, 0] = np.nan
+    weights = rng.lognormal(0, 1, (60, width)) if weighted else None
+    if weighted:
+        weights[4] = 7.0
+    names = FAST_BASES + ["KGE", "KGE[2]", "R"]  # fast names, and names the reference path scores
+    fast, fast_warnings, _, scored = _scored(monkeypatch, True, pred, obs, names, "rows", point_weights=weights)
+    ref, ref_warnings, _, _ = _scored(monkeypatch, False, pred, obs, names, "rows", point_weights=weights)
+    _same_result(fast, ref)
+    assert fast_warnings == ref_warnings
+    assert scored >= 1
+
+
+def test_fast_path_is_used_at_the_default_threshold_and_equals_the_reference_path(monkeypatch):
+    rng = np.random.default_rng(5)
+    obs = rng.normal(size=(grouped_module._FAST_MIN_GROUPS + 20, 11))
+    pred = obs + rng.normal(size=obs.shape)
+    fast, _, fast_built, scored = _scored(monkeypatch, True, pred, obs, FAST_BASES, "rows")
+    ref, _, ref_built, _ = _scored(monkeypatch, False, pred, obs, FAST_BASES, "rows")
+    _same_result(fast, ref)
+    assert scored == obs.shape[0] and fast_built < 200 < ref_built
+
+
+def test_below_the_threshold_the_fast_path_is_not_used(monkeypatch):
+    pred, obs = _curves(20, 9)
+    _, _, _, scored = _scored(monkeypatch, True, pred, obs, ["RMSE"], "rows")
+    assert scored == 0
+
+
+def test_fast_path_falls_back_per_group_for_values_near_1e300(monkeypatch):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    rng = np.random.default_rng(11)
+    obs = rng.normal(size=(40, 9))
+    pred = obs + rng.normal(size=obs.shape)
+    obs[3], pred[3] = 1e300, -1e300          # the difference overflows
+    obs[7], pred[7] = 1.1e300, 1.0e300       # squares overflow, sums of absolute values stay below 2 ** 511 * 1e0
+    obs[8], pred[8] = rng.normal(size=9) * 1e300, rng.normal(size=9) * 1e300
+    obs[9, :3], pred[9, :3] = 1e200, 2e200   # the squares overflow in one group
+    obs[11], pred[11] = 5e-324, 1e-323       # subnormal values
+    for weights in (None, rng.lognormal(0, 1, obs.shape)):
+        fast, fast_warnings, _, scored = _scored(monkeypatch, True, pred, obs, FAST_BASES, "rows", point_weights=weights)
+        ref, ref_warnings, _, _ = _scored(monkeypatch, False, pred, obs, FAST_BASES, "rows", point_weights=weights)
+        _same_result(fast, ref)
+        assert fast_warnings == ref_warnings
+        assert 20 <= scored < 40                 # fast groups and fallback groups both exist
+        assert np.isnan(ref.per_group["MSE"][3]) and np.isfinite(ref.per_group["MAE"][11])
+
+
+def test_fast_path_keeps_the_warnings_of_the_groups_it_leaves_to_the_reference_path(monkeypatch):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    rng = np.random.default_rng(12)
+    obs = rng.normal(size=(30, 6))
+    pred = obs + rng.normal(size=obs.shape)
+    obs[2], pred[2] = 1e308, -1e308
+    obs[5], pred[5] = 1e308, -1.5e308
+    pred[8] = np.nan
+    fast, fast_warnings, _, _ = _scored(monkeypatch, True, pred, obs, FAST_BASES, "rows")
+    ref, ref_warnings, _, _ = _scored(monkeypatch, False, pred, obs, FAST_BASES, "rows")
+    _same_result(fast, ref)
+    assert fast_warnings == ref_warnings and len(fast_warnings) >= 3
+    assert any("2 of 29 groups" in text for _, text in fast_warnings)
+
+
+def test_fast_path_gives_equal_weights_the_same_bits_as_no_weights(monkeypatch):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    pred, obs = _curves(80, 13, seed=4)
+    plain, _, _, scored = _scored(monkeypatch, True, pred, obs, FAST_BASES, "rows")
+    equal, _, _, scored_equal = _scored(monkeypatch, True, pred, obs, FAST_BASES, "rows", point_weights=np.full(obs.shape, 3.7))
+    for name in FAST_BASES:
+        assert _bits(plain.per_group[name]) == _bits(equal.per_group[name])
+    assert scored == scored_equal == 80
+
+
+def test_fast_path_handles_a_mixed_request_and_components(monkeypatch):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    pred, obs = _curves(50, 17, seed=6)
+    names = ["RMSE", "KGE", "MB", "KGE[2]", "MAE", "R"]
+    fast, _, _, scored = _scored(monkeypatch, True, pred, obs, names, "rows")
+    ref, _, _, _ = _scored(monkeypatch, False, pred, obs, names, "rows")
+    _same_result(fast, ref)
+    assert scored == 50
+
+
+def test_forcing_the_reference_path_never_calls_the_fast_path(monkeypatch):
+    pred, obs = _curves(700, 5, seed=7)
+    ref, _, built, scored = _scored(monkeypatch, False, pred, obs, FAST_BASES, "rows")
+    assert scored == 0 and built == 701
+    expected = np.sqrt(((pred - obs) ** 2).mean(axis=1))
+    np.testing.assert_allclose(ref.per_group["RMSE"], expected, rtol=1e-13)
+
+
+def test_the_plan_claims_all_six_metrics_and_no_others():
+    assert grouped_module._fast_plan(FAST_BASES + ["KGE", "R", "MedAE", "MAPE"]) == FAST_BASES
+    assert set(FAST_BASES) == {"MAE", "MAGE", "CRPS", "MSE", "RMSE", "MB"}
+
+
+def test_a_changed_formula_is_declined_by_the_plan_and_scored_by_the_reference_path(monkeypatch):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    real = ErrorMetrics._mean_absolute_error_value
+    monkeypatch.setattr(ErrorMetrics, "_mean_absolute_error_value", lambda self: real(self) * (1 + 1e-9))
+    assert grouped_module._fast_plan(FAST_BASES) == ["MSE", "RMSE", "MB"]
+    pred, obs = _curves(40, 9, seed=8)
+    result, _, _, scored = _scored(monkeypatch, True, pred, obs, ["MAE", "RMSE"], "rows")
+    assert scored == 40  # RMSE is still scored by the fast path
+    for g in range(40):
+        assert result.per_group["MAE"][g] == ErrorMetrics(pred[g], obs[g]).get_metrics(["MAE"])["MAE"]
+        assert result.per_group["RMSE"][g] == ErrorMetrics(pred[g], obs[g]).get_metrics(["RMSE"])["RMSE"]
+
+
+def test_a_changed_mean_bias_is_declined_for_weights_only(monkeypatch):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    real = ErrorMetrics._data_mean
+
+    def skewed(self, values):
+        out = real(self, values)
+        return out * (1 + 1e-12) if self._w is not None else out
+
+    monkeypatch.setattr(ErrorMetrics, "_data_mean", skewed)
+    assert "MB" not in grouped_module._fast_plan(FAST_BASES)
+
+
+def test_a_metric_that_gained_a_domain_note_is_declined(monkeypatch):
+    facts = MetricRegistry._facts
+    monkeypatch.setitem(facts, "MSE", dataclasses.replace(facts["MSE"], domain_note=lambda *a: None))
+    assert "MSE" not in grouped_module._fast_plan(FAST_BASES)
+
+
+def test_fast_values_equal_error_metrics_for_every_bucket_size_and_weights():
+    rng = np.random.default_rng(13)
+    sizes = np.array([1, 1, 2, 3, 3, 7, 8, 8, 9, 15, 16, 17, 100, 100, 129, 1000, 5])
+    pred = np.concatenate([rng.normal(0, 1, s) * 10.0 ** rng.integers(-5, 5) for s in sizes])
+    obs = pred + rng.normal(0, 1, pred.size)
+    cut = np.cumsum(sizes) - sizes
+    pred[cut[3]:cut[3] + 3] = 1.5                  # constant predictions
+    obs[cut[4]:cut[4] + 3] = pred[cut[4]:cut[4] + 3]  # perfect group
+    raw = rng.lognormal(0, 2, pred.size)
+    raw[cut[5]:cut[5] + 7] = 0.25                  # equal weights in a weighted call
+    for weights in (None, raw):
+        values, trusted = grouped_module._fast_values(FAST_BASES, pred, obs, weights, sizes)
+        assert trusted.all()
+        for i, (a, n) in enumerate(zip(cut, sizes)):
+            slow = ErrorMetrics(pred[a:a + n], obs[a:a + n], None if weights is None else weights[a:a + n]).get_metrics(FAST_BASES)
+            for base in FAST_BASES:
+                assert _bits(values[base][i]) == _bits(slow[base]), (base, i, n)
+
+
+def test_a_group_with_a_tiny_weight_is_left_to_the_reference_path():
+    sizes = np.array([4, 4])
+    pred = np.arange(8.0)
+    obs = pred + 1.0
+    weights = np.array([1.0, 2.0, 1e-310, 3.0, 1.0, 2.0, 3.0, 4.0])
+    values, trusted = grouped_module._fast_values(["MAE", "MSE"], pred, obs, weights, sizes)
+    assert list(trusted) == [False, True]
+
+
+def test_fast_path_keeps_the_sign_of_a_zero_exactly_as_error_metrics_does(monkeypatch):
+    monkeypatch.setattr(grouped_module, "_FAST_MIN_GROUPS", 1)
+    rng = np.random.default_rng(21)
+    obs = rng.normal(size=(1000, 10))
+    pred = obs + rng.normal(size=obs.shape)
+    pred[500] = -0.0                      # mean bias -0.0 - 0.0 = -0.0, and the fit is not perfect
+    obs[500] = [-1.0] * 5 + [1.0] * 5
+    pred[501], obs[501] = -0.0, 0.0       # a perfect fit: ErrorMetrics returns +0.0
+    pred[502], obs[502] = obs[502], obs[502].copy()
+    for weights in (None, rng.lognormal(0, 1, obs.shape)):
+        fast, _, _, scored = _scored(monkeypatch, True, pred, obs, FAST_BASES, "rows", point_weights=weights)
+        ref, _, _, _ = _scored(monkeypatch, False, pred, obs, FAST_BASES, "rows", point_weights=weights)
+        _same_result(fast, ref)
+        assert scored >= 990
+    plain, _, _, _ = _scored(monkeypatch, True, pred, obs, ["MB"], "rows")
+    assert np.signbit(plain.per_group["MB"][500]) and not np.signbit(plain.per_group["MB"][501])

@@ -228,6 +228,7 @@ def check_rank_stability_entry(abbrs):
 def check_all_metrics_entry(abbrs):
     """all_metrics with weights holds exactly these metrics, with the values of get_metrics, and changes them."""
     pred, obs = H.data("positive", 40, 21)
+    pred = pred + 0.5  # no pair has prediction equal to observation, so a geometric mean of the errors is not 0
     w = H.unequal_weights(40)
     params = {a: required_kwargs(a) for a in abbrs if _spec(a).requires}
     with warnings.catch_warnings():

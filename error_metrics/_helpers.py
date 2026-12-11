@@ -152,35 +152,50 @@ def _safe_divide(numerator: float, denominator: float) -> float:
     return numerator / denominator
 
 
-def _sum_overflows(values) -> bool:
-    """True when the sum of the absolute values is +inf, that is, it does not fit in a float."""
+def _sum_overflows(values, weights=None) -> bool:
+    """True when the sum of the absolute values is +inf, that is, it does not fit in a float.
+
+    With ``weights`` (normalised to sum 1) the sum is the weighted one. It is at most the largest absolute
+    value, so it cannot overflow for finite data and the answer is False; the test is kept so that the
+    weighted and unweighted calls read alike.
+    """
     with np.errstate(over="ignore", invalid="ignore"):
-        return bool(np.isinf(np.sum(np.abs(np.asarray(values, dtype=float)))))
+        absolute = np.abs(np.asarray(values, dtype=float))
+        if weights is not None:
+            absolute = weights * absolute
+        return bool(np.isinf(np.sum(absolute)))
 
 
-def _signed_sum_is_zero(values) -> bool:
+def _signed_sum_is_zero(values, weights=None) -> bool:
     """True when the sum of signed data is zero up to rounding error (4*sqrt(n)*eps*sum|x|).
 
     The data are scaled by a power of two first. The scaling is exact, so the decision is the same
-    as the unscaled test, and the sums cannot overflow.
+    as the unscaled test, and the sums cannot overflow. With ``weights`` (normalised to sum 1) both
+    sums are weighted, which tests the weighted mean against the weighted mean of the absolute values; the
+    tolerance keeps the raw count n, because it allows for the rounding of n additions.
     """
     values = np.asarray(values, dtype=float)
     if values.size == 0:
         return True
     _, exponent = np.frexp(np.max(np.abs(values)))
     scaled = np.ldexp(values, -exponent)
-    total = np.sum(scaled)
-    scale = np.sum(np.abs(scaled))
+    if weights is None:
+        total = np.sum(scaled)
+        scale = np.sum(np.abs(scaled))
+    else:
+        total = np.sum(weights * scaled)
+        scale = np.sum(weights * np.abs(scaled))
     return bool(abs(total) <= 4 * np.sqrt(values.size) * _EPS * scale)
 
 
-def _sum_is_zero(values) -> bool:
+def _sum_is_zero(values, weights=None) -> bool:
     """True when the mean is undefined for signed data: the sum is zero up to rounding error, or it overflows.
 
     An overflowing sum returns True, as before, so the metric stays NaN. The NaN cause names the
-    overflow (see ``_undefined_causes``), so the overflow is not reported as a zero mean.
+    overflow (see ``_undefined_causes``), so the overflow is not reported as a zero mean. ``weights`` are
+    the normalised point weights, or None.
     """
-    return _sum_overflows(values) or _signed_sum_is_zero(values)
+    return _sum_overflows(values, weights) or _signed_sum_is_zero(values, weights)
 
 
 def _bin_edges(data: np.ndarray, n_bins: int) -> np.ndarray:

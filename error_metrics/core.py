@@ -207,6 +207,37 @@ class ErrorMetrics(
             return _mean(values)
         return values[0] if values.min() == values.max() else float(np.sum(self._w * values))
 
+    def _nan_mean(self, values: np.ndarray) -> float:
+        """Mean of the values that are not NaN: ``bn.nanmean``, or with point_weights the weighted mean.
+
+        A NaN value is skipped. With weights, the weights of the values that remain are divided by their
+        sum, so a skipped pair neither counts nor lowers the mean. A common value gives exactly that
+        value. No value left gives NaN.
+        """
+        if self._w is None:
+            return bn.nanmean(values)
+        keep = ~np.isnan(values)
+        used = values[keep]
+        if used.size == 0:
+            return np.nan
+        if used.min() == used.max():
+            return used[0]
+        if keep.all():
+            return float(np.sum(self._w * used))
+        w = self._w[keep]
+        w = w / w.max()
+        return float(np.sum(w * used) / np.sum(w))
+
+    def _nan_sum(self, values: np.ndarray) -> float:
+        """``bn.nansum``, or with point_weights the weighted sum sum(w * x) with NaN counted as 0.
+
+        The weights sum to 1 over the kept pairs, so this is the weighted mean, not a total. Use it where
+        a sum is divided by another sum.
+        """
+        if self._w is None:
+            return bn.nansum(values)
+        return float(np.sum(self._w * np.where(np.isnan(values), 0.0, values)))
+
     def _set_means(self) -> None:
         """Set pred_mean and obs_mean from the current predictions and observations."""
         self.pred_mean = self._data_mean(self.predictions)
@@ -245,14 +276,20 @@ class ErrorMetrics(
 
     @cached_property
     def _obs_var(self) -> float:
-        value = bn.nanmean((self.observations - self.obs_mean) ** 2)
+        if self._w is None:
+            value = bn.nanmean((self.observations - self.obs_mean) ** 2)
+        else:  # population form: sum(w (x - mean)^2), exactly 0 for constant data
+            value = float(np.sum(self._w * (self.observations - self.obs_mean) ** 2))
         if not np.isfinite(value):
             raise _Undefined("a sum of squares overflows")
         return value
 
     @cached_property
     def _pred_var(self) -> float:
-        value = bn.nanmean((self.predictions - self.pred_mean) ** 2)
+        if self._w is None:
+            value = bn.nanmean((self.predictions - self.pred_mean) ** 2)
+        else:
+            value = float(np.sum(self._w * (self.predictions - self.pred_mean) ** 2))
         if not np.isfinite(value):
             raise _Undefined("a sum of squares overflows")
         return value
@@ -267,11 +304,11 @@ class ErrorMetrics(
 
     @cached_property
     def _obs_mean_is_zero(self) -> bool:
-        return _sum_is_zero(self.observations)
+        return _sum_is_zero(self.observations, self._w)
 
     @cached_property
     def _pred_mean_is_zero(self) -> bool:
-        return _sum_is_zero(self.predictions)
+        return _sum_is_zero(self.predictions, self._w)
 
     def _over_obs_mean(self, numerator: float) -> float:
         """Divide by the observation mean; NaN when the mean is zero up to rounding."""
@@ -281,12 +318,15 @@ class ErrorMetrics(
 
     @cached_property
     def _residual_mean(self) -> float:
-        return _mean(self.diff)
+        return self._data_mean(self.diff)
 
     @cached_property
     def _residual_std(self) -> float:
         """Two-pass standard deviation of the residual."""
-        value = _std(self.diff, self._residual_mean)
+        if self._w is None:
+            value = _std(self.diff, self._residual_mean)
+        else:
+            value = np.sqrt(np.sum(self._w * (self.diff - self._residual_mean) ** 2))
         if not np.isfinite(value):
             raise _Undefined("a sum of squares overflows")
         return value
@@ -299,6 +339,11 @@ class ErrorMetrics(
         of 2 ** 511 or more covers a sum of squares, a sum of products and a product of two sums.
         The limit is half the exponent of the largest float, so the answer does not depend on the order
         in which a backend adds the terms.
+
+        With point weights the test is unchanged. A weighted sum of squares or products cannot exceed the
+        largest single square or product, which overflows only when a value is above about 2 ** 511, and
+        then the sum of the absolute values is above the limit too. So the test still covers every
+        overflow, and when it fires without one the retry gives the same values.
         """
         limit = 2.0 ** 511
         with np.errstate(all="ignore"):
@@ -374,11 +419,11 @@ class ErrorMetrics(
                 causes.append("all predictions are equal")
         if all_zero:
             causes.append("all observations are 0")
-        elif _signed_sum_is_zero(o):
+        elif _signed_sum_is_zero(o, self._w):
             causes.append("the observation mean is 0")
         elif np.any(o == 0):
             causes.append("some observations are 0")
-        if _sum_overflows(p) or _sum_overflows(o):
+        if _sum_overflows(p, self._w) or _sum_overflows(o, self._w):
             causes.append("a sum of the values overflows")
         if np.any(p < 0) or np.any(o < 0):
             causes.append("some values are negative")
@@ -436,6 +481,14 @@ class ErrorMetrics(
         # The sums of squares of the deviations must be finite, or np.corrcoef overflows silently.
         self._obs_var
         self._pred_var
+        if self._w is not None:
+            # Weighted covariance over the two weighted standard deviations; constant data (a standard
+            # deviation of 0) gives NaN, as np.corrcoef does.
+            spread = self._pred_std * self._obs_std
+            if not spread > 0:
+                return np.nan
+            covariance = np.sum(self._w * (self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
+            return float(np.clip(covariance / self._pred_std / self._obs_std, -1.0, 1.0))
         return np.corrcoef(self.predictions, self.observations)[0, 1]
 
     @cached_property
@@ -444,16 +497,16 @@ class ErrorMetrics(
         y = self.observations
         x_mean = self.pred_mean
         y_mean = self.obs_mean
-        denominator = bn.nansum((x - x_mean) ** 2)
+        denominator = self._nan_sum((x - x_mean) ** 2)
         if denominator == 0 or not np.isfinite(denominator):
             return np.nan, np.nan
-        numerator = bn.nansum((x - x_mean) * (y - y_mean))
+        numerator = self._nan_sum((x - x_mean) * (y - y_mean))
         b1 = _safe_divide(numerator, denominator)
         b0 = y_mean - b1 * x_mean
-        ss_total = bn.nansum((y - y_mean) ** 2)
+        ss_total = self._nan_sum((y - y_mean) ** 2)
         if ss_total == 0 or not np.isfinite(ss_total):
             return b1, np.nan
-        ss_residual = bn.nansum((y - (b0 + b1 * x)) ** 2)
+        ss_residual = self._nan_sum((y - (b0 + b1 * x)) ** 2)
         r2 = 1 - _safe_divide(ss_residual, ss_total)
         return b1, r2
 
@@ -467,8 +520,8 @@ class ErrorMetrics(
             return np.nan
         pred = self.predictions / scale
         obs = self.observations / scale
-        ss_res = bn.nansum((pred - obs) ** 2)
-        ss_tot = bn.nansum((obs - _mean(obs)) ** 2)
+        ss_res = self._nan_sum((pred - obs) ** 2)
+        ss_tot = self._nan_sum((obs - self._data_mean(obs)) ** 2)
         raw_obs = self.observations
         if np.all(raw_obs == raw_obs[0]):
             return 1 - _safe_divide(ss_res, ss_tot)
@@ -481,7 +534,7 @@ class ErrorMetrics(
 
     def _mean_absolute_error_value(self) -> float:
         """mean(|pred - obs|); shared by MAE, MAGE and CRPS."""
-        return bn.nanmean(np.abs(self.diff))
+        return self._nan_mean(np.abs(self.diff))
 
     def _mean_fractional_absolute_error(self, negative_values: str, zero_denominator: str) -> float:
         """2 * mean(|pred - obs| / (pred + obs)); shared by MFE and FAE.
@@ -503,18 +556,18 @@ class ErrorMetrics(
             # Divide before doubling: 2 * |diff| overflows near 1e308, and |diff| / sum is at most 1 here.
             ratio = 2.0 * np.divide(np.abs(self.diff), denominator,
                                     out=np.zeros_like(self.diff), where=denominator != 0)
-            return float(bn.nanmean(ratio))
-        return 2 * bn.nanmean(np.abs(self.diff) / self.sum_)
+            return float(self._nan_mean(ratio))
+        return 2 * self._nan_mean(np.abs(self.diff) / self.sum_)
 
     def _mean_percentage_error(self, scale: float) -> float:
         """scale * mean((pred - obs) / obs), skipping obs = 0; shared by MPE (100) and MNB (1)."""
         safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return scale * bn.nanmean(self.diff / safe_obs)
+        return scale * self._nan_mean(self.diff / safe_obs)
 
     def _mean_absolute_percentage_error(self, scale: float) -> float:
         """scale * mean(|pred - obs| / |obs|), skipping obs = 0; shared by MAPE (100), RE (1) and MNAE (1)."""
         safe_obs = np.where(self.observations == 0, np.nan, self.observations)
-        return scale * bn.nanmean(np.abs(self.diff / safe_obs))
+        return scale * self._nan_mean(np.abs(self.diff / safe_obs))
 
     def _squared_error_ratio(self) -> float:
         """sum((pred - obs)^2) / sum((obs - mean(obs))^2); shared by RelSE and RRSE.
@@ -528,8 +581,8 @@ class ErrorMetrics(
             raise _Undefined("the observations are constant")
         pred = self.predictions / scale
         obs = raw_obs / scale
-        ss_res = bn.nansum((pred - obs) ** 2)
-        ss_tot = bn.nansum((obs - _mean(obs)) ** 2)
+        ss_res = self._nan_sum((pred - obs) ** 2)
+        ss_tot = self._nan_sum((obs - self._data_mean(obs)) ** 2)
         with np.errstate(over="ignore", divide="ignore"):
             ratio = ss_res / ss_tot if ss_tot > 0 else np.inf
         if not np.isfinite(ratio):
@@ -549,9 +602,10 @@ class ErrorMetrics(
         scale = self._common_scale
         y = self.observations / scale
         yt = self.predictions / scale
-        sxy, syy, stt = bn.nansum(y * yt), bn.nansum(y ** 2), bn.nansum(yt ** 2)
-        s_y = bn.nansum((y - _mean(y)) ** 2) if not np.all(self.observations == self.observations[0]) else 0.0
-        s_t = bn.nansum((yt - _mean(yt)) ** 2) if not np.all(self.predictions == self.predictions[0]) else 0.0
+        sxy, syy, stt = self._nan_sum(y * yt), self._nan_sum(y ** 2), self._nan_sum(yt ** 2)
+        mean_y, mean_yt = self._data_mean(y), self._data_mean(yt)
+        s_y = self._nan_sum((y - mean_y) ** 2) if not np.all(self.observations == self.observations[0]) else 0.0
+        s_t = self._nan_sum((yt - mean_yt) ** 2) if not np.all(self.predictions == self.predictions[0]) else 0.0
         causes = []
         if s_y == 0:
             causes.append(("the observations are constant", (0, 3)))
@@ -562,11 +616,11 @@ class ErrorMetrics(
         if syy == 0:
             causes.append(("every observation is 0", (2, 4)))
         with np.errstate(all="ignore"):
-            r2 = (bn.nansum((y - _mean(y)) * (yt - _mean(yt))) ** 2 / (s_y * s_t)) if s_y > 0 and s_t > 0 else nan
+            r2 = (self._nan_sum((y - mean_y) * (yt - mean_yt)) ** 2 / (s_y * s_t)) if s_y > 0 and s_t > 0 else nan
             k = sxy / stt if stt > 0 else nan
             k_prime = sxy / syy if syy > 0 else nan
-            r0 = 1 - bn.nansum((y - k * yt) ** 2) / s_y if s_y > 0 and stt > 0 else nan
-            r0_prime = 1 - bn.nansum((yt - k_prime * y) ** 2) / s_t if s_t > 0 and syy > 0 else nan
+            r0 = 1 - self._nan_sum((y - k * yt) ** 2) / s_y if s_y > 0 and stt > 0 else nan
+            r0_prime = 1 - self._nan_sum((yt - k_prime * y) ** 2) / s_t if s_t > 0 and syy > 0 else nan
         values = tuple(float(v) if np.isfinite(v) else nan for v in (r2, k, k_prime, r0, r0_prime))
         return values, causes
 
@@ -581,7 +635,7 @@ class ErrorMetrics(
         absolute = np.abs(self.diff)
         if np.any(absolute == 0):
             return 0.0
-        return float(np.exp(bn.nanmean(np.log(absolute))))
+        return float(np.exp(self._nan_mean(np.log(absolute))))
 
     def _percentage_errors(self) -> np.ndarray:
         """100 * (obs - pred) / obs with obs = 0 as NaN; shared by MSPE and RMSPE."""
@@ -604,16 +658,16 @@ class ErrorMetrics(
         if same_sign_means:
             if self.pred_mean * self.obs_mean < 0:
                 raise _Undefined("the prediction and observation means have different signs")
-            sum_observations = bn.nansum(self.observations)
+            sum_observations = self._nan_sum(self.observations)
             return scale * _safe_divide(
-                bn.nansum(self.predictions) - sum_observations, sum_observations)
-        return scale * (bn.nanmean(self.diff) / self.obs_mean)
+                self._nan_sum(self.predictions) - sum_observations, sum_observations)
+        return scale * (self._nan_mean(self.diff) / self.obs_mean)
 
     def _mean_bias_factor_value(self) -> float:
         """mean(pred) / mean(obs) for positive means (the MBF formula)."""
         zero_or_negative = "the prediction or observation mean is 0 or negative"
         # The signed sum is tested on data scaled by a power of two, so an overflow of the plain sum cannot hide a zero mean.
-        if _signed_sum_is_zero(self.predictions) or _signed_sum_is_zero(self.observations):
+        if _signed_sum_is_zero(self.predictions, self._w) or _signed_sum_is_zero(self.observations, self._w):
             raise _Undefined(zero_or_negative)
         if any(np.isnan(mean) or mean == np.inf for mean in (self.pred_mean, self.obs_mean)):
             raise _Undefined("a sum of the values overflows")
@@ -630,7 +684,7 @@ class ErrorMetrics(
         1 - MSE / D for lambda. A zero denominator gives 1.0 with kappa and
         NaN without it.
         """
-        covariance = bn.nanmean(
+        covariance = self._nan_mean(
             (self.predictions - self.pred_mean) * (self.observations - self.obs_mean)
         )
         if not np.isfinite(covariance):
@@ -642,7 +696,7 @@ class ErrorMetrics(
         if kappa:
             if denominator == 0:
                 return 1.0
-            return 1 - (bn.nanmean(self.diff ** 2) / denominator)
+            return 1 - (self._nan_mean(self.diff ** 2) / denominator)
         return _safe_divide(2 * covariance, denominator)
 
     def get_metrics(self, metric_names: List[str], round_factor: Optional[int] = None,

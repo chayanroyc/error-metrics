@@ -301,6 +301,17 @@ class _DecompositionMetrics:
         obs, pred = self.observations, self.predictions
         if np.all(obs == obs[0]):
             raise _Undefined("the observations are constant, so the slope of the predictions on the observations is undefined")
+        if self._w is not None:
+            # Weighted least squares: the weighted means and sums replace the plain ones.
+            obs_dev = obs - self.obs_mean
+            numerator = np.sum(self._w * obs_dev * (pred - self.pred_mean))
+            denominator = np.sum(self._w * obs_dev ** 2)
+            if not np.isfinite(numerator):
+                raise _Undefined("a sum of products overflows")
+            if not np.isfinite(denominator):
+                raise _Undefined("a sum of squares overflows")
+            slope = numerator / denominator
+            return (self.pred_mean - slope * self.obs_mean) + slope * obs
         obs_dev = obs - np.mean(obs)
         numerator = np.sum(obs_dev * (pred - np.mean(pred)))
         denominator = np.sum(obs_dev ** 2)

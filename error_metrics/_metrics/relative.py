@@ -171,13 +171,16 @@ class _RelativeMetrics:
         """Share of points with observation / prediction in [lo, hi].
 
         A (0, 0) pair is a hit. A pair with exactly one zero is a miss. A ratio
-        that is not finite is a miss. The denominator is N.
+        that is not finite is a miss. The denominator is N, or with point weights the sum of the weights
+        (1), so the share is the weight of the hits.
         """
         obs, pred = self.observations, self.predictions
         both_nonzero = (obs != 0) & (pred != 0)
         ratio = np.divide(obs, pred, out=np.zeros_like(obs), where=both_nonzero)
         hit = both_nonzero & np.isfinite(ratio) & (ratio >= lo) & (ratio <= hi)
         hit = hit | ((obs == 0) & (pred == 0))
+        if self._w is not None:
+            return float(np.sum(self._w * hit))
         return float(np.mean(hit))
 
     @MetricRegistry.register(

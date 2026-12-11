@@ -44,7 +44,10 @@ def _grid(kind, k_pred, k_obs, exponent):
     a mean of exactly 0.
     """
     p, o = np.array(k_pred, dtype=float) / 4, np.array(k_obs, dtype=float) / 4
-    if kind in ("positive", "constant_obs", "constant_both"):
+    if kind == "continuous":  # positive, and every prediction differs from its observation (no exact-zero error)
+        o = np.abs(o) + 0.25
+        p = o + 0.125 * (1 + np.abs(p))
+    elif kind in ("positive", "constant_obs", "constant_both"):
         p, o = np.abs(p) + 0.25, np.abs(o) + 0.25
         if kind == "constant_obs":
             o = np.full_like(o, o[0])
@@ -69,6 +72,10 @@ def _case(draw, abbr, weights):
     k_pred = draw(st.lists(st.integers(-8, 8), min_size=n, max_size=n))
     k_obs = draw(st.lists(st.integers(-8, 8), min_size=n, max_size=n))
     pred, obs = _grid(kind, k_pred, k_obs, exponent)
+    # The values stay below 2 ** 40, so no sum of the repeated rows overflows. With weights the sums are
+    # weighted means and never overflow, so near the float range the two sides would differ by design (see
+    # test_point_weights_helpers.py); the duplicate-rows property is only meant for ordinary magnitudes.
+    assert max(np.abs(pred).max(), np.abs(obs).max()) < 2.0 ** 40
     if weights == "counts":
         w = np.array(draw(st.lists(st.integers(0, 5), min_size=n, max_size=n)), dtype=float)
     else:

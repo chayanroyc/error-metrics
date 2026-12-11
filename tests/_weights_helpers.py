@@ -106,7 +106,13 @@ def custom_metrics(*names):
 
 # ---- data and arguments ----
 
-DATA_KINDS = ("positive", "zeros", "zero_predictions", "signed", "constant_obs", "constant_both", "zero_mean")
+DATA_KINDS = ("continuous", "positive", "zeros", "zero_predictions", "signed", "constant_obs", "constant_both",
+              "zero_mean")
+
+# Metrics whose value is 0 as soon as one error is exactly 0 (a geometric mean of the errors). The tied
+# whole-number kinds always have such an error, so the weights could never change the value there. They also
+# get the "continuous" kind, whose errors are never 0.
+ZERO_ERROR_COLLAPSES = ("GMAE", "GRMSE")
 
 
 def tied_kinds(abbr):
@@ -121,14 +127,22 @@ def tied_kinds(abbr):
     extra = ["constant_obs", "constant_both"]
     if "signed" in kinds:
         extra.append("zero_mean")
+    if abbr in ZERO_ERROR_COLLAPSES:
+        kinds = ["continuous"] + kinds
     return kinds + extra
 
 
 def data(kind, n, seed):
-    """(pred, obs, w_unit) of one kind. Whole numbers with many ties. For kind zero_mean the weights must be symmetric."""
+    """(pred, obs, w_unit) of one kind. Whole numbers with many ties. For kind zero_mean the weights must be symmetric.
+    Values stay below about 1e3, so no sum of the repeated rows overflows. With weights a sum is a weighted mean
+    and cannot overflow, so near the float range a weighted value and the repeated-rows value differ by design.
+    """
     if kind in ("positive", "zeros", "zero_predictions", "signed"):
         return _tied_data(kind, n, seed)
     rng = np.random.default_rng(seed)
+    if kind == "continuous":  # positive, no ties, and no pair with prediction equal to observation
+        obs = rng.gamma(4, 1.5, n) + 0.5
+        return obs * np.exp(rng.normal(0, 0.3, n)), obs
     if kind == "constant_obs":
         return np.round(rng.gamma(4, 1.5, n)).clip(1), np.full(n, 4.0)
     if kind == "constant_both":
@@ -318,6 +332,28 @@ def check_equal_weights_match_unweighted(abbr, cases):
             assert plain_warnings == equal_warnings, (abbr, name, plain_warnings, equal_warnings)
 
 
+def _assert_inside_zero_mean_tolerance(reference, weights, margin=0.5):
+    """The exact weighted mean of each zero-mean series is within ``margin`` times the zero-mean tolerance.
+
+    ``reference`` is the unweighted ErrorMetrics. The weighted sum is computed exactly (Fractions), over
+    the normalised weights the library stores, and compared with 4 sqrt(n) eps times the weighted sum of the
+    absolute values, the tolerance of ``_signed_sum_is_zero``.
+    """
+    from fractions import Fraction
+    from error_metrics._pairs import normalised_weights
+    w = normalised_weights(np.asarray(weights, dtype=float))
+    assert w is not None, "the perturbed weights must differ"
+    for flag, values in ((reference._obs_mean_is_zero, reference.observations),
+                         (reference._pred_mean_is_zero, reference.predictions)):
+        if not flag:
+            continue
+        total = abs(sum(Fraction(float(wi)) * Fraction(float(v)) for wi, v in zip(w, values)))
+        scale = sum(Fraction(float(wi)) * abs(Fraction(float(v))) for wi, v in zip(w, values))
+        tolerance = 4 * np.sqrt(len(values)) * np.finfo(float).eps * float(scale)
+        assert float(total) <= margin * tolerance, (
+            f"perturbed weights move a zero mean to {float(total):.3g}, tolerance {tolerance:.3g}; use a smaller perturbation")
+
+
 def check_nearly_equal_weights(abbr, cases, rtol=1e-6):
     """Weights that differ by 1e-13 from equal give the same value (to rtol) and the same warning texts."""
     function = MetricRegistry.get_metric(abbr).function
@@ -328,6 +364,14 @@ def check_nearly_equal_weights(abbr, cases, rtol=1e-6):
         if n < 2:
             continue
         plain, plain_warnings = _messages(lambda: function(ErrorMetrics(pred, obs), **arguments))
+        reference = ErrorMetrics(pred, obs)
+        if reference._obs_mean_is_zero or reference._pred_mean_is_zero:
+            # The data sit on the zero-mean edge: the mean is 0 only up to the rounding tolerance
+            # (4 sqrt(n) eps of the mean absolute value). Weights that differ by 1e-13 give a mean near 1e-14
+            # of the data scale, which is above that tolerance and so truly not 0. A perturbation below the
+            # tolerance keeps the data on the edge; the margin is checked, so the test cannot go flaky.
+            weights = 1.0 + 1e-15 * (np.arange(n) % 3)
+            _assert_inside_zero_mean_tolerance(reference, weights)
         near, near_warnings = _messages(lambda: function(ErrorMetrics(pred, obs, point_weights=weights), **arguments))
         a, b = components(plain), components(near)
         assert_close(b, a, rtol=rtol, label=f"{abbr} {name}", floor=data_floor(abbr, np.asarray(pred), np.asarray(obs), a.size))

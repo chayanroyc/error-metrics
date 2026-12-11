@@ -95,6 +95,23 @@ def mpe(p, o, w):
     return mnb(p, o, w, scale=100)
 
 
+def nmbf(p, o, w):
+    pm, om = _wmean(w, p), _wmean(w, o)
+    if pm == 0 or om == 0 or pm * om < 0:
+        return None
+    return abs(pm) / abs(om) - 1 if abs(pm) >= abs(om) else 1 - abs(om) / abs(pm)
+
+
+def sd_squared(p, o, w):
+    """The square of SD: (100 * residual standard deviation / mean(obs))^2, population form."""
+    om = _wmean(w, o)
+    if om == 0:
+        return None
+    d = _diff(p, o)
+    dm = _wmean(w, d)
+    return 100 ** 2 * _wmean(w, [(x - dm) ** 2 for x in d]) / om ** 2
+
+
 def fb(p, o, w):
     s = [x + y for x, y in zip(p, o)]
     if any(v == 0 for v in s):
@@ -363,6 +380,8 @@ REFERENCES = {
     "MBD": (mbd, KINDS_POSITIVE),
     "CRM": (crm, KINDS_POSITIVE),
     "MBF": (mbf, KINDS_POSITIVE),
+    "NMBF": (nmbf, KINDS_ALL),
+    "SD": (sd_squared, KINDS_POSITIVE),   # compared as the square
     "FBCH": (fbch, KINDS_POSITIVE),
     "MNB": (mnb, KINDS_POSITIVE),
     "MPE": (mpe, KINDS_POSITIVE),
@@ -404,7 +423,7 @@ REFERENCES = {
 }
 
 # Metrics whose library value is squared before it is compared with the reference.
-SQUARED = frozenset({"RMSE", "CRMSE", "STD", "RMSD", "RMSPE", "RRSE", "R"})
+SQUARED = frozenset({"RMSE", "CRMSE", "STD", "RMSD", "RMSPE", "RRSE", "R", "SD"})
 
 # Keyword arguments of the library call and of the reference, per metric.
 ARGUMENTS = {

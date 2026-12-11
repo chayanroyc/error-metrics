@@ -12,7 +12,10 @@ class _EfficiencyMetrics:
 
     def _explained_variance_ratio(self) -> float:
         """Return 1 - Var(obs - pred) / Var(obs); shared by EV and VAF."""
-        residual_var = bn.nanvar(self.diff)
+        if self._w is None:
+            residual_var = bn.nanvar(self.diff)
+        else:
+            residual_var = float(np.sum(self._w * (self.diff - self._residual_mean) ** 2))
         if not np.isfinite(residual_var):
             raise _Undefined("a sum of squares overflows")
         return 1 - _safe_divide(residual_var, self._obs_var)

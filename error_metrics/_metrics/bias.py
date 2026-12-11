@@ -4,14 +4,14 @@ import numpy as np
 import warnings
 from typing import Tuple
 
-from .._helpers import MetricWarning, _Undefined, _points, _safe_divide, _sum_is_zero, _sum_overflows, bn
+from .._helpers import MetricWarning, _Undefined, _points, _safe_divide, _sum_is_zero, _sum_overflows
 from .._registry import MetricRegistry, _negative_values_note, _skipped_zero_note
 
 
 class _BiasMetrics:
     """Bias metrics: signed, fractional and factor-based bias."""
 
-    @MetricRegistry.register("Mean Bias", "MB", "Mean Bias", best=0.0, scale_degree=1, weighted=False)
+    @MetricRegistry.register("Mean Bias", "MB", "Mean Bias", best=0.0, scale_degree=1, weighted=True)
     def mean_bias(self) -> float:
         """Mean Bias (MB).
 
@@ -19,7 +19,7 @@ class _BiasMetrics:
 
         Formula: mean(pred - obs), which equals mean(pred) - mean(obs).
         Range: any real number. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MB is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MB is 6.667e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MB is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MB is 6.667e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: Positive means predictions are higher than observations. Some fields subtract the other way (obs - pred), which flips the sign.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.5.
 
@@ -29,7 +29,7 @@ class _BiasMetrics:
         """
         return self.pred_mean - self.obs_mean
 
-    @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass", best=0.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass", best=0.0, scale_degree=0, weighted=True)
     def coefficient_of_residual_mass(self) -> float:
         """Coefficient of Residual Mass (CRM).
 
@@ -38,7 +38,7 @@ class _BiasMetrics:
         Formula: (sum(pred) - sum(obs)) / sum(obs)
         Range: -1 and above, because the prediction and observation means must have the same sign. Best value: 0. Units: fraction.
         Needs: an observation mean that is not 0, and prediction and observation means with the same sign.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0, or the prediction and observation means have different signs (Gustafson and Yu 2012). If the predictions equal the observations, the result is 0, also when every value is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CRM is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], CRM is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0, or the prediction and observation means have different signs (Gustafson and Yu 2012). If the predictions equal the observations, the result is 0, also when every value is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CRM is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], CRM is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: Positive means over-prediction. Loague and Green (1991) subtract the other way (obs - pred), so their sign is opposite. MBD gives this value times 100 when the means have the same sign.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.08.
 
@@ -54,7 +54,7 @@ class _BiasMetrics:
         "Mean Normalized Bias", "MNB", "Mean Normalized Bias",
         best=0.0,
         domain_note=_skipped_zero_note,
-        weighted=False,
+        weighted=True,
     )
     def mean_normalized_bias(self) -> float:
         """Mean Normalized Bias (MNB).
@@ -64,8 +64,8 @@ class _BiasMetrics:
         Formula: mean((pred - obs) / obs), over the pairs where obs is not 0.
         Range: any real number. Best value: 0. Units: fraction (multiply by 100 for percent).
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
-        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308.
-        Notes: Positive means predictions are higher than observations when the observations are positive. MPE gives this value times 100.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308. With point_weights the weighted mean of the ratios is used and does not overflow there.
+        Notes: Positive means predictions are higher than observations when the observations are positive. MPE gives this value times 100. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives -0.125, and the pair with obs = 0 is skipped.
 
         References:
@@ -78,7 +78,7 @@ class _BiasMetrics:
         best=0.0,
         domain_note=_negative_values_note(
         "FB is meant for values of 0 or more, where it lies in [-2, 2]."),
-        weighted=False,
+        weighted=True,
     )
     def fb(self) -> float:
         """Fractional Bias (FB).
@@ -88,8 +88,8 @@ class _BiasMetrics:
         Formula: 2 * mean((pred - obs) / (pred + obs)), over the pairs that are not (0, 0).
         Range: -2 to 2 for values of 0 or more. No bound with negative values, which also trigger a MetricWarning. Best value: 0. Units: none.
         Needs: values of 0 or more.
-        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with a nonzero difference, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums or differences overflow near 1e308.
-        Notes: Positive means predictions are higher than observations. Chang and Hanna (2004) eq 1 uses a ratio of means and obs - pred. This function follows Yu et al. (2006) Table I.
+        Undefined (NaN with a MetricWarning) when: a pair has pred + obs = 0 with a nonzero difference, or every pair is (0, 0). If every pair is (0, 0), the predictions equal the observations and the result is 0. Extreme values also give NaN: sums or differences overflow near 1e308. With point_weights a pair's sum or difference still overflows there, but the weighted mean of the ratios does not.
+        Notes: Positive means predictions are higher than observations. Chang and Hanna (2004) eq 1 uses a ratio of means and obs - pred. This function follows Yu et al. (2006) Table I. With point_weights the (0, 0) pairs are left out and the weights of the others are scaled to sum to 1.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.103.
 
         References:
@@ -100,9 +100,9 @@ class _BiasMetrics:
             raise _Undefined("a difference overflows")
         if self._sum_overflows:
             raise _Undefined("a sum overflows")
-        return 2 * bn.nanmean(self.diff / self.sum_)
+        return 2 * self._nan_mean(self.diff / self.sum_)
 
-    @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias", best=0.0, weighted=False)
+    @MetricRegistry.register("Mean Fractional Bias", "MFB", "Pointwise mean fractional bias", best=0.0, weighted=True)
     def mean_fractional_bias(self) -> float:
         """Mean Fractional Bias (MFB).
 
@@ -127,12 +127,12 @@ class _BiasMetrics:
         denominator = self.sum_
         # Divide before doubling: 2 * diff overflows near 1e308, and diff / sum is at most 1 here.
         ratio = 2.0 * np.divide(self.diff, denominator, out=np.zeros_like(self.diff), where=denominator != 0)
-        return float(bn.nanmean(ratio))
+        return float(self._nan_mean(ratio))
 
     @MetricRegistry.register(
         "Mean Fractional Error", "MFE", "Pointwise mean fractional absolute error",
         best=0.0,
-        weighted=False,
+        weighted=True,
     )
     def mean_fractional_error(self) -> float:
         """Mean Fractional Error (MFE).
@@ -156,7 +156,7 @@ class _BiasMetrics:
         "Geometric Mean Bias", "GMB", "Geometric Mean Bias",
         best=1.0,
         ratio=True,
-        weighted=False,
+        weighted=True,
     )
     def geometric_mean_bias(self) -> float:
         """Geometric Mean Bias (GMB).
@@ -167,7 +167,7 @@ class _BiasMetrics:
         Range: above 0, with no upper limit. Best value: 1. Units: none.
         Needs: pairs where both values are above 0. A pair with a value of 0 or less is skipped, and a MetricWarning says how many were skipped.
         Undefined (NaN with a MetricWarning) when: no pair has both values above 0, or the ratio of a pair is too large to store. If the predictions equal the observations, the result is 1, also when no pair has both values above 0.
-        Notes: Above 1 means over-prediction. Below 1 means under-prediction. Some air-dispersion sources reverse the ratio.
+        Notes: Above 1 means over-prediction. Below 1 means under-prediction. Some air-dispersion sources reverse the ratio. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.9.
 
         References:
@@ -190,9 +190,9 @@ class _BiasMetrics:
         
         # Calculate geometric mean bias
         log_ratio = np.log(ratio)
-        return np.exp(bn.nanmean(log_ratio))
+        return np.exp(self._nan_mean(log_ratio))
 
-    @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference", best=0.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference", best=0.0, scale_degree=0, weighted=True)
     def mean_bias_difference(self) -> float:
         """Mean Bias Difference (MBD).
 
@@ -201,7 +201,7 @@ class _BiasMetrics:
         Formula: 100 * mean(pred - obs) / mean(obs)
         Range: any real number. Best value: 0. Units: percent of the observation mean.
         Needs: an observation mean that is not 0.
-        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MBD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MBD is -100. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: the observation mean is 0 (up to rounding). If the predictions equal the observations, the result is 0, also when the mean is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MBD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], MBD is -100. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: Positive means predictions are higher when the observation mean is positive. A negative observation mean reverses the sign. Some sources use obs - pred. CRM gives this value divided by 100 when the means have the same sign. Gueymard (2014) eq 1 prints no 1/N. This library uses the mean.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -8.
 
@@ -216,7 +216,7 @@ class _BiasMetrics:
         best=1.0,
         ratio=True,
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def mean_bias_factor(self) -> float:
         """Mean Bias Factor (MBF).
@@ -226,7 +226,7 @@ class _BiasMetrics:
         Formula: mean(pred) / mean(obs)
         Range: above 0, with no upper limit. Best value: 1. Units: none.
         Needs: prediction and observation means above 0.
-        Undefined (NaN with a MetricWarning) when: either mean is 0 or negative. If the predictions equal the observations, the result is 1, also in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MBF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MBF is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: either mean is 0 or negative. If the predictions equal the observations, the result is 1, also in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MBF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MBF is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: Above 1 means predictions are higher on average. Chang and Hanna (2004) eq 10 gives the ratio of means. The precipitation paper cited below uses the reciprocal, obs / pred.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.92.
 
@@ -239,7 +239,7 @@ class _BiasMetrics:
     def _nmbf_value(self) -> float:
         """Return NMBF by Gustafson and Yu (2012) eq 4 from the two means."""
         m, o = self.pred_mean, self.obs_mean
-        if _sum_overflows(self.observations) or _sum_overflows(self.predictions):
+        if _sum_overflows(self.observations, self._w) or _sum_overflows(self.predictions, self._w):
             raise _Undefined("a sum of the values overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
@@ -251,7 +251,7 @@ class _BiasMetrics:
             return abs(m) / abs(o) - 1
         return 1 - abs(o) / abs(m)
 
-    @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor", best=0.0, scale_degree=0, weighted=False)
+    @MetricRegistry.register("Normalized Mean Bias Factor", "NMBF", "Measure of bias factor", best=0.0, scale_degree=0, weighted=True)
     def nmbf(self) -> float:
         """Normalized Mean Bias Factor (NMBF).
 
@@ -260,7 +260,7 @@ class _BiasMetrics:
         Formula: With M = mean(pred) and O = mean(obs), NMBF = |M| / |O| - 1 if |M| >= |O|, and 1 - |O| / |M| if |M| < |O| (Gustafson and Yu 2012, eq 4). For positive means this is Yu et al. (2006) eq 3. For positive means, NMBF = MBF - 1 when MBF >= 1, and 1 - 1 / MBF otherwise, with MBF = M / O.
         Range: any real number. Best value: 0. Units: none.
         Needs: prediction and observation means that are not 0 and have the same sign.
-        Undefined (NaN with a MetricWarning) when: either mean is 0 or the two means have different signs. If the predictions equal the observations, the result is 0 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMBF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], NMBF is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: either mean is 0 or the two means have different signs. If the predictions equal the observations, the result is 0 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMBF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], NMBF is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: Positive means the mean prediction is larger in magnitude than the mean observation.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.087.
 
@@ -274,10 +274,10 @@ class _BiasMetrics:
         """Calculate Normed Mean Bias Factor and Normalized Mean Absolute Error Factor."""
         mage = self.mean_absolute_gross_error()
         if self.pred_mean >= self.obs_mean:
-            nmbf = _safe_divide(bn.nansum(self.predictions), bn.nansum(self.observations)) - 1
+            nmbf = _safe_divide(self._nan_sum(self.predictions), self._nan_sum(self.observations)) - 1
             nmaef = _safe_divide(mage, self.obs_mean)
         else:
-            nmbf = 1 - _safe_divide(bn.nansum(self.observations), bn.nansum(self.predictions))
+            nmbf = 1 - _safe_divide(self._nan_sum(self.observations), self._nan_sum(self.predictions))
             nmaef = _safe_divide(mage, self.pred_mean)
         return nmbf, nmaef
 
@@ -291,11 +291,11 @@ class _BiasMetrics:
             nmbf = self._nmbf_value()
         except _Undefined:
             return np.nan, np.nan
-        sum_abs_error = bn.nansum(np.abs(self.diff))
+        sum_abs_error = self._nan_sum(np.abs(self.diff))
         if abs(self.pred_mean) >= abs(self.obs_mean):
-            divisor = abs(bn.nansum(self.observations))
+            divisor = abs(self._nan_sum(self.observations))
         else:
-            divisor = abs(bn.nansum(self.predictions))
+            divisor = abs(self._nan_sum(self.predictions))
         return nmbf, _safe_divide(sum_abs_error, divisor)
 
     @MetricRegistry.register(
@@ -304,7 +304,7 @@ class _BiasMetrics:
         domain_note=_negative_values_note(
             "FBCH is meant for values of 0 or more, where it lies in [-2, 2]."),
         scale_degree=0,
-        weighted=False,
+        weighted=True,
     )
     def fractional_bias_of_means(self) -> float:
         """Fractional Bias of the Means (FBCH).
@@ -314,7 +314,7 @@ class _BiasMetrics:
         Formula: (mean(obs) - mean(pred)) / (0.5 * (mean(obs) + mean(pred)))
         Range: -2 to 2 for values of 0 or more. No bound with negative values, which also trigger a MetricWarning. Best value: 0. Units: none.
         Needs: values of 0 or more, and means that do not sum to 0.
-        Undefined (NaN with a MetricWarning) when: mean(obs) + mean(pred) is 0 (up to rounding). If the predictions equal the observations, the result is 0, also in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, FBCH is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], FBCH is -2. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: mean(obs) + mean(pred) is 0 (up to rounding). If the predictions equal the observations, the result is 0, also in that case. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, FBCH is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], FBCH is -2. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: Positive means the model underpredicts (mean(obs) above mean(pred)). This is the sign of Chang and Hanna (2004). MFB and FB in this library use pred - obs, so their sign is the opposite. FB is also a different formula: it averages the pointwise ratio 2 * (pred - obs) / (pred + obs), while this metric forms one ratio from the two means. Positive and negative errors can cancel in the means.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.0833 (mean(obs) 6.25, mean(pred) 5.75).
 

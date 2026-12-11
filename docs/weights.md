@@ -166,7 +166,7 @@ Number of pairs (3). `RSE` divides by `N - p - 1`, where `N` is the number of pa
 
 `RSE`, `TS`, `SSE`.
 
-All combinations or probability vectors (3). `BM` and `dCor` use terms over every prediction against every observation, not only the paired values. `KLD` turns `|obs|` and `|pred|` into probability vectors by dividing each by its sum. A weighted version needs a choice of whether the weights scale each pair's share, and the library does not make that choice.
+All combinations or probability vectors (3). `BM` uses terms over every prediction against every observation, not only the paired values. `dCor` uses the distances between every two values within each series. `KLD` turns `|obs|` and `|pred|` into probability vectors by dividing each by its sum. A weighted version needs a choice of whether the weights scale each pair's share, and the library does not make that choice.
 
 `BM`, `dCor`, `KLD`.
 
@@ -174,10 +174,10 @@ Contingency counts (3). These metrics count pairs in a 2 x 2 table of hits, fals
 
 `EventScores`, `ClassScores`, `DiagRatios`.
 
-Rounding at extreme values (2). A weighted form exists, but rounding makes the result wrong in a case where the true value is 0.
+Rounding (2). The library has no weighted form that is reliable for these two: rounding makes the weighted result wrong in a case where the true value is 0.
 
-- `Rm`. The metric is `r2 (1 - sqrt(|r2 - r02|))`. When the true value of `r2 - r02` is 0, rounding leaves noise in it, and the square root magnifies that noise to about 1e-8.
-- `KSdecomposition`. Near data values of 1e299, the weighted term for the lack of correlation (LCS) is rounding noise that overflows when it is scaled back, where the true value is 0. Without weights the value is exactly 0.
+- `Rm`. The metric is `r2 (1 - sqrt(|r2 - r02|))`. When the true value of `r2 - r02` is 0, rounding leaves noise of about 1e-16 in it, and the square root turns that into about 1e-8 (the square root of 1e-16).
+- `KSdecomposition`. The lack of positive correlation term (LCS) is computed from data divided by their largest value. For data near 1e299 whose true LCS is 0, rounding leaves a small nonzero LCS in the weighted calculation, and multiplying it back by the square of the scale overflows, so the result is NaN where the true value is 0.
 
 A custom metric that does not declare `weighted` counts as refusing weights.
 
@@ -232,4 +232,10 @@ An ulp (unit in the last place) is the gap between two neighbouring floating-poi
 
 A wrong formula differs by far more than these bounds. `GMB`, `GMAE`, `GRMSE`, `MSLE` and `MAAPE` contain a logarithm or an arctangent, so they have no rational reference. The properties above cover them.
 
-**Hypothesis.** Hypothesis is a Python library that generates many random inputs and checks a rule on each. `tests/test_point_weights_hypothesis.py` runs three properties for every weighted metric on random data with ties, zeros and values of very different size: integer weights equal repeated rows, weights are scale-free, and equal weights (with or without zero-weight pairs) equal the unweighted value of the remaining pairs. The data lie on a power-of-two grid, so the inputs are exact. Each property runs 25 examples per metric with a fixed seed (`derandomize=True`), so a run repeats exactly. The tolerance for each component is a relative 1e-7 plus an absolute floor of 1e-7 x `s ** k`. Here `s` is the largest absolute data value and `k` is the scale degree of the component, the power by which it grows when all data are multiplied by a constant (0 for a ratio, so the floor is then 1e-7). The tolerance is wider than in the tests above because Hypothesis finds ill-conditioned inputs, where a small change in the data changes the result by a large relative amount, such as a ratio of two nearly equal sums. A missing or wrongly scaled weight changes values by a relative 1e-2 or more and still fails.
+**Hypothesis.** Hypothesis is a Python library that generates many random inputs and checks a rule on each. `tests/test_point_weights_hypothesis.py` runs three properties for every weighted metric on random data with ties, zeros and values of very different size: integer weights equal repeated rows, weights are scale-free, and equal weights (with or without zero-weight pairs) equal the unweighted value of the remaining pairs. The data lie on a power-of-two grid, so the inputs are exact. Each property runs 25 examples per metric with a fixed seed (`derandomize=True`), so a run repeats exactly. For the first two properties the tolerance for each component is a relative 1e-7 plus an absolute floor of 1e-7 x `s ** k`; when that floor overflows or underflows, the component is compared by the relative tolerance alone. For the third property the values must be identical. Here `s` is the largest absolute data value and `k` is the scale degree of the component, the power by which it grows when all data are multiplied by a constant (0 for a ratio, so the floor is then 1e-7). The tolerance is wider than in the tests above because Hypothesis finds ill-conditioned inputs, where a small change in the data changes the result by a large relative amount, such as a ratio of two nearly equal sums. A missing or wrongly scaled weight changes values by a relative 1e-2 or more and still fails.
+
+**Limits.** Three cases change by more than rounding when the weights change by a tiny amount. Each comes from the formula, and the same change happens without weights when the data move by a tiny amount.
+
+- `MRAE` leaves out a pair whose observation lies within rounding of the mean of the observations. An observation just outside that range gives a term of order 1/|obs - mean|, so weights that differ by 1e-13 can change `MRAE` from 0.75 to about 5e12.
+- The slope of `SMAdecomposition` is sign(r) x (standard deviation of the predictions) / (standard deviation of the observations). When the true correlation r is exactly 0, rounding leaves r slightly above or below 0, so the slope is 0 or about plus or minus the ratio of the standard deviations.
+- `INE` with a climatology that is about 1e9 times larger than the data loses about 7 significant digits in its information and noise components, because the fit subtracts two nearly equal values.

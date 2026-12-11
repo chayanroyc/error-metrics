@@ -19,6 +19,10 @@ How close the library value must be to the correctly rounded reference (``bound_
 * Tuple metrics (the Kling-Gupta family, GTcriteria), DEFAULT_ULPS per component. A component that is a
   square root (r, alpha, beta_n) is compared as sign * square, which rounds twice; the score is compared with
   a 60-digit Decimal. The largest distance measured is 2 ulp (GTcriteria k and k', r and alpha at 1.5).
+* A component that is a difference of two nearly equal products, 2 (SD_s SD_m - cov): MLP and PLP of
+  SMAdecomposition. The two terms agree to several digits when the correlation is high, so the rounding of each
+  (a square root and a product) is magnified against the small difference. The bound is 16 ulp (WIDE_PARTS). The
+  largest distance measured is 10.2 ulp (PLP). A wrong formula differs by far more.
 * Square-root metrics, SQRT_ULPS (4). The library rounds a root and the test squares it, which rounds a second
   time; the inner formula can add a division. The largest distance measured is 1.5 ulp (R, SD, RMSD, CI).
 * Every other metric, DEFAULT_ULPS (4). The value divides one exact sum by another, which rounds once
@@ -40,14 +44,19 @@ EPS = np.finfo(float).eps
 EXACT = frozenset({"MB", "MAE", "MAGE", "CRPS", "MSE"})
 SQRT_ULPS = 4
 DEFAULT_ULPS = 4
+WIDE_ULPS = 16
+# (metric, component index): the difference 2 (SD_s SD_m - cov), see the module docstring.
+WIDE_PARTS = frozenset({("SMAdecomposition", 4), ("SMAdecomposition", 6)})
 
 
 def bound_ulps(abbr, part=None):
     """The allowed distance, in ulps, between the library value of abbr and the reference (the same for every component ``part``)."""
     if abbr in EXACT:
         return 0
+    if (abbr, part) in WIDE_PARTS:
+        return WIDE_ULPS
     if abbr in R.TUPLES:
-        return DEFAULT_ULPS  # measured at most 2 ulp for every component, a squared one included
+        return DEFAULT_ULPS  # measured at most 2 ulp for every other component, a squared one included
     return SQRT_ULPS if abbr in R.SQUARED else DEFAULT_ULPS
 
 

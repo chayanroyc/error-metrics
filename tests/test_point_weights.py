@@ -4,7 +4,6 @@ No library metric needs to be weighted for these tests. Test-only metrics (see _
 registered for the length of a test, so the infrastructure is proven on its own: the weights reach every
 rebuilt ErrorMetrics, a refused metric raises, and the checks that need a weighted metric run.
 """
-import dataclasses
 import warnings
 from fractions import Fraction
 
@@ -825,13 +824,7 @@ def test_weighted_means_of_a_constant_series_are_exact():
 
 # ---- INE ----
 
-@pytest.fixture
-def ine_weighted(monkeypatch):
-    """INE marked as weighted (it is not yet), to test how it takes the weights of the data."""
-    monkeypatch.setitem(MetricRegistry._facts, "INE", dataclasses.replace(MetricRegistry._facts["INE"], weighted=True))
-
-
-def test_ine_uses_the_point_weights_of_the_data(ine_weighted):
+def test_ine_uses_the_point_weights_of_the_data():
     pred, obs = _data(30, 4)
     w = np.arange(30) % 4 + 1.0
     with warnings.catch_warnings():
@@ -842,7 +835,29 @@ def test_ine_uses_the_point_weights_of_the_data(ine_weighted):
     assert by_data != ErrorMetrics(pred, obs).get_metrics(["INE"])["INE"]
 
 
-def test_ine_refuses_two_sets_of_weights(ine_weighted):
+@pytest.mark.parametrize("subtract_mean", [True, False])
+def test_ine_with_point_weights_equals_ine_with_the_same_numbers_as_its_own_weights(subtract_mean):
+    """Gaps, zero weights and a per-point climatology: both routes give the same six values (to rounding)."""
+    rng = np.random.default_rng(7)
+    n = 50
+    obs = 10 + 3 * np.sin(np.arange(n) / 5) + rng.normal(0, 0.5, n)
+    pred = 0.9 * obs + 1 + rng.normal(0, 0.6, n)
+    clim = 9 + rng.normal(0, 0.3, n)
+    pred[[4, 17]], obs[30] = np.nan, np.inf
+    w = (np.arange(n) % 5 + 1.0) * 0.5
+    w[[2, 11, 40]] = 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        arguments = {"climatology": clim, "subtract_mean": subtract_mean}
+        by_data = MetricRegistry.get_metric("INE").function(ErrorMetrics(pred, obs, point_weights=w), **arguments)
+        by_argument = MetricRegistry.get_metric("INE").function(ErrorMetrics(pred, obs), weights=w, **arguments)
+    assert np.all(np.isfinite(by_data))
+    np.testing.assert_allclose(by_data, by_argument, rtol=1e-12)
+    unweighted = MetricRegistry.get_metric("INE").function(ErrorMetrics(pred, obs), **arguments)
+    assert not np.allclose(by_data, unweighted, rtol=1e-3)
+
+
+def test_ine_refuses_two_sets_of_weights():
     pred, obs = _data(30, 4)
     w = np.arange(30) % 4 + 1.0
     with pytest.raises(_ArgumentError, match="INE got weights and the data has point_weights"):
@@ -852,7 +867,7 @@ def test_ine_refuses_two_sets_of_weights(ine_weighted):
         ErrorMetrics(pred, obs, point_weights=np.full(30, 2.0)).get_metrics(["INE"], params={"INE": {"weights": w}})
 
 
-def test_ine_climatology_is_cut_with_the_zero_weight_pairs(ine_weighted):
+def test_ine_climatology_is_cut_with_the_zero_weight_pairs():
     pred, obs = _data(30, 4)
     clim = np.round(np.random.default_rng(1).normal(5, 1, 30), 2)
     w = np.arange(30) % 4 + 0.0  # zeros included
@@ -865,7 +880,7 @@ def test_ine_climatology_is_cut_with_the_zero_weight_pairs(ine_weighted):
     np.testing.assert_allclose(a, b, rtol=1e-12)
 
 
-def test_per_point_arguments_are_cut_with_the_zero_weight_pairs_in_rank_and_intervals(ine_weighted):
+def test_per_point_arguments_are_cut_with_the_zero_weight_pairs_in_rank_and_intervals():
     n = 40
     pred, obs = _data(n, 4)
     other = obs * np.random.default_rng(2).uniform(0.6, 1.4, n)

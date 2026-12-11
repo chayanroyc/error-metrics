@@ -43,13 +43,25 @@ def _quantile_empty_note(self, value, args, kwargs, abbr):
 class _DecompositionMetrics:
     """Decompositions that split a total error into components."""
 
+    def _np_mean(self, values: np.ndarray) -> float:
+        """``np.mean``, or with point_weights the weighted mean (exactly the common value for a constant array)."""
+        return np.mean(values) if self._w is None else self._data_mean(values)
+
+    def _spread(self, values: np.ndarray, mean: float) -> float:
+        """Population standard deviation about ``mean``: the two-pass form, or sqrt(sum(w (x - mean)^2)) with point_weights."""
+        if self._w is None:
+            return _std(values, mean)
+        return np.sqrt(np.sum(self._w * (values - mean) ** 2))
+
     def msd(self) -> float:
         """Calculate Mean Square Deviation. Available through msd_decomposition()."""
-        return bn.nanmean(self.diff ** 2)
+        return self._nan_mean(self.diff ** 2)
 
     def sb(self) -> float:
         """Calculate Systematic Bias. Available through msd_decomposition()."""
-        return bn.nanmean(self.diff) ** 2
+        if self._w is None:
+            return bn.nanmean(self.diff) ** 2
+        return self._residual_mean ** 2
 
     def nu(self) -> float:
         """Calculate Non-uniformity. Available through msd_decomposition()."""
@@ -72,7 +84,7 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=2,
-        weighted=False,
+        weighted=True,
     )
     def msd_decomposition(self) -> Tuple[float, float, float, float]:
         """MSD Decomposition (MSDdecomposition).
@@ -84,10 +96,10 @@ class _DecompositionMetrics:
             SB = mean(pred - obs)^2, the squared bias
             NU = (1 - b)^2 * Var(pred), where b is the slope of the least-squares regression of obs on pred
             LC = (1 - r2) * Var(obs), where r2 is the R-squared of that regression
-        Var is the population variance (divides by N).
+        Var is the population variance (divides by N). With point_weights every mean, variance and the regression are weighted: each mean(x) is sum(w x), each Var is sum(w (x - mean)^2), and the regression is weighted least squares.
         Returns: the tuple (MSD, SB, NU, LC).
         Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points (NU and LC are NaN), the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). MSD and SB stay defined. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSDdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], MSDdecomposition is (1e308, 1e308, 0, 0). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points (NU and LC are NaN), the predictions are constant (NU and LC are NaN), or the observations are constant (LC is NaN). MSD and SB stay defined. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSDdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], MSDdecomposition is (1e308, 1e308, 0, 0). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: MSEsystematic regresses the predictions on the observations instead, and gives a different split.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.36, 0.08, 0.96).
 
@@ -114,14 +126,14 @@ class _DecompositionMetrics:
         ),
         overall_first=False,
         scale_degree=(0, 1, 2, 2, 2, 0, 0),
-        weighted=False,
+        weighted=True,
     )
     def sma_decomposition(self) -> Tuple[float, float, float, float, float, float, float]:
         """SMA Decomposition (SMAdecomposition).
 
         Fits a standardized major axis (SMA) line of the predictions on the observations. It also splits the mean square error (MSE) into a lack of accuracy (MLA) and a lack of precision (MLP).
 
-        Formula: with population standard deviations s and the Pearson correlation r,
+        Formula: with population standard deviations s and the Pearson correlation r (with point_weights, the weighted forms: means sum(w x), variances sum(w (x - mean)^2), and every mean below is a weighted mean),
             slope = sign(r) * s_pred / s_obs
             intercept = mean(pred) - slope * mean(obs)
             MSE = mean((pred - obs)^2)
@@ -131,7 +143,7 @@ class _DecompositionMetrics:
         Returns: the tuple (slope, intercept, MSE, MLA, MLP, PLA, PLP).
         Range: slope and intercept are any real number. MSE, MLA and MLP are 0 and above. PLA and PLP are 0 to 100. Best value: (1, 0, 0, 0, 0, 0, 0).
         Units: slope is unitless, intercept is in data units, MSE, MLA and MLP are in squared data units, PLA and PLP are percent.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or either series is constant. Slope, intercept, MLP and PLP are NaN, and MSE, MLA and PLA stay defined. If the predictions equal the observations, the result is the best value even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, SMAdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], SMAdecomposition starts with 1, 1e154, 1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or either series is constant. Slope, intercept, MLP and PLP are NaN, and MSE, MLA and PLA stay defined. If the predictions equal the observations, the result is the best value even for constant series. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, SMAdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], SMAdecomposition starts with 1, 1e154, 1e308. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: MSE = MLA + MLP, so PLA + PLP = 100.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (0.9449, -0.4017, 1.4, 0.3668, 1.0332, 26.2, 73.8).
 
@@ -151,7 +163,7 @@ class _DecompositionMetrics:
             slope_sma = np.sign(r) * (std_sim / std_obs)
         intercept_sma = mean_sim - (slope_sma * mean_obs)
 
-        mse = bn.nanmean(self.diff ** 2)
+        mse = self._nan_mean(self.diff ** 2)
         mla = (mean_sim - mean_obs) ** 2 + (std_sim - std_obs) ** 2
         mlp = 2 * std_sim * std_obs * (1 - r)
 
@@ -182,17 +194,17 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=2,
-        weighted=False,
+        weighted=True,
     )
     def bias_variance_decomposition(self) -> Tuple[float, float, float]:
         """Bias-Variance Decomposition (BVdecomposition).
 
         Splits the mean squared error (MSE) into the squared mean error (bias) and the variance of the errors. The two components add up to the MSE.
 
-        Formula: MSE = Bias^2 + Var(e), with e = pred - obs, Bias = mean(e), MSE = mean(e^2) and Var(e) = mean((e - Bias)^2). Var is the population variance (divides by N).
+        Formula: MSE = Bias^2 + Var(e), with e = pred - obs, Bias = mean(e), MSE = mean(e^2) and Var(e) = mean((e - Bias)^2). Var is the population variance (divides by N). With point_weights each mean is the weighted mean sum(w x), so the identity still holds.
         Returns: the tuple (MSE, Bias^2, Var(e)).
         Range: each component is 0 and above. Best value: (0, 0, 0). Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, BVdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], BVdecomposition is (1e308, 1e308, 1.477e276). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, BVdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], BVdecomposition is (1e308, 1e308, 1.477e276). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Example: obs [1, 3], pred [1, 2] gives (0.5, 0.25, 0.25).
 
         References:
@@ -200,9 +212,9 @@ class _DecompositionMetrics:
             Geman, Bienenstock and Doursat (1992). Neural Networks and the Bias/Variance Dilemma. Neural Computation 4(1):1-58. https://doi.org/10.1162/neco.1992.4.1.1
         """
         errors = self.predictions - self.observations
-        mse = float(np.mean(errors ** 2))
-        bias = float(np.mean(errors))
-        variance = float(np.mean((errors - bias) ** 2))
+        mse = float(self._np_mean(errors ** 2))
+        bias = float(self._np_mean(errors))
+        variance = float(self._np_mean((errors - bias) ** 2))
         return mse, bias ** 2, variance
 
     @MetricRegistry.register(
@@ -334,7 +346,7 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=1,
-        weighted=False,
+        weighted=True,
     )
     def mae_decomposition(self) -> Tuple[float, float, float, float]:
         """MAE Decomposition (MAEdecomposition).
@@ -344,10 +356,10 @@ class _DecompositionMetrics:
         Formula: MAE = MAE_b + MAE_p + MAE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MBE = mean(P) - mean(O), and per point
             b = |MBE|, p_i = |P_hat_i - MBE - O_i|, u_i = |P_i - P_hat_i|
             MAE_x = (1 / N) * sum_i [w_i / (b + p_i + u_i)] * |P_i - O_i|, with w = b, p_i, u_i for x = b, p, u.
-        N is the total number of pairs. A point with b + p_i + u_i = 0 has error 0 and is left out of the sums, as the paper states.
+        N is the total number of pairs. A point with b + p_i + u_i = 0 has error 0 and is left out of the sums, as the paper states. With point_weights every (1 / N) sum is the weighted mean sum(w_i x_i) over all pairs (a point left out counts as 0), the means in MBE are weighted means, and P_hat is the weighted least-squares fit.
         Returns: the tuple (MAE, MAE_b, MAE_p, MAE_u).
         Range: each component is 0 and above. Best value: (0, 0, 0, 0). Units: data units.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All four values are NaN. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MAEdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], MAEdecomposition is (1e199, 2.444e198, 4e198, 3.556e198). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All four values are NaN. If the predictions equal the observations, the result is (0, 0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MAEdecomposition is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], MAEdecomposition is (1e199, 2.444e198, 4e198, 3.556e198). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: The authors' S1 File R and Matlab code does not leave out a point with b + p_i + u_i = 0 and returns NaN in that case.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.0, 0.3521, 0.2172, 0.4307).
 
@@ -358,7 +370,7 @@ class _DecompositionMetrics:
         fitted = self._ols_fit_of_pred_on_obs()
         obs, pred = self.observations, self.predictions
         abs_error = np.abs(pred - obs)
-        mbe = np.mean(pred) - np.mean(obs)
+        mbe = self._np_mean(pred) - self._np_mean(obs)
         bias = np.full(self.N, abs(mbe))
         proportional = np.abs(fitted - mbe - obs)
         unsystematic = np.abs(pred - fitted)
@@ -366,8 +378,8 @@ class _DecompositionMetrics:
         used = total > 0
         scaled = np.zeros(self.N)
         scaled[used] = abs_error[used] / total[used]
-        return (float(np.mean(abs_error)), float(np.mean(bias * scaled)),
-                float(np.mean(proportional * scaled)), float(np.mean(unsystematic * scaled)))
+        return (float(self._np_mean(abs_error)), float(self._np_mean(bias * scaled)),
+                float(self._np_mean(proportional * scaled)), float(self._np_mean(unsystematic * scaled)))
 
     @MetricRegistry.register(
         "Systematic and Unsystematic MSE", "MSEsystematic", "Mean squared error split into systematic and unsystematic components (Willmott 1981)",
@@ -379,17 +391,17 @@ class _DecompositionMetrics:
         ),
         overall_first=True,
         scale_degree=2,
-        weighted=False,
+        weighted=True,
     )
     def mse_systematic_unsystematic(self) -> Tuple[float, float, float]:
         """Systematic and Unsystematic MSE (MSEsystematic).
 
         Splits the mean squared error (MSE) into a systematic component, the error of the regression line against the observations, and an unsystematic component, the scatter of the predictions around that line. The two components add up to the MSE.
 
-        Formula: MSE = MSE_s + MSE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MSE = mean((P - O)^2), MSE_s = mean((P_hat - O)^2) and MSE_u = mean((P - P_hat)^2). The sum rule holds exactly because the fit residuals are uncorrelated with O and P_hat.
+        Formula: MSE = MSE_s + MSE_u, with P_hat = a + s * O the least-squares fit of the predictions on the observations, MSE = mean((P - O)^2), MSE_s = mean((P_hat - O)^2) and MSE_u = mean((P - P_hat)^2). The sum rule holds exactly because the fit residuals are uncorrelated with O and P_hat. With point_weights every mean is the weighted mean sum(w x) and P_hat is the weighted least-squares fit, so the sum rule still holds.
         Returns: the tuple (MSE, MSE_s, MSE_u).
         Range: each component is 0 and above. Best value: (0, 0, 0). Units: squared data units.
-        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All three values are NaN. If the predictions equal the observations, the result is (0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSEsystematic is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], MSEsystematic is (1e308, 1e308, 2.954e276). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow.
+        Undefined (NaN with a MetricWarning) when: there are fewer than 2 points, or the observations are constant (the slope of the predictions on the observations is undefined). All three values are NaN. If the predictions equal the observations, the result is (0, 0, 0) even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MSEsystematic is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e154, 2e154, 3e154] and pred [2e154, 3e154, 4e154], MSEsystematic is (1e308, 1e308, 2.954e276). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. Values below about 1e-162 also give NaN, because their squares underflow. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: MSDdecomposition (Gauch et al. 2003) regresses the observations on the predictions and splits into bias, non-unity slope and lack of correlation. It gives a different split.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.4, 0.5429, 0.8571).
 
@@ -399,8 +411,8 @@ class _DecompositionMetrics:
         """
         fitted = self._ols_fit_of_pred_on_obs()
         obs, pred = self.observations, self.predictions
-        return (float(np.mean((pred - obs) ** 2)), float(np.mean((fitted - obs) ** 2)),
-                float(np.mean((pred - fitted) ** 2)))
+        return (float(self._np_mean((pred - obs) ** 2)), float(self._np_mean((fitted - obs) ** 2)),
+                float(self._np_mean((pred - fitted) ** 2)))
 
     @MetricRegistry.register(
         "Kobayashi-Salam MSD Decomposition", "KSdecomposition", "Mean squared deviation split into squared bias, squared difference between standard deviations and lack of correlation (Kobayashi and Salam 2000)",
@@ -483,7 +495,7 @@ class _DecompositionMetrics:
             ("C", "unconditional bias"),
         ),
         overall_first=True,
-        weighted=False,
+        weighted=True,
     )
     def nse_decomposition(self) -> Tuple[float, float, float, float]:
         """Murphy NSE Decomposition (NSEdecomposition).
@@ -495,6 +507,7 @@ class _DecompositionMetrics:
             A = r^2, the correlation strength
             B = (r - s_f / s_x)^2, the conditional bias (the reliability of the predictions)
             C = ((mean(pred) - mean(obs)) / s_x)^2, the unconditional bias
+        With point_weights every mean, s_f, s_x and r are the weighted forms: means sum(w x), s = sqrt(sum(w (x - mean)^2)) and r = sum(w (f - mean(f)) (x - mean(x))) / (s_f * s_x).
         Murphy eq 11 and Gupta et al. (2009) eq 4 write the same sum as 2 * alpha * r - alpha^2 - beta_n^2, with alpha = s_f / s_x and beta_n = (mean(pred) - mean(obs)) / s_x.
         Returns: the tuple (SS, A, B, C). SS equals the NSE metric.
         Range: SS is 1 or below, with no lower limit. A is 0 to 1. B and C are 0 and above. Best value: (1, 1, 0, 0). Units: none.
@@ -513,12 +526,21 @@ class _DecompositionMetrics:
             raise _Undefined("the observations are constant, so the observation standard deviation is 0")
         scale = self._common_scale
         pred, obs = pred / scale, obs / scale
-        mean_pred, mean_obs = _mean(pred), _mean(obs)
-        sd_pred, sd_obs = _std(pred, mean_pred), _std(obs, mean_obs)
+        mean_pred, mean_obs = self._data_mean(pred), self._data_mean(obs)
+        sd_pred, sd_obs = self._spread(pred, mean_pred), self._spread(obs, mean_obs)
         pred_constant = bool(np.all(pred == pred[0]))
-        r = np.nan if pred_constant else np.corrcoef(pred, obs)[0, 1]
+        if pred_constant:
+            r = np.nan
+        elif self._w is None:
+            r = np.corrcoef(pred, obs)[0, 1]
+        elif not (sd_pred > 0 and sd_obs > 0):
+            r = np.nan
+        else:
+            with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+                cov = np.sum(self._w * (pred - mean_pred) * (obs - mean_obs))
+                r = float(np.clip(cov / sd_pred / sd_obs, -1.0, 1.0))
         with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-            skill = 1.0 - np.mean((pred - obs) ** 2) / sd_obs ** 2
+            skill = 1.0 - self._np_mean((pred - obs) ** 2) / sd_obs ** 2
             c_term = ((mean_pred - mean_obs) / sd_obs) ** 2
             b_term = np.nan if pred_constant else (r - sd_pred / sd_obs) ** 2
         a_term = np.nan if pred_constant else float(r ** 2)

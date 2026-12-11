@@ -73,7 +73,7 @@ class _EventMetrics:
         overall_first=True,
         ratio=frozenset([5]),
         per_point=("climatology", "weights"),
-        weighted=False,
+        weighted=True,
     )
     def information_noise(self, climatology=None, subtract_mean: bool = True, weights=None) -> Tuple[float, float, float, float, float, float]:
         """Information and Noise Error (INE).
@@ -95,7 +95,7 @@ class _EventMetrics:
         Needs: optional climatology and weights. subtract_mean=False needs a climatology and raises ValueError without one, because uncentred values depend on the zero point of the unit. Pairs with a NaN or an infinity are dropped.
         Undefined (NaN with a MetricWarning) when: the observed anomaly is 0 or negligible, which includes a single point and constant observations. All six values are NaN. Negligible means SDAV is at or below 1e-12 times max(1, C), where the data are divided by their largest absolute value and C is the largest absolute climatology on that scale (after its mean is removed when subtract_mean=True). ACC alone is NaN when SDAF is at or below the same bound. If the predictions equal the observations, the result is the best value.
         Names: this is the Bonavita and Geer (2026) convention. Their forecast information (FI) is the signed square root of the FI of Feng et al. (2024). Their NE differs from the forecast noise FN of Feng et al., which is FN = r.r / a_t^2.
-        Notes: Weights are area weights such as cos(latitude) per grid point in the paper. Only the ratios matter, because the weights are scaled to sum 1. FI is then the weighted least-squares slope. A point with weight 0 does not count. Flattening a 2-D field gives one pooled score, not the paper's average of per-forecast scores (Eq. A13-A18). These weights belong to INE per point and are unrelated to rank(weights=...), which weights metrics.
+        Notes: With point_weights on the data and no weights argument, INE uses the point_weights as its weights and gives the same values, up to rounding, as the weights argument with the same numbers. Passing both raises ValueError. A pair with point weight 0 is removed before climatology is cut to the kept pairs. Weights are area weights such as cos(latitude) per grid point in the paper. Only the ratios matter, because the weights are scaled to sum 1. FI is then the weighted least-squares slope. A point with weight 0 does not count. Flattening a 2-D field gives one pooled score, not the paper's average of per-forecast scores (Eq. A13-A18). These weights belong to INE per point and are unrelated to rank(weights=...), which weights metrics.
             With equal weights, climatology=None (or a constant climatology) and subtract_mean=True, FI equals the slope of the least-squares fit of pred on obs. IE^2 equals the 'amplitude' component of error_sources. NE^2 equals its 'nonlinearity' plus 'random' components at lag 0 (error_metrics/diagnose.py). This equivalence holds only for equal weights.
             Adding the same constant to pred, obs and climatology leaves the six values unchanged. Multiplying all three by a positive factor multiplies total, IE and NE by it and leaves FI, ACC and the ratio unchanged.
         Example: obs [2, 2, 4, 4, 6], pred [1, 2, 3, 5, 4] gives (1.0198, 0.4276, 0.9258, 0.7143, 0.7559, 0.9449).
@@ -445,19 +445,19 @@ class _EventMetrics:
         best=0.0,
         requires=('alpha',),
         scale_degree=1,
-        weighted=False,
+        weighted=True,
     )
     def pinball_loss(self, alpha=None) -> float:
         """Mean pinball loss (PinballLoss).
 
         Average cost of a forecast of the alpha-quantile. An under-prediction costs alpha per unit and an over-prediction costs 1 - alpha per unit.
 
-        Formula: mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)), with o the observation and p the prediction. Under-prediction (p < o) costs alpha per unit and over-prediction (p > o) costs 1 - alpha per unit.
+        Formula: mean(alpha * max(o - p, 0) + (1 - alpha) * max(p - o, 0)), with o the observation and p the prediction. With point_weights the mean is the weighted mean sum(w x). Under-prediction (p < o) costs alpha per unit and over-prediction (p > o) costs 1 - alpha per unit.
         Returns: one float.
         Range: 0 and above. Best value: 0. Units: same as the data.
         Arguments: alpha, the quantile level, is required and must be a finite real number strictly between 0 and 1. None, bool, complex, non-finite values, values at or outside 0 and 1, and other types raise ValueError.
         Needs: alpha, which has no default.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, PinballLoss is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], PinballLoss is 6e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, PinballLoss is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e308, 1e308, 1] and pred [1, 2, 3], PinballLoss is 6e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Names: also called quantile loss, check loss and tick loss.
         Notes: all_metrics() skips PinballLoss unless params has a "PinballLoss" entry that supplies alpha, for example params={"PinballLoss": {"alpha": 0.9}}. alpha = 0.5 gives MAE / 2. PinballLoss(alpha) + PinballLoss(1 - alpha) = MAE. Swapping predictions and observations gives PinballLoss(1 - alpha). The constant prediction that minimises it is an alpha-quantile of the observations.
         Example: obs [2, 2, 5], pred [1, 2, 3] and alpha = 0.9 give 0.9.
@@ -470,4 +470,4 @@ class _EventMetrics:
         """
         level = self._pinball_alpha(alpha)
         diff = self.diff  # prediction - observation
-        return _mean(np.where(diff < 0, -level * diff, (1.0 - level) * diff))
+        return self._data_mean(np.where(diff < 0, -level * diff, (1.0 - level) * diff))

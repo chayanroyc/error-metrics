@@ -228,6 +228,13 @@ def run(abbr, pred, obs, w=None, arguments=None):
     return components(value)
 
 
+# Scale degrees of metrics that register none because their overflow retry does not apply (INE rescales its own
+# data), but whose components scale with the data. INE: total, IE and NE are in data units, FI, ACC and the
+# ratio have none. Without these degrees the floor would be 1, far below the rounding noise of a component that
+# is exactly 0 in one run when the data are near 1e300.
+UNREGISTERED_DEGREES = {"INE": (1, 1, 1, 0, 0, 0)}
+
+
 def data_floor(abbr, pred, obs, n_components):
     """The smallest value that counts as nonzero for each component: rtol-free, in the units of the component.
 
@@ -240,6 +247,8 @@ def data_floor(abbr, pred, obs, n_components):
     values = np.abs(values[np.isfinite(values)])
     scale = np.float64(values.max() if values.size else 1.0)
     degree = _spec(abbr).scale_degree
+    if degree is None:
+        degree = UNREGISTERED_DEGREES.get(abbr)
     degrees = list(degree) if isinstance(degree, tuple) else [degree] * n_components
     degrees = (degrees + [None] * n_components)[:n_components]
     with np.errstate(all="ignore"):
@@ -436,11 +445,20 @@ def weighted_differs(abbr, n=40):
     return False
 
 
+# Metrics that read the observations only. rank compares candidates that share the observations, so every candidate
+# gets the same value and rank raises "No metric is left". The other entry points are still checked for them.
+OBSERVATION_ONLY = frozenset({"STD"})
+
+# Metrics that rank through a component other than the first: MEAN[0] is the observation mean, the same for every
+# candidate, and MEAN[1] is the prediction mean.
+RANK_COMPONENT = {"MEAN": 1}
+
+
 def rank_arguments(abbr):
-    """(metric name, ideals) that let rank use the first component of a metric, or None for a metric it cannot rank."""
+    """(metric name, ideals) that let rank use the first component of a metric (RANK_COMPONENT names another), or None for a metric it cannot rank."""
     best = _spec(abbr).best
     if best is NO_IDEAL:
-        name = abbr if not _spec(abbr).nan_length else f"{abbr}[0]"
+        name = abbr if not _spec(abbr).nan_length else f"{abbr}[{RANK_COMPONENT.get(abbr, 0)}]"
         return name, {name: 0.0}
     if isinstance(best, tuple):
         return (abbr if _spec(abbr).overall_first else f"{abbr}[0]"), None

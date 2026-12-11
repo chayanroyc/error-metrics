@@ -195,15 +195,15 @@ class _DistributionMetrics:
         """
         return np.percentile(self.observations, 75) - np.percentile(self.observations, 25)
 
-    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread", best=NO_IDEAL, scale_degree=1, weighted=False)
+    @MetricRegistry.register("Standard Deviation", "STD", "Measure of data spread", best=NO_IDEAL, scale_degree=1, weighted=True)
     def STD(self) -> float:
         """Standard Deviation (STD).
 
         Spread of the observations around their mean. It ignores the prediction values, but drops any observation whose paired prediction is NaN or infinite.
 
-        Formula: sqrt(mean((obs - mean(obs))^2)), the population form with divisor N.
+        Formula: sqrt(mean((obs - mean(obs))^2)), the population form with divisor N. With point_weights both means are weighted means, sqrt(sum(w (obs - m)^2)) with m = sum(w obs).
         Range: 0 and above. Best value: none (descriptive statistic). Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, STD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], STD is 8.165e199. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, STD is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1e200, 2e200, 3e200] and pred [1.1e200, 2.1e200, 2.9e200], STD is 8.165e199. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow; a square or product of two values still can, and the retry above covers it.
         Notes: The sample form with divisor N - 1 gives a larger value.
         Example: obs [2, 4, 4, 4, 5, 5, 7, 9] gives 2.0.
 
@@ -308,17 +308,17 @@ class _DistributionMetrics:
         ),
         nan_length=2,
         scale_degree=1,
-        weighted=False,
+        weighted=True,
     )
     def meann(self) -> Tuple[float, float]:
         """Mean Values (MEAN).
 
         Mean of the observations and mean of the predictions.
 
-        Formula: (mean(obs), mean(pred))
+        Formula: (mean(obs), mean(pred)). With point_weights each is the weighted mean sum(w x).
         Returns: a tuple of two numbers. The first is the mean of the observations. The second is the mean of the predictions.
         Range: any finite real number for each element. Best value: none (descriptive statistic). Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MEAN is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MEAN is (2, 6.667e307). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MEAN is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MEAN is (2, 6.667e307). NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Example: obs [1, 2, 6], pred [2, 2, 2] gives (3.0, 2.0).
 
         References:

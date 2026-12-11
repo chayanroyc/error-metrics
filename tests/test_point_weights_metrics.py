@@ -187,6 +187,8 @@ def check_entry_points(abbr):
         assert _intervals_text(base) != _intervals_text(weighted), f"{abbr} {method} interval ignores the weights"
         assert _intervals_text(dropped) != _intervals_text(weighted), f"{abbr} {method} resamples drop the weights"
     # rank: the table, the resampling summary, and the summary when the resamples lose their weights.
+    if abbr in H.OBSERVATION_ONLY:
+        return
     name, ideals = H.rank_arguments(abbr)
     candidates, observations = _rank_candidates(abbr, "positive" if H.tied_kinds(abbr)[0] == "positive" else H.tied_kinds(abbr)[0], 60)
     ranked = dict(ideals=ideals, params=params, n_resamples=200, seed=1, nan_policy="drop_metric")
@@ -254,7 +256,7 @@ def test_no_entry_point_ignores_unequal_weights(abbr):
 def test_rank_stability_changes_with_the_weights():
     if not WEIGHTED:
         pytest.skip("no metric is weighted yet")
-    usable = [a for a in WEIGHTED if np.isfinite(H.run(a, *H.data("positive", 60, 21), None, H.argument_sets(a, 60)[0])).all()]
+    usable = [a for a in WEIGHTED if a not in H.OBSERVATION_ONLY and np.isfinite(H.run(a, *H.data("positive", 60, 21), None, H.argument_sets(a, 60)[0])).all()]
     check_rank_stability_entry(usable[:12])
 
 

@@ -544,6 +544,134 @@ def u95(p, o, w):
         return Decimal(1.96) * _root(sd2 + rmsd2)
 
 
+# ---- distribution, decompositions and INE (tuples) ----
+# Components with a square root (a slope of the SMA line, a standard deviation, a correlation) are Decimals with 60
+# digits computed from exact rational pieces; the slope of SMAdecomposition is its signed square, as r and alpha above.
+
+def mean_pair(p, o, w):
+    """MEAN: (mean(obs), mean(pred))."""
+    return _wmean(w, o), _wmean(w, p)
+
+
+def _fit_pred_on_obs(p, o, w):
+    """(slope, intercept) of the weighted least-squares line P_hat = a + s O, or None for fewer than 2 points or constant obs."""
+    if not _enough(p):
+        return None
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    if vo == 0:
+        return None
+    slope = cov / vo
+    return slope, pm - slope * om
+
+
+def msd_decomposition(p, o, w):
+    """(MSD, SB, NU, LC): NU = (1 - b)^2 var(pred) with b = cov / var(pred), LC = (1 - r2) var(obs) = var(obs) - cov^2 / var(pred)."""
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    msd, sb = mse(p, o, w), (pm - om) ** 2
+    if not _enough(p) or vp == 0:
+        return msd, sb, None, None
+    nu = (1 - cov / vp) ** 2 * vp
+    return msd, sb, nu, (None if vo == 0 else vo - cov ** 2 / vp)
+
+
+def sma_decomposition(p, o, w):
+    """(slope, intercept, MSE, MLA, MLP, PLA, PLP); the slope is given as sign * slope^2."""
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    msd = mse(p, o, w)
+    sp, so = _root(vp), _root(vo)
+    mla = _dec((pm - om) ** 2) + (sp - so) ** 2
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        pla = Decimal(0) if msd == 0 else 100 * mla / _dec(msd)
+        if not _enough(p) or vp == 0 or vo == 0:
+            return None, None, msd, mla, None, pla, (Decimal(0) if msd == 0 else None)
+        sign = _sign(cov)
+        slope = sign * sp / so
+        mlp = 2 * (sp * so - _dec(cov))
+        plp = Decimal(0) if msd == 0 else 100 * mlp / _dec(msd)
+        return sign * vp / vo, _dec(pm) - slope * _dec(om), msd, mla, mlp, pla, plp
+
+
+def bv_decomposition(p, o, w):
+    d = _diff(p, o)
+    bias = _wmean(w, d)
+    return mse(p, o, w), bias ** 2, _wmean(w, [(x - bias) ** 2 for x in d])
+
+
+def mae_decomposition(p, o, w):
+    """(MAE, MAE_b, MAE_p, MAE_u): each point's absolute error shared by the sizes of b = |MBE|, |P_hat - MBE - O| and |P - P_hat|."""
+    fit = _fit_pred_on_obs(p, o, w)
+    if fit is None:
+        return None
+    slope, intercept = fit
+    mbe = _wmean(w, p) - _wmean(w, o)
+    fitted = [intercept + slope * y for y in o]
+    errors = [abs(x - y) for x, y in zip(p, o)]
+    bias = [abs(mbe)] * len(p)
+    proportional = [abs(f - mbe - y) for f, y in zip(fitted, o)]
+    unsystematic = [abs(x - f) for x, f in zip(p, fitted)]
+    share = [e / (b + q + u) if b + q + u > 0 else F(0) for e, b, q, u in zip(errors, bias, proportional, unsystematic)]
+    return (_wmean(w, errors), _wmean(w, [b * s for b, s in zip(bias, share)]),
+            _wmean(w, [q * s for q, s in zip(proportional, share)]), _wmean(w, [u * s for u, s in zip(unsystematic, share)]))
+
+
+def mse_systematic(p, o, w):
+    fit = _fit_pred_on_obs(p, o, w)
+    if fit is None:
+        return None
+    slope, intercept = fit
+    fitted = [intercept + slope * y for y in o]
+    return (mse(p, o, w), _wmean(w, [(f - y) ** 2 for f, y in zip(fitted, o)]),
+            _wmean(w, [(x - f) ** 2 for x, f in zip(p, fitted)]))
+
+
+def ks_decomposition(p, o, w):
+    """(MSD, SB, SDSD, LCS, SB/MSD, SDSD/MSD, LCS/MSD): SDSD = (SD_s - SD_m)^2 and LCS = 2 (SD_s SD_m - cov)."""
+    if list(p) == list(o):
+        return (F(0),) * 7
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    msd, sb = mse(p, o, w), (pm - om) ** 2
+    sp, so = _root(vp), _root(vo)
+    sdsd = _dec(vp) + _dec(vo) - 2 * sp * so
+    lcs = 2 * (sp * so - _dec(cov))
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        shares = (F(0), Decimal(0), Decimal(0)) if msd == 0 else (sb / msd, sdsd / _dec(msd), lcs / _dec(msd))
+    return msd, sb, sdsd, lcs, *shares
+
+
+def nse_decomposition(p, o, w):
+    """(SS, A, B, C) with A = r^2, B = (r - s_f / s_x)^2 = r^2 - 2 cov / var(obs) + var(pred) / var(obs), C = (bias / s_x)^2."""
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    if not _enough(p) or vo == 0:
+        return None
+    skill, c = 1 - mse(p, o, w) / vo, (pm - om) ** 2 / vo
+    if vp == 0:
+        return skill, None, None, c
+    r_squared = cov ** 2 / (vp * vo)
+    return skill, r_squared, r_squared - 2 * cov / vo + vp / vo, c
+
+
+def ine(p, o, w):
+    """(total, IE, NE, FI, ACC, SDAF / SDAV) with no climatology and the means removed.
+
+    total = sd(error), FI = cov / var(obs), IE = |1 - FI| sd(obs), NE^2 = var(pred) - cov^2 / var(obs), ACC = r.
+    """
+    pm, om, vp, vo, cov = _moments(p, o, w)
+    if not _enough(p) or vo == 0:
+        return None
+    d = _diff(p, o)
+    dm = _wmean(w, d)
+    fi = cov / vo
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        total = _root(_wmean(w, [(x - dm) ** 2 for x in d]))
+        ie = abs(_dec(1 - fi)) * _root(vo)
+        ne = _root(vp - cov ** 2 / vo)
+        acc = None if vp == 0 else _hp_root(_sign(cov), cov ** 2 / (vp * vo))
+        return total, ie, ne, fi, acc, _root(vp / vo)
+
+
 KINDS_ALL = ("positive", "nonneg", "signed")
 KINDS_POSITIVE = ("positive",)
 KINDS_NONNEG = ("positive", "nonneg")
@@ -614,6 +742,15 @@ REFERENCES = {
     "TSS": (tss, KINDS_ALL),
     "U95": (u95, KINDS_ALL),
     "FoM": (fom, KINDS_NONNEG),
+    "MEAN": (mean_pair, KINDS_ALL),        # tuple (obs, pred)
+    "MSDdecomposition": (msd_decomposition, KINDS_ALL),
+    "SMAdecomposition": (sma_decomposition, KINDS_ALL),
+    "BVdecomposition": (bv_decomposition, KINDS_ALL),
+    "MAEdecomposition": (mae_decomposition, KINDS_ALL),
+    "MSEsystematic": (mse_systematic, KINDS_ALL),
+    "KSdecomposition": (ks_decomposition, KINDS_ALL),
+    "NSEdecomposition": (nse_decomposition, KINDS_ALL),
+    "INE": (ine, KINDS_ALL),
 }
 
 # Metrics whose library value is squared before it is compared with the reference.
@@ -623,7 +760,8 @@ SQUARED = frozenset({"RMSE", "CRMSE", "STD", "RMSD", "RMSPE", "RRSE", "R", "SD",
 SIGNED = frozenset({"R"})
 
 # Tuple metrics whose references return one value (a Fraction, a Decimal or None) per component.
-TUPLES = frozenset({"GTcriteria", "KGE", "KGE2012", "KGEdp", "LME", "LCEf"})
+TUPLES = frozenset({"GTcriteria", "KGE", "KGE2012", "KGEdp", "LME", "LCEf", "MEAN", "MSDdecomposition", "SMAdecomposition",
+                    "BVdecomposition", "MAEdecomposition", "MSEsystematic", "KSdecomposition", "NSEdecomposition", "INE"})
 
 # The components of a tuple metric whose library value v is compared as v * |v| (the reference holds the signed square).
 SQUARED_PARTS = {
@@ -632,6 +770,7 @@ SQUARED_PARTS = {
     "KGEdp": (1, 2, 3),  # r, alpha, beta_n
     "LME": (1, 2),      # r, alpha
     "LCEf": (1, 2),     # r, alpha
+    "SMAdecomposition": (0,),  # the slope of the SMA line
 }
 
 # Keyword arguments of the library call and of the reference, per metric.

@@ -238,6 +238,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - Characterization tests that pinned `ZeroDivisionError` assert the `nan` and `inf` results.
 - The tests and `scripts/audit_metrics.py` derive metric counts from the live registry and inventory.
 - `tests/test_row_shuffle.py` shuffles the rows of heavily tied data for every metric that needs no time order and checks that no component changes beyond rounding.
+- `tests/test_metric_properties_hypothesis.py` checks five rules on random data for every metric they apply to: the same pairs in another row order give the same value, perfect predictions give the perfect value, multiplying both series by c > 0 multiplies the value by c to the power of its `scale_degree`, a value stays inside its fixed range, and exactly constant data gives no rounding noise where the exact value is 0. Known failures are strict `xfail` tests pinned to a minimal case, for example `CRM` giving -1 or NaN for the same pairs in another order.
 - Set `ERROR_METRICS_BLOCK_BOTTLENECK=1` to run the whole test suite on the NumPy path even where `bottleneck` is installed (`tests/conftest.py`).
 
 ### Known limitations

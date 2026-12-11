@@ -24,6 +24,7 @@ from hypothesis import HealthCheck, given, settings, strategies as st  # noqa: E
 import numpy as np  # noqa: E402
 
 import _weights_helpers as H  # noqa: E402
+from _hypothesis_helpers import grid as _grid  # noqa: E402
 
 WEIGHTED = H.weighted_metrics()
 RTOL = 1e-7
@@ -34,33 +35,6 @@ SETTINGS = settings(derandomize=True, deadline=None, max_examples=25, database=N
 def _accepted_kinds(abbr):
     """The kinds the metric accepts: plain data, constant observations, constant data, and zero-mean data."""
     return H.tied_kinds(abbr)
-
-
-def _grid(kind, k_pred, k_obs, exponent):
-    """Data of one kind from integer draws: values k / 4 (ties are likely), scaled by 2 ** exponent.
-
-    constant_obs holds one observation value, constant_both one value for both series, and zero_mean mirrors the
-    first half of each series with the opposite sign, so that a weight pattern mirrored the same way gives
-    a mean of exactly 0.
-    """
-    p, o = np.array(k_pred, dtype=float) / 4, np.array(k_obs, dtype=float) / 4
-    if kind == "continuous":  # positive, and every prediction differs from its observation (no exact-zero error)
-        o = np.abs(o) + 0.25
-        p = o + 0.125 * (1 + np.abs(p))
-    elif kind in ("positive", "constant_obs", "constant_both"):
-        p, o = np.abs(p) + 0.25, np.abs(o) + 0.25
-        if kind == "constant_obs":
-            o = np.full_like(o, o[0])
-        elif kind == "constant_both":
-            p = o = np.full_like(o, o[0])
-    elif kind == "zeros":
-        p, o = np.abs(p), np.abs(o)
-    elif kind == "zero_predictions":
-        p, o = np.abs(p), np.abs(o) + 0.25
-    elif kind == "zero_mean":
-        h = len(p) // 2
-        p, o = np.r_[p[:h], -p[:h]], np.r_[o[:h], -o[:h]]
-    return np.ldexp(p, exponent), np.ldexp(o, exponent)
 
 
 @st.composite

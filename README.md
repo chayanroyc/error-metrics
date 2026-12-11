@@ -889,8 +889,8 @@ order), and two xarray DataArrays equal dims and coordinates. Otherwise a
 `ValueError` asks you to align them first, for example
 `pred = pred.reindex(obs.index)`. Nothing is aligned silently. If only one input
 has an index, the values pair by position. `point_weights` follows the same
-label rules as the data. Per-point arguments (`INE` weights, `blocks` labels)
-are checked for shape only.
+label rules as the data, and so do `blocks` labels and `groups` labels. `INE`
+weights are checked for shape only.
 
 Time labels (a pandas index or columns, or an xarray coordinate) are compared as
 times.

@@ -518,7 +518,7 @@ class _CorrelationMetrics:
         Returns: the tuple (R^2, k, k', R0^2, R0'^2). Its components are numbered 0 to 4, and a single component is named with an index such as "GTcriteria[1]".
         Range: R^2 is 0 to 1. k and k' have no limits. R0^2 and R0'^2 are 1 or below, with no lower limit. Best value: (1, 1, 1, 1, 1). Units: none.
         Needs: observations and predictions that are not constant.
-        Undefined (NaN with a MetricWarning, only the affected components) when: the observations are constant (R^2 and R0^2 are NaN). The predictions are constant (R^2 and R0'^2 are NaN). Every prediction is 0 (k and R0^2 are NaN). Every observation is 0 (k' and R0'^2 are NaN). If the predictions equal the observations, the result is the best tuple, also in those cases.
+        Undefined (NaN with a MetricWarning, only the affected components) when: the observations are constant (R^2 and R0^2 are NaN). The predictions are constant (R^2 and R0'^2 are NaN). Every prediction is 0 (k and R0^2 are NaN). Every observation is 0 (k' and R0'^2 are NaN). A series about 1e-160 times smaller than the other has squares that round to 0, which gives the same NaN components as a constant or all-zero series. If the predictions equal the observations, the result is the best tuple, also in those cases.
         Thresholds: Golbraikh and Tropsha (2002, p. 273) and Golbraikh et al. (2003, Eqs. 11 to 15) call a model predictive when all of these hold. This function returns the five statistics and does not test them.
             R^2 > 0.6 (2003 Eq. 12).
             (R^2 - R0^2) / R^2 < 0.1 and 0.85 <= k <= 1.15 (2003 Eq. 13), or (R^2 - R0'^2) / R^2 < 0.1 and 0.85 <= k' <= 1.15 (2003 Eq. 14).

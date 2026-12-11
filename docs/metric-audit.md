@@ -7135,7 +7135,7 @@ No public parameters.
 
 #### Implemented behavior
 
-- Formula: r^2 * (1 - sqrt(|r^2 - r0^2|)), with r^2 the squared Pearson correlation and r0^2 the R0^2 of GTcriteria
+- Formula: r^2 * (1 - sqrt(|r^2 - r0^2|)), with r^2 the squared Pearson correlation and r0^2 the R0^2 of GTcriteria. r^2 - r0^2 is computed as W (b sxy - a stt)^2 / (s_y s_t stt), not as a difference of two rounded values (W is the number of pairs, or 1 with point_weights; a and b are the means of obs and pred; sxy = sum(obs pred); stt = sum(pred^2); s_y and s_t are the sums of squared deviations). With point_weights every sum and mean is the weighted one.
 - Preprocessing:
   - Convert both inputs to float arrays and require equal shapes.
   - Flatten inputs and drop every pair containing NaN or infinity.
@@ -7143,7 +7143,8 @@ No public parameters.
   - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns the best value, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
 - Dependencies:
   - NumPy
-  - Bottleneck nanmean when installed, otherwise NumPy nanmean
+  - Bottleneck nansum when installed, otherwise NumPy nansum (for the undefined-case test)
+  - A compensated sum (TwoSum, Knuth 1969) for the sums of the formula
 
 #### Parameters
 
@@ -7166,6 +7167,7 @@ No public parameters.
 - Known variants:
   - r0^2 is not defined by a formula in Roy and Roy (2008). The library uses the Golbraikh and Tropsha R0^2 (observations fitted on predictions through the origin); the other direction gives R0'^2 and a different value.
   - Roy and Roy state the range as 0 to r^2, but the value is negative when |r^2 - r0^2| exceeds 1.
+  - Weighted reductions exist; this implementation takes optional point weights (point_weights) and uses the weighted sums and means in r^2, r0^2 and their difference.
 
 #### Characterization and tests
 
@@ -7176,6 +7178,8 @@ No public parameters.
 - Characterization tests:
   - tests/test_review_metrics.py::test_rm_undefined_and_best
   - tests/test_review_metrics.py::test_perfect_forecasts_reach_the_best_value
+  - tests/test_rm_accuracy.py::test_rm_is_accurate_when_r2_equals_r0_squared
+  - tests/test_rm_accuracy.py::test_the_difference_of_r2_and_r0_squared_equals_the_closed_form_exactly
 
 #### Findings and recommended future action
 

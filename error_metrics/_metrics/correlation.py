@@ -540,18 +540,19 @@ class _CorrelationMetrics:
 
     @MetricRegistry.register(
         "Modified Squared Correlation", "Rm", "Roy and Roy modified squared correlation r_m^2", best=1.0,
-        weighted=False,
+        weighted=True,
     )
     def modified_squared_correlation(self) -> float:
         """Modified squared correlation (Rm).
 
         The squared correlation of the observations and the predictions, lowered by how far it is from the determination coefficient of the line through the origin.
 
-        Formula: r_m^2 = r^2 * (1 - sqrt(|r^2 - r0^2|)), with r^2 the squared Pearson correlation of the observations and the predictions, and r0^2 the R0^2 of GTcriteria: 1 - sum((obs - k pred)^2) / sum((obs - mean(obs))^2), with k = sum(obs pred) / sum(pred^2).
+        Formula: r_m^2 = r^2 * (1 - sqrt(|r^2 - r0^2|)), with r^2 the squared Pearson correlation of the observations and the predictions, and r0^2 the R0^2 of GTcriteria: 1 - sum((obs - k pred)^2) / sum((obs - mean(obs))^2), with k = sum(obs pred) / sum(pred^2). With point_weights every sum is the weighted sum and every mean the weighted mean.
+        How r^2 - r0^2 is computed: not by subtracting the two values. With W the number of pairs (1 with point_weights), a the mean of obs, b the mean of pred, sxy = sum(obs pred), stt = sum(pred^2), s_y and s_t the sums of squared deviations of obs and pred, the difference is W (b sxy - a stt)^2 / (s_y s_t stt), which is never negative and is exactly 0 when pred is proportional to obs. Subtracting two rounded values leaves noise of about 1e-16 where the true difference is 0, and the square root turns that into about 1e-8.
         Range: 1 or below, with no lower limit. Best value: 1. Units: none.
         Needs: observations and predictions that are not constant, and predictions that are not all 0.
         Undefined (NaN with a MetricWarning) when: r^2 or r0^2 is undefined. That happens when the observations are constant, the predictions are constant, or every prediction is 0. If the predictions equal the observations, the result is 1, also in those cases.
-        Notes: Roy and Roy (2008) write r0^2 as the r^2 with the intercept set to zero and give no formula for it. This library takes r0^2 as the R0^2 of GTcriteria, which is the Golbraikh and Tropsha determination coefficient of the line obs = k pred through the origin (the observations are the fitted quantity). The direction is an assumption. The two directions give different r_m^2 (pred = k' obs gives the R0'^2 of GTcriteria). Roy and Roy state r_m^2 in 0 to r^2, but |r^2 - r0^2| can exceed 1 when r0^2 is far below 0, and then r_m^2 is negative. Roy and Roy take r_m^2 > 0.5 as a sign of good external predictability. The square root enlarges small differences between r^2 and r0^2. Both series are divided by the largest absolute value first, so huge or tiny values do not overflow or underflow.
+        Notes: Roy and Roy (2008) write r0^2 as the r^2 with the intercept set to zero and give no formula for it. This library takes r0^2 as the R0^2 of GTcriteria, which is the Golbraikh and Tropsha determination coefficient of the line obs = k pred through the origin (the observations are the fitted quantity). The direction is an assumption. The two directions give different r_m^2 (pred = k' obs gives the R0'^2 of GTcriteria). Roy and Roy state r_m^2 in 0 to r^2, but |r^2 - r0^2| can exceed 1 when r0^2 is far below 0, and then r_m^2 is negative. Roy and Roy take r_m^2 > 0.5 as a sign of good external predictability. The square root enlarges small differences between r^2 and r0^2. Both series are divided by one power of 2 near the largest absolute value first (an exact division), so values up to 1e308 do not overflow. Values below about 1e-160 times the largest value, in either series, lose digits or give NaN because their squares underflow. The sums are formed with a compensated sum, so the value differs from the exact value by at most a few units in the last digit (4 in the tests) for data whose r^2 is well conditioned. When r^2 is near 0 or obs is nearly constant, r^2 itself loses digits to cancellation, and so does r_m^2.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] give 0.5714 (r^2 = 0.6713, r0^2 = 0.6491).
 
         References:
@@ -563,4 +564,20 @@ class _CorrelationMetrics:
         if not (np.isfinite(r2) and np.isfinite(r0)):
             texts = [text for text, idx in causes if 0 in idx or 3 in idx]
             raise _Undefined("r^2 or r0^2 is undefined. Cause: " + " and ".join(texts))
-        return float(r2 * (1.0 - np.sqrt(abs(r2 - r0))))
+        # r^2 - r0^2 without subtracting the two values. With W the total weight (N pairs, or 1 with
+        # point_weights), a and b the means of obs and pred, and sxy, stt, s_y, s_t, cross the sums of
+        # _origin_regression_data (cross = sum((y - a)(yt - b)) = sxy - W a b, s_t = stt - W b^2):
+        #   r^2 = cross^2 / (s_y s_t),  r0^2 = (sxy^2 / stt - W a^2) / s_y,
+        #   r^2 - r0^2 = (cross^2 stt - s_t (sxy^2 - W a^2 stt)) / (s_y s_t stt) = W (b sxy - a stt)^2 / (s_y s_t stt)
+        #              = W (b cross - a s_t)^2 / (s_y s_t stt),
+        # which is never negative. Two values that agree to 1e-16 differ by noise of that size, and the square root
+        # turns it into 1e-8. The form below is accurate when the difference is 0. The square root is formed by
+        # dividing one factor at a time, so that a product of tiny sums does not underflow.
+        _, _, sums = self._origin_regression_data(power_of_two=True)
+        s_y, s_t, stt = sums["s_y"], sums["s_t"], sums["stt"]
+        gap = abs(sums["mean_yt"] * sums["cross"] - sums["mean_y"] * s_t)
+        with np.errstate(all="ignore"):
+            s_y, s_t, stt = np.float64(s_y), np.float64(s_t), np.float64(stt)
+            r2 = min(sums["cross"] ** 2 / (s_y * s_t), 1.0)  # r^2 is at most 1; rounding can give 1 + 2e-16
+            root = np.sqrt(sums["total"]) * gap / np.sqrt(s_t) / np.sqrt(stt) / np.sqrt(s_y)
+        return float(r2 * (1.0 - root))

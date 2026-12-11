@@ -453,6 +453,16 @@ def gt_criteria(p, o, w):
     return r_squared, k, k_prime, r0, r0_prime
 
 
+def rm(p, o, w):
+    """r^2 * (1 - sqrt(|r^2 - r0^2|)) from the exact r^2 and r0^2 of GTcriteria, the root taken with 60 digits."""
+    r_squared, _, _, r0, _ = gt_criteria(p, o, w)
+    if r_squared is None or r0 is None:
+        return None
+    with localcontext() as ctx:
+        ctx.prec = PRECISION
+        return _dec(r_squared) * (1 - _root(abs(r_squared - r0)))
+
+
 def fom(p, o, w):
     overlap = [min(x, y) for x, y in zip(p, o)]
     misses = [max(y - m, F(0)) for y, m in zip(o, overlap)]
@@ -733,6 +743,7 @@ REFERENCES = {
     "RD": (rd, KINDS_POSITIVE),
     "CI": (ci_squared, KINDS_ALL),        # compared as the square
     "GTcriteria": (gt_criteria, KINDS_ALL),  # a tuple: every component is compared
+    "Rm": (rm, KINDS_ALL),                   # a Decimal: the root of r^2 - r0^2 is taken with 60 digits
     "KGE": (kge, KINDS_ALL),               # tuple; the score is a Decimal, r and alpha are signed squares
     "KGE2012": (kge2012, KINDS_ALL),
     "KGEdp": (kgedp, KINDS_ALL),

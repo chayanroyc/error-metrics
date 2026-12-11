@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Tuple, Union, Optional
 
 # The helpers, registry and facts moved to _helpers.py and _registry.py; the names stay importable here.
 from ._helpers import (  # noqa: F401
-    MetricWarning, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
+    MetricWarning, _accurate_sum, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
     _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
     _ecdf, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
     _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
@@ -590,6 +590,45 @@ class ErrorMetrics(
             raise _Undefined(_RATIO_TOO_LARGE)
         return float(ratio)
 
+    def _origin_regression_data(self, power_of_two: bool = False):
+        """(y, yt, sums): the observations and predictions divided by the largest absolute value, and their sums.
+
+        With power_of_two=True the divisor is instead the power of 2 at or below that value (so the
+        largest scaled value is in [1, 2) and no square underflows earlier than with the default scaling), and the division is
+        exact (no rounding of the data), and every sum is computed with _accurate_sum instead of accumulating a
+        rounding error at each step; Rm uses this.
+
+        sums holds sxy = sum(y yt), syy = sum(y^2), stt = sum(yt^2), the centred sums s_y = sum((y - mean y)^2),
+        s_t = sum((yt - mean yt)^2) and cross = sum((y - mean y)(yt - mean yt)), the means mean_y and mean_yt, and
+        total, the sum of the weights (the number of pairs without point_weights, 1 with them). Shared by
+        _origin_regression_scores and Rm.
+        """
+        if power_of_two:
+            exponent = 1 - int(np.frexp(self._common_scale)[1])  # the largest value lands in [1, 2)
+            y, yt = np.ldexp(self.observations, exponent), np.ldexp(self.predictions, exponent)
+        else:
+            scale = self._common_scale
+            y = self.observations / scale
+            yt = self.predictions / scale
+        if power_of_two:
+            def total_of(values):
+                return _accurate_sum(values if self._w is None else self._w * values)
+
+            def mean_of(values):
+                if values.min() == values.max():
+                    return values[0]
+                return total_of(values) / (values.size if self._w is None else 1.0)
+        else:
+            total_of, mean_of = self._nan_sum, self._data_mean
+        sxy, syy, stt = total_of(y * yt), total_of(y ** 2), total_of(yt ** 2)
+        mean_y, mean_yt = mean_of(y), mean_of(yt)
+        s_y = total_of((y - mean_y) ** 2) if not np.all(self.observations == self.observations[0]) else 0.0
+        s_t = total_of((yt - mean_yt) ** 2) if not np.all(self.predictions == self.predictions[0]) else 0.0
+        cross = total_of((y - mean_y) * (yt - mean_yt))
+        total = float(self.N) if self._w is None else 1.0
+        sums = dict(sxy=sxy, syy=syy, stt=stt, s_y=s_y, s_t=s_t, cross=cross, mean_y=mean_y, mean_yt=mean_yt, total=total)
+        return y, yt, sums
+
     def _origin_regression_scores(self):
         """(R^2, k, k', R0^2, R0'^2) and the causes of NaN; shared by GTcriteria and Rm.
 
@@ -600,13 +639,8 @@ class ErrorMetrics(
         causes is a list of (text, indices of the components that are NaN because of it), with text a clause that completes "because ...".
         """
         nan = float("nan")
-        scale = self._common_scale
-        y = self.observations / scale
-        yt = self.predictions / scale
-        sxy, syy, stt = self._nan_sum(y * yt), self._nan_sum(y ** 2), self._nan_sum(yt ** 2)
-        mean_y, mean_yt = self._data_mean(y), self._data_mean(yt)
-        s_y = self._nan_sum((y - mean_y) ** 2) if not np.all(self.observations == self.observations[0]) else 0.0
-        s_t = self._nan_sum((yt - mean_yt) ** 2) if not np.all(self.predictions == self.predictions[0]) else 0.0
+        y, yt, sums = self._origin_regression_data()
+        sxy, syy, stt, s_y, s_t, cross = (sums[key] for key in ("sxy", "syy", "stt", "s_y", "s_t", "cross"))
         causes = []
         if s_y == 0:
             causes.append(("the observations are constant", (0, 3)))
@@ -617,7 +651,7 @@ class ErrorMetrics(
         if syy == 0:
             causes.append(("every observation is 0", (2, 4)))
         with np.errstate(all="ignore"):
-            r2 = (self._nan_sum((y - mean_y) * (yt - mean_yt)) ** 2 / (s_y * s_t)) if s_y > 0 and s_t > 0 else nan
+            r2 = (cross ** 2 / (s_y * s_t)) if s_y > 0 and s_t > 0 else nan
             k = sxy / stt if stt > 0 else nan
             k_prime = sxy / syy if syy > 0 else nan
             r0 = 1 - self._nan_sum((y - k * yt) ** 2) / s_y if s_y > 0 and stt > 0 else nan

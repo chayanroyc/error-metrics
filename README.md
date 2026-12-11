@@ -419,7 +419,7 @@ Intervals: 95% percentile, 1000 resamples of moving blocks of 24 pairs. Bootstra
 
 ### Weight the pairs
 
-`point_weights` gives each pair its own weight. Uses include the area of a grid cell, the inverse variance of a measurement with a known uncertainty, the length of a time step, and the share of a cluster of nearby stations. A pair with weight 0 is dropped like a NaN pair. Only the ratios of the weights matter, and equal weights give the unweighted values. 78 of the 115 metrics take weights. The other 37 raise `ValueError` when the weights are not all equal, and `all_metrics` skips them with one `MetricWarning`. Rules, formulas and the list of metrics are in [docs/weights.md](docs/weights.md).
+`point_weights` gives each pair its own weight. Uses include the area of a grid cell, the inverse variance of a measurement with a known uncertainty, the length of a time step, and the share of a cluster of nearby stations. A pair with weight 0 is dropped like a NaN pair. Only the ratios of the weights matter, and equal weights give the unweighted values. 79 of the 115 metrics take weights. The other 36 raise `ValueError` when the weights are not all equal, and `all_metrics` skips them with one `MetricWarning`. Rules, formulas and the list of metrics are in [docs/weights.md](docs/weights.md).
 
 The example below weights four grid values by `cos(latitude)`, one of these uses.
 

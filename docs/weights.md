@@ -135,7 +135,7 @@ For a full field, pass a 2-D array of weights with the shape of the field, or a 
 
 ## Which metrics take weights
 
-78 of the 115 metrics take weights. 37 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. The fact `weighted` is True for a metric that takes weights and False for a metric that refuses them. To list both groups, run this code.
+79 of the 115 metrics take weights. 36 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. The fact `weighted` is True for a metric that takes weights and False for a metric that refuses them. To list both groups, run this code.
 
 ```python
 from error_metrics import MetricRegistry
@@ -148,9 +148,9 @@ print([a for a in names if not _spec(a).weighted])
 
 `_spec` is a private helper, so the names of the two groups are also listed here.
 
-**Take weights (78).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `A10`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `A20`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`.
+**Take weights (79).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `A10`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `A20`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`, `Rm`.
 
-**Refuse weights (37).** A refused metric raises `ValueError` when the weights are not all equal. The groups below name what the code of each metric uses. For these metrics the library does not define a weighted form.
+**Refuse weights (36).** A refused metric raises `ValueError` when the weights are not all equal. The groups below name what the code of each metric uses. For these metrics the library does not define a weighted form.
 
 Median, percentile, sort, rank, ECDF, histogram and largest value (21). A percentile is the value below which a given share of the data lies. A rank is the position of a value in the sorted data. The ECDF (empirical cumulative distribution function) gives the share of values at or below a given value. A histogram counts the values in bins of equal width. `MedAE` and `MEDIAN` take the median. `IQR`, `iqRMSE` and `MSPAEF` take percentiles of the observations. `SpearmanR`, `Esp` and `RNP` use the Spearman rank correlation, `KendallTau` uses the Kendall rank correlation, and `AD` is a rank statistic. `DE`, `RNP`, `Gini`, `BDSdecomposition` and `WASPAEF` sort the values. `QuantileDecomposition` groups the pairs by quantiles of the observations. `KSI` and `OVER` use the ECDF. `PHI`, `SUSE` and `SPAEF` use histograms. `ME` is the largest absolute error, which a weight does not define.
 
@@ -174,9 +174,8 @@ Contingency counts (3). These metrics count pairs in a 2 x 2 table of hits, fals
 
 `EventScores`, `ClassScores`, `DiagRatios`.
 
-Rounding (2). The library has no weighted form that is reliable for these two: rounding makes the weighted result wrong in a case where the true value is 0.
+Rounding (1). The library has no weighted form that is reliable for `KSdecomposition`.
 
-- `Rm`. The metric is `r2 (1 - sqrt(|r2 - r02|))`. When the true value of `r2 - r02` is 0, rounding leaves noise of about 1e-16 in it, and the square root turns that into about 1e-8 (the square root of 1e-16).
 - `KSdecomposition`. The lack of positive correlation term (LCS) is computed from data divided by their largest value. For data near 1e299 whose true LCS is 0, rounding leaves a small nonzero LCS in the weighted calculation, and multiplying it back by the square of the scale overflows, so the result is NaN where the true value is 0.
 
 A custom metric that does not declare `weighted` counts as refusing weights.
@@ -184,7 +183,7 @@ A custom metric that does not declare `weighted` counts as refusing weights.
 ## get_metrics, all_metrics and rank
 
 - `get_metrics` on an object with unequal weights raises `ValueError` for a name that has no weighted form: `MedAE has no weighted form in this library; leave point_weights out to compute it`.
-- `all_metrics` skips the refused metrics and issues one `MetricWarning` that lists them. It still skips `EventScores`, `ClassScores`, `DiagRatios` and `PinballLoss` unless `params` gives their arguments, so the warning lists only the refused metrics among those it would compute. With unequal weights, `all_metrics` returns the 78 weighted metrics when `params` gives `PinballLoss` its `alpha`. `EventScores` is refused, so it is skipped and named in the warning even when `params` gives it a threshold.
+- `all_metrics` skips the refused metrics and issues one `MetricWarning` that lists them. It still skips `EventScores`, `ClassScores`, `DiagRatios` and `PinballLoss` unless `params` gives their arguments, so the warning lists only the refused metrics among those it would compute. With unequal weights, `all_metrics` returns the 79 weighted metrics when `params` gives `PinballLoss` its `alpha`. `EventScores` is refused, so it is skipped and named in the warning even when `params` gives it a threshold.
 - `rank` raises `ValueError` when a metric in `metrics` has no weighted form and the weights are not all equal. `rank` never drops a named metric silently.
 - Weights that are all equal count as no weights in all three. Every metric then runs, as it does without weights.
 
@@ -218,7 +217,7 @@ Tests check every metric whose registry fact `weighted` is True. They establish 
 
 Two test-only metrics, one correct and one that ignores its weights, run through the same checks. The correct one passes and the other fails.
 
-**Exact references.** For 73 of the 78 weighted metrics, `tests/_weights_reference.py` holds the definition written with Python `Fraction` numbers, which are exact rational numbers, and with `Decimal` numbers of 60 digits where a square root appears. Each reference equals the library value without weights (all weights 1) to 1e-12, and equals the reference on repeated rows exactly. The test data lie on a grid of quarters, and the weights are integers or halves whose largest value and sum are powers of two, so the normalisation of the library is exact in floating point. The weighted library value must lie within a stated number of ulps of the exact value.
+**Exact references.** For 74 of the 79 weighted metrics, `tests/_weights_reference.py` holds the definition written with Python `Fraction` numbers, which are exact rational numbers, and with `Decimal` numbers of 60 digits where a square root appears. Each reference equals the library value without weights (all weights 1) to 1e-12, and equals the reference on repeated rows exactly. The test data lie on a grid of quarters, and the weights are integers or halves whose largest value and sum are powers of two, so the normalisation of the library is exact in floating point. The weighted library value must lie within a stated number of ulps of the exact value.
 
 An ulp (unit in the last place) is the gap between two neighbouring floating-point numbers. The tests measure it as `2.22e-16 x max(1, |reference|)`. The bounds are:
 

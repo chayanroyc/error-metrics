@@ -269,8 +269,8 @@ def _summarise(plan: _Plan, per_group: Dict[str, np.ndarray], gw: np.ndarray,
 #
 # The score of a group does not change when whole groups are drawn again, so the scores are computed once. Each
 # resample draws indices into the kept groups (a group drawn twice counts twice, with its group weight) and computes
-# only the summary of the drawn scores. The indices are stored on the result, so ``summarize`` gives the intervals
-# of another summary from the same draws.
+# only the summary of the drawn scores. The result stores the state of the random generator from just before the
+# first draw, not the indices, so ``summarize`` makes the same draws again and gives the intervals of another summary.
 
 _BLOCKS_EXPECTED = "None, or one block label per observation (every group must lie inside one block)"
 
@@ -458,7 +458,7 @@ def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighte
 def _check_interval_options(ci, n_boot, blocks, seed, method, size, shape) -> Optional[Dict[str, Any]]:
     """Check ci, n_boot, blocks, seed and method before any scoring. None without ci, else what the draws need.
 
-    The labels of ``blocks`` are checked against the groups later, in ``_block_codes``.
+    The labels of ``blocks`` are checked against the groups later, in ``_set_up_draws``.
     """
     _refuse_without_ci(ci, n_boot, blocks, seed, method)
     if ci is None:
@@ -499,7 +499,7 @@ class GroupedResult(MetricResult):
 
     ``summarize(spec)`` returns a new result with another summary and recomputes no metric. With ``ci`` its
     intervals come from the same draws as the intervals of this result.
-    With ``ci``, ``intervals``, ``interval_settings`` and ``interval_notes`` are set as for ``get_metrics``, and
+    With ``ci``, ``intervals``, ``interval_settings`` and ``interval_notes`` are set as for ``get_metrics``.
     The draws are not stored: the result keeps the state of the random generator from just before the first draw
     (a few hundred bytes, whatever ``n_boot``), and ``summarize`` makes the same draws again, one at a time. A
     Generator passed as ``seed`` is advanced by the call that makes the draws, as in ``get_metrics``, and never by
@@ -923,9 +923,10 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
                     seed: Any = _UNSET, method: Any = _UNSET) -> GroupedResult:
     """Score every group of points separately with each metric, then summarise the scores across the groups.
 
-    For example, with one row per curve of 99 quantile levels, ``groups="rows"`` and ``metrics=["RMSE"]``
-    give the RMSE of every curve (the Wasserstein-2 distance between two 1-D distributions when the values are
-    quantile levels), and ``summary=("quantile", 0.9)`` its 0.9 quantile across the curves.
+    For example, with one row per curve of 99 quantiles at equally spaced levels, ``groups="rows"`` and
+    ``metrics=["RMSE"]`` give the RMSE of every curve (a discrete form of the Wasserstein-2 distance between the
+    two 1-D distributions that the curves describe), and ``summary=("quantile", 0.9)`` its 0.9 quantile across the
+    curves.
 
     Every argument is checked before any metric is computed.
 
@@ -934,7 +935,8 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
             with the same shape and, for labelled inputs, equal labels.
         metrics: a list of abbreviations, as for ``get_metrics``, including components such as ``"KGE[2]"``.
         groups: ``"rows"`` (2-D input: every row is one group), or one label per value, with the shape of
-            the observations or 1-D. Labels must not be NaN, NaT or None and must be of one comparable type.
+            the observations or 1-D. Labels must not be NaN, NaT or None and must be of one comparable type
+            (NumPy turns a plain list that mixes numbers and strings into strings, so pass labels of one type).
             A pandas Series of labels must have the index of the observations, as ``point_weights`` must
             (a mismatch raises ValueError).
         summary: how the per-group scores are combined. One of

@@ -6,13 +6,13 @@
 rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
      params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
      p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5, promethee_thresholds=None,
-     spotis_bounds=None, point_weights=None)
+     spotis_bounds=None, point_weights=None, groups=None, summary="mean")
 rank_table(scores, metrics=None, method="promethee", normalization="vector", weights=None,
            ideals=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None, p=2.0,
            v=0.5, w_plus=0.5, promethee_thresholds=None, spotis_bounds=None)
 ```
 
-Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `point_weights` gives each pair a weight, the same for every candidate. A metric without a weighted form raises `ValueError`, unless the weights are all equal. See [Weights for each pair](weights.md). `point_weights` is unrelated to `weights`, which weights the metrics. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
+Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `point_weights` gives each pair a weight, the same for every candidate. A metric without a weighted form raises `ValueError`, unless the weights are all equal. See [Weights for each pair](weights.md). `point_weights` is unrelated to `weights`, which weights the metrics. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`. `groups` and `summary` rank the candidates on a summary of per-group scores. See [Scores per group](#scores-per-group-groups-summary). `summary` needs `groups` and raises `ValueError` without it.
 
 ## What happens to each metric
 
@@ -172,7 +172,7 @@ When to use blocks: when neighbouring points are correlated, as in a time series
 
 The seed gives the same resamples every time. The resamples use their own random stream, so adding the check does not change the weight results for the same `seed`.
 
-**Result.** `result.resampling` is a read-only mapping: `n_resamples`, `n_ranked`, `n_not_ranked`, `n_with_undefined`, `n_every_metric_undefined`, `mode` (`"points"`, `"blocks"` or `"groups"`), `block_length`, `n_groups`, `n_points`, `candidates`, `p_rank1`, `median_rank`, `rank_5_95`, `n_dropped` and `ranks`. `ranks` is an array of resamples by candidates with the rank of each candidate in each resample (0 where the candidate was not ranked), so the full order of every resample is kept. `p_rank1` is the share of ranked resamples in which a candidate is first. A tie counts for each tied candidate, as in the weight check, so the shares can add to more than 1 and the printout says so.
+**Result.** `result.resampling` is a read-only mapping: `n_resamples`, `n_ranked`, `n_not_ranked`, `n_with_undefined`, `n_every_metric_undefined`, `mode` (`"points"`, `"blocks"` or `"groups"`), `block_length`, `n_groups`, `n_points`, `summary`, `n_blocks`, `candidates`, `p_rank1`, `median_rank`, `rank_5_95`, `n_dropped` and `ranks`. `summary` and `n_blocks` have a value only with `groups`: the summary across groups as text, and the number of blocks of groups that `blocks` labels gave (otherwise `None`). `ranks` is an array of resamples by candidates with the rank of each candidate in each resample (0 where the candidate was not ranked), so the full order of every resample is kept. `p_rank1` is the share of ranked resamples in which a candidate is first. A tie counts for each tied candidate, as in the weight check, so the shares can add to more than 1 and the printout says so.
 
 **Ties.** A resample in which no metric separates the candidates (for example all candidates are equal on the drawn pairs) is a tie: every candidate in it ranks first and counts as first, as under the existing tie convention. Such resamples are ranked, not discarded.
 
@@ -214,6 +214,17 @@ blocks of 20   {'A': 0.935, 'B': 0.101}
 
 Candidate `'A'` has the smaller errors on this series. Resampling single points puts `'A'` first in every resample and `'B'` in 0.1 percent of them. Resampling blocks of 20 puts `'A'` first in 93.5 percent and `'B'` in 10.1 percent, because the errors of neighbouring points move together, so 200 points hold less independent evidence than 200 independent points. Both shares sum to more than 1 because tied candidates count for each tied candidate. This is one seeded series, not a general result. The size of the gap depends on how strongly neighbouring values are correlated.
 
+## Scores per group (`groups`, `summary`)
+
+`rank(..., groups=..., summary=...)` scores every metric separately in each group of points for every candidate, summarises the scores across the groups, and ranks the candidates on the summarised scores. `groups` is `"rows"` (each row of 2-D input is a group) or one label per observation. `summary` is one of `"mean"` (default), `"median"`, `("quantile", q)`, `"worst"`, `"best"`, `("trimmed_mean", share)`, `("share_within", tol)`, `"rms"` or a function `f(values, weights)`. The rules for each summary, the group weights and the examples are in [Scores for each group](groups.md#ranking-with-groups).
+
+- Alignment. A pandas Series of labels needs the index of the observations, as `point_weights` does. Otherwise `rank` raises `ValueError` and asks you to align it first. An array of labels pairs by position.
+- Refused summaries. `"min"` and `"max"` raise `ValueError`, because they do not pick the worst group for a signed metric (`MB`) or a ratio (`GMB`). Use `"worst"`. `"std"`, `"iqr"` and `("quantile_range", lo, hi)` raise `ValueError`, because a candidate that is equally bad in every group has a spread of 0 and would rank as perfect.
+- Perfect value. It is the metric's own for `"mean"`, `"median"`, `"quantile"`, `"worst"`, `"best"` and `"trimmed_mean"`, and 1 for `"share_within"`. `"rms"` keeps the metric's value only when it is 0, and otherwise `ideals` must give it. A function needs `ideals` for every metric. A value in `ideals` turns the ratio handling off for that metric.
+- Ratio metrics. `"mean"` and `"trimmed_mean"` of a ratio metric (`GMB`, `MBF`) are taken as the geometric mean across groups, and a note says so.
+- SPOTIS. With `("share_within", tol)` every metric gets the bounds (0, 1) unless `spotis_bounds` gives others.
+- Resampling. A resample draws whole groups, or whole blocks of groups when `blocks` is labels, and every candidate gets the same draws. The scores of the groups are computed once. The check needs at least 10 groups. An integer `blocks` raises `ValueError`.
+
 ## Reading the printout
 
 `print(result)` shows a heading (candidates, metrics, method, direction of the score), a `Metrics:` line (with `weights="critic"`, a `CRITIC weights:` line follows it), the table (`#` is the rank, ties share the lower rank), the `Verdict:` line, the `How robust is this?` checks, and the notes. Candidate names are quoted. Scores use the same number of decimals in every row (2, or more only when 2 would merge distinct scores). In Jupyter the same content is shown as HTML. The README example shows every part.
@@ -249,7 +260,7 @@ The figure shows the README example: four candidates with one kind of error each
 
 ## Not supported
 
-Ranking over repeats (cross-validation folds, years, sites) is not supported.
+Ranking over repeats (cross-validation folds, years, sites) works only through `groups`, which summarises the scores of the repeats before ranking. See [Scores per group](#scores-per-group-groups-summary). `rank` gives no test of whether the repeats agree on the order.
 
 ## References
 

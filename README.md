@@ -444,6 +444,39 @@ RMSE    1.508  0        Root Mean Squared Error
 
 `rank(candidates, observations, metrics, point_weights=...)` scores every candidate with the same weights.
 
+### Score each group, then summarise
+
+`grouped_metrics(predictions, observations, metrics, groups, summary="mean")` scores every metric separately in each group of points, then combines the scores across the groups. A group can be a station, a day, a profile, or a row of a 2-D array. `groups` is one label per value or the string `"rows"`. The summary is `"mean"`, `"median"`, `("quantile", q)`, `"worst"`, `("share_within", tol)` or another rule from [docs/groups.md](docs/groups.md). That page also covers group weights, intervals (`ci=0.95` draws whole groups), `rank(..., groups=..., summary=...)` and the rules for each summary.
+
+The example scores four stations with 48 hourly values each. The `"worst"` summary gives the station with the largest error, and `summarize("mean")` gives the mean over the stations from the same scores.
+
+```python
+import numpy as np
+from error_metrics import grouped_metrics
+
+rng = np.random.default_rng(0)
+hours = 48
+noise = {"A": 0.5, "B": 0.8, "C": 1.0, "D": 2.5}           # error size of each station
+station = np.repeat(list(noise), hours)
+observations = rng.normal(15.0, 3.0, 4 * hours)
+predictions = observations + np.concatenate([rng.normal(0.0, s, hours) for s in noise.values()])
+
+result = grouped_metrics(predictions, observations, ["MAE", "RMSE"], station, summary="worst")
+print(result)
+print(result.group_labels, result.per_group["RMSE"].round(2))
+print(round(result.summarize("mean")["RMSE"], 2))
+```
+
+```text
+metric  value  perfect  meaning
+MAE      2.10  0        Mean Absolute Error
+RMSE     2.48  0        Root Mean Squared Error
+
+summary: "worst" across 4 groups
+['A' 'B' 'C' 'D'] [0.59 0.88 0.89 2.48]
+1.21
+```
+
 ## API patterns
 
 Each example in this section continues from this block and uses its `metrics` object.

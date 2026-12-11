@@ -169,7 +169,8 @@ class ErrorMetrics(
         rounds to 0 once the weights are scaled, is removed like a pair with a NaN, so N counts the
         pairs with a positive weight. Only the ratios of the weights matter. Equal weights give the
         same values as ``point_weights=None``. A metric without a weighted form raises ``ValueError`` when
-        weights are set; ``all_metrics`` skips such metrics and says so in one warning.
+        the weights of the pairs that remain are not all equal; ``all_metrics`` skips such metrics and
+        says so in one warning. See docs/weights.md.
         """
         raw_predictions, raw_observations = predictions, observations
         predictions = self._as_float_array(predictions)
@@ -1011,8 +1012,8 @@ class ErrorMetrics(
         """
         Calculate all available metrics.
 
-        With point_weights, the metrics that have no weighted form are skipped, and one MetricWarning
-        lists them.
+        With point_weights that are not all equal, the metrics that have no weighted form are skipped, and
+        one MetricWarning lists them.
 
         Metrics that declare requires (REQUIRED_PARAMS) need an argument (EventScores, ClassScores and
         DiagRatios need a threshold, PinballLoss needs alpha), so each is skipped unless params has

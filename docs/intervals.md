@@ -15,7 +15,7 @@ get_metrics(metric_names, round_factor=None, params=None, *, ci=None, n_boot=100
 | `seed` | `None` (default), an integer of 0 or more, or a numpy `Generator`. The same seed gives the same intervals. Passing it without `ci` raises `ValueError`. |
 | `method` | `"percentile"` (default): the 2.5% and 97.5% points of the resampled values for `ci=0.95`. `"bca"`: bias-corrected and accelerated, Efron (1987). `"bca"` needs `blocks=None`. Passing it without `ci` raises `ValueError`. |
 
-Each resample draws pairs of observation and prediction from the finite pairs. The metric is computed again on the drawn pairs, with the same arguments, including per-point arguments such as weights or a climatology, which are drawn with their pairs.
+Each resample draws pairs of observation and prediction from the finite pairs. The metric is computed again on the drawn pairs, with the same arguments, including per-point arguments such as weights or a climatology, which are drawn with their pairs. The `point_weights` of the data are drawn with their pairs too. Pairs are drawn with equal probability, not in proportion to their weights, and the weights of a draw are scaled to sum to 1 again. See [Weights for each pair](weights.md).
 
 ## Reading the result
 

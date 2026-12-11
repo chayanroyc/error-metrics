@@ -299,7 +299,7 @@ No public parameters.
   - [Metrics and scoring: Mean absolute error](https://scikit-learn.org/stable/modules/model_evaluation.html#mean-absolute-error), scikit-learn maintainers (unknown), authoritative. Supports: Defines MAE as the mean absolute residual with best value zero.
   - [permetrics v1.4.3 MAE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/MAE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: mean absolute error.
 - Known variants:
-  - Weighted and multioutput reductions are common; this implementation is unweighted and scalar.
+  - Weighted and multioutput reductions are common; this implementation is scalar, and takes optional point weights (point_weights) that give the weighted mean.
 
 #### Characterization and tests
 
@@ -316,7 +316,7 @@ No public parameters.
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: The implementation directly evaluates the canonical unweighted scalar formula.
+  - Evidence: The implementation directly evaluates the canonical scalar formula, as the weighted mean when point_weights is set.
   - Impact: Reported MAE has the expected original-unit interpretation.
   - Recommended future action: Retain the characterization baseline.
 
@@ -421,7 +421,7 @@ No public parameters.
   - [root_mean_squared_error](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.root_mean_squared_error.html), scikit-learn maintainers (unknown), authoritative. Supports: Defines RMSE as a nonnegative regression loss with best value zero.
   - [permetrics v1.4.3 RMSE page](https://permetrics.readthedocs.io/v1.4.3/pages/regression/RMSE.html), permetrics maintainers (2023), authoritative. Supports: Same formula: square root of the mean squared error.
 - Known variants:
-  - Weighted and multioutput reductions exist; this implementation is unweighted and scalar.
+  - Weighted and multioutput reductions exist; this implementation is scalar, and takes optional point weights (point_weights) inside the mean squared error.
 
 #### Characterization and tests
 
@@ -438,7 +438,7 @@ No public parameters.
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: The implementation directly evaluates the canonical unweighted scalar formula.
+  - Evidence: The implementation directly evaluates the canonical scalar formula, with the weighted mean squared error when point_weights is set.
   - Impact: Reported RMSE has the expected original-unit, large-error-sensitive interpretation.
   - Recommended future action: Retain the characterization baseline.
 
@@ -4828,7 +4828,7 @@ No public parameters.
 - References:
   - [NIST/SEMATECH e-Handbook of Statistical Methods: Measures of Location](https://www.itl.nist.gov/div898/handbook/eda/section3/eda351.htm), National Institute of Standards and Technology (2012), authoritative. Supports: Defines the sample mean as a measure of location and distinguishes it from the median.
 - Known variants:
-  - Weighted, geometric, and trimmed means are distinct summaries; runtime uses the unweighted arithmetic mean.
+  - Weighted, geometric, and trimmed means are distinct summaries; runtime uses the arithmetic mean, or the weighted mean sum(w x) / sum(w) when point_weights is set.
 
 #### Characterization and tests
 
@@ -4937,7 +4937,7 @@ No public parameters.
 - References:
   - [Summarizing multiple aspects of model performance in a single diagram](https://doi.org/10.1029/2000JD900719), Karl E. Taylor (2001), primary. Supports: Defines centered RMS difference and its relationship to correlation and standard deviations.
 - Known variants:
-  - Sample-weighted spatial fields and degrees-of-freedom corrections are possible; runtime uses an unweighted population mean square.
+  - Sample-weighted spatial fields and degrees-of-freedom corrections are possible; runtime uses a population mean square, weighted by point_weights when it is set. Degrees-of-freedom corrections are not applied.
 
 #### Characterization and tests
 
@@ -6456,8 +6456,8 @@ No public parameters.
 #### Findings and recommended future action
 
 - `consistent`
-  - Evidence: The implementation evaluates the unweighted mean of squared residuals.
-  - Impact: MSE equals RMSE squared and SSE divided by N.
+  - Evidence: The implementation evaluates the mean of squared residuals, weighted by point_weights when it is set.
+  - Impact: Without point_weights, MSE equals RMSE squared and SSE divided by N.
   - Recommended future action: None.
 
 <a id="metric-sse"></a>

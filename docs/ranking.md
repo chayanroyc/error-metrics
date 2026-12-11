@@ -6,13 +6,13 @@
 rank(candidates, observations, metrics, method="promethee", normalization="vector", weights=None,
      params=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None,
      p=2.0, ideals=None, n_resamples=None, blocks=None, v=0.5, w_plus=0.5, promethee_thresholds=None,
-     spotis_bounds=None)
+     spotis_bounds=None, point_weights=None)
 rank_table(scores, metrics=None, method="promethee", normalization="vector", weights=None,
            ideals=None, nan_policy="drop_candidate", stability=False, n_draws=1000, seed=None, p=2.0,
            v=0.5, w_plus=0.5, promethee_thresholds=None, spotis_bounds=None)
 ```
 
-Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
+Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `point_weights` gives each pair a weight, the same for every candidate. A metric without a weighted form raises `ValueError`, unless the weights are all equal. See [Weights for each pair](weights.md). `point_weights` is unrelated to `weights`, which weights the metrics. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`.
 
 ## What happens to each metric
 

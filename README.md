@@ -88,7 +88,7 @@ Find the question that matches your goal. Then check the third column against yo
 | Does the model follow the ups and downs of the observations? | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `dCor`, `KGE` | `SpearmanR` and `KendallTau` use only ranks. `R` and `dCor` also change when the values are changed by a monotone transformation that keeps every rank, so in the [robustness test](docs/metric-robustness.md) only the two rank correlations measured pattern alone. A correlation does not measure the size of the error. A model with a large constant bias can still have a correlation of 1. `LCCC` also drops when the means or the spreads differ. `dCor` also detects relations that are not straight lines. `KGE` combines the correlation with the ratio of standard deviations and the ratio of means. A constant series makes `R`, `SpearmanR`, `KendallTau`, `dCor`, and `KGE` undefined. `LCCC` returns 0 for it. |
 | How well does the model reproduce a hydrological or environmental series overall? | `NSE`, `KGE`, `KGE2012`, `KGEdp`, `WIA`, `LCE`, `DE` | These scores compare the errors with the variance, the mean, or the correlation of the series. A constant observation series makes `NSE`, `LCE`, `KGE`, `KGE2012`, and `KGEdp` undefined. A constant prediction series makes `KGE`, `KGE2012`, `KGEdp`, and `DE` undefined. `WIA` is defined for both. |
 | Do predictions and observations have the same distribution of values? | `KLD`, `PHI`, `SUSE`, `AD` | `PHI`, `SUSE`, and `AD` compare the sets of values and ignore which prediction goes with which observation. `KLD` divides each series by the sum of its absolute values and compares them entry by entry, so the order of the values matters and both sums must be nonzero. `PHI` and `SUSE` depend on the number of histogram bins. |
-| Are my maps similar? | `SPAEF`, `MSPAEF`, `WASPAEF`, `Esp` | Pass each map as an array. `ErrorMetrics` flattens it and drops pairs with a NaN, so the position of a cell is not used and cells are not weighted by area. `SPAEF` and `Esp` use the coefficient of variation, which is the standard deviation divided by the mean, so means near zero or of opposite sign make them unstable. `MSPAEF` needs a nonzero interquartile range of the observations. `SPAEF` depends on the number of histogram bins. For `WASPAEF`, 0 is best. For the other three, 1 is best. A constant map makes all four undefined. |
+| Are my maps similar? | `SPAEF`, `MSPAEF`, `WASPAEF`, `Esp` | Pass each map as an array. `ErrorMetrics` flattens it and drops pairs with a NaN, so the position of a cell is not used. None of these four metrics takes `point_weights`, so no cell weights (by area or by anything else) can be passed. `SPAEF` and `Esp` use the coefficient of variation, which is the standard deviation divided by the mean, so means near zero or of opposite sign make them unstable. `MSPAEF` needs a nonzero interquartile range of the observations. `SPAEF` depends on the number of histogram bins. For `WASPAEF`, 0 is best. For the other three, 1 is best. A constant map makes all four undefined. |
 | Does the model get the direction of change or the time of peaks right? | `PCD`, `PeakTiming` | `PCD` counts only whether each step goes up or down, not by how much. `PeakTiming` measures only the time offset at observed peaks. Its defaults, a window of 3 steps and at least 100 steps between peaks, come from daily streamflow. Both need values in time order. |
 | Do I catch the events above or below a threshold? | `EventScores`, `ClassScores`, `DiagRatios` | `threshold` is required. An event is a value at or above the threshold, or at or below it with `direction="below"`. `EventScores` returns the scores of forecast verification (nine scores), `ClassScores` returns the scores of classification (ten scores, such as `MCC`, `F1` and `BA`), and `DiagRatios` returns the two ratios that have no finite best value (`LR+`, `DOR`). A score is `NaN` when its denominator is zero, for example `POD` when the observations hold no event. `DOR` and `LR+` are `NaN` for a forecast without false alarms, also for a perfect forecast. |
 | Is my quantile forecast good? | `PinballLoss` | `alpha` is required and must be strictly between 0 and 1. Lower is better. With `alpha=0.5`, the loss is `MAE / 2`. |
@@ -416,6 +416,33 @@ RMSE     0.92  [0.84, 1.02]  0        Root Mean Squared Error
 
 Intervals: 95% percentile, 1000 resamples of moving blocks of 24 pairs. Bootstrap intervals show sampling spread only, not model or data error.
 ```
+
+### Weight the pairs
+
+`point_weights` gives each pair its own weight. Uses include the area of a grid cell, the inverse variance of a measurement with a known uncertainty, the length of a time step, and the share of a cluster of nearby stations. A pair with weight 0 is dropped like a NaN pair. Only the ratios of the weights matter, and equal weights give the unweighted values. 78 of the 115 metrics take weights. The other 37 raise `ValueError` when the weights are not all equal, and `all_metrics` skips them with one `MetricWarning`. Rules, formulas and the list of metrics are in [docs/weights.md](docs/weights.md).
+
+The example below weights four grid values by `cos(latitude)`, one of these uses.
+
+```python
+import numpy as np
+from error_metrics import ErrorMetrics
+
+latitude = np.array([0.0, 30.0, 60.0, 80.0])
+observations = np.array([10.0, 12.0, 8.0, 5.0])
+predictions = np.array([11.0, 12.0, 6.0, 9.0])
+
+metrics = ErrorMetrics(predictions, observations, point_weights=np.cos(np.radians(latitude)))
+print(metrics.get_metrics(["MB", "MAE", "RMSE"], round_factor=3))
+```
+
+```text
+metric  value  perfect  meaning
+MB      0.273  0        Mean Bias
+MAE     1.061  0        Mean Absolute Error
+RMSE    1.508  0        Root Mean Squared Error
+```
+
+`rank(candidates, observations, metrics, point_weights=...)` scores every candidate with the same weights.
 
 ## API patterns
 
@@ -828,8 +855,9 @@ position when the data carry labels. The shapes must be equal, so `(n,)` against
 order), and two xarray DataArrays equal dims and coordinates. Otherwise a
 `ValueError` asks you to align them first, for example
 `pred = pred.reindex(obs.index)`. Nothing is aligned silently. If only one input
-has an index, the values pair by position. Per-point arguments (`INE` weights,
-`blocks` labels) are checked for shape only.
+has an index, the values pair by position. `point_weights` follows the same
+label rules as the data. Per-point arguments (`INE` weights, `blocks` labels)
+are checked for shape only.
 
 Time labels (a pandas index or columns, or an xarray coordinate) are compared as
 times.

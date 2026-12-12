@@ -43,7 +43,7 @@ from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
 )
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 from ._resample import _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng
-from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
+from ._intervals import MEAN_JACKKNIFE_BASES, UNDEFINED_SHARE_WARNING, Interval, interval_table, mean_jackknife
 
 _TAXONOMY_AXES = TAXONOMY_AXES
 
@@ -920,7 +920,9 @@ class ErrorMetrics(
                 Only with ci: the same seed gives the same intervals. Passing it
                 without ci raises ValueError.
             method: "percentile" (default) or "bca" (Efron 1987), only with ci.
-                "bca" needs blocks=None. It costs one extra evaluation per pair (a jackknife).
+                "bca" needs blocks=None. It adds a jackknife, one evaluation per pair, so its cost grows with the
+                square of the number of pairs. For MB, MAE, MAGE, CRPS, MSE and RMSE the jackknife cost grows
+                with the number of pairs, so a call that asks only for these grows linearly (see docs/intervals.md).
                 Passing blocks, seed, n_boot or method without ci raises ValueError.
 
         Returns:
@@ -1085,8 +1087,10 @@ class ErrorMetrics(
                         per_point.append((base, key, _cut_by_mask(value, keep)))
             kept_pred, kept_obs, kept_w = self.predictions, self.observations, self._w
 
-            def evaluate(idx):
+            def evaluate(idx, only=None):
                 # The weights are cut with the same rows, so a draw (and a jackknife subset) keeps each pair's weight.
+                # ``only`` lists the targets to compute (the others stay NaN); None computes every target.
+                wanted = range(len(targets)) if only is None else only
                 try:
                     sub = ErrorMetrics(kept_pred[idx], kept_obs[idx],
                                        point_weights=None if kept_w is None else kept_w[idx])
@@ -1096,13 +1100,14 @@ class ErrorMetrics(
                 for base, key, value in per_point:
                     sub_params[base][key] = value[idx]
                 vals = {}
-                for b in bases:
+                for b in (bases if only is None else [b for b in bases if any(targets[t][1] == b for t in wanted)]):
                     try:
                         vals[b] = registry[b].function(sub, **sub_params.get(b, {}))
                     except _ArgumentError:  # invalid for this resample only (for example all drawn weights 0)
                         vals[b] = None
                 out = np.full(len(targets), np.nan)
-                for t, (_, base, index, _) in enumerate(targets):
+                for t in wanted:
+                    _, base, index, _ = targets[t]
                     if vals[base] is None:
                         continue
                     v = vals[base] if index is None else vals[base][index]
@@ -1114,6 +1119,18 @@ class ErrorMetrics(
                         out[t] = x
                 return out
 
+            fast_jackknife = {}
+            if options["method"] == "bca":
+                # MB, MAE, MAGE, CRPS, MSE and RMSE are a mean of one number per pair, so their leave-one-out values
+                # come from the sums of the terms. A base with an argument keeps the slow jackknife.
+                by_base = {}
+                for t, (_, base, index, _) in enumerate(targets):
+                    if index is None and base in MEAN_JACKKNIFE_BASES and not params.get(base) and not any(
+                            b == base for b, _, _ in per_point):
+                        if base not in by_base:
+                            by_base[base] = mean_jackknife(base, kept_pred, kept_obs, kept_w)
+                        if by_base[base] is not None:
+                            fast_jackknife[t] = by_base[base]
             points = np.array([point for *_, point in targets], dtype=float)
             names = [key for key, *_ in targets]
             with warnings.catch_warnings():
@@ -1123,7 +1140,7 @@ class ErrorMetrics(
                                                     options["labels"] if options["kind"] == "groups"
                                                     else options["spec"]),
                     _resampling_rng(options["seed"]), options["n_boot"], options["level"], options["method"],
-                    options["n_kept"], names)
+                    options["n_kept"], names, fast_jackknife)
             if too_many:
                 warnings.warn(f"More than {int(UNDEFINED_SHARE_WARNING * 100)}% of the resamples are undefined "
                               f"for {_names_text(too_many)}. Those intervals rest on fewer resamples and can be "

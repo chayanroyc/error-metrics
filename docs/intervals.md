@@ -29,7 +29,7 @@ The printout adds an `interval` column and a footer. `round_factor` rounds the e
 - A metric that raises for the data of one resample (for example INE when all drawn weights are 0) counts that resample as undefined for that metric. The call does not stop.
 - A resample in which the value is undefined (NaN or infinite) is left out of that value's interval. A note gives the count. When more than 10% of the resamples are undefined, a `MetricWarning` is raised. The 10% level is a choice of this library. The warnings for the individual resamples are suppressed, and their count is in `n_undefined`.
 - `method="bca"` with `blocks` is an error. The BCa acceleration comes from a jackknife that drops one pair at a time, which does not keep the dependence that blocks keep.
-- `method="bca"` with a value whose resamples all lie on one side of the estimate, or whose leave-one-out values are all equal, gives `nan` and a note.
+- `method="bca"` gives `nan` and a note when the resamples of a value all lie on one side of the estimate, when a leave-one-out value is undefined, or when the acceleration makes the BCa denominator 0 or negative. Leave-one-out values that are all equal give an acceleration of 0, so the interval is returned.
 
 ## Time order
 
@@ -37,7 +37,32 @@ The printout adds an `interval` column and a footer. `round_factor` rounds the e
 
 ## Cost
 
-Each resample recomputes every requested value. `method="bca"` adds one evaluation per pair (a jackknife). Measured on one machine (Python 3.10, NumPy 1.26) for `CORE_SET` with 1000 pairs and `n_boot=1000`: 0.7 s with the percentile method and 1.3 s with BCa. The BCa jackknife runs one evaluation per pair, and each uses all the pairs, so its cost grows faster than the number of pairs: on the same machine, `CORE_SET` with 5000 pairs and `n_boot=100` took about 13 s with BCa. Prefer the percentile method for large samples.
+Each resample recomputes every requested value, so `method="percentile"` costs `n_boot` evaluations. `method="bca"` adds a jackknife: it evaluates every requested value once for each pair, with that pair left out. Each of those evaluations uses all the other pairs, so the jackknife cost grows with the square of the number of pairs.
+
+For `MB`, `MAE`, `MAGE`, `CRPS`, `MSE` and `RMSE`, the jackknife cost grows with the number of pairs. Each of these values is a mean of one number per pair (a weighted mean when `point_weights` is set), so every leave-one-out value comes from sums of those numbers. On 699 random datasets of 3 to 1998 pairs, the acceleration differed from the pair-by-pair result by at most 4e-10 and the BCa bounds by at most 2e-9 of the interval width. The values and the percentile intervals do not change.
+
+The jackknife of one of these values is evaluated pair by pair, as for every other metric, in these cases:
+
+- A term or the sum of the terms is above 1e300, or a term overflows.
+- The errors are so nearly equal that the leave-one-out values differ by less than 1e9 roundings of the mean, as for `pred = obs + 0.3`. Rounding then decides the acceleration, so no two ways of computing it agree.
+- A leave-one-out mean of squares for `RMSE` comes out negative through rounding.
+- A normalised weight is below 1e-300.
+
+A call that also asks for another value, such as `MedAE` or `KGE`, evaluates the pair-by-pair jackknife for that value only.
+
+Measured on one machine (Python 3.10, NumPy 1.26) with `n_boot=100` and one value per call:
+
+| Value | Pairs | Pair by pair | From sums |
+| --- | --- | --- | --- |
+| `MAE` | 1000 | 0.041 s | 0.004 s |
+| `MAE` | 5000 | 0.33 s | 0.008 s |
+| `MAE` | 20000 | 3.5 s | 0.021 s |
+| `RMSE` | 1000 | 0.040 s | 0.004 s |
+| `RMSE` | 5000 | 0.34 s | 0.008 s |
+| `RMSE` | 20000 | 3.5 s | 0.021 s |
+| `MedAE` (not in the list) | 5000 | 0.36 s | 0.34 s |
+
+`CORE_SET` has `MB` and `MAE`, which use sums, and six other values, which do not. With 1000 pairs and `n_boot=1000`, it took 0.6 s with the percentile method and 1.1 s with BCa. With 5000 pairs and `n_boot=100`, BCa took 11.7 s with and without the sums, because the six other values still run the pair-by-pair loop. Use the percentile method for large samples unless every requested value is in the list.
 
 ## Example
 

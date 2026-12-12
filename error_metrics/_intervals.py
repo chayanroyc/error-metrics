@@ -12,6 +12,12 @@ from scipy.special import ndtr, ndtri
 
 UNDEFINED_SHARE_WARNING = 0.10  # warn when more than this share of resamples is undefined for a value
 
+# Metrics that are a (weighted) mean of one number per pair. ``mean_jackknife`` gives their leave-one-out values in O(N).
+MEAN_JACKKNIFE_BASES = frozenset({"MB", "MAE", "MAGE", "CRPS", "MSE", "RMSE"})
+_LARGEST_SUM = 1e300       # a sum of the absolute terms above this might overflow, so the retry paths decide
+_SMALLEST_WEIGHT = 1e-300  # a normalised weight below this might be dropped when the weights are scaled again
+_MIN_RESOLUTION = 1e9      # the spread of the leave-one-out values must exceed this many roundings of the mean
+
 
 @dataclass(frozen=True)
 class Interval:
@@ -29,6 +35,72 @@ def percentile_bounds(values, level):
         return np.nan, np.nan
     return (float(np.quantile(finite, (1 - level) / 2)),
             float(np.quantile(finite, (1 + level) / 2)))
+
+
+def acceleration(jackknife):
+    """Acceleration a of the BCa method: the skewness of the leave-one-out values, Efron's formula with the 1/6 factor."""
+    d = jackknife.mean() - jackknife
+    spread = float(np.sum(d ** 2))
+    # Equal leave-one-out values have no skew, so the acceleration is 0.
+    return 0.0 if spread == 0 else float(np.sum(d ** 3)) / (6 * spread ** 1.5)
+
+
+def _leave_one_out_means(terms, weights):
+    """Mean of ``terms`` with each term left out in turn, in O(N).
+
+    The sum of the terms before and after term i is added, so no leave-one-out sum is the difference of two
+    large sums. With ``weights`` the mean is sum(w x) / sum(w) over the pairs that remain.
+    """
+    def around(values):
+        before = np.concatenate(([0.0], np.cumsum(values)[:-1]))
+        after = np.concatenate((np.cumsum(values[::-1])[::-1][1:], [0.0]))
+        return before + after
+
+    if weights is None:
+        return around(terms) / (terms.size - 1)
+    return around(weights * terms) / around(weights)
+
+
+def mean_jackknife(base, predictions, observations, weights=None):
+    """The delete-1 jackknife values of a metric that is a mean of one number per pair, or None when not valid.
+
+    ``base`` is one of ``MEAN_JACKKNIFE_BASES``. The term of a pair is pred - obs for MB, |pred - obs| for MAE, MAGE
+    and CRPS, and (pred - obs) ** 2 for MSE and RMSE, which then takes the square root. ``predictions``,
+    ``observations`` and ``weights`` (normalised, or None for equal weights) are the pairs that remain after the
+    invalid pairs and the pairs of weight 0 are removed. The result has one value per pair: the metric on the other
+    pairs, which equals the slow jackknife up to rounding.
+
+    None means that the jackknife must be computed by evaluating the metric on each subset: fewer than 3 pairs,
+    a term, a sum of the terms or a weight that is not safe from overflow or underflow, or leave-one-out values
+    that differ by less than ``_MIN_RESOLUTION`` roundings of the mean. In the last case a leave-one-out value is
+    no more exact than its rounding error, and the slow path rounds differently.
+    """
+    n = predictions.size
+    if base not in MEAN_JACKKNIFE_BASES or n < 3:
+        return None
+    if weights is not None and not weights.min() >= _SMALLEST_WEIGHT:
+        return None
+    with np.errstate(all="ignore"):
+        difference = predictions - observations
+        terms = difference if base == "MB" else np.abs(difference) if base in ("MAE", "MAGE", "CRPS") else difference ** 2
+        if not np.all(np.isfinite(terms)):
+            return None
+        size = np.abs(terms)
+        size = float(np.sum(size)) / n if weights is None else float(np.sum(weights * size))
+        if not size * n < _LARGEST_SUM:
+            return None
+        if terms.min() == terms.max():  # equal terms leave every subset the same, so the acceleration is 0
+            return np.full(n, np.sqrt(terms[0]) if base == "RMSE" else terms[0])
+        values = _leave_one_out_means(terms, weights)
+        if not np.all(np.isfinite(values)):
+            return None
+        if not float(values.max() - values.min()) > _MIN_RESOLUTION * np.finfo(float).eps * size:
+            return None
+        if base == "RMSE":
+            if values.min() < 0:
+                return None
+            values = np.sqrt(values)
+    return values
 
 
 def bca_bounds(values, point, jackknife, level):
@@ -51,10 +123,7 @@ def bca_bounds(values, point, jackknife, level):
     if share <= 0 or share >= 1:
         return np.nan, np.nan, "every resample lies on one side of the estimate, so the bias correction is undefined"
     z0 = float(ndtri(share))
-    d = jackknife.mean() - jackknife
-    spread = float(np.sum(d ** 2))
-    # Equal leave-one-out values have no skew, so the acceleration is 0.
-    a = 0.0 if spread == 0 else float(np.sum(d ** 3)) / (6 * spread ** 1.5)
+    a = acceleration(jackknife)
     limits = []
     for z in (ndtri((1 - level) / 2), ndtri((1 + level) / 2)):
         denominator = 1 - a * (z0 + z)
@@ -70,11 +139,14 @@ def _join(names):
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def interval_table(points, evaluate, sampler, rng, n_boot, level, method, n_kept, labels):
+def interval_table(points, evaluate, sampler, rng, n_boot, level, method, n_kept, labels, fast_jackknife=None):
     """Intervals for every target, and the notes for the cases that gave none.
 
-    ``points`` holds the value of each target on the full data, ``labels`` its name. Returns
-    (list of Interval, list of notes, list of labels whose undefined share is above the warning level).
+    ``points`` holds the value of each target on the full data, ``labels`` its name. For ``method="bca"``,
+    ``fast_jackknife`` maps the index of a target to its leave-one-out values when they are known without
+    evaluating the metric on each subset. The jackknife loop then calls ``evaluate(idx, left)``, where ``left``
+    lists the other targets, and ``evaluate`` computes only those. Without a known target it calls ``evaluate(idx)``.
+    Returns (list of Interval, list of notes, list of labels whose undefined share is above the warning level).
     """
     n_targets = len(points)
     draws = np.full((n_boot, n_targets), np.nan)
@@ -82,10 +154,18 @@ def interval_table(points, evaluate, sampler, rng, n_boot, level, method, n_kept
         draws[b] = evaluate(sampler(rng))
     jackknife = None
     if method == "bca":
-        jackknife = np.empty((n_kept, n_targets))
+        jackknife = np.full((n_kept, n_targets), np.nan)
+        known = fast_jackknife or {}
+        for t, column in known.items():
+            jackknife[:, t] = column
+        left = [t for t in range(n_targets) if t not in known]
         everything = np.arange(n_kept)
-        for i in range(n_kept):
-            jackknife[i] = evaluate(np.delete(everything, i))
+        if not known:
+            for i in range(n_kept):
+                jackknife[i] = evaluate(np.delete(everything, i))
+        elif left:
+            for i in range(n_kept):
+                jackknife[i, left] = evaluate(np.delete(everything, i), left)[left]
     intervals, notes, too_many, undefined = [], [], [], {}
     for t in range(n_targets):
         column = draws[:, t]

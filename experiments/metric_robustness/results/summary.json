@@ -298317,10 +298317,10 @@
   "gain": "LCEf[5]"
  },
  "runtime": {
-  "wall_seconds": 12251.4,
+  "wall_seconds": 1438.7,
   "workers": 14,
   "seeds": 500,
-  "cpu_seconds_per_cell_mean": 303.402468,
-  "projected_wall_seconds_500_seeds": 12251.4
+  "cpu_seconds_per_cell_mean": 267.32430999999997,
+  "projected_wall_seconds_500_seeds": 1438.7
  }
 }

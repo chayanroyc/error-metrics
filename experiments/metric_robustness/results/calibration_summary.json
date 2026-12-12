@@ -298339,11 +298339,11 @@
   "overall": "BM"
  },
  "runtime": {
-  "wall_seconds": 44.5,
+  "wall_seconds": 44.2,
   "workers": 14,
   "seeds": 10,
-  "cpu_seconds_per_cell_mean": 3.4681960000000003,
-  "projected_wall_seconds_500_seeds": 2225.0
+  "cpu_seconds_per_cell_mean": 3.448122,
+  "projected_wall_seconds_500_seeds": 2210.0
  },
  "calibration_checks": {
   "MB_bias_failed_cells": [],

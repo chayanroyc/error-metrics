@@ -116,3 +116,4 @@ handoff.txt
 # metric-robustness raw simulation output (regenerate with experiments/metric_robustness/run.py)
 experiments/metric_robustness/results/*.csv.gz
 experiments/metric_robustness/__pycache__/
+experiments/metric_robustness/results/*old45_*

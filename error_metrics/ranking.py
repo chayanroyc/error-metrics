@@ -1463,10 +1463,12 @@ class _PointwiseTable:
     def __init__(self, obs, preds, names, specs):
         self.specs = specs
         need = {s.base for s in specs}
-        self.preds = preds if "MB" in need else None
-        self.abs_diff, self.sq_diff = {}, {}
+        self.diff, self.abs_diff, self.sq_diff = {}, {}, {}
         for c in names:
-            diff = preds[c] - obs
+            with np.errstate(over="ignore"):
+                diff = preds[c] - obs
+            if "MB" in need:
+                self.diff[c] = diff
             if "MAE" in need:
                 self.abs_diff[c] = np.abs(diff)
             if need & {"MSE", "RMSE"}:
@@ -1506,7 +1508,7 @@ class _PointwiseTable:
         for s in self.specs:
             base = s.base
             if base == "MB":
-                v = _mean(self.preds[c][idx]) - _mean(o)
+                v = _mean(self.diff[c][idx])
             elif base == "MAE":
                 v = bn.nanmean(self.abs_diff[c][idx])
             else:

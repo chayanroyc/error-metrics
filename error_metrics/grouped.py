@@ -607,10 +607,10 @@ def _make_result(plan, per_group, group_weights, group_labels, infos, interval=N
 # ---- the fast path -----------------------------------------------------------------------------
 #
 # MAE, MAGE, CRPS, MSE, RMSE and MB are one (weighted) mean of a number per pair, MSE and RMSE followed by a
-# monotone square root, MB as the difference of two means. For these the scores of all groups are computed at once.
+# monotone square root. For these the scores of all groups are computed at once.
 # The result must equal the ErrorMetrics of each group bit for bit, and that depends on the order in which the
 # values are added. np.add.reduceat adds in another order than ErrorMetrics does (it differs in the last digits
-# in about half of the groups, and MB sums cancel), so the groups are bucketed by their number of pairs and
+# in about half of the groups), so the groups are bucketed by their number of pairs and
 # every bucket is reduced along axis 1 of a (groups, pairs) array with the very reducers that ErrorMetrics
 # uses on one group. Before the path is used, ``_fast_plan`` and ``_spot_check`` compare it with ErrorMetrics.
 
@@ -653,7 +653,7 @@ def _block_values(bases, pred: np.ndarray, obs: np.ndarray, weights: Optional[np
                 squares = _row_mean((pred - obs) ** 2, weights)
             out[base] = squares if base == "MSE" else np.sqrt(squares)
         else:  # MB
-            out[base] = _row_data_mean(pred, weights) - _row_data_mean(obs, weights)
+            out[base] = _row_data_mean(pred - obs, weights)
     perfect = (pred == obs).all(axis=1)  # ErrorMetrics returns the best value, +0.0, for a perfect fit; any other group keeps its sign
     if perfect.any():
         out = {base: np.where(perfect, 0.0, value) for base, value in out.items()}

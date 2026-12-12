@@ -17,9 +17,9 @@ class _BiasMetrics:
 
         Average signed difference between the predictions and the observations.
 
-        Formula: mean(pred - obs), which equals mean(pred) - mean(obs).
+        Formula: mean(pred - obs), which equals mean(pred) - mean(obs). MB averages the differences of the pairs, so two huge and nearly equal means do not cancel and leave their rounding error.
         Range: any real number. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, MB is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MB is 6.667e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a pair's difference, or the sum of the differences, overflows, MB is taken from the two means. When a sum, a sum of squares or a product of two sums overflows, MB is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MB is 6.667e307. NaN can remain when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
         Notes: Positive means predictions are higher than observations. Some fields subtract the other way (obs - pred), which flips the sign.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.5.
 
@@ -27,6 +27,10 @@ class _BiasMetrics:
             U.S. Environmental Protection Agency (2009). Reassessment of the Interagency Workgroup on Air Quality Modeling Phase 2 Summary Report. https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1004TD4.TXT
             Also in permetrics v1.4.3: https://permetrics.readthedocs.io/v1.4.3/pages/regression/MBE.html (same formula and sign; permetrics calls it MBE).
         """
+        value = self._data_mean(self.diff)
+        if np.isfinite(value):
+            return value
+        # A pair's difference, or the sum of the differences, overflows. The two means can still fit in a float.
         return self.pred_mean - self.obs_mean
 
     @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass", best=0.0, scale_degree=0, weighted=True)

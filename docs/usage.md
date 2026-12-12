@@ -422,16 +422,11 @@ Strings are never read as dates.
   `QuantileDecomposition` need an integer `n_bins` of 1 or more, `NMAEp`
   needs a finite `p` greater than 0, and `PinballLoss` needs `alpha` strictly
   between 0 and 1.
-- Values near the largest float (about 1.8e308) leave few correct digits in a
-  difference of two means, such as `MB`. The rounding error is about 1e-16
-  times the largest value. With predictions `np.linspace(1e306, 1.7e308, 9)`
-  and the same values in reverse order as observations, the two means are
-  equal, but `MB` is 2.0e292 instead of 0.
-- At that scale the result can also depend on Bottleneck, because Bottleneck
-  and NumPy add the values in a different order. With 150 predictions of 1e306,
-  and observations of 149 times 1e306 and one 2e306, `MB` is
-  -6.666666666665198e303 with Bottleneck and -6.666666666666757e303 without it.
-  The exact value is -6.666666666666667e303.
+- `KGEdp[3]`, `LCCC` and `lambda` subtract one mean from the other.
+  With values near the largest float (about 1.8e308) and two
+  nearly equal means, that difference keeps only the rounding error of the
+  means, about 1e-16 times the largest value. `MB` averages the pairwise
+  differences and avoids this.
 
 
 ## Performance

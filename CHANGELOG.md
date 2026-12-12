@@ -60,6 +60,7 @@ Each metric now computes its published formula. Example values are old -> new.
 - `LCCC` uses population moments (`2*cov/(var_p + var_o + bias^2)`), so a flat series that misses gives 0 instead of NaN.
 - `SD` is a two-pass residual standard deviation, and `U95` follows. `TS` is NaN when the residual spread is zero relative to the bias.
 - `MSLE` returns NaN for any value below 0.
+- `MB` is now mean(pred - obs), where it was mean(pred) - mean(obs). The value is the same in exact arithmetic. Two huge, nearly equal means no longer cancel and leave their rounding error. For ordinary data the last digits can differ. 150 predictions of 1e306 against 149 observations of 1e306 and one of 2e306: -6.666666666665198e303 with Bottleneck and -6.666666666666757e303 without it -> -6.666666666666667e303 with both (exact value -6.666666666666667e303). Predictions 9e307, 9e307, -9e307, 1 against observations 9e307, 9e307, -9e307, 2: NaN -> -0.25.
 - `MBF`, `NMAEp`, `MFB` and `MFE` return NaN with a warning for data problems instead of raising `ValueError`. Invalid arguments (`p`, `n_bins`, `normed`, `RSE` `p`, `MASE` `m`) still raise.
 - `dCor` with zero distance variance, `iqRMSE` with zero IQR, and `KLD` with a zero sum now return NaN. They returned 0, inf and 0.
 - `SMA` slope, `SMA` intercept and `MLP` are NaN when the observations are constant or r is undefined. They returned 0. `RSE` with non-positive degrees of freedom is NaN.

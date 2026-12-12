@@ -643,7 +643,7 @@ Three of the 60 curves are 5% of the groups. The mean and the median favour `A`.
 
 ## Speed
 
-The per-group path scores each group with its own `ErrorMetrics` object. Six metrics are a mean, or built from means, so an all-groups path scores all groups at once. `MAE`, `MAGE` and `CRPS` are the mean of the absolute error. `MSE` is the mean of the squared error, and `RMSE` is its square root. `MB` is the difference of two means, the mean of the predictions minus the mean of the observations. With `point_weights` each mean is the weighted mean. It stacks groups of equal size into one array and reduces each stack with the same routines that `ErrorMetrics` uses on one group. The sums run in the same order, so the scores equal those of the per-group path bit for bit. They do not only agree to rounding.
+The per-group path scores each group with its own `ErrorMetrics` object. Six metrics are a mean, or built from means, so an all-groups path scores all groups at once. `MAE`, `MAGE` and `CRPS` are the mean of the absolute error. `MSE` is the mean of the squared error, and `RMSE` is its square root. `MB` is the mean of the signed error, prediction minus observation. With `point_weights` each mean is the weighted mean. It stacks groups of equal size into one array and reduces each stack with the same routines that `ErrorMetrics` uses on one group. The sums run in the same order, so the scores equal those of the per-group path bit for bit. They do not only agree to rounding.
 
 The all-groups path runs when all of these hold.
 

@@ -1096,7 +1096,7 @@ def test_fast_path_keeps_the_sign_of_a_zero_exactly_as_error_metrics_does(monkey
     rng = np.random.default_rng(21)
     obs = rng.normal(size=(1000, 10))
     pred = obs + rng.normal(size=obs.shape)
-    pred[500] = -0.0                      # mean bias -0.0 - 0.0 = -0.0, and the fit is not perfect
+    pred[500] = -0.0                      # the differences are +1 and -1, so the mean is +0.0, and the fit is not perfect
     obs[500] = [-1.0] * 5 + [1.0] * 5
     pred[501], obs[501] = -0.0, 0.0       # a perfect fit: ErrorMetrics returns +0.0
     pred[502], obs[502] = obs[502], obs[502].copy()
@@ -1106,7 +1106,7 @@ def test_fast_path_keeps_the_sign_of_a_zero_exactly_as_error_metrics_does(monkey
         _same_result(fast, ref)
         assert scored >= 990
     plain, _, _, _ = _scored(monkeypatch, True, pred, obs, ["MB"], "rows")
-    assert np.signbit(plain.per_group["MB"][500]) and not np.signbit(plain.per_group["MB"][501])
+    assert not np.signbit(plain.per_group["MB"][500]) and not np.signbit(plain.per_group["MB"][501])
 
 
 # ---- intervals: ci, n_boot, blocks, seed, method ------------------------------------------------------------------

@@ -6,6 +6,10 @@ The package version is `0.2.0.dev0`. The registry has 116 metrics. Read "Breakin
 
 ### Breaking changes
 
+#### Requirements
+
+- NumPy 1.22 or newer is required (was 1.21). On an Apple M4 Pro with macOS 27, NumPy 1.21.6 crashes with a bus error on a matrix product as small as `np.ones((25, 25)) @ np.ones((25, 100))`; NumPy 1.22.4 and newer do not.
+
 #### Return values and defaults
 
 - `get_metrics` and `all_metrics` return full precision by default (`round_factor=None`). Pass an integer of 0 or more to round floats, including floats inside tuples.

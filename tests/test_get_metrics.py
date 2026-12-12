@@ -1,10 +1,11 @@
 """get_metrics and all_metrics: validation, rounding, params, no swallowing, NAE removal."""
 import re
+import warnings
 
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning, rank, rank_table
+from error_metrics import CORE_SET, ErrorMetrics, MetricRegistry, MetricWarning, grouped_metrics, rank, rank_table
 from error_metrics._helpers import _REMOVED_METRICS
 from _registry_helpers import NEEDS_ARGUMENT
 
@@ -282,3 +283,125 @@ def test_component_of_a_scalar_metric_raises(em):
 def test_component_of_unknown_metric_raises_with_matches(em):
     with pytest.raises(ValueError, match="Unknown metric 'NOPE"):
         em.get_metrics(["NOPE[1]"])
+
+
+# ---- a request for components warns only about the components that were requested -------------------
+
+KGE_CAUSES = "Possible causes: the observation mean is 0, some values are negative."
+
+
+def _zero_mean(n=100, seed=0):
+    """Observations with mean 0 and predictions close to them: KGE[0] and KGE[3] (ratio of means) are NaN, KGE[1] and KGE[2] are not."""
+    rng = np.random.default_rng(seed)
+    obs = rng.normal(0, 1, n)
+    obs -= obs.mean()
+    return obs + rng.normal(0, 0.3, n), obs
+
+
+def _warned(call):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = call()
+    return result, [str(w.message) for w in caught if issubclass(w.category, MetricWarning)]
+
+
+def test_finite_components_of_an_undefined_tuple_metric_give_no_warning():
+    pred, obs = _zero_mean()
+    for names in (["KGE[1]"], ["KGE[2]"], ["KGE[1]", "KGE[2]"], ["LME[2]"], ["LCEf[2]"]):
+        result, texts = _warned(lambda: ErrorMetrics(pred, obs).get_metrics(names))
+        assert texts == [], names
+        assert all(np.isfinite(v) for v in result.values())
+
+
+def test_a_nan_component_warns_with_its_own_name_and_the_usual_causes():
+    pred, obs = _zero_mean()
+    em = ErrorMetrics(pred, obs)
+    for name in ("KGE[0]", "KGE[3]"):
+        result, texts = _warned(lambda: em.get_metrics([name]))
+        assert np.isnan(result[name])
+        assert texts == [f"{name} is NaN. {KGE_CAUSES}"]
+    assert _warned(lambda: em.get_metrics(["LME[3]"]))[1] == [f"LME[3] is NaN. {KGE_CAUSES}"]
+    assert _warned(lambda: em.get_metrics(["LCEf[3]"]))[1] == [f"LCEf[3] is NaN. {KGE_CAUSES}"]
+
+
+def test_only_the_nan_components_of_the_request_are_named():
+    pred, obs = _zero_mean()
+    em = ErrorMetrics(pred, obs)
+    assert _warned(lambda: em.get_metrics(["KGE[2]", "KGE[3]"]))[1] == [f"KGE[3] is NaN. {KGE_CAUSES}"]
+    assert _warned(lambda: em.get_metrics(["KGE[3]", "KGE[0]", "KGE[1]"]))[1] == [f"KGE[0] and KGE[3] are NaN. {KGE_CAUSES}"]
+
+
+def test_a_nan_component_with_a_stated_reason_keeps_the_reason():
+    obs = np.full(30, 4.0)
+    pred = obs + np.random.default_rng(1).normal(0, 1, 30)
+    bare = _warned(lambda: ErrorMetrics(pred, obs).get_metrics(["NSEdecomposition"]))[1]
+    comp = _warned(lambda: ErrorMetrics(pred, obs).get_metrics(["NSEdecomposition[0]"]))[1]
+    assert len(bare) == 1 and bare[0].startswith("NSEdecomposition is NaN because ")
+    assert comp == [bare[0].replace("NSEdecomposition is", "NSEdecomposition[0] is", 1)]
+
+
+def test_a_bare_request_warns_as_before():
+    pred, obs = _zero_mean()
+    result, texts = _warned(lambda: ErrorMetrics(pred, obs).get_metrics(["KGE"]))
+    assert texts == [f"KGE is NaN. {KGE_CAUSES}"]
+    assert np.isnan(result["KGE"][0])
+
+
+def test_a_bare_request_decides_when_the_name_and_a_component_are_both_requested():
+    pred, obs = _zero_mean()
+    for names in (["KGE", "KGE[2]"], ["KGE[2]", "KGE"], ["KGE[3]", "KGE", "KGE[1]"]):
+        assert _warned(lambda: ErrorMetrics(pred, obs).get_metrics(names))[1] == [f"KGE is NaN. {KGE_CAUSES}"]
+
+
+def test_a_component_request_does_not_change_the_next_bare_call():
+    pred, obs = _zero_mean()
+    em = ErrorMetrics(pred, obs)
+    assert _warned(lambda: em.get_metrics(["KGE[2]"]))[1] == []
+    assert _warned(lambda: em.get_metrics(["KGE"]))[1] == [f"KGE is NaN. {KGE_CAUSES}"]
+    assert _warned(lambda: MetricRegistry.get_metric("KGE").function(em))[1] == [f"KGE is NaN. {KGE_CAUSES}"]
+
+
+def test_rank_with_the_core_set_on_zero_mean_observations_gives_no_warning():
+    pred, obs = _zero_mean()
+    candidates = {"a": pred, "b": obs + np.random.default_rng(2).normal(0, 0.6, obs.size)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = rank(candidates, obs, list(CORE_SET))
+    assert all(np.isfinite(v) for row in result.raw.values() for v in row.values())
+
+
+def test_rank_warns_about_a_nan_component_by_its_name():
+    pred, obs = _zero_mean()
+    candidates = {"a": pred, "b": obs + np.random.default_rng(2).normal(0, 0.6, obs.size)}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(ValueError, match="Fewer than 2 candidates"):  # KGE[3] is NaN for every candidate
+            rank(candidates, obs, ["KGE[3]", "MAE"], nan_policy="drop_candidate")
+    texts = [str(w.message) for w in caught if "is NaN" in str(w.message)]
+    assert texts == [f"KGE[3] is NaN. {KGE_CAUSES}"] * 2
+
+
+def test_grouped_metrics_on_zero_mean_groups_warns_only_for_a_nan_component():
+    pred, obs = _zero_mean(120)
+    groups = np.repeat(np.arange(4), 30)
+    for k in range(4):
+        obs[groups == k] -= obs[groups == k].mean()
+    pred = obs + np.random.default_rng(3).normal(0, 0.3, obs.size)
+    result, texts = _warned(lambda: grouped_metrics(pred, obs, list(CORE_SET), groups))
+    assert texts == []
+    assert all(np.isfinite(result.per_group[name]).all() for name in CORE_SET)
+    texts = _warned(lambda: grouped_metrics(pred, obs, ["KGE[3]"], groups))[1]
+    assert texts[0] == f"KGE[3] is NaN. {KGE_CAUSES} This happened in 4 of 4 groups."
+    texts = _warned(lambda: grouped_metrics(pred, obs, ["KGE"], groups))[1]
+    assert texts[0] == f"KGE is NaN. {KGE_CAUSES} This happened in 4 of 4 groups."
+
+
+def test_interval_calls_warn_once_and_never_inside_the_resamples():
+    pred, obs = _zero_mean()
+    kwargs = dict(ci=0.9, n_boot=40, seed=4)
+    for method in ("percentile", "bca"):
+        assert _warned(lambda: ErrorMetrics(pred, obs).get_metrics(["KGE[2]"], method=method, **kwargs))[1] == []
+        assert _warned(lambda: ErrorMetrics(pred, obs).get_metrics(["KGE[3]"], method=method, **kwargs))[1] == [
+            f"KGE[3] is NaN. {KGE_CAUSES}"]
+        assert _warned(lambda: ErrorMetrics(pred, obs).get_metrics(["KGE"], method=method, **kwargs))[1] == [
+            f"KGE is NaN. {KGE_CAUSES}"]

@@ -19,9 +19,9 @@ from ._helpers import (  # noqa: F401
 )
 from ._registry import (  # noqa: F401
     _RETRY_CHECK_STEP, MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
-    _apply_edge_case_rule, _best_output, _best_value_for, _few_points_note, _no_weighted_form_text, _is_finite, _is_undefined_value,
-    _matches_best, _negative_value_note, _negative_values_note, _skipped_zero_note, _spec, _state,
-    _validate_facts, _without_infinities,
+    _apply_edge_case_rule, _best_output, _best_value_for, _component_requests, _few_points_note, _no_weighted_form_text,
+    _is_finite, _is_undefined_value, _matches_best, _negative_value_note, _negative_values_note, _requested_components,
+    _skipped_zero_note, _spec, _state, _validate_facts, _without_infinities,
 )
 from ._report import MetricResult
 from ._taxonomy_vocab import TAXONOMY_AXES
@@ -47,13 +47,13 @@ from ._intervals import MEAN_JACKKNIFE_BASES, UNDEFINED_SHARE_WARNING, Interval,
 
 _TAXONOMY_AXES = TAXONOMY_AXES
 
-CORE_SET = ("MB", "MAE", "MRAE", "SMAdecomposition[0]", "SBF", "KendallTau", "KSI", "BM")
+CORE_SET = ("MB", "MAE", "MRAE", "KGE[2]", "SBF", "KendallTau", "KSI", "BM")
 """Default starting set of eight metrics, one per question, in this order.
 
 * bias: ``MB``
 * error size: ``MAE``
 * relative error size: ``MRAE``
-* spread: ``SMAdecomposition[0]``, the slope of the standardized major axis line
+* spread: ``KGE[2]``, the ratio of the standard deviations (predictions over observations)
 * gain: ``SBF``, the slope of the fit of the predictions on the observations
 * pattern: ``KendallTau``
 * distribution: ``KSI``
@@ -61,8 +61,11 @@ CORE_SET = ("MB", "MAE", "MRAE", "SMAdecomposition[0]", "SBF", "KendallTau", "KS
 
 The picks come from ``docs/metric-robustness.md``. The set prefers metrics that
 return one number. Spread is the one exception, because no single-number spread
-metric passed the test. A name with brackets is a component of a tuple metric,
-counting from 0. ``get_metrics`` accepts it, and so does ``rank``.
+metric passed the test. ``KGE[2]`` answers only the spread question. The test
+winner ``SMAdecomposition[0]`` equals the standard-deviation ratio times the sign
+of the correlation, and the sign belongs to the pattern question. A name with
+brackets is a component of a tuple metric, counting from 0. ``get_metrics``
+accepts it, and so does ``rank``.
 
 Use as ``ErrorMetrics(pred, obs).get_metrics(list(CORE_SET))`` or
 ``rank(candidates, obs, metrics=list(CORE_SET))``.
@@ -898,7 +901,11 @@ class ErrorMetrics(
                 metric can be named with one component in square brackets,
                 counting from 0: ``"KGE[2]"`` returns that component as a
                 number under the key ``"KGE[2]"``. ``"KGE"`` and ``"KGE[2]"``
-                together compute KGE once.
+                together compute KGE once. A metric that is undefined warns
+                about the components that were requested and are NaN, for
+                example ``"KGE[3] is NaN"``, and not at all when they are
+                finite. A request for ``"KGE"`` by name warns as for the
+                whole metric.
             round_factor: None for full precision, or an int >= 0 giving the
                 number of decimal places for float results
             params: Optional {abbreviation: {keyword: value}}; each inner dict
@@ -972,7 +979,8 @@ class ErrorMetrics(
             interval = self._check_interval_args(
                 ci, 1000 if n_boot is _UNSET else n_boot, None if blocks is _UNSET else blocks,
                 None if seed is _UNSET else seed, "percentile" if method is _UNSET else method, bases)
-        computed = {base: registry[base].function(self, **params.get(base, {})) for base in bases}
+        with _requested_components(_component_requests(parsed.values())):
+            computed = {base: registry[base].function(self, **params.get(base, {})) for base in bases}
         results = {}
         for name in metric_names:
             base, index = parsed[name]

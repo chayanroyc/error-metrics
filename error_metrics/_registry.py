@@ -5,11 +5,12 @@ import inspect
 import numpy as np
 import threading
 import warnings
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import wraps
 from typing import Any, Dict, List, Tuple, Callable, Optional
 
-from ._helpers import MetricWarning, _ArgumentError, _REMOVED_METRICS, _Undefined, _because_of, _fmt, _points
+from ._helpers import MetricWarning, _ArgumentError, _REMOVED_METRICS, _Undefined, _because_of, _fmt, _name_list, _points
 from ._taxonomy import TAXONOMY as _TAXONOMY
 from ._taxonomy_vocab import TAXONOMY_AXES as _TAXONOMY_AXES
 
@@ -192,6 +193,39 @@ def _component_label(abbr: str, index: int) -> Tuple[str, str]:
 
 
 _state = threading.local()
+
+
+def _component_requests(pairs) -> Dict[str, frozenset]:
+    """{base: indices} for each base that ``pairs`` of (base, component index or None) ask for by component only.
+
+    A base that any pair asks for by its bare name (index None) is left out, so a bare request keeps
+    the NaN warning of the whole metric.
+    """
+    asked: Dict[str, Optional[set]] = {}
+    for base, index in pairs:
+        if index is None:
+            asked[base] = None
+        elif asked.get(base, set()) is not None:
+            asked.setdefault(base, set()).add(index)
+    return {base: frozenset(indices) for base, indices in asked.items() if indices is not None}
+
+
+@contextmanager
+def _requested_components(requests):
+    """Tell the metric calls inside the block which components of a tuple metric the caller reads.
+
+    ``requests`` is the result of ``_component_requests``. A metric that is undefined warns about
+    the components in it only; a metric that is not in it warns as before. A request that an
+    enclosing block has made for the same metric stays in force, because ``rank`` asks
+    ``get_metrics`` for whole metrics and reads only some of their components. The previous
+    requests are restored on exit.
+    """
+    previous = getattr(_state, "requests", None)
+    _state.requests = {**requests, **(previous or {})}
+    try:
+        yield
+    finally:
+        _state.requests = previous
 
 # The rescaled retry of a metric is checked against a second one on data divided by 2 ** 8 more.
 _RETRY_CHECK_STEP = 8
@@ -485,16 +519,28 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         return _best_output(best)
 
     if undefined:
-        if undefined_reason:
-            text = f"{abbr} is NaN because {undefined_reason}."
-        else:
-            text = f"{abbr} is NaN. {cause_source._undefined_causes_text()}"
-        warnings.warn(text, MetricWarning, stacklevel=3)
         if isinstance(value, tuple):
-            return _without_infinities(value)
-        length = (len(best) if isinstance(best, tuple)
-                  else facts.nan_length)
-        return (np.nan,) * length if length else np.nan
+            result = _without_infinities(value)
+        else:
+            length = (len(best) if isinstance(best, tuple)
+                      else facts.nan_length)
+            result = (np.nan,) * length if length else np.nan
+        label, plural = abbr, False
+        asked = (getattr(_state, "requests", None) or {}).get(abbr)
+        if asked is not None and isinstance(result, tuple):
+            # Only components were requested: warn about those that are NaN, and not at all when they are finite.
+            nan_components = [i for i in sorted(asked) if i < len(result) and not _is_finite(result[i])]
+            if not nan_components:
+                return result
+            label = _name_list([f"{abbr}[{i}]" for i in nan_components])
+            plural = len(nan_components) > 1
+        verb = "are" if plural else "is"
+        if undefined_reason:
+            text = f"{label} {verb} NaN because {undefined_reason}."
+        else:
+            text = f"{label} {verb} NaN. {cause_source._undefined_causes_text()}"
+        warnings.warn(text, MetricWarning, stacklevel=3)
+        return result
     check = facts.domain_note
     if check is not None:
         note = check(self, value, args, kwargs, abbr)

@@ -459,7 +459,6 @@ def test_a_given_ideal_turns_the_ratio_handling_off():
     assert not any("geometric" in n for n in result.notes)
 
 
-@pytest.mark.filterwarnings("ignore:Candidate .*KGE is NaN:error_metrics.MetricWarning")
 def test_a_ratio_score_of_0_or_below_is_left_out_of_the_geometric_mean_and_counted():
     cands, obs = _data(14, 9, seed=20)
     cands["B"][4, :] = 3.0                      # constant prediction: alpha (KGE[2]) is 0

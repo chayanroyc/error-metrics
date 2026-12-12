@@ -108,7 +108,7 @@ Find the question that matches your goal. Then check the third column against yo
 | Bias | `MB` | 0 |
 | Error size | `MAE` | 0 |
 | Relative error size | `MRAE` | 0 |
-| Spread | `SMAdecomposition[0]`, the slope of the standardized major axis line | 1 |
+| Spread | `KGE[2]`, the ratio of the standard deviations (predictions over observations) | 1 |
 | Gain | `SBF`, the slope of the predictions regressed on the observations | 1 |
 | Pattern | `KendallTau` | 1 |
 | Distribution | `KSI` | 0 |

@@ -68,7 +68,7 @@ def _flatten(value):
 
 
 def test_core_set_is_defined_and_runs_on_zero_mean_data():
-    assert CORE_SET == ("MB", "MAE", "MRAE", "SMAdecomposition[0]", "SBF", "KendallTau", "KSI", "BM")
+    assert CORE_SET == ("MB", "MAE", "MRAE", "KGE[2]", "SBF", "KendallTau", "KSI", "BM")
     registry = MetricRegistry.get_all_metrics()
     assert all(name.split("[")[0] in registry for name in CORE_SET)
     rng = np.random.default_rng(3)
@@ -81,6 +81,17 @@ def test_core_set_is_defined_and_runs_on_zero_mean_data():
             out = ErrorMetrics(pred, obs).get_metrics(names)
             assert list(out) == list(CORE_SET)
             assert all(np.isfinite(_flatten(v)).all() for v in out.values())
+
+
+def test_core_set_spread_pick_has_no_correlation_sign():
+    rng = np.random.default_rng(5)
+    obs = rng.normal(10, 2, 200)
+    spread = CORE_SET[3]
+    for slope in (0.85, -0.85):
+        pred = 10 + slope * (obs - 10) + rng.normal(0, 0.2, 200)
+        out = ErrorMetrics(pred, obs).get_metrics([spread, "SMAdecomposition[0]"])
+        assert out[spread] == pytest.approx(np.std(pred) / np.std(obs), rel=1e-9)
+        assert out["SMAdecomposition[0]"] == pytest.approx(np.sign(slope) * out[spread], rel=1e-9)
 
 
 def test_filter_rejects_unhashable_value_with_value_error():

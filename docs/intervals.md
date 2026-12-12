@@ -63,7 +63,7 @@ Measured on one machine (Python 3.10, NumPy 1.26) with `n_boot=100` and one valu
 | `RMSE` | 20000 | 3.5 s | 0.021 s |
 | `MedAE` (not in the list) | 5000 | 0.36 s | 0.34 s |
 
-`CORE_SET` has `MB` and `MAE`, which use sums, and six other values, which do not. With 1000 pairs and `n_boot=1000`, it took 0.6 s with the percentile method and 1.1 s with BCa. With 5000 pairs and `n_boot=100`, BCa took 11.7 s with and without the sums, because the six other values still run the pair-by-pair loop. Use the percentile method for large samples unless every requested value is in the list.
+`CORE_SET` has `MB` and `MAE`, which use sums, and six other values, which do not. With 1000 pairs and `n_boot=1000`, it took 0.7 s with the percentile method and 1.2 s with BCa. With 5000 pairs and `n_boot=100`, BCa took 12 s with and without the sums, because the six other values still run the pair-by-pair loop. Use the percentile method for large samples unless every requested value is in the list.
 
 ## Example
 

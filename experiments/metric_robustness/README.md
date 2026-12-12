@@ -37,7 +37,7 @@ The four quantile subtotals enter error size because residual scaling multiplies
 
 ## Running the experiment
 
-The tracked `results/summary.json` holds the 500-seed evaluation (seeds 1000 to 1499) on the 50 cells. `docs/metric-robustness.md` reports its winners and the `CORE_SET` picks.
+The tracked `results/summary.json` holds the 500-seed evaluation (seeds 1000 to 1499) on the 50 cells. `docs/metric-robustness.md` reports its winners and the `CORE_SET` picks. The spread pick of `CORE_SET` is `KGE[2]`, not the test winner `SMAdecomposition[0]`, which carries the sign of the correlation.
 
 Rerun (needs numpy, scipy, pandas):
 

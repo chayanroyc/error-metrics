@@ -11,13 +11,13 @@ This page holds the core set, the label search, the recipes for common tasks, th
 | Bias | `MB` | 0 |
 | Error size | `MAE` | 0 |
 | Relative error size | `MRAE` | 0 |
-| Spread | `SMAdecomposition[0]`, the slope of the standardized major axis line | 1 |
+| Spread | `KGE[2]`, the ratio of the standard deviations (predictions over observations) | 1 |
 | Gain | `SBF`, the slope of the predictions regressed on the observations | 1 |
 | Pattern | `KendallTau` | 1 |
 | Distribution | `KSI` | 0 |
 | Overall | `BM` | 1 |
 
-A name in square brackets is one component of a tuple metric, counting from 0. `get_metrics` and `rank` both accept it. Seven of the eight return one number. Spread is the exception, because no single-number spread metric passed the test. A simulation study picked the set. It used synthetic data of several types, applied known damages, and kept for each question the metric that reacted to its own damage, ignored the others, and stayed defined. Two choices are not decided by the data. `KendallTau` and `SpearmanR` differ by about 4 seeds of 500 on the worst-case share, and `KSI` ties with `BDSdecomposition[2]`, so `KSI` is chosen because it can be called by name. Method, results and limits are in [docs/metric-robustness.md](metric-robustness.md).
+A name in square brackets is one component of a tuple metric, counting from 0. `get_metrics` and `rank` both accept it. Seven of the eight return one number. Spread is the exception, because no single-number spread metric passed the test. Its pick, `KGE[2]`, is the ratio of the standard deviations (predictions over observations). The test winner `SMAdecomposition[0]` equals that ratio times the sign of the correlation, and the sign belongs to the pattern question, so `KGE[2]` answers only the spread question. A simulation study picked the set. It used synthetic data of several types, applied known damages, and kept for each question the metric that reacted to its own damage, ignored the others, and stayed defined. Two choices are not decided by the data. `KendallTau` and `SpearmanR` differ by about 4 seeds of 500 on the worst-case share, and `KSI` ties with `BDSdecomposition[2]`, so `KSI` is chosen because it can be called by name. Method, results and limits are in [docs/metric-robustness.md](metric-robustness.md).
 
 ```python
 from error_metrics import CORE_SET, ErrorMetrics
@@ -28,15 +28,15 @@ print(ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET), round_
 ```
 
 ```text
-metric               value  perfect  meaning
-MB                   0.040  0        Mean Bias
-MAE                  0.160  0        Mean Absolute Error
-MRAE                 0.112  0        Mean absolute error relative to the spread of the observations
-SMAdecomposition[0]  0.997  1        slope of the SMA line
-SBF                  0.990  1        Slope of Best-Fit Line
-KendallTau           1.000  1        Kendall's tau rank correlation coefficient
-KSI                  5.353  0        Measure of distribution similarity
-BM                   0.901  1        Berry & Mielke's agreement score
+metric      value  perfect  meaning
+MB          0.040  0        Mean Bias
+MAE         0.160  0        Mean Absolute Error
+MRAE        0.112  0        Mean absolute error relative to the spread of the observations
+KGE[2]      0.997  1        ratio of standard deviations
+SBF         0.990  1        Slope of Best-Fit Line
+KendallTau  1.000  1        Kendall's tau rank correlation coefficient
+KSI         5.353  0        Measure of distribution similarity
+BM          0.901  1        Berry & Mielke's agreement score
 ```
 
 `MRAE` skips the one point where the observation equals the observation mean (3.0) and gives a `MetricWarning` that says so.

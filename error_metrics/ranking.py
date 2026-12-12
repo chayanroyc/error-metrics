@@ -53,7 +53,7 @@ from ._pairs import (
 from ._perpoint import cut_per_point
 from ._text import _freeze, _pct
 from ._helpers import _REMOVED_METRICS, _ArgumentError, _mean, bn, split_component
-from ._registry import _ideal_at
+from ._registry import _component_requests, _ideal_at, _requested_components
 from .core import (
     ErrorMetrics,
     MetricRegistry,
@@ -2493,8 +2493,9 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
     group_notes = []
     if groups is None:
         params = _align_per_point(params, mask, bases, obs_full.shape)
-        table = {name: ErrorMetrics(arr[mask], obs[mask], point_weights=pair_weights).get_metrics(bases, params=params)
-                 for name, arr in preds.items()}
+        with _requested_components(_component_requests((s.base, s.index) for s in specs)):
+            table = {name: ErrorMetrics(arr[mask], obs[mask], point_weights=pair_weights).get_metrics(bases, params=params)
+                     for name, arr in preds.items()}
     else:
         run = _score_by_group(plan, specs, params, preds, obs, obs_full.shape, mask,
                               None if point_weights is None else pair_values, pair_weights is not None, layout, 3)

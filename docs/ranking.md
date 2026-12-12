@@ -43,7 +43,7 @@ print(result.rank_grid())
 
 ```text
 Ranking of 4 candidates on 8 metrics (PROMETHEE II, higher is better)
-Metrics: MB, MAE, MRAE, SMAdecomposition[0], SBF, KendallTau, KSI, BM
+Metrics: MB, MAE, MRAE, KGE[2], SBF, KendallTau, KSI, BM
 
   #  candidate   score
   1  noisy       +1.50
@@ -61,20 +61,24 @@ How robust is this?
   ~ Random metric weights: 'noisy' first in 85%, 'too smooth' 12%, 'shifted' 2%, 'biased' <1%  (1000 draws)
   · No candidate is dominated by another
 
-candidate   MB  MAE  MRAE  SMAdecomposition[0]  SBF  KendallTau  KSI  BM  PROMETHEE II  mean rank  TOPSIS  TOPSIS (Kuo)  distance to perfect  SyI  VIKOR
-noisy        2    1     2                    2    1           3    2   1             1          1       1             1                    1    1      1
-too smooth   1    2     1                    4    4           1    3   2             2          2       3             3                    2    2      2
-shifted      3    3     3                    1    3           4    1   4             3          3       2             2                    3    3      3
-biased       4    4     4                    3    2           1    4   3             4          4       4             4                    4    4      4
+Notes (1): Ratio metrics KGE[2] are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5
+  are equally far from perfect.
+
+candidate   MB  MAE  MRAE  KGE[2]  SBF  KendallTau  KSI  BM  PROMETHEE II  mean rank  TOPSIS  TOPSIS (Kuo)  distance to perfect  SyI  VIKOR
+noisy        2    1     2       2    1           3    2   1             1          1       1             1                    1    1      1
+too smooth   1    2     1       4    4           1    3   2             2          2       3             3                    2    2      2
+shifted      3    3     3       1    3           4    1   4             3          3       2             2                    3    3      3
+biased       4    4     4       3    2           1    4   3             4          4       4             4                    4    4      4
 ```
 
 To read the printout:
 
 - The table lists the best candidate first. The default method, PROMETHEE II, scores each candidate by a net flow, and a higher score is better. For n candidates the score is n + 1 - 2 x (mean rank over the metrics), so `'noisy'`, with a mean rank of 1.75 over the 8 metrics, scores 4 + 1 - 2 x 1.75 = 1.50.
+- The `Notes` line appears because `KGE[2]` is a ratio. A ratio metric is scored by the distance of its logarithm from 0, so a ratio of 2 and a ratio of 0.5 are equally far from the perfect value 1.
 - Different metrics prefer different candidates. `'too smooth'` has the smallest `MB` and `MRAE`, and `'biased'` is last on `MB`, `MAE`, `MRAE` and `KSI`.
 - `Verdict` is one sentence. Here `'noisy'` is best unless some metrics matter much more than others, because `'too smooth'` is first in 12 percent of the random weightings.
 - `How robust is this?` appears with `stability=True`. ✓ means the check agrees with the first candidate, ~ means mixed, and · is information only. Here all 7 methods, the 1000 resamples (blocks of 10 contiguous points), dropping any one metric and dropping any one candidate agree. Only the random weights are mixed: `'noisy'` is first in 85 percent of them. The last · line says no candidate is dominated, that is, no candidate is beaten by another on every metric.
-- The last table is `result.rank_grid()`: the rank on each metric and under each method, 1 is best. The methods agree on the winner and on last place. TOPSIS and TOPSIS (Kuo) put `'shifted'` second, and the other five methods put `'too smooth'` second. SPOTIS has no column because `MB`, `MAE`, `MRAE`, `SMAdecomposition[0]`, `SBF` and `KSI` have no fixed range.
+- The last table is `result.rank_grid()`: the rank on each metric and under each method, 1 is best. The methods agree on the winner and on last place. TOPSIS and TOPSIS (Kuo) put `'shifted'` second, and the other five methods put `'too smooth'` second. SPOTIS has no column because `MB`, `MAE`, `MRAE`, `KGE[2]`, `SBF` and `KSI` have no fixed range.
 
 ## What happens to each metric
 
@@ -246,7 +250,7 @@ The seed gives the same resamples every time. The resamples use their own random
 
 **Metrics that need time order.** `MASE`, `PCD`, `PeakTiming` and `U2` carry the taxonomy flag `requires_time_order`. With `blocks=None`, resampling single pairs destroys the order they use, so `rank` warns (`MetricWarning`) and adds a note when one of them is ranked. With blocks or labels the order inside a block or group is kept, but the joins between blocks are not real neighbours, and a note says so. Whether the data are ordered is never guessed.
 
-**Cost.** Each resample recomputes every metric for every candidate. For 3 candidates on `list(CORE_SET)` and 1000 resamples, one run took about 1.3 s at 120 points and about 16 s at 10000 points against 0.03 s and 0.04 s with `n_resamples=0`. Lower `n_resamples` for large data.
+**Cost.** Each resample recomputes every metric for every candidate. For 3 candidates on `list(CORE_SET)` and 1000 resamples, one run took about 1.1 s at 120 points and about 13 s at 10000 points, against 0.002 s and 0.014 s with `n_resamples=0` (Python 3.10, NumPy 1.26, `seed=0`). Lower `n_resamples` for large data.
 
 Example. A series of 200 points whose neighbouring values are correlated, and two candidates with slowly varying errors. The same data are resampled as single points and as blocks of 20:
 

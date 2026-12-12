@@ -17,6 +17,8 @@ This experiment measures how SPAEF, Esp, MSPAEF and WASPAEF respond to correlati
 
 Seeds are a function of cell and repeat, so runs repeat exactly. `results/summary.json` is identical across reruns in the same environment; it records the numpy and scipy versions. Warnings are errors. The script counts a library warning in `summary.json` (`library_warnings`) and records NaN for that call.
 
+On an Apple M4 Pro with macOS 27, numpy 1.21.6 (with its bundled OpenBLAS 0.3.17) stops `run.py` with a bus error in `gomez_pair` (`generate.py`, the product `a @ rng.standard_normal((25, 100))`). The plain product `np.ones((25, 25)) @ np.ones((25, 100))` crashes the same way. numpy 1.22.4, 1.23.5 and 1.26.4 compute that product without error, so use numpy 1.22 or newer on such a machine.
+
 ## Settings
 
 All scores are distances (lower is better, 0 is perfect): 1 minus the score for SPAEF, Esp and MSPAEF, and WASPAEF as returned. Each call is `ErrorMetrics(predictions, observations)` with the model map as the predictions.

@@ -4,12 +4,12 @@ This page groups the metrics by family and lists every metric with its method, r
 
 ## Metric families
 
-The table groups the 115 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
+The table groups the 116 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
 
 | Family | Relevant abbreviations |
 | --- | --- |
 | Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS`, `PinballLoss`, `MSE`, `SSE`, `GMAE`, `GRMSE` |
-| Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2`, `MRAE` |
+| Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2`, `MRAE`, `NMAEF` |
 | Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF`, `FBCH` |
 | Correlation and agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `RD`, `GTcriteria`, `Rm`, `BM`, `dCor`, `lambda` |
 | Efficiency and environmental scores | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS`, `RelSE`, `RRSE` |
@@ -25,7 +25,7 @@ The table groups the 115 metrics by what they measure. A decomposition splits on
 The table lists every metric in the registry, in registry order. "Method" is the method name on `ErrorMetrics`. "Range" is the set of possible values, and "Ideal" is the value for a perfect match. "Context-dependent" means that no single value applies. In the table, OLS is an ordinary least-squares straight-line fit, SD is the standard deviation, and CV is the coefficient of variation. The Lp-norm in the `NMAEp` row is `mean(abs(error) ** p) ** (1 / p)`. With `p=2` it is the RMSE, and with `p=1` it is the MAE.
 
 <details>
-<summary>Show the table of all 115 metrics</summary>
+<summary>Show the table of all 116 metrics</summary>
 
 <!-- metric-reference:start -->
 | Abbreviation | Metric | Method | Purpose | Range | Ideal |
@@ -145,6 +145,7 @@ The table lists every metric in the registry, in registry order. "Method" is the
 | `FBCH` | Fractional Bias of the Means | `fractional_bias_of_means` | Mean difference over the mean of the two means, positive for underprediction (Chang and Hanna 2004) | [-2, 2] for values of 0 or more | `0` |
 | `GTcriteria` | Golbraikh-Tropsha Criteria | `golbraikh_tropsha_criteria` | Five statistics for external predictivity: R^2, the slopes k and k' through the origin, and R0^2 and R0'^2 (Golbraikh and Tropsha 2002). Compare them with the thresholds in the docstring. | Context-dependent | `(1, 1, 1, 1, 1)` |
 | `Rm` | Modified Squared Correlation | `modified_squared_correlation` | Squared correlation reduced by its gap to the through-origin R0^2 (Roy and Roy 2008) | (-∞, 1] | `1` |
+| `NMAEF` | Normalized Mean Absolute Error Factor | `nmaef` | Mean absolute error divided by the smaller of the two mean magnitudes (Gustafson and Yu 2012); requires prediction and observation means that are not 0 and have the same sign | [0, ∞) | `0` |
 <!-- metric-reference:end -->
 
 </details>

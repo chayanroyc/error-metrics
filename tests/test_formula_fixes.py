@@ -45,15 +45,67 @@ def test_nmbf_is_undefined_when_the_divisor_mean_is_zero():
         assert np.isnan(ErrorMetrics([-1, 1], [1, 3]).nmbf())
 
 
-def test_revised_nmbf_uses_eq4_and_eq5():
-    nmbf, nmaef = ErrorMetrics([3, 5], [1, 2]).revised_nmbf()
-    assert nmbf == pytest.approx(4 / 1.5 - 1)
-    assert nmaef == pytest.approx(5 / 3)  # sum|M_i - O_i| / |sum O_i|
-    nmbf, nmaef = ErrorMetrics([1, 2], [3, 5]).revised_nmbf()
-    assert nmbf == pytest.approx(1 - 4 / 1.5)
-    assert nmaef == pytest.approx(5 / 3)  # sum|M_i - O_i| / |sum M_i| = 5 / 3
-    nmbf, nmaef = ErrorMetrics([1, 1], [-5, -5]).revised_nmbf()
-    assert np.isnan(nmbf) and np.isnan(nmaef)
+@pytest.mark.parametrize(
+    "pred_mean, obs_mean, expected",
+    [(5, 1, 4), (1, 5, 4), (-1, -5, 4), (-5, -1, 4)],
+)
+def test_nmaef_follows_gustafson_and_yu_eq5(pred_mean, obs_mean, expected):
+    # Table I of Gustafson and Yu (2012), one point each: the error is divided by the smaller mean in magnitude.
+    metrics = ErrorMetrics([pred_mean], [obs_mean])
+    assert metrics.nmaef() == pytest.approx(expected)
+
+
+def test_nmaef_divides_by_the_smaller_mean_for_several_points():
+    # |M| = 2 < |O| = 3, MAGE = 7 / 3, so NMAEF = (7 / 3) / 2.
+    assert ErrorMetrics([1, -3, -4], [-2, -1, -6]).nmaef() == pytest.approx(7 / 6)
+    # |M| = 5.75 < |O| = 6.25, MAGE = 1.5.
+    assert ErrorMetrics([2, 5, 9, 7], [3, 4, 8, 10]).nmaef() == pytest.approx(1.5 / 5.75)
+    # |M| = 3 >= |O| = 8 / 3, MAGE = (2 + 3 + 4) / 3 = 3, divided by |O|.
+    assert ErrorMetrics([3, 5, 1], [1, 2, 5]).nmaef() == pytest.approx(3 / (8 / 3))
+
+
+def test_nmaef_is_undefined_for_means_with_different_signs():
+    with pytest.warns(MetricWarning, match="NMAEF is NaN because the prediction and observation means have different signs"):
+        assert np.isnan(ErrorMetrics([5], [-1]).nmaef())
+
+
+def test_nmbf_and_nmaef_are_undefined_for_tiny_means_with_different_signs():
+    # The product of these two means underflows to 0, so the sign test compares signs, not the product.
+    metrics = ErrorMetrics([2e-200, 2e-200], [-1e-200, -1e-200])
+    with pytest.warns(MetricWarning, match="different signs"):
+        assert np.isnan(metrics.nmbf())
+    with pytest.warns(MetricWarning, match="different signs"):
+        assert np.isnan(metrics.nmaef())
+
+
+def test_nmaef_is_undefined_when_the_divisor_mean_is_zero():
+    with pytest.warns(MetricWarning, match="NMAEF is NaN because the observation mean is 0"):
+        assert np.isnan(ErrorMetrics([1, 3], [-1, 1]).nmaef())
+    with pytest.warns(MetricWarning, match="NMAEF is NaN because the prediction mean is 0"):
+        assert np.isnan(ErrorMetrics([-1, 1], [1, 3]).nmaef())
+
+
+def test_nmaef_is_undefined_exactly_where_nmbf_is_undefined():
+    cases = [([5], [-1]), ([1, 3], [-1, 1]), ([-1, 1], [1, 3]), ([5], [1]), ([-1], [-5])]
+    for pred, obs in cases:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", MetricWarning)
+            metrics = ErrorMetrics(pred, obs)
+            assert np.isnan(metrics.nmaef()) == np.isnan(metrics.nmbf())
+
+
+def test_nmaef_perfect_forecast_gives_zero():
+    assert ErrorMetrics([2, -3], [2, -3]).nmaef() == 0.0
+
+
+@pytest.mark.parametrize("name", ["normed_mean_bias_factor", "revised_nmbf"])
+def test_retired_nmbf_nmaef_pair_methods_raise_and_name_the_replacements(name):
+    with pytest.raises(ValueError) as info:
+        getattr(ErrorMetrics([3, 5], [1, 2]), name)()
+    message = str(info.value)
+    assert message.startswith(f"{name}() was removed in 0.2.0.")
+    for replacement in ('get_metrics(["NMBF", "NMAEF"])', "nmbf()", "nmaef()"):
+        assert replacement in message
 
 
 def test_r2_is_squared_pearson_correlation():

@@ -4,8 +4,8 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 115
-- Completed: 115
+- Total registered metrics: 116
+- Completed: 116
 - Pending: 0
 
 ### Metrics by category
@@ -18,7 +18,7 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 | diagnostic and decomposition | 13 | 13 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 24 | 22 |
-| normalized and relative error | 21 | 21 |
+| normalized and relative error | 22 | 22 |
 | percentage error | 7 | 7 |
 | trend and direction | 2 | 2 |
 
@@ -31,7 +31,7 @@ Priority groups the finding types. It does not change any finding.
 | `possible-defect` | 0 | High |
 | `definition-variant` | 28 | Medium |
 | `validation-gap` | 0 | Medium |
-| `duplicate-or-overlap` | 4 | Low |
+| `duplicate-or-overlap` | 5 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 1 | Low |
 | `consistent` | 81 | Low |
@@ -142,6 +142,7 @@ Priority groups the finding types. It does not change any finding.
 | [`AIndex`](#metric-aindex) | A-Index | `a_index` | complete |
 | [`A20`](#metric-a20) | A20 Index | `a20_index` | complete |
 | [`MRAE`](#metric-mrae) | Mean Relative Absolute Error | `mean_relative_absolute_error` | complete |
+| [`NMAEF`](#metric-nmaef) | Normalized Mean Absolute Error Factor | `nmaef` | complete |
 
 ## percentage error
 
@@ -3658,7 +3659,6 @@ No public parameters.
   - tests/test_formula_fixes.py::test_nmbf_follows_gustafson_and_yu_eq4
   - tests/test_formula_fixes.py::test_nmbf_is_undefined_for_means_with_different_signs
   - tests/test_formula_fixes.py::test_nmbf_is_undefined_when_the_divisor_mean_is_zero
-  - tests/test_formula_fixes.py::test_revised_nmbf_uses_eq4_and_eq5
 
 #### Findings and recommended future action
 
@@ -7187,3 +7187,67 @@ No public parameters.
   - Evidence: Roy and Roy (2008) do not give a formula for r0^2, so the direction of the regression through the origin is an assumption.
   - Impact: Rm can differ from published values that used the other direction.
   - Recommended future action: None. The docstring Notes state the assumption.
+
+<a id="metric-nmaef"></a>
+### `NMAEF`: Normalized Mean Absolute Error Factor
+
+- Registered method: `nmaef`
+- Category: normalized and relative error
+- Return shape: scalar
+- Implemented range: [0, infinity), or NaN
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: M = mean(predictions), O = mean(observations), MAGE = mean(|predictions - observations|): MAGE/|O| if |M| >= |O| and M*O > 0; MAGE/|M| if |M| < |O| and M*O > 0; NaN if M*O < 0 or either mean is 0 (Gustafson and Yu 2012 eq 5)
+- Preprocessing:
+  - Convert, flatten, and drop nonfinite pairs.
+  - Compute arithmetic means and the mean absolute difference on filtered pairs.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - Bottleneck nanmean
+  - ErrorMetrics._factor_means
+  - ErrorMetrics._mean_absolute_error_value
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed before the means and the mean absolute difference.
+- Zero inputs or denominators: A zero divisor mean (up to rounding) returns NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Negative inputs: Same-sign negative means are accepted through absolute values; means with different signs return NaN with a MetricWarning.
+- Constant series: Defined for nonzero same-sign constants; exact agreement returns 0 by rule.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: Gustafson and Yu (2012) eq 5: the mean absolute gross error divided by the smaller of the two means in magnitude, for means of the same sign. It is undefined exactly where NMBF is undefined.
+- References:
+  - [New unbiased symmetric metrics for evaluation of air quality models](https://doi.org/10.1002/asl.125), Yu and coauthors (2006), primary. Supports: Eq 4 defines the normalized mean absolute error factor for positive means.
+  - [Generalized approach for using unbiased symmetric metrics with negative values](https://doi.org/10.1002/asl.393), Gustafson and Yu (2012), primary. Supports: Eq 5 extends NMAEF to same-sign negative means and excludes means with opposite signs.
+- Known variants:
+  - Yu et al. 2006 divides by the sum of the observations or predictions, which equals the mean divisor for positive data.
+
+#### Characterization and tests
+
+- Ordinary case: Prediction mean 5 and observation mean 1 give 4; mean 1 and 5 give 4; means -5 and -1 give 4.
+- Edge case: Means 5 and -1 return NaN with a MetricWarning; a zero divisor mean returns NaN with a MetricWarning.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_formula_fixes.py::test_nmaef_divides_by_the_smaller_mean_for_several_points
+  - tests/test_formula_fixes.py::test_nmaef_follows_gustafson_and_yu_eq5
+  - tests/test_formula_fixes.py::test_nmaef_is_undefined_exactly_where_nmbf_is_undefined
+  - tests/test_formula_fixes.py::test_nmaef_is_undefined_for_means_with_different_signs
+  - tests/test_formula_fixes.py::test_nmaef_is_undefined_when_the_divisor_mean_is_zero
+  - tests/test_formula_fixes.py::test_nmaef_perfect_forecast_gives_zero
+  - tests/test_formula_fixes.py::test_retired_nmbf_nmaef_pair_methods_raise_and_name_the_replacements
+
+#### Findings and recommended future action
+
+- `duplicate-or-overlap`
+  - Evidence: NMAEF is the pair of NMBF. Both use the same means, the same sign rule and the same undefined cases.
+  - Impact: A user who reads NMBF without NMAEF sees the bias factor but not the error factor.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.

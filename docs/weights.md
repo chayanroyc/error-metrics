@@ -135,7 +135,7 @@ For a full field, pass a 2-D array of weights with the shape of the field, or a 
 
 ## Which metrics take weights
 
-79 of the 115 metrics take weights. 36 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. The fact `weighted` is True for a metric that takes weights and False for a metric that refuses them. To list both groups, run this code.
+80 of the 116 metrics take weights. 36 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. The fact `weighted` is True for a metric that takes weights and False for a metric that refuses them. To list both groups, run this code.
 
 ```python
 from error_metrics import MetricRegistry
@@ -148,7 +148,7 @@ print([a for a in names if not _spec(a).weighted])
 
 `_spec` is a private helper, so the names of the two groups are also listed here.
 
-**Take weights (79).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `A10`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `A20`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`, `Rm`.
+**Take weights (80).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `A10`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `A20`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`, `Rm`, `NMAEF`.
 
 **Refuse weights (36).** A refused metric raises `ValueError` when the weights are not all equal. The groups below name what the code of each metric uses. For these metrics the library does not define a weighted form.
 
@@ -217,7 +217,7 @@ Tests check every metric whose registry fact `weighted` is True. They establish 
 
 Two test-only metrics, one correct and one that ignores its weights, run through the same checks. The correct one passes and the other fails.
 
-**Exact references.** For 74 of the 79 weighted metrics, `tests/_weights_reference.py` holds the definition written with Python `Fraction` numbers, which are exact rational numbers, and with `Decimal` numbers of 60 digits where a square root appears. Each reference equals the library value without weights (all weights 1) to 1e-12, and equals the reference on repeated rows exactly. The test data lie on a grid of quarters, and the weights are integers or halves whose largest value and sum are powers of two, so the normalisation of the library is exact in floating point. The weighted library value must lie within a stated number of ulps of the exact value.
+**Exact references.** For 75 of the 80 weighted metrics, `tests/_weights_reference.py` holds the definition written with Python `Fraction` numbers, which are exact rational numbers, and with `Decimal` numbers of 60 digits where a square root appears. Each reference equals the library value without weights (all weights 1) to 1e-12, and equals the reference on repeated rows exactly. The test data lie on a grid of quarters, and the weights are integers or halves whose largest value and sum are powers of two, so the normalisation of the library is exact in floating point. The weighted library value must lie within a stated number of ulps of the exact value.
 
 An ulp (unit in the last place) is the gap between two neighbouring floating-point numbers. The tests measure it as `2.22e-16 x max(1, |reference|)`. The bounds are:
 

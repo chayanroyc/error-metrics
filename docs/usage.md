@@ -354,7 +354,7 @@ print(registered["MAE"].function.__name__)
 ```text
 0.8
 0.055777335102271695
-115
+116
 mean_absolute_error
 ```
 

@@ -4,7 +4,7 @@ import numpy as np
 import warnings
 from typing import Tuple
 
-from .._helpers import MetricWarning, _Undefined, _points, _safe_divide, _sum_is_zero, _sum_overflows
+from .._helpers import MetricWarning, _REMOVED_METHODS, _Undefined, _points, _sum_is_zero, _sum_overflows
 from .._registry import MetricRegistry, _negative_values_note, _skipped_zero_note
 
 
@@ -238,15 +238,7 @@ class _BiasMetrics:
 
     def _nmbf_value(self) -> float:
         """Return NMBF by Gustafson and Yu (2012) eq 4 from the two means."""
-        m, o = self.pred_mean, self.obs_mean
-        if _sum_overflows(self.observations, self._w) or _sum_overflows(self.predictions, self._w):
-            raise _Undefined("a sum of the values overflows")
-        if self._obs_mean_is_zero:
-            raise _Undefined("the observation mean is 0")
-        if self._pred_mean_is_zero:
-            raise _Undefined("the prediction mean is 0")
-        if m * o < 0:
-            raise _Undefined("the prediction and observation means have different signs")
+        m, o = self._factor_means()
         if abs(m) >= abs(o):
             return abs(m) / abs(o) - 1
         return 1 - abs(o) / abs(m)
@@ -270,33 +262,55 @@ class _BiasMetrics:
         """
         return self._nmbf_value()
 
-    def normed_mean_bias_factor(self) -> Tuple[float, float]:
-        """Calculate Normed Mean Bias Factor and Normalized Mean Absolute Error Factor."""
-        mage = self.mean_absolute_gross_error()
-        if self.pred_mean >= self.obs_mean:
-            nmbf = _safe_divide(self._nan_sum(self.predictions), self._nan_sum(self.observations)) - 1
-            nmaef = _safe_divide(mage, self.obs_mean)
-        else:
-            nmbf = 1 - _safe_divide(self._nan_sum(self.observations), self._nan_sum(self.predictions))
-            nmaef = _safe_divide(mage, self.pred_mean)
-        return nmbf, nmaef
+    def _factor_means(self) -> Tuple[float, float]:
+        """Return (mean(pred), mean(obs)) for NMBF and NMAEF, or raise _Undefined.
 
-    def revised_nmbf(self) -> Tuple[float, float]:
-        """Return NMBF and NMAEF from Gustafson and Yu (2012) eq 4 and eq 5.
-
-        NMAEF = sum|M_i - O_i| / |sum O_i| if |M| >= |O|,
-        sum|M_i - O_i| / |sum M_i| if |M| < |O|. NaN when the means differ in sign.
+        The means must be nonzero (up to rounding), have the same sign, and not come from an overflowing sum.
         """
-        try:
-            nmbf = self._nmbf_value()
-        except _Undefined:
-            return np.nan, np.nan
-        sum_abs_error = self._nan_sum(np.abs(self.diff))
-        if abs(self.pred_mean) >= abs(self.obs_mean):
-            divisor = abs(self._nan_sum(self.observations))
-        else:
-            divisor = abs(self._nan_sum(self.predictions))
-        return nmbf, _safe_divide(sum_abs_error, divisor)
+        m, o = self.pred_mean, self.obs_mean
+        if _sum_overflows(self.observations, self._w) or _sum_overflows(self.predictions, self._w):
+            raise _Undefined("a sum of the values overflows")
+        if self._obs_mean_is_zero:
+            raise _Undefined("the observation mean is 0")
+        if self._pred_mean_is_zero:
+            raise _Undefined("the prediction mean is 0")
+        if (m > 0) != (o > 0):  # a product of two tiny means can underflow to 0
+            raise _Undefined("the prediction and observation means have different signs")
+        return m, o
+
+    @MetricRegistry.register(
+        "Normalized Mean Absolute Error Factor", "NMAEF", "Mean absolute error as a factor of the smaller mean",
+        best=0.0,
+        scale_degree=0,
+        weighted=True,
+    )
+    def nmaef(self) -> float:
+        """Normalized Mean Absolute Error Factor (NMAEF).
+
+        Mean absolute error divided by the smaller of the two means in magnitude. The value is the error as a multiple of that mean.
+
+        Formula: With M = mean(pred), O = mean(obs) and MAGE = mean(|pred - obs|), NMAEF = MAGE / |O| if |M| >= |O|, and MAGE / |M| if |M| < |O| (Gustafson and Yu 2012, eq 5). For positive means this is the NMAEF of Yu et al. (2006).
+        Range: 0 and above. Best value: 0. Units: none.
+        Needs: prediction and observation means that are not 0 and have the same sign.
+        Undefined (NaN with a MetricWarning) when: either mean is 0 or the two means have different signs, the same cases as NMBF. If the predictions equal the observations, the result is 0 even in those cases. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, NMAEF is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], NMAEF is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
+        Notes: NMAEF pairs with NMBF, which uses the same means and the same undefined cases. NMAEF of 4 means the mean absolute error is 4 times the smaller mean. A mean of 5 against a mean of 1 gives 4, and so does a mean of 1 against a mean of 5.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 0.261 (MAGE 1.5, divided by mean(pred) 5.75).
+
+        References:
+            Yu and coauthors (2006). New unbiased symmetric metrics for evaluation of air quality models. Atmos. Sci. Lett. 7:26-34, eq 4 (positive means). https://doi.org/10.1002/asl.125
+            Gustafson and Yu (2012). Generalized approach for using unbiased symmetric metrics with negative values. Atmos. Sci. Lett. 13:262-267, eq 5. https://doi.org/10.1002/asl.393
+        """
+        m, o = self._factor_means()
+        divisor = abs(o) if abs(m) >= abs(o) else abs(m)
+        return self._mean_absolute_error_value() / divisor
+
+    def normed_mean_bias_factor(self):
+        """Removed in 0.2.0. Raises ValueError that names the replacements."""
+        raise ValueError(_REMOVED_METHODS["normed_mean_bias_factor"])
+
+    def revised_nmbf(self):
+        """Removed in 0.2.0. Raises ValueError that names the replacements."""
+        raise ValueError(_REMOVED_METHODS["revised_nmbf"])
 
     @MetricRegistry.register(
         "Fractional Bias of the Means", "FBCH", "Fractional bias from the two means (Chang and Hanna 2004)",

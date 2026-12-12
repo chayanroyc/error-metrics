@@ -162,6 +162,13 @@ def nmbf(p, o, w):
     return abs(pm) / abs(om) - 1 if abs(pm) >= abs(om) else 1 - abs(om) / abs(pm)
 
 
+def nmaef(p, o, w):
+    pm, om = _wmean(w, p), _wmean(w, o)
+    if pm == 0 or om == 0 or pm * om < 0:
+        return None
+    return mae(p, o, w) / (abs(om) if abs(pm) >= abs(om) else abs(pm))
+
+
 def sd_squared(p, o, w):
     """The square of SD: (100 * residual standard deviation / mean(obs))^2, population form."""
     om = _wmean(w, o)
@@ -703,6 +710,7 @@ REFERENCES = {
     "CRM": (crm, KINDS_POSITIVE),
     "MBF": (mbf, KINDS_POSITIVE),
     "NMBF": (nmbf, KINDS_ALL),
+    "NMAEF": (nmaef, KINDS_ALL),
     "SD": (sd_squared, KINDS_POSITIVE),   # compared as the square
     "FBCH": (fbch, KINDS_POSITIVE),
     "MNB": (mnb, KINDS_POSITIVE),

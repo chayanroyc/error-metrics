@@ -37,7 +37,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 
 ## Metrics by aspect
 
-### Accuracy (51)
+### Accuracy (52)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -92,6 +92,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`RMSPE`](metric-audit.md#metric-rmspe) | `paired_point` | `squared` | `observations` | `per_point` | `mean` | no | yes |
 | [`MRAE`](metric-audit.md#metric-mrae) | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `per_point` | `mean` | no | yes |
 | [`RD`](metric-audit.md#metric-rd) | `paired_point` | `squared` | `observations` | `per_point` | `sum` | no | no |
+| [`NMAEF`](metric-audit.md#metric-nmaef) | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | yes | no |
 
 ### Bias (12)
 

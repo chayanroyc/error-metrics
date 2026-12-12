@@ -133,6 +133,11 @@ _REMOVED_METRICS = {
     "FBmean": "FBmean was renamed in 0.2.0. Use FBCH.",
 }
 
+_REMOVED_METHODS = {
+    name: f"{name}() was removed in 0.2.0. Use get_metrics([\"NMBF\", \"NMAEF\"]), or the methods nmbf() and nmaef()."
+    for name in ("normed_mean_bias_factor", "revised_nmbf")
+}
+
 
 def _reject_complex(value, name: str) -> None:
     """Raise _ArgumentError when a numeric argument is a complex number."""

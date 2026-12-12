@@ -1211,7 +1211,7 @@ _ORDER = (
     'WASPAEF', 'INE', 'EventScores', 'ClassScores', 'DiagRatios', 'PinballLoss',
     'MSE', 'SSE', 'RelSE', 'RRSE', 'GMAE', 'GRMSE',
     'MSPE', 'RMSPE', 'MRAE', 'RD', 'FBCH',
-    'GTcriteria', 'Rm',
+    'GTcriteria', 'Rm', 'NMAEF',
 )
 
 # The family classes are an implementation detail: report each metric as a method of ErrorMetrics.

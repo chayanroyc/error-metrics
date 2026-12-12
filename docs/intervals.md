@@ -30,6 +30,7 @@ The printout adds an `interval` column and a footer. `round_factor` rounds the e
 - A resample in which the value is undefined (NaN or infinite) is left out of that value's interval. A note gives the count. When more than 10% of the resamples are undefined, a `MetricWarning` is raised. The 10% level is a choice of this library. The warnings for the individual resamples are suppressed, and their count is in `n_undefined`.
 - `method="bca"` with `blocks` is an error. The BCa acceleration comes from a jackknife that drops one pair at a time, which does not keep the dependence that blocks keep.
 - `method="bca"` gives `nan` and a note when the resamples of a value all lie on one side of the estimate, when a leave-one-out value is undefined, or when the acceleration makes the BCa denominator 0 or negative. Leave-one-out values that are all equal give an acceleration of 0, so the interval is returned.
+- `method="bca"` also gives `nan` and a note when the acceleration is not finite or a percentile limit is not a number between 0 and 1. The acceleration does not change when the data are multiplied by a positive number, so it is finite for errors from 1e-300 to 1e307.
 
 ## Time order
 

@@ -37,12 +37,33 @@ def percentile_bounds(values, level):
             float(np.quantile(finite, (1 + level) / 2)))
 
 
+def _unit_scaled(values):
+    """``values`` times a power of two, so that the largest absolute value is in [0.5, 1). All zeros stay zeros."""
+    top = np.max(np.abs(values))
+    if not (top > 0 and np.isfinite(top)):
+        return values
+    return np.ldexp(values, -int(np.frexp(top)[1]))
+
+
 def acceleration(jackknife):
-    """Acceleration a of the BCa method: the skewness of the leave-one-out values, Efron's formula with the 1/6 factor."""
-    d = jackknife.mean() - jackknife
-    spread = float(np.sum(d ** 2))
-    # Equal leave-one-out values have no skew, so the acceleration is 0.
-    return 0.0 if spread == 0 else float(np.sum(d ** 3)) / (6 * spread ** 1.5)
+    """Acceleration a of the BCa method: the skewness of the leave-one-out values, Efron's formula with the 1/6 factor.
+
+    a does not change when the values are multiplied by a positive constant, so the values are scaled by powers
+    of two (exact in floating point) before the sums, and no sum or power overflows or underflows. The result is
+    NaN only when a value is not finite.
+    """
+    jackknife = np.asarray(jackknife, dtype=np.float64)
+    if jackknife.size == 0:
+        return 0.0
+    if np.all(jackknife == jackknife[0]):
+        return 0.0  # equal values have no skew; their rounded mean may differ from them, so test equality first
+    with np.errstate(all="ignore"):
+        scaled = _unit_scaled(jackknife)
+        d = _unit_scaled(scaled.mean() - scaled)
+        # Equal leave-one-out values have no skew, so the acceleration is 0.
+        if np.max(np.abs(d)) == 0:
+            return 0.0
+        return float(np.sum(d ** 3) / (6 * np.sum(d ** 2) ** 1.5))
 
 
 def _leave_one_out_means(terms, weights):
@@ -124,12 +145,16 @@ def bca_bounds(values, point, jackknife, level):
         return np.nan, np.nan, "every resample lies on one side of the estimate, so the bias correction is undefined"
     z0 = float(ndtri(share))
     a = acceleration(jackknife)
+    if not (np.isfinite(z0) and np.isfinite(a)):
+        return np.nan, np.nan, "the acceleration could not be computed"
     limits = []
     for z in (ndtri((1 - level) / 2), ndtri((1 + level) / 2)):
         denominator = 1 - a * (z0 + z)
         if denominator <= 0:
             return np.nan, np.nan, "the acceleration is too large for a limit to be defined"
         limits.append(float(ndtr(z0 + (z0 + z) / denominator)))
+    if not all(0 <= limit <= 1 for limit in limits):  # also false for NaN
+        return np.nan, np.nan, "a limit of the interval could not be computed"
     return (float(np.quantile(finite, limits[0])), float(np.quantile(finite, limits[1])), None)
 
 

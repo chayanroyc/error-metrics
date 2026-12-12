@@ -12,7 +12,69 @@ rank_table(scores, metrics=None, method="promethee", normalization="vector", wei
            v=0.5, w_plus=0.5, promethee_thresholds=None, spotis_bounds=None)
 ```
 
-Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `point_weights` gives each pair a weight, the same for every candidate. A metric without a weighted form raises `ValueError`, unless the weights are all equal. See [Weights for each pair](weights.md). `point_weights` is unrelated to `weights`, which weights the metrics. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`. `groups` and `summary` rank the candidates on a summary of per-group scores. See [Scores per group](#scores-per-group-groups-summary). `summary` needs `groups` and raises `ValueError` without it.
+Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `point_weights` gives each pair a weight, the same for every candidate. A metric without a weighted form raises `ValueError`, unless the weights are all equal. See [Weights for each pair](weights.md). `point_weights` is unrelated to `weights`, which weights the metrics. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`. `groups` and `summary` rank the candidates on a summary of per-group scores. See [Scores per group](#scores-per-group-groups-summary). `summary` needs `groups` and raises `ValueError` without it. `rank_table` accepts the output of `get_metrics` with component names such as `"KGE[2]"`.
+
+## Example
+
+One metric can favor one candidate and another metric a different one, so `rank` uses all the metrics you choose. Pass `list(CORE_SET)` as a start.
+
+The example is a series of 120 values `y` (a smooth signal plus noise) and four candidates, each with one kind of error. `"biased"` has the right shape and values 20% too high. `"too smooth"` has the peaks flattened halfway to the mean. `"shifted"` has the right values, 4 points late. `"noisy"` is unbiased with random scatter. It ranks on `list(CORE_SET)`, with the data-resampling check on blocks of 10 points. The autocorrelation of `y` is 0.95 at a lag of 1 point, 0.58 at 4 points and 0.24 at 6 points, so neighbouring points are strongly correlated, and a block of 10 keeps them together.
+
+```python
+import numpy as np
+from error_metrics import CORE_SET, rank
+
+rng = np.random.default_rng(42)
+n = 120
+t = np.arange(n)
+y = 10 + 3 * np.sin(2 * np.pi * t / 40) + 2 * np.sin(2 * np.pi * t / 17 + 1) + rng.normal(0, 0.5, n)
+
+candidates = {
+    "biased": 1.2 * y,                                # right shape, values 20% too high
+    "too smooth": y.mean() + 0.5 * (y - y.mean()),    # peaks flattened halfway to the mean
+    "shifted": y[np.clip(t - 4, 0, n - 1)],           # right values, 4 points late
+    "noisy": y + rng.normal(0, 1.0, n),               # unbiased, random scatter
+}
+result = rank(candidates, y, list(CORE_SET), stability=True, blocks=10, seed=0)
+print(result)
+print()
+print(result.rank_grid())
+```
+
+```text
+Ranking of 4 candidates on 8 metrics (PROMETHEE II, higher is better)
+Metrics: MB, MAE, MRAE, SMAdecomposition[0], SBF, KendallTau, KSI, BM
+
+  #  candidate   score
+  1  noisy       +1.50
+  2  too smooth  +0.38
+  3  shifted     -0.50
+  4  biased      -1.38
+
+Verdict: 'noisy' is best, unless some metrics matter much more than others ('too smooth' is first in 12% of the random weightings)
+
+How robust is this?
+  ✓ All 7 ranking methods pick 'noisy'
+  ✓ Resampled data: 'noisy' first in 100% of 1000 resamples  (blocks of 10 points)
+  ✓ Dropping any one metric: 'noisy' still first
+  ✓ Dropping any one candidate: order of the others unchanged
+  ~ Random metric weights: 'noisy' first in 85%, 'too smooth' 12%, 'shifted' 2%, 'biased' <1%  (1000 draws)
+  · No candidate is dominated by another
+
+candidate   MB  MAE  MRAE  SMAdecomposition[0]  SBF  KendallTau  KSI  BM  PROMETHEE II  mean rank  TOPSIS  TOPSIS (Kuo)  distance to perfect  SyI  VIKOR
+noisy        2    1     2                    2    1           3    2   1             1          1       1             1                    1    1      1
+too smooth   1    2     1                    4    4           1    3   2             2          2       3             3                    2    2      2
+shifted      3    3     3                    1    3           4    1   4             3          3       2             2                    3    3      3
+biased       4    4     4                    3    2           1    4   3             4          4       4             4                    4    4      4
+```
+
+To read the printout:
+
+- The table lists the best candidate first. The default method, PROMETHEE II, scores each candidate by a net flow, and a higher score is better. For n candidates the score is n + 1 - 2 x (mean rank over the metrics), so `'noisy'`, with a mean rank of 1.75 over the 8 metrics, scores 4 + 1 - 2 x 1.75 = 1.50.
+- Different metrics prefer different candidates. `'too smooth'` has the smallest `MB` and `MRAE`, and `'biased'` is last on `MB`, `MAE`, `MRAE` and `KSI`.
+- `Verdict` is one sentence. Here `'noisy'` is best unless some metrics matter much more than others, because `'too smooth'` is first in 12 percent of the random weightings.
+- `How robust is this?` appears with `stability=True`. ✓ means the check agrees with the first candidate, ~ means mixed, and · is information only. Here all 7 methods, the 1000 resamples (blocks of 10 contiguous points), dropping any one metric and dropping any one candidate agree. Only the random weights are mixed: `'noisy'` is first in 85 percent of them. The last · line says no candidate is dominated, that is, no candidate is beaten by another on every metric.
+- The last table is `result.rank_grid()`: the rank on each metric and under each method, 1 is best. The methods agree on the winner and on last place. TOPSIS and TOPSIS (Kuo) put `'shifted'` second, and the other five methods put `'too smooth'` second. SPOTIS has no column because `MB`, `MAE`, `MRAE`, `SMAdecomposition[0]`, `SBF` and `KSI` have no fixed range.
 
 ## What happens to each metric
 
@@ -227,7 +289,7 @@ Candidate `'A'` has the smaller errors on this series. Resampling single points 
 
 ## Reading the printout
 
-`print(result)` shows a heading (candidates, metrics, method, direction of the score), a `Metrics:` line (with `weights="critic"`, a `CRITIC weights:` line follows it), the table (`#` is the rank, ties share the lower rank), the `Verdict:` line, the `How robust is this?` checks, and the notes. Candidate names are quoted. Scores use the same number of decimals in every row (2, or more only when 2 would merge distinct scores). In Jupyter the same content is shown as HTML. The README example shows every part.
+`print(result)` shows a heading (candidates, metrics, method, direction of the score), a `Metrics:` line (with `weights="critic"`, a `CRITIC weights:` line follows it), the table (`#` is the rank, ties share the lower rank), the `Verdict:` line, the `How robust is this?` checks, and the notes. Candidate names are quoted. Scores use the same number of decimals in every row (2, or more only when 2 would merge distinct scores). In Jupyter the same content is shown as HTML. The [example](#example) shows every part.
 
 - **Marks.** ✓ means the check agrees with the first candidate (or with all tied first candidates). ~ means the check is mixed. · means information only. The dominance line is always ·.
 - **Dominated** means another candidate is no worse on any metric and better on at least one. If any metric has weight 0, only metrics with positive weight count, and the text says "weighted metric".
@@ -254,9 +316,9 @@ Candidate `'A'` has the smaller errors on this series. Resampling single points 
 
 `plot_ranks(result, ax=None, cmap="Blues_r", annotate=True)` draws the grid as a heatmap and returns the matplotlib Axes. `result` can be a `RankResult` or a `RankGrid`. Rank 1 is darkest, each cell shows its rank number when `annotate=True`, a gap separates the metric columns from the method columns, and the colourbar is labelled "rank (1 = best)". The function never calls `plt.show()`. matplotlib is optional (`pip install "error-metrics[plot]"`). Without it the call raises `ImportError`, and `import error_metrics` never loads matplotlib.
 
-![Rank grid for the README example](figures/rank_grid_example.png)
+![Rank grid for the example](figures/rank_grid_example.png)
 
-The figure shows the README example: four candidates with one kind of error each (data from `default_rng(42)`), ranked on `list(CORE_SET)` with `blocks=10`. SPOTIS is absent because most of those metrics have no fixed range.
+The figure shows the [example](#example): four candidates with one kind of error each (data from `default_rng(42)`), ranked on `list(CORE_SET)` with `blocks=10`. SPOTIS is absent because most of those metrics have no fixed range.
 
 ## Not supported
 

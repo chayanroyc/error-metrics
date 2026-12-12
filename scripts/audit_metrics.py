@@ -38,10 +38,10 @@ REPORT_PATH = ROOT / "docs" / "metric-audit.md"
 TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
 FINDINGS_PATH = ROOT / "docs" / "metric-audit-findings.md"
 TAXONOMY_MODULE_PATH = ROOT / "error_metrics" / "_taxonomy.py"
-README_PATH = ROOT / "README.md"
-README_START = "<!-- metric-reference:start -->"
-README_END = "<!-- metric-reference:end -->"
-README_HEADER = (
+METRICS_DOC_PATH = ROOT / "docs" / "metrics.md"
+METRICS_DOC_START = "<!-- metric-reference:start -->"
+METRICS_DOC_END = "<!-- metric-reference:end -->"
+METRICS_DOC_HEADER = (
     "| Abbreviation | Metric | Method | Purpose | Range | Ideal |",
     "| --- | --- | --- | --- | --- | --- |",
 )
@@ -933,8 +933,8 @@ def canonical_ideal(abbreviation: str) -> str:
     return _number_text(best)
 
 
-def _readme_ideal_cell(text: str) -> str:
-    """README form of canonical ideal text: the number or tuple part in backticks."""
+def _metrics_doc_ideal_cell(text: str) -> str:
+    """Metric-reference form of canonical ideal text: the number or tuple part in backticks."""
     return re.sub(r"^(\([^)]*\)|-?\d+(?:\.\d+)?)", r"`\1`", text)
 
 
@@ -982,17 +982,17 @@ def sync_inventory_text(text: str, registry: Mapping[str, Any]) -> str:
     return "".join(pieces)
 
 
-def _readme_table_bounds(text: str) -> tuple:
-    start = text.index(README_START) + len(README_START)
-    return start, text.index(README_END)
+def _metrics_doc_table_bounds(text: str) -> tuple:
+    start = text.index(METRICS_DOC_START) + len(METRICS_DOC_START)
+    return start, text.index(METRICS_DOC_END)
 
 
-def render_readme(text: str, registry: Mapping[str, Any]) -> str:
-    """README text with the metric table rebuilt from the registry.
+def render_metrics_doc(text: str, registry: Mapping[str, Any]) -> str:
+    """Text of docs/metrics.md with the metric table rebuilt from the registry.
 
     Purpose and Range are hand-written: they are kept from the existing row.
     """
-    start, end = _readme_table_bounds(text)
+    start, end = _metrics_doc_table_bounds(text)
     prose: Dict[str, tuple] = {}
     for line in text[start:end].splitlines():
         if line.startswith("| `"):
@@ -1001,17 +1001,17 @@ def render_readme(text: str, registry: Mapping[str, Any]) -> str:
     missing = [abbreviation for abbreviation in registry if abbreviation not in prose]
     if missing:
         raise ValueError(
-            "README metric table has no Purpose and Range row for: "
+            "docs/metrics.md metric table has no Purpose and Range row for: "
             + ", ".join(missing)
             + ". Write the row by hand, then rerun."
         )
-    rows = list(README_HEADER)
+    rows = list(METRICS_DOC_HEADER)
     for abbreviation, info in registry.items():
         purpose, value_range = prose[abbreviation]
         rows.append(
             f"| `{abbreviation}` | {info.name} | `{info.function.__name__}` | "
             f"{purpose} | {value_range} | "
-            f"{_readme_ideal_cell(canonical_ideal(abbreviation))} |"
+            f"{_metrics_doc_ideal_cell(canonical_ideal(abbreviation))} |"
         )
     return text[:start] + "\n" + "\n".join(rows) + "\n" + text[end:]
 
@@ -1038,9 +1038,9 @@ def _render_command(check: bool, write: bool) -> int:
     registry = _live_registry()
     inventory_text = INVENTORY_PATH.read_text(encoding="utf-8")
     synced_text = sync_inventory_text(inventory_text, registry)
-    readme_text = README_PATH.read_text(encoding="utf-8")
+    metrics_doc_text = METRICS_DOC_PATH.read_text(encoding="utf-8")
     try:
-        readme_rendered = render_readme(readme_text, registry)
+        metrics_doc_rendered = render_metrics_doc(metrics_doc_text, registry)
     except ValueError as error:
         print(error)
         return 1
@@ -1063,8 +1063,8 @@ def _render_command(check: bool, write: bool) -> int:
         print(f"Wrote {TAXONOMY_PATH.relative_to(ROOT)}")
         TAXONOMY_MODULE_PATH.write_text(module_rendered, encoding="utf-8")
         print(f"Wrote {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
-        README_PATH.write_text(readme_rendered, encoding="utf-8")
-        print(f"Wrote {README_PATH.relative_to(ROOT)}")
+        METRICS_DOC_PATH.write_text(metrics_doc_rendered, encoding="utf-8")
+        print(f"Wrote {METRICS_DOC_PATH.relative_to(ROOT)}")
         return 0
     if check:
         if not REPORT_PATH.is_file() or REPORT_PATH.read_text(encoding="utf-8") != rendered:
@@ -1080,11 +1080,11 @@ def _render_command(check: bool, write: bool) -> int:
                 or TAXONOMY_MODULE_PATH.read_text(encoding="utf-8") != module_rendered):
             print(f"Out of date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
             return 1
-        if readme_rendered != readme_text:
-            print(f"Out of date: {README_PATH.relative_to(ROOT)}")
+        if metrics_doc_rendered != metrics_doc_text:
+            print(f"Out of date: {METRICS_DOC_PATH.relative_to(ROOT)}")
             return 1
         print(f"Up to date: {INVENTORY_PATH.relative_to(ROOT)}")
-        print(f"Up to date: {README_PATH.relative_to(ROOT)}")
+        print(f"Up to date: {METRICS_DOC_PATH.relative_to(ROOT)}")
         print(f"Up to date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
         print(f"Up to date: {REPORT_PATH.relative_to(ROOT)}")
         print(f"Up to date: {FINDINGS_PATH.relative_to(ROOT)}")

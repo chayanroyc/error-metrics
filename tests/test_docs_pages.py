@@ -6,6 +6,8 @@ from error_metrics import MetricRegistry
 from _scripts import audit_script
 
 README = Path(__file__).parents[1] / "README.md"
+METRICS_DOC = Path(__file__).parents[1] / "docs" / "metrics.md"
+USAGE_DOC = Path(__file__).parents[1] / "docs" / "usage.md"
 START = "<!-- metric-reference:start -->"
 END = "<!-- metric-reference:end -->"
 AUDIT = audit_script()
@@ -15,18 +17,39 @@ FAMILIES_START = "| Family | Relevant abbreviations |"
 def test_readme_has_guided_sections():
     text = README.read_text(encoding="utf-8")
     for heading in (
+        "## Installation",
         "## Quick start",
         "## I want to know...",
         "## Common tasks",
-        "## API patterns",
-        "## Metric families",
-        "## Complete metric reference",
+        "## Documentation",
+        "## Contributing",
+        "## Citation",
+        "## License",
     ):
         assert heading in text
 
 
-def test_readme_metric_reference_matches_registry():
-    text = README.read_text(encoding="utf-8")
+def test_metrics_doc_has_its_sections():
+    text = METRICS_DOC.read_text(encoding="utf-8")
+    for heading in ("## Metric families", "## Complete metric reference"):
+        assert heading in text
+
+
+def test_usage_doc_has_its_sections():
+    text = USAGE_DOC.read_text(encoding="utf-8")
+    for heading in (
+        "## Start with a core set",
+        "## Find metrics by their labels",
+        "## Common tasks",
+        "## API patterns",
+        "## Input validation and missing values",
+        "## Performance",
+    ):
+        assert heading in text
+
+
+def test_metrics_doc_metric_reference_matches_registry():
+    text = METRICS_DOC.read_text(encoding="utf-8")
     table = text.split(START, 1)[1].split(END, 1)[0]
     rows = [line for line in table.splitlines() if line.startswith("| `")]
     cells = [
@@ -50,8 +73,8 @@ def test_readme_metric_reference_matches_registry():
     assert documented == dict(registered)
 
 
-def test_readme_metric_families_partition_registry():
-    text = README.read_text(encoding="utf-8")
+def test_metrics_doc_metric_families_partition_registry():
+    text = METRICS_DOC.read_text(encoding="utf-8")
     table = text.split(FAMILIES_START, 1)[1].split("\n\n", 1)[0]
     abbreviations = [
         token.strip("`")
@@ -63,13 +86,13 @@ def test_readme_metric_families_partition_registry():
     assert set(abbreviations) == set(MetricRegistry.get_all_metrics())
 
 
-def test_readme_metric_table_is_the_rendering_of_the_registry():
-    text = README.read_text(encoding="utf-8")
-    assert AUDIT.render_readme(text, MetricRegistry.get_all_metrics()) == text
+def test_metrics_doc_metric_table_is_the_rendering_of_the_registry():
+    text = METRICS_DOC.read_text(encoding="utf-8")
+    assert AUDIT.render_metrics_doc(text, MetricRegistry.get_all_metrics()) == text
 
 
-def test_readme_ideal_cells_come_from_the_registry_facts():
-    text = README.read_text(encoding="utf-8")
+def test_metrics_doc_ideal_cells_come_from_the_registry_facts():
+    text = METRICS_DOC.read_text(encoding="utf-8")
     table = text.split(START, 1)[1].split(END, 1)[0]
     for line in table.splitlines():
         if line.startswith("| `"):
@@ -79,8 +102,8 @@ def test_readme_ideal_cells_come_from_the_registry_facts():
             assert cells[5].replace("`", "") == expected.replace("`", ""), abbreviation
 
 
-def test_readme_row_missing_for_a_registered_metric_is_an_error():
-    text = README.read_text(encoding="utf-8")
+def test_metrics_doc_row_missing_for_a_registered_metric_is_an_error():
+    text = METRICS_DOC.read_text(encoding="utf-8")
     lines = [line for line in text.splitlines() if not line.startswith("| `MAE` |")]
     with pytest.raises(ValueError, match="MAE"):
-        AUDIT.render_readme("\n".join(lines), MetricRegistry.get_all_metrics())
+        AUDIT.render_metrics_doc("\n".join(lines), MetricRegistry.get_all_metrics())

@@ -28,6 +28,49 @@ result.notes             # choices made and data dropped
 
 `time_step` only labels the lag. It is a positive number with a unit (`"1 h"`, `"30 min"`, `"0.5 d"`) or a bare number, which is labelled "time units". The lag is shown as steps times that number. If no timing step runs, `time_step` is ignored and a note says so.
 
+## Example
+
+The example builds 60 days of hourly values with a daily cycle, similar to surface ozone in ppb, and a fake model with four known errors: it is 2 hours late, its daily range is 24 ppb instead of the observed 30 ppb, its mean is 2 ppb too low, and random noise is added. The printout below shows that `error_sources` finds each one.
+
+```python
+import numpy as np
+from error_metrics import error_sources
+
+rng = np.random.default_rng(1)
+t = np.arange(24 * 60)                                                     # 60 days of hourly steps
+obs = 40 + 15 * np.sin(2 * np.pi * t / 24) + rng.normal(0, 2, t.size)    # observations
+pred = 6 + 0.8 * np.roll(obs, 2) + rng.normal(0, 2, t.size)              # 2 h late, range 24 not 30 ppb, mean 2 ppb low, noisy
+print(error_sources(pred, obs, max_lag=6, time_step="1 h", seed=0))
+```
+
+```text
+Error sources: MSE 42.7 in squared data units, 1428 points
+
+  timing:       model 2 h late (bootstrap range 2 h); removes 72% of the error
+  bias:         -1.94 (model low); 9%
+  amplitude:    slope 0.80; 11%
+  nonlinearity: 0%
+  random:       9%
+  outliers:     RMSE/MAE 1.25 (normal noise gives 1.25): errors look like ordinary noise (indicator, not a component of the sum)
+
+Notes (3):
+  1. The first and last 6 points are used only as shift partners; the components are computed on
+     the other 1428.
+  2. Observations are assumed much more accurate than the model, and equally spaced in time.
+  3. Lag range: 5th to 95th percentile of the best shift over 500 moving-block bootstrap
+     resamples (block length 13).
+```
+
+To read the printout, note that each component line ends with its share of the MSE. The shares are rounded to whole percent, so their sum can be 99 or 101 percent.
+
+- `timing` gives the shift that fits best. Here the model is 2 hours late, and shifting it back by 2 hours removes 72 percent of the MSE. The bootstrap range shows how sure the shift is. If the range includes 0, the line says "can't tell if there is a timing shift", and the split uses no shift.
+- `bias` is the mean prediction minus the mean observation, after the shift. Here the model is 1.94 ppb too low on average.
+- `amplitude` is the slope of a straight line fitted to the predictions against the observations. A slope of 0.80 means that when the observations rise by 10 ppb, the predictions rise by 8 ppb.
+- `nonlinearity` is the component that a curve explains better than a straight line. The model is linear here, so the component is 0 percent. `random` is the rest.
+- `outliers` compares the RMSE with the MAE of the error that is left. For normally distributed errors this ratio is 1.25. A larger ratio means that a few large errors dominate. This line is not a component of the sum.
+- The first and last 6 points serve only as partners for the shifted series, so 1428 of the 1440 points remain.
+- `Notes` prints the text of `result.notes`: the points used, the assumptions, and how the bootstrap range was built.
+
 ## How each component is computed
 
 O are the observations, P the predictions, N the number of points used, and L = `max_lag`. All components use the same point set W. W is the set of indices i in [L, n - L) where O[i] and every P[i + k], k in [-L, L], are finite. With `max_lag=None`, W is every pair of finite values. Variances divide by N. The code divides all values by the largest absolute value among them before it computes the components and scales the components back, so shares do not depend on the data scale.

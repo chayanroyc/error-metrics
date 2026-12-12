@@ -1,0 +1,432 @@
+# Usage guide
+
+This page holds the core set, the label search, the recipes for common tasks, the ways to call a metric, the input rules, and the speed notes.
+
+## Start with a core set
+
+`CORE_SET` holds eight metrics, one for each question:
+
+| Question | Metric | Perfect value |
+| --- | --- | --- |
+| Bias | `MB` | 0 |
+| Error size | `MAE` | 0 |
+| Relative error size | `MRAE` | 0 |
+| Spread | `SMAdecomposition[0]`, the slope of the standardized major axis line | 1 |
+| Gain | `SBF`, the slope of the predictions regressed on the observations | 1 |
+| Pattern | `KendallTau` | 1 |
+| Distribution | `KSI` | 0 |
+| Overall | `BM` | 1 |
+
+A name in square brackets is one component of a tuple metric, counting from 0. `get_metrics` and `rank` both accept it. Seven of the eight return one number. Spread is the exception, because no single-number spread metric passed the test. A simulation study picked the set. It used synthetic data of several types, applied known damages, and kept for each question the metric that reacted to its own damage, ignored the others, and stayed defined. Two choices are not decided by the data. `KendallTau` and `SpearmanR` differ by about 4 seeds of 500 on the worst-case share, and `KSI` ties with `BDSdecomposition[2]`, so `KSI` is chosen because it can be called by name. Method, results and limits are in [docs/metric-robustness.md](metric-robustness.md).
+
+```python
+from error_metrics import CORE_SET, ErrorMetrics
+
+predictions = [1.2, 1.8, 3.2, 3.9, 5.1]
+observations = [1.0, 2.0, 3.0, 4.0, 5.0]
+print(ErrorMetrics(predictions, observations).get_metrics(list(CORE_SET), round_factor=3))
+```
+
+```text
+metric               value  perfect  meaning
+MB                   0.040  0        Mean Bias
+MAE                  0.160  0        Mean Absolute Error
+MRAE                 0.112  0        Mean absolute error relative to the spread of the observations
+SMAdecomposition[0]  0.997  1        slope of the SMA line
+SBF                  0.990  1        Slope of Best-Fit Line
+KendallTau           1.000  1        Kendall's tau rank correlation coefficient
+KSI                  5.353  0        Measure of distribution similarity
+BM                   0.901  1        Berry & Mielke's agreement score
+```
+
+`MRAE` skips the one point where the observation equals the observation mean (3.0) and gives a `MetricWarning` that says so.
+
+## Find metrics by their labels
+
+The registry is the list of all metrics in the library. Each metric in it has labels. This section uses two of them, `aspect` and `coupling`.
+
+- `aspect` is the part of the mismatch that the metric measures, such as `bias`, `accuracy`, `association`, or `timing`.
+- `coupling` is how the metric matches predictions to observations. `paired_point` compares each prediction with its own observation. `paired_pattern` compares how the two series vary together, as a correlation does. `unpaired` compares the two series as distributions and ignores which value goes with which. `sequential` uses the time order.
+
+`MetricRegistry.filter` takes any label or data requirement as a keyword and returns the matching abbreviations. `MetricRegistry.taxonomy` returns all labels of one metric. An unknown keyword or value raises `ValueError` and lists the allowed ones. [docs/metric-taxonomy.md](metric-taxonomy.md) defines every label and lists metrics that compute the same thing.
+
+```python
+from error_metrics import MetricRegistry
+
+print(MetricRegistry.filter(aspect="bias", requires_positive=False))
+print(MetricRegistry.filter(coupling="sequential"))
+print(MetricRegistry.taxonomy("KendallTau")["coupling"])
+```
+
+```text
+['CRM', 'FB', 'FBCH', 'MB', 'MBD', 'MFB', 'MNB', 'MPE', 'NMBF', 'TS']
+['MASE', 'PCD', 'PeakTiming', 'U2']
+paired_pattern
+```
+
+## Common tasks
+
+Each recipe is complete. Copy it and replace the data.
+
+### Compare two models
+
+```python
+from error_metrics import ErrorMetrics
+
+observations = [2.0, 4.1, 6.0, 7.9, 10.2, 12.0]
+model_a = [2.3, 4.0, 5.6, 8.4, 10.0, 12.5]
+model_b = [3.0, 5.2, 7.1, 9.0, 11.3, 13.1]
+for name, predictions in {"model_a": model_a, "model_b": model_b}.items():
+    print(name)
+    print(ErrorMetrics(predictions, observations).get_metrics(["MAE", "RMSE", "MB"], round_factor=3))
+```
+
+```text
+model_a
+metric  value  perfect  meaning
+MAE     0.333  0        Mean Absolute Error
+RMSE    0.365  0        Root Mean Squared Error
+MB      0.100  0        Mean Bias
+model_b
+metric  value  perfect  meaning
+MAE     1.083  0        Mean Absolute Error
+RMSE    1.084  0        Root Mean Squared Error
+MB      1.083  0        Mean Bias
+```
+
+For `model_b`, `MB` equals `MAE`. This happens only when every prediction is too high.
+
+### Rank several models
+
+`rank` scores every candidate on the metrics you list and returns one order. The three metrics below are a common choice. [Ranking candidates](ranking.md#example) explains the printout.
+
+```python
+from error_metrics import rank
+
+observations = [2.0, 4.1, 6.0, 7.9, 10.2, 12.0, 9.0, 5.0]
+candidates = {
+    "model_a": [2.3, 4.0, 5.6, 8.4, 10.0, 12.5, 8.1, 5.6],
+    "model_b": [3.0, 5.2, 7.1, 9.0, 11.3, 13.1, 8.2, 4.1],
+    "model_c": [2.0, 4.0, 6.5, 7.0, 10.9, 12.2, 9.9, 4.2],
+}
+print(rank(candidates, observations, ["KGEdp", "KendallTau", "RMSE"]))
+```
+
+```text
+Ranking of 3 candidates on 3 metrics (PROMETHEE II, higher is better)
+Metrics: KGEdp, KendallTau, RMSE
+
+  #  candidate  score
+  1  model_a    +1.33
+  2  model_c    +0.67
+  3  model_b    -2.00
+
+Verdict: not checked (pass stability=True to see how firm this ranking is)
+
+Dominance: 'model_b' is dominated by 'model_a' and 'model_c' (no better on any metric, worse on at least one)
+```
+
+### Score a map
+
+Pass each map as an array. `ErrorMetrics` flattens it. The first value of each tuple is the score.
+
+```python
+import numpy as np
+from error_metrics import ErrorMetrics
+
+rng = np.random.default_rng(0)
+observed_map = rng.normal(10, 2, size=(8, 8))
+predicted_map = observed_map + rng.normal(0, 1, size=(8, 8))
+metrics = ErrorMetrics(predicted_map, observed_map)
+print(metrics.get_metrics(["SPAEF", "MSPAEF", "WASPAEF"], round_factor=3))
+```
+
+```text
+metric   value  perfect  meaning
+SPAEF    0.775  1        Spatial Efficiency (Demirel et al. 2018)
+  a      0.862  1          Pearson correlation
+  b      1.046  1          ratio of coefficients of variation
+  g      0.828  1          histogram overlap of the z-scores
+MSPAEF   0.784  1        Modified Spatial Efficiency (Karpasitis et al. 2026)
+  r      0.862  1          Pearson correlation
+  NRMSE  0.382  0          RMSE divided by the IQR of the observations
+  G      0.022  0          absolute mean difference divided by the IQR of the observations
+  D      0.144  0          standard deviation ratio term
+WASPAEF  0.221  0        Wasserstein Spatial Efficiency (Gomez et al. 2024)
+  r      0.862  1          Pearson correlation
+  c      1.052  1          ratio of standard deviations
+  phi    0.165  0          Wasserstein term
+```
+
+For `SPAEF` and `MSPAEF`, 1 is a perfect score. For `WASPAEF`, 0 is perfect.
+
+### Score events above or below a threshold
+
+`threshold` is required. An event is a value at or above it, or at or below it with `direction="below"`. `EventScores` returns `(FBI, POD, FAR, POFD, CSI, ETS, HSS, PSS, SEDI)`. `ClassScores` scores the same table with the scores of classification and returns `(TNR, NPV, FOR, LR-, ACC, F1, F2, MCC, MK, BA)`. `DiagRatios` returns `(LR+, DOR)`, which are kept apart because they are infinite for a forecast without false alarms and have no finite best value. `contingency_table` returns the counts of hits, false alarms, misses, and correct negatives.
+
+```python
+from error_metrics import ErrorMetrics
+
+observations = [0.0, 1.2, 5.5, 7.0, 2.0, 6.1, 0.5, 8.0]
+predictions = [0.4, 0.9, 6.0, 4.8, 2.5, 6.6, 5.2, 7.5]
+metrics = ErrorMetrics(predictions, observations)
+print(metrics.get_metrics(["EventScores"], params={"EventScores": {"threshold": 5.0}}, round_factor=3))
+print(metrics.contingency_table(5.0, True))
+```
+
+```text
+metric       value  perfect  meaning
+EventScores                  Binary event scores from a 2x2 contingency table
+  FBI        1.000  1          predicted events per observed event
+  POD        0.750  1          hit rate
+  FAR        0.250  0          share of predicted events that did not occur
+  POFD       0.250  0          false alarm rate
+  CSI        0.600  1          threat score
+  ETS        0.333  1          Gilbert skill score
+  HSS        0.500  1          Heidke skill score, equals Cohen's kappa
+  PSS        0.500  1          Hanssen-Kuipers discriminant
+  SEDI       0.656  1          symmetric extremal dependence index
+(3, 1, 1, 3)
+```
+
+`ClassScores` and `DiagRatios` take the same arguments.
+
+```python
+print(metrics.get_metrics(["ClassScores", "DiagRatios"],
+                          params={"ClassScores": {"threshold": 5.0}, "DiagRatios": {"threshold": 5.0}}, round_factor=3))
+```
+
+```text
+metric       value  perfect  meaning
+ClassScores                  Binary classification scores from a 2x2 contingency table
+  TNR        0.750  1          specificity, hit rate of non-events
+  NPV        0.750  1          negative predictive value
+  FOR        0.250  0          false omission rate
+  LR-        0.333  0          negative likelihood ratio
+  ACC        0.750  1          accuracy, share of correct pairs
+  F1         0.750  1          harmonic mean of precision and recall
+  F2         0.750  1          F-measure with beta = 2
+  MCC        0.500  1          Matthews correlation coefficient
+  MK         0.500  1          markedness
+  BA         0.750  1          balanced accuracy
+DiagRatios                   Positive likelihood and diagnostic odds ratios from a 2x2 table
+  LR+        3.000  none       positive likelihood ratio
+  DOR        9.000  none       diagnostic odds ratio
+```
+
+ACA with the weight 0.5 is `BA`, and Hamming loss for one binary label is `1 - ACC`. The other identities are listed under Names in the docstring of `class_scores`.
+
+To score low values, pass `direction="below"`. An event is then a value at or below the threshold, in both series. With the data above and `threshold=1.0`, the observations 0.0 and 0.5 are events and so are the predictions 0.4 and 0.9, which gives 1 hit, 1 false alarm, 1 miss and 5 correct negatives.
+
+```python
+print(metrics.contingency_table(1.0, True, direction="below"))
+print(metrics.contingency_table(1.2, True, direction="below"))
+print(metrics.contingency_table(1.2, False, direction="below"))
+print(metrics.get_metrics(["EventScores"], params={"EventScores": {"threshold": 1.0, "direction": "below"}}, round_factor=3))
+```
+
+```text
+(1, 1, 1, 5)
+(2, 0, 1, 5)
+(1, 1, 1, 5)
+metric       value  perfect  meaning
+EventScores                  Binary event scores from a 2x2 contingency table
+  FBI        1.000  1          predicted events per observed event
+  POD        0.500  1          hit rate
+  FAR        0.500  0          share of predicted events that did not occur
+  POFD       0.167  0          false alarm rate
+  CSI        0.333  1          threat score
+  ETS        0.200  1          Gilbert skill score
+  HSS        0.333  1          Heidke skill score, equals Cohen's kappa
+  PSS        0.333  1          Hanssen-Kuipers discriminant
+  SEDI       0.479  1          symmetric extremal dependence index
+```
+
+In the second and third calls the threshold 1.2 equals one observation. That value is an event when `inclusive=True` and a non-event when `inclusive=False`.
+
+### Score a quantile forecast
+
+`alpha` is the quantile level of the forecast, strictly between 0 and 1. Here the forecast is the 90th percentile.
+
+```python
+from error_metrics import ErrorMetrics
+
+observations = [10.0, 12.0, 9.0, 15.0, 11.0, 14.0]
+q90_forecast = [13.0, 14.0, 12.0, 16.0, 13.5, 15.0]
+metrics = ErrorMetrics(q90_forecast, observations)
+print(metrics.get_metrics(["PinballLoss"], params={"PinballLoss": {"alpha": 0.9}}, round_factor=3))
+```
+
+```text
+metric       value  perfect  meaning
+PinballLoss  0.208  0        Mean pinball (quantile) loss at quantile level alpha
+```
+
+### Compute all metrics at once
+
+`all_metrics` skips `EventScores`, `ClassScores`, `DiagRatios` and `PinballLoss` unless `params` gives their required argument. Some metrics return tuples. A metric that cannot be computed for the data gives `NaN` and a `MetricWarning`. A bad argument raises `ValueError`. See [Input validation and missing values](#input-validation-and-missing-values). The example data is positive, so no warning appears.
+
+```python
+import numpy as np
+from error_metrics import ErrorMetrics
+
+rng = np.random.default_rng(0)
+observations = rng.gamma(4.0, 2.0, size=300)
+predictions = observations * rng.lognormal(0, 0.15, size=300)
+metrics = ErrorMetrics(predictions, observations)
+results = metrics.all_metrics(
+    round_factor=3,
+    params={"EventScores": {"threshold": 8.0}, "PinballLoss": {"alpha": 0.9}},
+)
+print(len(results))
+print(results["MAE"], results["PinballLoss"])
+```
+
+```text
+113
+0.874 0.426
+```
+
+## API patterns
+
+Each example in this section continues from this block and uses its `metrics` object.
+
+```python
+from error_metrics import ErrorMetrics
+
+metrics = ErrorMetrics([1.2, 1.8, 3.2, 3.9, 5.1], [1.0, 2.0, 3.0, 4.0, 5.0])
+```
+
+### Call one metric by its method
+
+Each metric has a method on `ErrorMetrics`. Call the method to get one value, or to pass options to one metric.
+
+```python
+print(metrics.mean_absolute_error())
+```
+
+```text
+0.15999999999999998
+```
+
+### Ask for several metrics by abbreviation
+
+`get_metrics` takes a list of abbreviations. To round each float result, set `round_factor` to the number of decimals.
+
+```python
+print(metrics.get_metrics(["MAE", "RMSE"], round_factor=3))
+```
+
+```text
+metric  value  perfect  meaning
+MAE     0.160  0        Mean Absolute Error
+RMSE    0.167  0        Root Mean Squared Error
+```
+
+To pass options, use `params`, a dictionary of `{abbreviation: {keyword: value}}`. Each abbreviation in `params` must also be in the list of abbreviations. Each keyword must be an option of that metric.
+
+```python
+print(metrics.get_metrics(["MAE", "NMAEp", "PHI"], params={"NMAEp": {"p": 2.0}, "PHI": {"n_bins": 5}}))
+```
+
+```text
+metric  value  perfect  meaning
+MAE      0.16  0        Mean Absolute Error
+NMAEp    0.06  0        Lp-norm accuracy normalized by mean observation
+PHI      0.80  1        Histogram-overlap distribution similarity
+```
+
+### Pass options to a method and look up a metric in the registry
+
+A method call with options gives the same value as `get_metrics` with the same `params`. `MetricRegistry.get_all_metrics()` returns every metric by abbreviation. Each entry holds the method in `function`.
+
+```python
+from error_metrics import MetricRegistry
+
+print(metrics.phi(n_bins=5))
+print(metrics.nmaep(p=2.0))
+
+registered = MetricRegistry.get_all_metrics()
+print(len(registered))
+print(registered["MAE"].function.__name__)
+```
+
+```text
+0.8
+0.055777335102271695
+115
+mean_absolute_error
+```
+
+### Metrics that return several values
+
+Some metrics return a tuple, which is a fixed list of numbers. `RNP` is a version of KGE by Pool et al. (2018) that uses a rank correlation in place of the Pearson correlation and compares sorted values in place of standard deviations. It returns the overall score, then the Spearman rank correlation `r`, then `alpha`, then the mean ratio `beta`. `alpha` compares the two series sorted from lowest to highest, each divided by its sum. In hydrology, such a sorted series is a flow duration curve.
+
+```python
+print(metrics.get_metrics(["RNP"]))
+```
+
+```text
+metric   value  perfect  meaning
+RNP       0.97  1        Non-parametric Kling-Gupta efficiency
+  r       1.00  1          rank correlation
+  alpha   0.97  1          FDC match
+  beta    1.01  1          ratio of means
+```
+
+`get_metrics` keeps the tuple as one value under the key `RNP`: `result["RNP"]` is the tuple of four numbers. The table shows the score on the `RNP` row and one indented row per other component, labelled with the names in the docstring. A name in square brackets, such as `"RNP[2]"`, gives one row with the label of that component. A metric without an overall score, such as `SMAdecomposition` or `EventScores`, prints a heading row and every component beneath it. In Jupyter, the result and `MetricRegistry.get_metric(...)` show as HTML tables. `repr(MetricRegistry.get_metric("MAE"))` is one line: `MetricInfo(MAE, 'Mean Absolute Error', method=mean_absolute_error, perfect=0)`.
+
+
+## Input validation and missing values
+
+`ErrorMetrics` converts both inputs to float arrays. The two inputs must have
+the same shape. `ErrorMetrics` then flattens them to 1-D arrays and removes
+each pair where either value is NaN or infinite. If no pair remains,
+`ErrorMetrics` raises an error.
+A masked entry of a NumPy masked array counts as missing, like NaN, in
+`ErrorMetrics`, `rank` and `error_sources`.
+
+`ErrorMetrics`, `rank` (every candidate) and `error_sources` do not pair data by
+position when the data carry labels. The shapes must be equal, so `(n,)` against
+`(n, 1)` raises. Two pandas objects must have equal indexes (same labels, same
+order), and two xarray DataArrays equal dims and coordinates. Otherwise a
+`ValueError` asks you to align them first, for example
+`pred = pred.reindex(obs.index)`. Nothing is aligned silently. If only one input
+has an index, the values pair by position. `point_weights` follows the same
+label rules as the data, and so do `blocks` labels and `groups` labels. `INE`
+weights are checked for shape only.
+
+Time labels (a pandas index or columns, or an xarray coordinate) are compared as
+times.
+
+- If both inputs have a time zone, the instants must be equal. The zones can
+  differ: 12:00 UTC equals 07:00 in New York in winter.
+- If neither input has a time zone, the times must be equal. The stored unit
+  (`[s]`, `[ns]`) can differ.
+- If only one input has a time zone, a `ValueError` names the input without one
+  and shows the code that sets it. `reindex` does not help here, because it
+  matches no label and gives only NaN.
+
+Strings are never read as dates.
+
+- Each metric has its own requirements. For example, `MBF` needs positive
+  means, and `MFB` and `MFE` need values of zero or more.
+- A zero denominator gives `NaN` or raises an error, depending on the metric.
+  Constant series, zero means, percent metrics, and normalized metrics are the
+  usual cases.
+- `NaN` means that the metric cannot be computed for that data. It does not
+  mean that the predictions are bad.
+- A data problem gives `NaN` and a `MetricWarning`, or raises an error. A bad
+  argument, such as `alpha=2` for `PinballLoss`, raises `ValueError`.
+- Some methods check their options. For example, `PHI`, `SUSE`, and
+  `QuantileDecomposition` need an integer `n_bins` of 1 or more, `NMAEp`
+  needs a finite `p` greater than 0, and `PinballLoss` needs `alpha` strictly
+  between 0 and 1.
+
+
+## Performance
+
+The metrics use NumPy array operations. If Bottleneck is installed, some sums,
+means, and medians use it. Otherwise they use NumPy. The `speed` extra installs
+Bottleneck.
+

@@ -1,0 +1,189 @@
+{
+ "description": "Seeds drawn with replacement from the run's seeds, as many draws as seeds. One draw set per replicate is shared by every cell and question, and a seed drawn twice counts twice. Families are named as in analyse.py: the sorted members joined by ' / '.",
+ "n_seeds": 500,
+ "seeds": [
+  1000,
+  1499
+ ],
+ "rng_seed": 20261212,
+ "target_B": 200,
+ "B": 200,
+ "B_reason": "B = 200 set with --B",
+ "wall_seconds": 818.9,
+ "base": {
+  "bias": {
+   "winner": "KGEdp[3] / MB",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "spread": {
+   "winner": "SMAdecomposition[0]",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "distribution": {
+   "winner": null,
+   "tie": [
+    "BDSdecomposition[2]",
+    "KSI"
+   ],
+   "decided_by": "TIE on the evidence: the user decides"
+  },
+  "pattern": {
+   "winner": "BDSdecomposition[3]",
+   "tie": [],
+   "decided_by": "fewest failed cells"
+  },
+  "error size": {
+   "winner": "SMAdecomposition[3]",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "relative error size": {
+   "winner": "MRAE",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "gain": {
+   "winner": "LCEf[5]",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "overall": {
+   "winner": "BM",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "event frequency": {
+   "winner": "EventScores[0]",
+   "tie": [],
+   "decided_by": "one information family"
+  },
+  "event agreement": {
+   "winner": "ClassScores[4]",
+   "tie": [],
+   "decided_by": "fewest failed cells"
+  }
+ },
+ "questions": {
+  "bias": {
+   "base_winner": "KGEdp[3] / MB",
+   "base_tie": [],
+   "win_share": {
+    "KGEdp[3] / MB": 1.0
+   },
+   "tie_share": 0.0,
+   "tie_sets": {},
+   "no_decision_share": 0.0,
+   "same_as_base_share": 1.0
+  },
+  "spread": {
+   "base_winner": "SMAdecomposition[0]",
+   "base_tie": [],
+   "win_share": {
+    "INE[5] / KGE[2] / KGEdp[2] / LCEf[2] / LME[2] / WASPAEF[2]": 0.185,
+    "SMAdecomposition[0]": 0.075
+   },
+   "tie_share": 0.74,
+   "tie_sets": {
+    "INE[5] / KGE[2] / KGEdp[2] / LCEf[2] / LME[2] / WASPAEF[2] | SMAdecomposition[0]": 0.74
+   },
+   "no_decision_share": 0.0,
+   "same_as_base_share": 0.075
+  },
+  "distribution": {
+   "base_winner": null,
+   "base_tie": [
+    "BDSdecomposition[2]",
+    "KSI"
+   ],
+   "win_share": {},
+   "tie_share": 1.0,
+   "tie_sets": {
+    "BDSdecomposition[2] | KSI": 1.0
+   },
+   "no_decision_share": 0.0,
+   "same_as_base_share": 1.0
+  },
+  "pattern": {
+   "base_winner": "BDSdecomposition[3]",
+   "base_tie": [],
+   "win_share": {
+    "BDSdecomposition[3]": 1.0
+   },
+   "tie_share": 0.0,
+   "tie_sets": {},
+   "no_decision_share": 0.0,
+   "same_as_base_share": 1.0
+  },
+  "error size": {
+   "base_winner": "SMAdecomposition[3]",
+   "base_tie": [],
+   "win_share": {
+    "SMAdecomposition[3]": 1.0
+   },
+   "tie_share": 0.0,
+   "tie_sets": {},
+   "no_decision_share": 0.0,
+   "same_as_base_share": 1.0
+  },
+  "relative error size": {
+   "base_winner": "MRAE",
+   "base_tie": [],
+   "win_share": {
+    "MRAE": 1.0
+   },
+   "tie_share": 0.0,
+   "tie_sets": {},
+   "no_decision_share": 0.0,
+   "same_as_base_share": 1.0
+  },
+  "gain": {
+   "base_winner": "LCEf[5]",
+   "base_tie": [],
+   "win_share": {
+    "LCEf[5]": 0.58
+   },
+   "tie_share": 0.42,
+   "tie_sets": {
+    "INE[3] / LCEf[4] / LME[4] / SBF | LCEf[5]": 0.42
+   },
+   "no_decision_share": 0.0,
+   "same_as_base_share": 0.58
+  },
+  "overall": {
+   "base_winner": "BM",
+   "base_tie": [],
+   "win_share": {
+    "BM": 1.0
+   },
+   "tie_share": 0.0,
+   "tie_sets": {},
+   "no_decision_share": 0.0,
+   "same_as_base_share": 1.0
+  },
+  "event frequency": {
+   "base_winner": "EventScores[0]",
+   "base_tie": [],
+   "win_share": {
+    "EventScores[0]": 1.0
+   },
+   "tie_share": 0.0,
+   "tie_sets": {},
+   "no_decision_share": 0.0,
+   "same_as_base_share": 1.0
+  },
+  "event agreement": {
+   "base_winner": "ClassScores[4]",
+   "base_tie": [],
+   "win_share": {
+    "ClassScores[4]": 0.92,
+    "EventScores[5] / EventScores[6]": 0.08
+   },
+   "tie_share": 0.0,
+   "tie_sets": {},
+   "no_decision_share": 0.0,
+   "same_as_base_share": 0.92
+  }
+ }
+}

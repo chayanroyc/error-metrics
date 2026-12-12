@@ -139,6 +139,7 @@ relative error size,RRSE,0,0
 relative error size,MSPE,2,0
 relative error size,RMSPE,2,0
 relative error size,MRAE,0,0
+relative error size,NMAEF,39,0
 gain,GTcriteria[1],50,0
 gain,GTcriteria[2],50,0
 gain,LME[4],0,0

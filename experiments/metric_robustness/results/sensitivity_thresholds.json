@@ -1,0 +1,503 @@
+{
+ "description": "Decision rerun with one threshold changed at a time. A tie lists the tied families.",
+ "n_seeds": 500,
+ "base_thresholds": {
+  "DEFINED_MIN": 0.99,
+  "REACT_MIN": 0.9,
+  "IGNORE_MAX": 0.1
+ },
+ "fixed": {
+  "TABLE_CHANGE_MIN": 0.9,
+  "SHARE_RATIO": 2.0,
+  "note": "the R2 variants change REACT_MIN only; the event-unit table gate keeps its own 0.90"
+ },
+ "base": {
+  "bias": {
+   "winner": "KGEdp[3] / MB",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "spread": {
+   "winner": "SMAdecomposition[0]",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "distribution": {
+   "winner": null,
+   "tie": [
+    "BDSdecomposition[2]",
+    "KSI"
+   ],
+   "decided_by": "TIE on the evidence: the user decides"
+  },
+  "pattern": {
+   "winner": "BDSdecomposition[3]",
+   "tie": [],
+   "decided_by": "fewest failed cells"
+  },
+  "error size": {
+   "winner": "SMAdecomposition[3]",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "relative error size": {
+   "winner": "MRAE",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "gain": {
+   "winner": "LCEf[5]",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "overall": {
+   "winner": "BM",
+   "tie": [],
+   "decided_by": "lowest worst contamination response"
+  },
+  "event frequency": {
+   "winner": "EventScores[0]",
+   "tie": [],
+   "decided_by": "one information family"
+  },
+  "event agreement": {
+   "winner": "ClassScores[4]",
+   "tie": [],
+   "decided_by": "fewest failed cells"
+  }
+ },
+ "variants": [
+  {
+   "rule": "R1 defined share",
+   "constant": "DEFINED_MIN",
+   "value": 0.98,
+   "base_value": 0.99,
+   "n_questions_differing": 0,
+   "questions": {
+    "bias": {
+     "winner": "KGEdp[3] / MB",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "spread": {
+     "winner": "SMAdecomposition[0]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "distribution": {
+     "winner": null,
+     "tie": [
+      "BDSdecomposition[2]",
+      "KSI"
+     ],
+     "decided_by": "TIE on the evidence: the user decides",
+     "differs_from_base": false
+    },
+    "pattern": {
+     "winner": "BDSdecomposition[3]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    },
+    "error size": {
+     "winner": "SMAdecomposition[3]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "relative error size": {
+     "winner": "MRAE",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "gain": {
+     "winner": "LCEf[5]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "overall": {
+     "winner": "BM",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "event frequency": {
+     "winner": "EventScores[0]",
+     "tie": [],
+     "decided_by": "one information family",
+     "differs_from_base": false
+    },
+    "event agreement": {
+     "winner": "ClassScores[4]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    }
+   }
+  },
+  {
+   "rule": "R1 defined share",
+   "constant": "DEFINED_MIN",
+   "value": 0.995,
+   "base_value": 0.99,
+   "n_questions_differing": 0,
+   "questions": {
+    "bias": {
+     "winner": "KGEdp[3] / MB",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "spread": {
+     "winner": "SMAdecomposition[0]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "distribution": {
+     "winner": null,
+     "tie": [
+      "BDSdecomposition[2]",
+      "KSI"
+     ],
+     "decided_by": "TIE on the evidence: the user decides",
+     "differs_from_base": false
+    },
+    "pattern": {
+     "winner": "BDSdecomposition[3]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    },
+    "error size": {
+     "winner": "SMAdecomposition[3]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "relative error size": {
+     "winner": "MRAE",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "gain": {
+     "winner": "LCEf[5]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "overall": {
+     "winner": "BM",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "event frequency": {
+     "winner": "EventScores[0]",
+     "tie": [],
+     "decided_by": "one information family",
+     "differs_from_base": false
+    },
+    "event agreement": {
+     "winner": "ClassScores[4]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    }
+   }
+  },
+  {
+   "rule": "R2 react share",
+   "constant": "REACT_MIN",
+   "value": 0.85,
+   "base_value": 0.9,
+   "n_questions_differing": 1,
+   "questions": {
+    "bias": {
+     "winner": "KGEdp[3] / MB",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "spread": {
+     "winner": "SMAdecomposition[0]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "distribution": {
+     "winner": null,
+     "tie": [
+      "BDSdecomposition[2]",
+      "KSI"
+     ],
+     "decided_by": "TIE on the evidence: the user decides",
+     "differs_from_base": false
+    },
+    "pattern": {
+     "winner": "BDSdecomposition[3]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    },
+    "error size": {
+     "winner": "SMAdecomposition[3]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "relative error size": {
+     "winner": "MRAE",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "gain": {
+     "winner": "LCEf[5]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "overall": {
+     "winner": "BM",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "event frequency": {
+     "winner": "EventScores[0]",
+     "tie": [],
+     "decided_by": "one information family",
+     "differs_from_base": false
+    },
+    "event agreement": {
+     "winner": "ClassScores[5] / EventScores[4]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": true
+    }
+   }
+  },
+  {
+   "rule": "R2 react share",
+   "constant": "REACT_MIN",
+   "value": 0.95,
+   "base_value": 0.9,
+   "n_questions_differing": 1,
+   "questions": {
+    "bias": {
+     "winner": "KGEdp[3] / MB",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "spread": {
+     "winner": "SMAdecomposition[0]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "distribution": {
+     "winner": null,
+     "tie": [
+      "BDSdecomposition[2]",
+      "KSI"
+     ],
+     "decided_by": "TIE on the evidence: the user decides",
+     "differs_from_base": false
+    },
+    "pattern": {
+     "winner": "KendallTau",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": true
+    },
+    "error size": {
+     "winner": "SMAdecomposition[3]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "relative error size": {
+     "winner": "MRAE",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "gain": {
+     "winner": "LCEf[5]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "overall": {
+     "winner": "BM",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "event frequency": {
+     "winner": "EventScores[0]",
+     "tie": [],
+     "decided_by": "one information family",
+     "differs_from_base": false
+    },
+    "event agreement": {
+     "winner": "ClassScores[4]",
+     "tie": [],
+     "decided_by": "highest minimum finite share",
+     "differs_from_base": false
+    }
+   }
+  },
+  {
+   "rule": "R3 ignore ratio",
+   "constant": "IGNORE_MAX",
+   "value": 0.05,
+   "base_value": 0.1,
+   "n_questions_differing": 0,
+   "questions": {
+    "bias": {
+     "winner": "KGEdp[3] / MB",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "spread": {
+     "winner": "SMAdecomposition[0]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "distribution": {
+     "winner": null,
+     "tie": [
+      "BDSdecomposition[2]",
+      "KSI"
+     ],
+     "decided_by": "TIE on the evidence: the user decides",
+     "differs_from_base": false
+    },
+    "pattern": {
+     "winner": "BDSdecomposition[3]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    },
+    "error size": {
+     "winner": "SMAdecomposition[3]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "relative error size": {
+     "winner": "MRAE",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "gain": {
+     "winner": "LCEf[5]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "overall": {
+     "winner": "BM",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "event frequency": {
+     "winner": "EventScores[0]",
+     "tie": [],
+     "decided_by": "one information family",
+     "differs_from_base": false
+    },
+    "event agreement": {
+     "winner": "ClassScores[4]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    }
+   }
+  },
+  {
+   "rule": "R3 ignore ratio",
+   "constant": "IGNORE_MAX",
+   "value": 0.2,
+   "base_value": 0.1,
+   "n_questions_differing": 0,
+   "questions": {
+    "bias": {
+     "winner": "KGEdp[3] / MB",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "spread": {
+     "winner": "SMAdecomposition[0]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "distribution": {
+     "winner": null,
+     "tie": [
+      "BDSdecomposition[2]",
+      "KSI"
+     ],
+     "decided_by": "TIE on the evidence: the user decides",
+     "differs_from_base": false
+    },
+    "pattern": {
+     "winner": "BDSdecomposition[3]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    },
+    "error size": {
+     "winner": "SMAdecomposition[3]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "relative error size": {
+     "winner": "MRAE",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "gain": {
+     "winner": "LCEf[5]",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "overall": {
+     "winner": "BM",
+     "tie": [],
+     "decided_by": "lowest worst contamination response",
+     "differs_from_base": false
+    },
+    "event frequency": {
+     "winner": "EventScores[0]",
+     "tie": [],
+     "decided_by": "one information family",
+     "differs_from_base": false
+    },
+    "event agreement": {
+     "winner": "ClassScores[4]",
+     "tie": [],
+     "decided_by": "fewest failed cells",
+     "differs_from_base": false
+    }
+   }
+  }
+ ]
+}

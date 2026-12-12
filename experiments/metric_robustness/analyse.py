@@ -352,13 +352,18 @@ def question_chains(arr, question):
             [(t, s, k) for t in ignores for s, k in chains(t, arr)])
 
 
-def evaluate_cell(M, arr, question, cols_idx, tch=None, ich=None, direction="above"):
+def evaluate_cell(M, arr, question, cols_idx, tch=None, ich=None, direction="above",
+                  defined_min=None, react_min=None, ignore_max=None):
     """Failures {col index: [(rule, detail)]}, diagnostic step shares, worst R2 share and worst R3 ratio per output.
 
     tch and ich replace the chains of the question (event units pass the chains that survived screening).
     direction is the event direction: for "below" a positive offset gives fewer events, so the sign of
-    frequency bias flips.
+    frequency bias flips. defined_min, react_min and ignore_max replace DEFINED_MIN, REACT_MIN and
+    IGNORE_MAX for this call (None keeps the module constant).
     """
+    defined_min = DEFINED_MIN if defined_min is None else defined_min
+    react_min = REACT_MIN if react_min is None else react_min
+    ignore_max = IGNORE_MAX if ignore_max is None else ignore_max
     if tch is None or ich is None:
         default_t, default_i = question_chains(arr, question)
         tch = default_t if tch is None else tch
@@ -383,7 +388,7 @@ def evaluate_cell(M, arr, question, cols_idx, tch=None, ich=None, direction="abo
             if f[a] < fin_min[a]:
                 fin_min[a], fin_at[a] = f[a], k
     for a, j in enumerate(cols_idx):
-        if fin_min[a] < DEFINED_MIN:
+        if fin_min[a] < defined_min:
             fails[j].append(("R1 defined", {"finite_share": round(float(fin_min[a]), 4), "at": list(fin_at[a])}))
     # R2: two points per target damage and side (smallest level against neutral, largest against smallest)
     for dmg, side, keys in tch:
@@ -397,7 +402,7 @@ def evaluate_cell(M, arr, question, cols_idx, tch=None, ich=None, direction="abo
         for point, lo, hi, frac in pairs:
             for a, j in enumerate(cols_idx):
                 worst[j] = min(worst[j], float(np.nan_to_num(frac[a], nan=0.0)))
-                if frac[a] < REACT_MIN:
+                if frac[a] < react_min:
                     fails[j].append(("R2 reacts", {"damage": dmg, "side": side, "point": point, "from": lo, "to": hi,
                                                    "share": round(float(frac[a]), 3),
                                                    "wilson_lower": round(float(wilson_lower(frac[a], S)), 3)}))
@@ -408,7 +413,7 @@ def evaluate_cell(M, arr, question, cols_idx, tch=None, ich=None, direction="abo
                 for a in signed_indices:
                     j = cols_idx[a]
                     worst[j] = min(worst[j], float(np.nan_to_num(frac[a], nan=0.0)))
-                    if frac[a] < REACT_MIN:
+                    if frac[a] < react_min:
                         fails[j].append(("R2 reacts (sign)", {"damage": dmg, "level": k[1], "share": round(float(frac[a]), 3),
                                                               "wilson_lower": round(float(wilson_lower(frac[a], S)), 3)}))
     # R3: at every level of every must-ignore damage, median over seeds of |ignore shift| / |target shift|
@@ -425,7 +430,7 @@ def evaluate_cell(M, arr, question, cols_idx, tch=None, ich=None, direction="abo
                     ratio[(den == 0) & (num == 0)] = 0.0
                     med = np.median(ratio, axis=0)
                     for a, j in enumerate(cols_idx):
-                        ok = bool(tg[a] > 0 and med[a] <= IGNORE_MAX)
+                        ok = bool(tg[a] > 0 and med[a] <= ignore_max)
                         worst_r3[j] = max(worst_r3[j], float(med[a]) if np.isfinite(med[a]) else np.inf)
                         if not ok:
                             fails[j].append(("R3 ignores", {"ignored": f"{idmg}/{iside}", "level": ik[1],
@@ -584,6 +589,87 @@ def raw_cells(path, chunksize=2048):
             yield current, pd.concat(pieces, ignore_index=True)
 
 
+def new_results(scored):
+    """Empty per-question, per-output records. Event questions also count units: n_units counts units and
+    failed_cells counts failed units."""
+    return {q: {col: {"members": [col], "failures": [], "n_na": 0, "failed_cells": 0, "worst_r2_share": 1.,
+                      "worst_r3_ratio": 0., "finite_share": 1., "outlier_rank_shift": 0., "near_zero_rank_shift": 0.,
+                      "restricted_probe_rank_shifts": {},
+                      "diagnostic_min_step_share": {}, "probe_finite_share": {},
+                      **({"n_units": 0} if q in EVENT_QUESTIONS else {})} for col in cols} for q, cols in scored.items()}
+
+
+def score_cell(res, cell, M, shares, scored, skipped_units, unit_counts, thresholds=None):
+    """Score every output of one cell under every question and add the evidence to res.
+
+    M and shares are the seeds x outputs matrices of the cell. skipped_units and unit_counts collect the
+    event units. thresholds is a dict with any of defined_min, react_min and ignore_max (see evaluate_cell).
+    """
+    thresholds = thresholds or {}
+    name = G.cell_name(cell)
+    if set(STRESS_KEYS) - M.keys():
+        raise ValueError("missing robustness probes: regenerate raw output with the current recipes")
+    for q, cols in scored.items():
+        ok = [c for c in cols if applicable(c, cell[0])]
+        for c in set(cols) - set(ok):
+            res[q][c]["n_na"] += 1
+        if not ok:
+            continue
+        for tag in (unit_tags(cell) if q in EVENT_QUESTIONS else [None]):
+            tch = ich = None
+            direction = "above"
+            if tag is not None:
+                tch, ich, skipped = screen_chains(M, shares, cell[0], q, tag)
+                skipped_units += [{"question": q, "cell": name, "cutoff": tag, **x} for x in skipped]
+                if not tch:
+                    skipped_units.append({"question": q, "cell": name, "cutoff": tag, "role": "unit", "damage": None,
+                                          "side": None, "reason": "no target chain left", "value": None})
+                    continue
+                direction = CUTOFFS[tag][1]
+                unit_counts[q][tag] = unit_counts[q].get(tag, 0) + 1
+            label = name if tag is None else f"{name}@{tag}"
+            indices = [NAMES.index(cutoff_column(c, tag)) for c in ok]
+            probe_finite = {k: np.isfinite(M[k][:, indices]).mean(axis=0) for k in STRESS_KEYS}
+            finite, influence, near_zero = stress_evidence(M, cell, q, ok, tag, tch, ich)
+            fails, diag, worst, worst3 = evaluate_cell(M, cell[0], q, indices, tch, ich, direction, **thresholds)
+            for pos, (c, j) in enumerate(zip(ok, indices)):
+                r = res[q][c]
+                if tag is not None:
+                    r["n_units"] += 1
+                for (probe, level), share in probe_finite.items():
+                    key = f"{probe}/{level}"
+                    r["probe_finite_share"][key] = min(r["probe_finite_share"].get(key, 1.), share[pos])
+                r["finite_share"] = min(r["finite_share"], finite[pos])
+                for field, value in (("outlier_rank_shift", influence[pos]), ("near_zero_rank_shift", near_zero[pos])):
+                    if cell[2] in ("normal", "heavy"):
+                        r[field] = max(r[field], value)
+                    else:
+                        report = r["restricted_probe_rank_shifts"].setdefault(label, {})
+                        report[field] = float(value) if np.isfinite(value) else None
+                r["diagnostic_min_step_share"][label] = diag[j]
+                r["worst_r2_share"] = min(r["worst_r2_share"], worst[j])
+                r["worst_r3_ratio"] = max(r["worst_r3_ratio"], worst3[j])
+                if fails[j]:
+                    r["failed_cells"] += 1
+                    r["failures"].append({"cell": name, **({"cutoff": tag} if tag else {}),
+                                          "rules": sorted({x for x, _ in fails[j]}), "first_failure": fails[j][0][1]})
+
+
+def finish_results(res):
+    """Take the reported-only outputs out of the ranking and turn non-finite evidence into None. Returns the reported-only records."""
+    reported = {c: res[REPORTED_QUESTION].pop(c) for c in REPORTED_ONLY}
+    for record in [r for records in res.values() for r in records.values()] + list(reported.values()):
+        for field in ("worst_r3_ratio", "outlier_rank_shift", "near_zero_rank_shift"):
+            if not np.isfinite(record[field]):
+                record[field] = None
+    return reported
+
+
+def decisions(res):
+    """Question -> decide() result for the records of res (call finish_results first)."""
+    return {q: decide([{"output": c, **r} for c, r in res[q].items()], q) for q in QUESTIONS}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--calibration", action="store_true")
@@ -609,11 +695,7 @@ def main():
         classes[q] = list(families.values())
     scored = {q: cols + (REPORTED_ONLY if q == REPORTED_QUESTION else []) for q, cols in cand.items()}
     # Event outputs are scored once per (cell, cutoff) unit, so n_units counts units and failed_cells counts failed units.
-    res = {q: {col: {"members": [col], "failures": [], "n_na": 0, "failed_cells": 0, "worst_r2_share": 1.,
-                     "worst_r3_ratio": 0., "finite_share": 1., "outlier_rank_shift": 0., "near_zero_rank_shift": 0.,
-                     "restricted_probe_rank_shifts": {},
-                     "diagnostic_min_step_share": {}, "probe_finite_share": {},
-                     **({"n_units": 0} if q in EVENT_QUESTIONS else {})} for col in cols} for q, cols in scored.items()}
+    res = new_results(scored)
     outside_stats, shape_stats, seen = [], [], set()
     skipped_units, unit_counts, share_report = [], {q: {} for q in EVENT_QUESTIONS}, {}
     for cell, sub in raw_cells(os.path.join(RESULTS, prefix + "raw.csv.gz")):
@@ -636,56 +718,11 @@ def main():
         name = G.cell_name(cell)
         share_report[name] = {tag: share_summary(sub.loc[sub.damage == "undamaged", f"share@{tag}"]) for tag in unit_tags(cell)}
         del sub
-        if set(STRESS_KEYS) - M.keys():
-            raise ValueError("missing robustness probes: regenerate raw output with the current recipes")
-        for q, cols in scored.items():
-            ok = [c for c in cols if applicable(c, cell[0])]
-            for c in set(cols) - set(ok):
-                res[q][c]["n_na"] += 1
-            if not ok:
-                continue
-            for tag in (unit_tags(cell) if q in EVENT_QUESTIONS else [None]):
-                tch = ich = None
-                direction = "above"
-                if tag is not None:
-                    tch, ich, skipped = screen_chains(M, shares, cell[0], q, tag)
-                    skipped_units += [{"question": q, "cell": name, "cutoff": tag, **x} for x in skipped]
-                    if not tch:
-                        skipped_units.append({"question": q, "cell": name, "cutoff": tag, "role": "unit", "damage": None,
-                                              "side": None, "reason": "no target chain left", "value": None})
-                        continue
-                    direction = CUTOFFS[tag][1]
-                    unit_counts[q][tag] = unit_counts[q].get(tag, 0) + 1
-                label = name if tag is None else f"{name}@{tag}"
-                indices = [NAMES.index(cutoff_column(c, tag)) for c in ok]
-                probe_finite = {k: np.isfinite(M[k][:, indices]).mean(axis=0) for k in STRESS_KEYS}
-                finite, influence, near_zero = stress_evidence(M, cell, q, ok, tag, tch, ich)
-                fails, diag, worst, worst3 = evaluate_cell(M, cell[0], q, indices, tch, ich, direction)
-                for pos, (c, j) in enumerate(zip(ok, indices)):
-                    r = res[q][c]
-                    if tag is not None:
-                        r["n_units"] += 1
-                    for (probe, level), share in probe_finite.items():
-                        key = f"{probe}/{level}"
-                        r["probe_finite_share"][key] = min(r["probe_finite_share"].get(key, 1.), share[pos])
-                    r["finite_share"] = min(r["finite_share"], finite[pos])
-                    for field, value in (("outlier_rank_shift", influence[pos]), ("near_zero_rank_shift", near_zero[pos])):
-                        if cell[2] in ("normal", "heavy"):
-                            r[field] = max(r[field], value)
-                        else:
-                            report = r["restricted_probe_rank_shifts"].setdefault(label, {})
-                            report[field] = float(value) if np.isfinite(value) else None
-                    r["diagnostic_min_step_share"][label] = diag[j]
-                    r["worst_r2_share"] = min(r["worst_r2_share"], worst[j])
-                    r["worst_r3_ratio"] = max(r["worst_r3_ratio"], worst3[j])
-                    if fails[j]:
-                        r["failed_cells"] += 1
-                        r["failures"].append({"cell": name, **({"cutoff": tag} if tag else {}),
-                                              "rules": sorted({x for x, _ in fails[j]}), "first_failure": fails[j][0][1]})
+        score_cell(res, cell, M, shares, scored, skipped_units, unit_counts)
         del M
     if seen != set(cell_list):
         raise ValueError("incomplete raw cell set")
-    reported = {c: res[REPORTED_QUESTION].pop(c) for c in REPORTED_ONLY}
+    reported = finish_results(res)
 
     def means(parts):
         totals = pd.concat(parts).groupby(level=[0, 1]).sum()
@@ -694,10 +731,6 @@ def main():
             result.setdefault(marginal, {})[str(key)] = round(value, 4)
         return result
 
-    for record in [r for records in res.values() for r in records.values()] + list(reported.values()):
-        for field in ("worst_r3_ratio", "outlier_rank_shift", "near_zero_rank_shift"):
-            if not np.isfinite(record[field]):
-                record[field] = None
     pbc = {}
     for q in QUESTIONS:
         base = BY_CONSTRUCTION[q] + (sd_ratio if q == "spread" else [])
@@ -724,9 +757,10 @@ def main():
         "skipped": skipped_units, "realized_share_undamaged": share_report}
     summary["reported_only"] = {"reason": REPORTED_REASON, "scored_under": REPORTED_QUESTION, "outputs": reported}
     rows = []
+    decided = decisions(res)
     for q in QUESTIONS:
         recs = [{"output": c, **r} for c, r in res[q].items()]
-        d = decide(recs, q)
+        d = decided[q]
         summary["questions"][q] = {"n_candidates": len(recs), "n_zero_failed_cells": sum(r["failed_cells"] == 0 for r in recs),
                                    **d, "outputs": res[q]}
         rows += [{"question": q, "output": r["output"], "failed_cells": r["failed_cells"], "n_na_cells": r["n_na"]} for r in recs]

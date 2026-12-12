@@ -1,0 +1,20 @@
+B = 200: B = 200 set with --B
+R1 defined share 0.98 (base 0.99): differs in no question
+R1 defined share 0.995 (base 0.99): differs in no question
+R2 react share 0.85 (base 0.9): differs in ['event agreement']
+R2 react share 0.95 (base 0.9): differs in ['pattern']
+R3 ignore ratio 0.05 (base 0.1): differs in no question
+R3 ignore ratio 0.2 (base 0.1): differs in no question
+bias: base KGEdp[3] / MB; top family KGEdp[3] / MB 1.000; tie 0.000; same as base 1.000
+spread: base SMAdecomposition[0]; top family INE[5] / KGE[2] / KGEdp[2] / LCEf[2] / LME[2] / WASPAEF[2] 0.185; tie 0.740; same as base 0.075
+distribution: base ['BDSdecomposition[2]', 'KSI']; top family None 0.000; tie 1.000; same as base 1.000
+pattern: base BDSdecomposition[3]; top family BDSdecomposition[3] 1.000; tie 0.000; same as base 1.000
+error size: base SMAdecomposition[3]; top family SMAdecomposition[3] 1.000; tie 0.000; same as base 1.000
+relative error size: base MRAE; top family MRAE 1.000; tie 0.000; same as base 1.000
+gain: base LCEf[5]; top family LCEf[5] 0.580; tie 0.420; same as base 0.580
+overall: base BM; top family BM 1.000; tie 0.000; same as base 1.000
+event frequency: base EventScores[0]; top family EventScores[0] 1.000; tie 0.000; same as base 1.000
+event agreement: base ClassScores[4]; top family ClassScores[4] 0.920; tie 0.000; same as base 0.920
+real 819.52
+user 5350.87
+sys 3482.84

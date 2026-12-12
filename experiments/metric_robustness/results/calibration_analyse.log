@@ -4,7 +4,7 @@ spread: 18 candidates, 9 with 0 failed cells, winner=None tie=['INE[5] / KGE[2] 
 distribution: 11 candidates, 3 with 0 failed cells, winner=None tie=['BDSdecomposition[2]', 'KSI'] by TIE on the evidence: the user decides; by construction: []
 pattern: 32 candidates, 0 with 0 failed cells, winner=KendallTau tie=[] by lowest worst contamination response; by construction: ['RNP[1]', 'Esp[1]', 'SpearmanR', 'KendallTau']
 error size: 26 candidates, 19 with 0 failed cells, winner=SMAdecomposition[3] tie=[] by lowest worst contamination response; by construction: ['MAE', 'RMSE', 'ME', 'RSE', 'PinballLoss', 'MSE', 'SSE']
-relative error size: 26 candidates, 12 with 0 failed cells, winner=None tie=['MRAE', 'MSPAEF[2] / iqRMSE', 'RAE', 'RRSE / RelSE'] by TIE on the evidence: the user decides; by construction: ['MSPAEF[2]', 'MASE', 'RMSD', 'MAD', 'RAE', 'iqRMSE', 'NMAEp', 'RelSE', 'RRSE']
+relative error size: 27 candidates, 12 with 0 failed cells, winner=None tie=['MRAE', 'MSPAEF[2] / iqRMSE', 'RAE', 'RRSE / RelSE'] by TIE on the evidence: the user decides; by construction: ['MSPAEF[2]', 'MASE', 'RMSD', 'MAD', 'RAE', 'iqRMSE', 'NMAEp', 'RelSE', 'RRSE']
 gain: 11 candidates, 6 with 0 failed cells, winner=None tie=['INE[3] / LCEf[4] / LME[4] / SBF', 'LCEf[5]'] by TIE on the evidence: the user decides; by construction: ['LME[4]', 'LCEf[4]', 'LCEf[5]', 'INE[3]', 'SBF']
 overall: 34 candidates, 25 with 0 failed cells, winner=BM tie=[] by lowest worst contamination response; by construction: []
 event frequency: 1 candidates, 0 with 0 failed cells, winner=EventScores[0] tie=[] by one information family; by construction: []
@@ -20,4 +20,4 @@ reported only (scored under event agreement, never ranked):
   ClassScores[1]: 249 failed of 254 units, worst R2 share 0.000
   ClassScores[2]: 249 failed of 254 units, worst R2 share 0.000
   ClassScores[3]: 249 failed of 254 units, worst R2 share 0.000
-{'wall_seconds': 44.2, 'workers': 14, 'seeds': 10, 'cpu_seconds_per_cell_mean': 3.448122, 'projected_wall_seconds_500_seeds': 2210.0}
+{'wall_seconds': 45.2, 'workers': 14, 'seeds': 10, 'cpu_seconds_per_cell_mean': 3.530592000000001, 'projected_wall_seconds_500_seeds': 2260.0}

@@ -72,7 +72,7 @@ An output that is the property of its question passes by algebra. `MB` passes th
 
 - **Bias.** `KGEdp[3]` is `MB` divided by the observed standard deviation, so both are one family, and `MB` is the plain name. 9 of 27 outputs have 0 failed cells. `CRM`, `FB`, `MFB`, `GMB`, `MNB` and `MPE` fail all 50 cells.
 - **Error size.** `SMAdecomposition[3]` wins at step 4 with an outlier rank shift of 0.94. `MAE`, `MAGE` and `CRPS` give identical results, with 0 failed cells and a shift of 0.97. The core set takes `MAE`, because `MAE` is a standalone metric and its shift is 0.03 higher. 19 of 26 outputs have 0 failed cells.
-- **Relative error size.** `MRAE` has 0 failed cells and an outlier rank shift of 0.84. `MASE` and `U2` need time order and cannot win. 12 of 26 outputs have 0 failed cells.
+- **Relative error size.** `MRAE` has 0 failed cells and an outlier rank shift of 0.84. `MASE` and `U2` need time order and cannot win. `NMAEF` fails 39 cells. 12 of 27 outputs have 0 failed cells.
 - **Spread.** `SMAdecomposition[0]`, the slope of the standardized major axis line, has 0 failed cells. `SD`, `EV`, `VAF` and `CRMSE` fail all 50 cells, so no standalone metric in the candidate list passed. The core set therefore uses the component.
 - **Gain.** `LCEf[5]` wins with an outlier rank shift of 0.43. `SBF` has 0 failed cells and a shift of 0.57. The core set takes `SBF` as the standalone metric. It is 0.14 less robust to outliers than the winner. `LME[4]`, `LCEf[4]` and `INE[3]` share the shift of `SBF`.
 - **Pattern.** No output passed all cells. `BDSdecomposition[3]` fails 2 cells (`unordered-10-zeros` and `profile-20-zeros`). `KendallTau` and `SpearmanR` fail 5 cells each. `KendallTau` has a worst-case R2 share of 0.814 against 0.806 for `SpearmanR`, a difference of about 4 seeds in 500. The edge is weak. The core set takes `KendallTau` because it is a standalone name, so the pattern pick fails 5 cells while the spread pick fails none.
@@ -82,6 +82,39 @@ An output that is the property of its question passes by algebra. `MB` passes th
 - **Event agreement.** `ClassScores[4]` (ACC) wins at step 1 with 154 failed units of 253. ETS and HSS fail 157, CSI and F1 fail 158, PSS and BA fail 158, and F2 fails 164. MCC and MK fail 243. The lead of ACC over the next family is 3 units. No output reaches a worst R2 share above 0.
 - **Reported only.** POD fails 246 of 253 units, FAR 235, POFD 236, SEDI 253, TNR 236, NPV 246, FOR 246 and LR- 246.
 
+## How stable are the winners
+
+Two checks repeat the winner decision of the test. `experiments/metric_robustness/sensitivity.py` runs them on the same raw output, and the results are in `results/sensitivity_thresholds.json` and `results/sensitivity_seeds.json`. The README in that folder gives the command.
+
+**Threshold check.** The test changes one threshold at a time and keeps the other two. The thresholds are choices, not literature values. Six variants run: R1 (defined share) 0.98 and 0.995 against 0.99, R2 (react share) 0.85 and 0.95 against 0.90, and R3 (ignore ratio) 0.05 and 0.2 against 0.1. Two variants change a winner.
+
+- R2 at 0.85 changes event agreement from `ClassScores[4]` (ACC) to the family `ClassScores[5] / EventScores[4]` (F1 and CSI).
+- R2 at 0.95 changes pattern from `BDSdecomposition[3]` to `KendallTau`.
+- The R1 and R3 variants change no winner and no tie.
+
+**Seed redraw check.** A redraw picks 500 seeds with replacement from the 500 seeds of the run. A seed drawn twice counts twice in every share, median and count, and the whole decision is repeated on the redrawn seeds. The check ran 200 redraws (`B` = 200). Each share below is the share of the 200 redraws.
+
+| Question | Base winner | Wins | Ties | Another family wins |
+| --- | --- | ---: | ---: | ---: |
+| Bias | `KGEdp[3] / MB` | 100 % | 0 % | 0 % |
+| Spread | `SMAdecomposition[0]` | 7.5 % | 74 % | 18.5 % |
+| Distribution | tie of `BDSdecomposition[2]` and `KSI` | not applicable | 100 % | 0 % |
+| Pattern | `BDSdecomposition[3]` | 100 % | 0 % | 0 % |
+| Error size | `SMAdecomposition[3]` | 100 % | 0 % | 0 % |
+| Relative error size | `MRAE` | 100 % | 0 % | 0 % |
+| Gain | `LCEf[5]` | 58 % | 42 % | 0 % |
+| Overall | `BM` | 100 % | 0 % | 0 % |
+| Event frequency | `EventScores[0]` | 100 % | 0 % | 0 % |
+| Event agreement | `ClassScores[4]` | 92 % | 0 % | 8 % |
+
+What this means for each question:
+
+- **Bias, pattern, error size, relative error size, overall, event frequency.** The base winner wins in all 200 redraws.
+- **Distribution.** `KSI` and `BDSdecomposition[2]` tie in all 200 redraws. The evidence does not separate them.
+- **Spread.** `SMAdecomposition[0]` wins outright in 7.5 % of the redraws. It ties with the family `INE[5] / KGE[2] / KGEdp[2] / LCEf[2] / LME[2] / WASPAEF[2]`, the standard-deviation ratio family, in 74 %. That family wins outright in the other 18.5 %. The evidence does not separate the slope of the standardized major axis line from the standard-deviation ratio. The core-set pick `SMAdecomposition[0]` wins or ties in 81.5 % of the redraws.
+- **Gain.** `LCEf[5]` wins in 58 % of the redraws. In the other 42 % it ties with the family `INE[3] / LCEf[4] / LME[4] / SBF`, which contains the core-set pick `SBF`. That family never wins outright.
+- **Event agreement.** `ClassScores[4]` wins in 92 % of the redraws. The family `EventScores[5] / EventScores[6]` (ETS and HSS) wins in the other 8 %. Event agreement does not enter `CORE_SET`.
+
 ## Limits
 
 - The data are synthetic. Each arrangement has one generator, and real series, profiles and maps can have other structure.
@@ -89,5 +122,5 @@ An output that is the property of its question passes by algebra. `MB` passes th
 - In the skewed, zero-inflated and bounded marginals, damaged values can leave the natural range of the data. In these cells the stress probes are diagnostic and do not enter the decision.
 - The thresholds 0.99, 0.9 and 0.1 and the 500-seed rule are choices of the test. A different threshold can change which outputs pass.
 - A pass means the metric reacted to its target damage and ignored the others in these cells. It does not say how large a value is in practice.
-- The code assigns 214 outputs from 115 metrics. 191 enter a question, 8 are reported only and 15 are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them.
+- The code assigns 215 outputs from 116 metrics. 192 enter a question, 8 are reported only and 15 are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them.
 - [docs/metric-selection.md](metric-selection.md) covers time series only.

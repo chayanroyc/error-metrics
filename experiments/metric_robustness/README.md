@@ -88,10 +88,35 @@ Each (cell, cutoff) is one unit, and every unit counts once in `failed_cells`. A
 
 A unit with no target chain left is skipped as a whole. Ties between families use the worst value over all units of an output. The families PSS = 2 BA - 1, F1 = 2 CSI / (1 + CSI) and ETS = HSS / (2 - HSS) group redundant event agreement outputs. TNR = 1 - POFD and FOR = 1 - NPV group reported-only outputs. `--cells-subset old45` restricts the analysis to the 45 cells that leave out the unordered 1,000-point cells.
 
-Files: `generate.py` (cells, latent fields, marginals, damages), `run.py` (every metric output with an ideal value for every pair), `analyse.py` (rules and winners). Recipe tests: `tests/test_metric_robustness_recipes.py`.
+Files: `generate.py` (cells, latent fields, marginals, damages), `run.py` (every metric output with an ideal value for every pair), `analyse.py` (rules and winners), `sensitivity.py` (stability checks). Recipe tests: `tests/test_metric_robustness_recipes.py`.
 
 Raw outputs are not in git (`results/*.csv.gz`). Tracked: `summary.json`, `failed_cells_by_output.csv`, `timing.csv`, `wall_seconds.txt` and the calibration versions of the same files. The `old45_` files are regenerated on demand and are not tracked.
 
+
+## Stability checks
+
+`sensitivity.py` repeats the winner decision of `analyse.py` under changed thresholds and under resampled seeds. It reads `results/raw.csv.gz` and reuses the scoring and the five-step winner rule of `analyse.py`, so the two event questions count (cell, cutoff) units in the same way. It needs no `summary.json`.
+
+    cd experiments/metric_robustness
+    python sensitivity.py --check thresholds   # writes results/sensitivity_thresholds.json
+    python sensitivity.py --check seeds        # writes results/sensitivity_seeds.json
+    python sensitivity.py                      # both checks in one pass over the raw file
+
+Options are `--raw PATH` and `--out DIR` (defaults `results/raw.csv.gz` and `results/`), `--B N` (default `auto`), `--target-B` (default 200), `--budget-minutes` (default 30), `--rng-seed` (default 20261212) and `--workers` (default 14 or the core count, whichever is smaller). The threshold check scores every cell seven times, once for the base run and once for each of the six variants.
+
+`sensitivity_thresholds.json` holds the decision with one threshold changed at a time.
+
+- `base` holds `winner`, `tie` and `decided_by` for each question, equal to the values in `summary.json`.
+- `variants` lists six runs: R1 defined share (`DEFINED_MIN`) 0.98 and 0.995 against 0.99, R2 react share (`REACT_MIN`) 0.85 and 0.95 against 0.90, and R3 ignore ratio (`IGNORE_MAX`) 0.05 and 0.2 against 0.1. Each entry names the rule, the constant, the tested value and the base value. Under `questions` it gives `winner`, `tie` and `decided_by` for each question, and `differs_from_base`, which is true when the winner or the tie set differs from `base`. `n_questions_differing` counts those questions.
+- `fixed` records the constants that stay unchanged. The R2 variants change `REACT_MIN` only, and the event-unit table gate `TABLE_CHANGE_MIN` keeps 0.90.
+
+`sensitivity_seeds.json` holds the decision under seed resampling. A replicate draws seeds with replacement from the seeds of the run, as many draws as seeds. One draw set serves every cell and question of the replicate. A seed drawn twice counts twice in every share, median and count, and chain screening and the stress evidence are recomputed on each resample. All draws come from `numpy.random.default_rng(rng_seed)` before scoring starts, so the draws for a given `B` do not depend on the worker count. `B` is fixed only with `--B N`. With `--B auto`, `B` depends on the worker count and the pilot timing. The tracked results use `--B 200` and come from `python sensitivity.py --check both --B 200 --workers 14`.
+
+- `B`, `B_reason`, `target_B`, `rng_seed`, `n_seeds`, `seeds` (first and last seed) and `wall_seconds` describe the run. `B` is `--target-B` unless a pilot shows that this many replicates would exceed the time budget. The pilot times two replicates on each of the first five cells, projects the wall time of the full run from the mean cell time, the number of workers, an assumed parallel efficiency of 0.8 and a margin of 1.5, and then takes the largest `B` that fits. `timing` records the pilot. `B_reason` states the outcome. `--B N` skips the pilot.
+- `base` holds the decision on all seeds, once each.
+- `questions` holds one entry per question with `base_winner`, `base_tie`, `win_share`, `tie_share`, `tie_sets`, `no_decision_share` and `same_as_base_share`. `win_share` maps each family to the share of replicates it wins. A family is named as in `summary.json`, with its eligible members sorted and joined by " / ". `tie_share` is the share of replicates that end in a tie, and `tie_sets` splits it by the tied families joined by " | ". `no_decision_share` counts replicates without an eligible output. The three shares add up to 1. `same_as_base_share` is the share of replicates with the same winner or tie set as `base`.
+
+Tests: `tests/test_metric_robustness_sensitivity.py`.
 
 ## Coverage audit and controls
 

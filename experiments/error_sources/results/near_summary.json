@@ -1,0 +1,1256 @@
+{
+ "runs_per_case": 100,
+ "runs_per_timing_case": 30,
+ "cases": [
+  {
+   "layout": "stations",
+   "pattern": "none",
+   "items": {
+    "place": {
+     "tag": "F",
+     "mean_r": -0.0016737174973316413,
+     "detected_percent": 2.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": -0.0004800035302048858,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.006009080852138876,
+     "detected_percent": 4.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0017539930008924525,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 3.0,
+   "pair_counts": {
+    "temperature|time": 1,
+    "temperature|instrument": 2
+   },
+   "mean_pair_r": 0.12721202551889774
+  },
+  {
+   "layout": "stations",
+   "pattern": "place",
+   "items": {
+    "place": {
+     "tag": "T",
+     "mean_r": 0.4893049642477545,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": -0.016928381000011837,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.016210651498982556,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.016582045959174025,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "stations",
+   "pattern": "time",
+   "items": {
+    "place": {
+     "tag": "F",
+     "mean_r": -0.01122670918035137,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "T",
+     "mean_r": 0.48752471194973607,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.015173904617026723,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.01293776194227509,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "stations",
+   "pattern": "temperature",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": -0.024608655597371517,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": 0.01185257900112229,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "T",
+     "mean_r": 0.48729735851666084,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0482226115913553,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "stations",
+   "pattern": "instrument",
+   "items": {
+    "place": {
+     "tag": "F",
+     "mean_r": -0.2446969226280735,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": -0.24557046099858548,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.24733129655947203,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "T",
+     "mean_r": 0.48688993133581876,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "stations",
+   "pattern": "none*",
+   "items": {
+    "place": {
+     "tag": "F",
+     "mean_r": -0.0010010898802193483,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {
+      "instrument": 100
+     }
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": -0.001341573669569154,
+     "detected_percent": 2.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.004667660317233536,
+     "detected_percent": 8.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0004192192591719271,
+     "detected_percent": 5.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 2.0,
+   "pair_counts": {
+    "temperature|instrument": 2
+   },
+   "mean_pair_r": 0.11598493002220864
+  },
+  {
+   "layout": "stations",
+   "pattern": "place*",
+   "items": {
+    "place": {
+     "tag": "T",
+     "mean_r": 0.48807216014215676,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "instrument": 100
+     }
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": -0.0252139012166846,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.023174484243974263,
+     "detected_percent": 2.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.007344745386376758,
+     "detected_percent": 7.000000000000001,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "stations",
+   "pattern": "instrument*",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": 0.48536742329379934,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "instrument": 100
+     }
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": -0.260225542991011,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.26446457882625546,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "T",
+     "mean_r": 0.48460140633890325,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "stations",
+   "pattern": "moving region",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": -0.03961314797711779,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": 0.1341448644120128,
+     "detected_percent": 96.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.026131978196991357,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.020077938627087982,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": [
+    "place",
+    "time"
+   ],
+   "pair_right_percent": 100.0,
+   "pair_any_percent": 100.0,
+   "pair_counts": {
+    "time|place": 74,
+    "place|time": 26
+   },
+   "mean_pair_r": 0.49044932411414294
+  },
+  {
+   "layout": "stations",
+   "pattern": "site drift",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": 0.13765202220706008,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": -0.004039800116974083,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.017230418991878053,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.005916671257174446,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": [
+    "time",
+    "place"
+   ],
+   "pair_right_percent": 100.0,
+   "pair_any_percent": 100.0,
+   "pair_counts": {
+    "time|place": 100
+   },
+   "mean_pair_r": 0.43737136287254963
+  },
+  {
+   "layout": "many sites",
+   "pattern": "none",
+   "items": {
+    "place": {
+     "tag": "F",
+     "mean_r": -0.0021135139627689557,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": 0.00040967132803752126,
+     "detected_percent": 2.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.0051678131976779455,
+     "detected_percent": 5.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0017639329202886387,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "many sites",
+   "pattern": "site drift",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": 0.3610167378044949,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": -0.0012526339239810377,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.004812327288785898,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.00243247639196039,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": [
+    "time",
+    "place"
+   ],
+   "pair_right_percent": 27.0,
+   "pair_any_percent": 27.0,
+   "pair_counts": {
+    "time|place": 27
+   },
+   "mean_pair_r": 0.4531218241658816
+  },
+  {
+   "layout": "many sites",
+   "pattern": "moving region",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": -0.06958124028750061,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": -0.016250118002873227,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": 0.0026997418951975427,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": 0.002569698125119032,
+     "detected_percent": 5.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": [
+    "place",
+    "time"
+   ],
+   "pair_right_percent": 100.0,
+   "pair_any_percent": 100.0,
+   "pair_counts": {
+    "place|time": 100
+   },
+   "mean_pair_r": 0.47648737227241716
+  },
+  {
+   "layout": "labels",
+   "pattern": "temperature by instrument",
+   "items": {
+    "temperature": {
+     "tag": "~",
+     "mean_r": -0.23177151237367993,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "~",
+     "mean_r": -0.04231266835518417,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": 0.0022750155880447136,
+     "detected_percent": 7.000000000000001,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": [
+    "temperature",
+    "instrument"
+   ],
+   "pair_right_percent": 100.0,
+   "pair_any_percent": 100.0,
+   "pair_counts": {
+    "temperature|instrument": 58,
+    "instrument|temperature": 42
+   },
+   "mean_pair_r": 0.4933851634111497
+  },
+  {
+   "layout": "series",
+   "pattern": "none",
+   "items": {
+    "time": {
+     "tag": "F",
+     "mean_r": 0.0054322024140055335,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {
+      "temperature": 5
+     }
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": 0.003962169398573599,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0004205561009206228,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 2.0,
+   "pair_counts": {
+    "time|instrument": 1,
+    "temperature|time": 1
+   },
+   "mean_pair_r": 0.10337185672716637
+  },
+  {
+   "layout": "series",
+   "pattern": "time",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.4489567049514955,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.01594615725693319,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.014581032885022573,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "series",
+   "pattern": "temperature",
+   "items": {
+    "time": {
+     "tag": "~",
+     "mean_r": 0.3904576135310762,
+     "detected_percent": 56.00000000000001,
+     "inseparable_from_counts": {
+      "temperature": 4
+     }
+    },
+    "temperature": {
+     "tag": "T",
+     "mean_r": 0.48801168791688676,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.04602408503278676,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "map",
+   "pattern": "none",
+   "items": {
+    "place": {
+     "tag": "F",
+     "mean_r": 0.001667823154711103,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    },
+    "altitude": {
+     "tag": "F",
+     "mean_r": -0.00804619793485679,
+     "detected_percent": 2.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0010308599225586142,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 1.0,
+   "pair_counts": {
+    "place|instrument": 1
+   },
+   "mean_pair_r": 0.12822522666176858
+  },
+  {
+   "layout": "map",
+   "pattern": "place",
+   "items": {
+    "place": {
+     "tag": "T",
+     "mean_r": 0.48070355199323755,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "altitude": {
+     "tag": "F",
+     "mean_r": -0.09292588272701946,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.03668879106465101,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "map",
+   "pattern": "altitude",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": 0.2485111533545751,
+     "detected_percent": 24.0,
+     "inseparable_from_counts": {}
+    },
+    "altitude": {
+     "tag": "T",
+     "mean_r": 0.4895086682973471,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.05373705712837002,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 1.0,
+   "pair_counts": {
+    "altitude|instrument": 1
+   },
+   "mean_pair_r": 0.5048085093657275
+  },
+  {
+   "layout": "flight",
+   "pattern": "none",
+   "items": {
+    "place": {
+     "tag": "F",
+     "mean_r": 0.0013345145575755502,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {
+      "time": 100
+     }
+    },
+    "time": {
+     "tag": "F",
+     "mean_r": 0.00304299411590756,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {
+      "place": 100,
+      "temperature": 3
+     }
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": 0.004333091258222585,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0004242151605892454,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 4.0,
+   "pair_counts": {
+    "place|instrument": 2,
+    "temperature|place": 1,
+    "temperature|instrument": 1
+   },
+   "mean_pair_r": 0.10770400147339625
+  },
+  {
+   "layout": "flight",
+   "pattern": "time",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": 0.4305459360575409,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "time": 100
+     }
+    },
+    "time": {
+     "tag": "T",
+     "mean_r": 0.44966172448148906,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "place": 100,
+      "temperature": 2
+     }
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.01551361588165201,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.0169678906158122,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "flight",
+   "pattern": "temperature",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": 0.367816920624276,
+     "detected_percent": 36.0,
+     "inseparable_from_counts": {
+      "temperature": 3,
+      "time": 100
+     }
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": 0.39176403797143644,
+     "detected_percent": 50.0,
+     "inseparable_from_counts": {
+      "place": 100,
+      "temperature": 3
+     }
+    },
+    "temperature": {
+     "tag": "T",
+     "mean_r": 0.4950406469951474,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "instrument": {
+     "tag": "F",
+     "mean_r": -0.04395809687089927,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".95 ar",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.4558264243294347,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "temperature": 3
+     }
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.014008858842233437,
+     "detected_percent": 2.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".95 trend",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.4618443742259278,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.026984169827258292,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".95 cycle",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.4648192994131242,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.01750132511646339,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".95 season",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.46247862485091695,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "temperature": 100
+     }
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.004475394017963585,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {
+      "time": 3
+     }
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".99 ar",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.4829998995089159,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "temperature": 100
+     }
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.02172163339228177,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".99 trend",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.47653310823597456,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": 0.03606290250615648,
+     "detected_percent": 7.000000000000001,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".99 cycle",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.4817921547851812,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.03255596363640279,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "drift",
+   "pattern": ".99 season",
+   "items": {
+    "time": {
+     "tag": "T",
+     "mean_r": 0.47942355297575795,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {
+      "temperature": 99
+     }
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.004499881203891645,
+     "detected_percent": 10.0,
+     "inseparable_from_counts": {
+      "time": 5
+     }
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "labels12",
+   "pattern": "label",
+   "items": {
+    "site type": {
+     "tag": "T",
+     "mean_r": 0.4866256565883774,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": -0.04230821735724359,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "labels12",
+   "pattern": "none",
+   "items": {
+    "site type": {
+     "tag": "F",
+     "mean_r": 0.0004887088265966342,
+     "detected_percent": 3.0,
+     "inseparable_from_counts": {}
+    },
+    "temperature": {
+     "tag": "F",
+     "mean_r": 8.321202923064059e-05,
+     "detected_percent": 2.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "st",
+   "pattern": "additive",
+   "items": {
+    "place": {
+     "tag": "T",
+     "mean_r": 0.21100837950627113,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "T",
+     "mean_r": 0.21839843169505968,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": null,
+   "pair_right_percent": null,
+   "pair_any_percent": 0.0,
+   "pair_counts": {},
+   "mean_pair_r": NaN
+  },
+  {
+   "layout": "st",
+   "pattern": "drift",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": 0.13659484833162272,
+     "detected_percent": 100.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": -0.005686273413813455,
+     "detected_percent": 1.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": [
+    "time",
+    "place"
+   ],
+   "pair_right_percent": 100.0,
+   "pair_any_percent": 100.0,
+   "pair_counts": {
+    "time|place": 100
+   },
+   "mean_pair_r": 0.43531249578045733
+  },
+  {
+   "layout": "st",
+   "pattern": "moving",
+   "items": {
+    "place": {
+     "tag": "~",
+     "mean_r": -0.05025101437633937,
+     "detected_percent": 0.0,
+     "inseparable_from_counts": {}
+    },
+    "time": {
+     "tag": "~",
+     "mean_r": 0.12857834742483765,
+     "detected_percent": 98.0,
+     "inseparable_from_counts": {}
+    }
+   },
+   "pair_expected": [
+    "place",
+    "time"
+   ],
+   "pair_right_percent": 100.0,
+   "pair_any_percent": 100.0,
+   "pair_counts": {
+    "time|place": 69,
+    "place|time": 31
+   },
+   "mean_pair_r": 0.4887732612339033
+  }
+ ],
+ "flags": [
+  "many sites/site drift: pair ('time', 'place') found only 27%",
+  "drift/.99 season: false detection of temperature 10%"
+ ],
+ "timing": [
+  {
+   "true_delay": 0,
+   "gaps": "complete",
+   "right_without_near_percent": 100.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 91.66666666666669,
+   "timing_share_percent": 0.0,
+   "failed": 0
+  },
+  {
+   "true_delay": 0,
+   "gaps": "5% missing",
+   "right_without_near_percent": 100.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 60.57194461111395,
+   "timing_share_percent": 0.0,
+   "failed": 0
+  },
+  {
+   "true_delay": 0,
+   "gaps": "20% missing",
+   "right_without_near_percent": 100.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 15.162879906133123,
+   "timing_share_percent": 0.0,
+   "failed": 0
+  },
+  {
+   "true_delay": 0,
+   "gaps": "one long gap per site",
+   "right_without_near_percent": 100.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 77.46478873239437,
+   "timing_share_percent": 0.0,
+   "failed": 0
+  },
+  {
+   "true_delay": 0,
+   "gaps": "separate days",
+   "right_without_near_percent": 100.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 66.66666666666669,
+   "timing_share_percent": 0.0,
+   "failed": 0
+  },
+  {
+   "true_delay": 2,
+   "gaps": "complete",
+   "right_without_near_percent": 0.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 91.66666666666669,
+   "timing_share_percent": 17.624803114816995,
+   "failed": 0
+  },
+  {
+   "true_delay": 2,
+   "gaps": "5% missing",
+   "right_without_near_percent": 0.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 60.36804152270321,
+   "timing_share_percent": 17.554887347573473,
+   "failed": 0
+  },
+  {
+   "true_delay": 2,
+   "gaps": "20% missing",
+   "right_without_near_percent": 0.0,
+   "right_with_near_percent": 93.33333333333333,
+   "points_kept_percent": 15.245687830232333,
+   "timing_share_percent": 16.543790353496103,
+   "failed": 0
+  },
+  {
+   "true_delay": 2,
+   "gaps": "one long gap per site",
+   "right_without_near_percent": 0.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 77.46478873239437,
+   "timing_share_percent": 18.148442990098452,
+   "failed": 0
+  },
+  {
+   "true_delay": 2,
+   "gaps": "separate days",
+   "right_without_near_percent": 0.0,
+   "right_with_near_percent": 100.0,
+   "points_kept_percent": 66.66666666666669,
+   "timing_share_percent": 20.83769736134206,
+   "failed": 0
+  }
+ ]
+}

@@ -11,7 +11,7 @@ import numpy as np
 N_HOURLY = 24 * 60  # 60 days
 MAX_LAG = 8
 N_SEEDS = 20
-COMPONENTS = ("timing", "bias", "amplitude", "nonlinearity", "random")
+COMPONENTS = ("timing", "bias", "amplitude", "nonlinearity", "scatter")
 
 
 def diurnal_phase_of(seed: int) -> float:
@@ -84,14 +84,14 @@ def _cases():
     for q in (0.6, 0.45, 0.3):
         add(f"saturation_q{q}", "single", ["nonlinearity"], lambda o, r, s, q=q: saturate(o, q))
     for scale in (0.25, 0.5, 1.0):
-        add(f"spikes_{scale}", "single", ["random"], lambda o, r, s, c=scale: o + t_noise(r, o.size, c * s), outlier="heavy")
+        add(f"spikes_{scale}", "single", ["scatter"], lambda o, r, s, c=scale: o + t_noise(r, o.size, c * s), outlier="heavy")
     for size in (0.25, 0.5, 1.0):
-        add(f"noise_{size}", "single", ["random"], lambda o, r, s, z=size: o + r.normal(0, z * s, o.size), outlier="normal")
+        add(f"noise_{size}", "single", ["scatter"], lambda o, r, s, z=size: o + r.normal(0, z * s, o.size), outlier="normal")
     # pairs
     add("pair_lag2_bias", "pair", ["timing", "bias"], lambda o, r, s: delay(o, 2) + 0.5 * s, lag=2)
     add("pair_slope_saturation", "pair", ["amplitude", "nonlinearity"],
         lambda o, r, s: o.mean() + 0.8 * (saturate(o, 0.45) - o.mean()))
-    add("pair_spikes_noise", "pair", ["random"], lambda o, r, s: o + r.normal(0, 0.3 * s, o.size) + t_noise(r, o.size, 0.3 * s),
+    add("pair_spikes_noise", "pair", ["scatter"], lambda o, r, s: o + r.normal(0, 0.3 * s, o.size) + t_noise(r, o.size, 0.3 * s),
         outlier="heavy_mixed")
     # traps
     def ar1_noise(r, n, sd, phi=0.7):
@@ -102,8 +102,8 @@ def _cases():
             e[i] = phi * e[i - 1] + inn[i]
         return e
 
-    add("trap_pure_noise", "trap", ["random"], lambda o, r, s: o + ar1_noise(r, o.size, 0.5 * s), trap="pure_noise")
-    add("trap_noise_grows_with_level", "trap", ["random"],
+    add("trap_pure_noise", "trap", ["scatter"], lambda o, r, s: o + ar1_noise(r, o.size, 0.5 * s), trap="pure_noise")
+    add("trap_noise_grows_with_level", "trap", ["scatter"],
         lambda o, r, s: o + r.normal(0, 1, o.size) * 0.8 * s * (o - o.min()) / (o.max() - o.min()), trap="growing_noise")
 
     def trend_lag(o, r, s):

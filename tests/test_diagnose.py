@@ -6,7 +6,7 @@ import pytest
 from error_metrics import ErrorMetrics, ErrorSourcesResult, MetricWarning, error_sources
 from error_metrics import diagnose
 
-KEYS = ("timing", "bias", "amplitude", "nonlinearity", "random")
+KEYS = ("timing", "bias", "amplitude", "nonlinearity", "scatter")
 
 
 def _series(n=1440, seed=0, noise=0.5):
@@ -62,7 +62,7 @@ def test_bias_and_amplitude_match_mse_systematic_on_aligned_data():
     total, systematic, unsystematic = ErrorMetrics(observations=o, predictions=p).mse_systematic_unsystematic()
     assert r.mse == pytest.approx(total, rel=1e-12)
     assert r.components["bias"] + r.components["amplitude"] == pytest.approx(systematic, rel=1e-9)
-    assert r.components["nonlinearity"] + r.components["random"] == pytest.approx(unsystematic, rel=1e-9)
+    assert r.components["nonlinearity"] + r.components["scatter"] == pytest.approx(unsystematic, rel=1e-9)
 
 
 def test_pure_lag_recovered_with_right_sign():
@@ -154,13 +154,13 @@ def test_isotonic_merges_ties_and_clamps_outside_range():
     assert pred[0] == fit[0] and pred[2] == fit[-1]
 
 
-def test_cv_clamps_linear_data_has_no_nonlinearity_and_random_nonnegative():
+def test_cv_clamps_linear_data_has_no_nonlinearity_and_scatter_nonnegative():
     rng = np.random.default_rng(9)
     o = rng.uniform(0, 10, 900)
     p = 2 + 0.9 * o + rng.normal(0, 1, 900)
     r = error_sources(p, o)
     assert r.shares["nonlinearity"] < 0.02
-    assert r.components["random"] >= 0 and r.components["nonlinearity"] >= 0
+    assert r.components["scatter"] >= 0 and r.components["nonlinearity"] >= 0
     assert r.shape is None
 
 
@@ -210,7 +210,7 @@ def test_constant_observations_warn_and_nan():
     p = np.arange(30.0)
     with pytest.warns(MetricWarning, match="constant"):
         r = error_sources(p, np.full(30, 4.0), max_lag=3)
-    assert np.isnan(r.components["amplitude"]) and np.isnan(r.components["random"]) and np.isnan(r.slope)
+    assert np.isnan(r.components["amplitude"]) and np.isnan(r.components["scatter"]) and np.isnan(r.slope)
     assert r.components["bias"] > 0 and r.lag == 0
     assert "undefined" in repr(r)
 
@@ -306,7 +306,7 @@ def test_repr_is_plain_language():
     o, rng = _series(seed=16)
     p = 0.8 * _late(o, 2) + 3 + rng.normal(0, 1, o.size)
     text = repr(error_sources(p, o, max_lag=6, time_step="1 h"))
-    for word in ("timing:", "bias:", "amplitude:", "nonlinearity:", "random:", "outliers:", "model 2 h late", "slope 0.79;"):
+    for word in ("timing:", "bias:", "amplitude:", "nonlinearity:", "scatter:", "outliers:", "model 2 h late", "slope 0.79;"):
         assert word in text
     assert "—" not in text
 
@@ -319,7 +319,7 @@ def test_bias_amplitude_match_mse_systematic_after_a_shift():
     idx = np.arange(6, o.size - 6)
     total, systematic, unsystematic = ErrorMetrics(predictions=p[idx + 3], observations=o[idx]).mse_systematic_unsystematic()
     assert r.components["bias"] + r.components["amplitude"] == pytest.approx(systematic, rel=1e-9)
-    assert r.components["nonlinearity"] + r.components["random"] == pytest.approx(unsystematic, rel=1e-9)
+    assert r.components["nonlinearity"] + r.components["scatter"] == pytest.approx(unsystematic, rel=1e-9)
     assert r.components["timing"] + total == pytest.approx(r.mse, rel=1e-9)
 
 
@@ -340,7 +340,7 @@ def test_negative_cv_gain_is_clamped_to_zero_nonlinearity():
     p = 2 + 0.9 * o + rng.normal(0, 1, 900)
     r = error_sources(p, o)
     assert r.components["nonlinearity"] == 0.0
-    assert r.components["random"] > 0
+    assert r.components["scatter"] > 0
 
 
 def test_missing_prediction_hint():

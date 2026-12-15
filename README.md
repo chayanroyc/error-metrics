@@ -218,7 +218,7 @@ from error_metrics import error_sources
 print(error_sources(predictions, observations, max_lag=6, time_step="1 h"))
 ```
 
-`error_sources` splits the mean squared error (MSE) of one prediction series into five components that add up to the MSE. The components are timing, bias, amplitude, nonlinearity, and random. `max_lag` is the largest time shift to test, in time steps. See [Error sources](docs/error-sources.md).
+`error_sources` splits the mean squared error (MSE) of one prediction series into five components that add up to the MSE. The components are timing, bias, amplitude, nonlinearity, and scatter. `max_lag` is the largest time shift to test, in time steps. With `near={"time": t, "place": p, ...}` it also checks whether the scatter is correlated between points that are close in time, place or other metadata. See [Error sources](docs/error-sources.md).
 
 ## Documentation
 
@@ -227,7 +227,7 @@ The pages in `docs/` go deeper than this page.
 - [Usage guide](docs/usage.md): the core set, the label search, the full recipes, the ways to call a metric, the input rules for labelled data and missing values, and the speed notes.
 - [Metric reference](docs/metrics.md): the metric families, the table of all 116 metrics, and the formulas for six of them.
 - [Ranking candidates](docs/ranking.md): the `rank` function, its methods, the weights, the stability checks, and how to read the printout.
-- [Error sources](docs/error-sources.md): the `error_sources` function, its formulas, the rule for accepting a time shift, and the validation.
+- [Error sources](docs/error-sources.md): the `error_sources` function, its formulas, the rule for accepting a time shift, the correlation check, and the validation.
 - [Intervals for metric values](docs/intervals.md): bootstrap intervals from `get_metrics`, with blocks and groups.
 - [Weights for each pair](docs/weights.md): `point_weights`, the rules, the formulas, and the metrics that take weights.
 - [Scores for each group](docs/groups.md): `grouped_metrics`, its summaries, group weights, intervals, and ranking with groups.

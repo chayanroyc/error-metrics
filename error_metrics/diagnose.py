@@ -11,11 +11,12 @@ against one observation series into five components that add up to it exactly:
   observations rise 1 unit);
 * nonlinearity: the predictions follow a curve, not a straight line, of the
   observations (this library's own step);
-* random: what is left.
+* scatter: what is left.
 
 A separate indicator, not a component of the sum, compares RMSE with MAE of the final
-residual to show whether a few large errors dominate (also this library's own).
-See docs/error-sources.md for the formulas, assumptions and validation.
+residual to show whether a few large errors dominate (also this library's own). With ``near``,
+the leftover error (the scatter) is also checked for correlation between points that are close in
+time, place or any other metadata. See docs/error-sources.md for the formulas, assumptions and validation.
 
 Sources. The shift-then-bias idea follows Ebert and McBride (2000), Sect. 2.3,
 Eq. 1-6, and the displacement-then-amplitude-then-residual order follows
@@ -35,7 +36,9 @@ from typing import Any, Mapping, Optional, Tuple
 import numpy as np
 
 from ._checks import is_real_number, to_float as _to_float
+from ._near import codes_of, read_near, repeats, time_grid
 from ._pairs import as_float, check_labels_aligned
+from ._scatter import check_scatter
 from .core import MetricWarning
 from ._text import _freeze, _pct
 
@@ -48,7 +51,7 @@ _RANGE_LOW, _RANGE_HIGH = 0.05, 0.95  # the lag range is the 5th to 95th percent
 _SHAPE_MIN_SHARE = 0.05  # nonlinearity share of the MSE needed before a shape phrase is given
 _NORMAL_RATIO = math.sqrt(math.pi / 2.0)  # RMSE / MAE for normal errors, 1.2533
 _GATHER_ELEMENTS = 1 << 22  # the lag bootstrap gathers at most this many block sums at once
-_PARTS = ("timing", "bias", "amplitude", "nonlinearity", "random")
+_PARTS = ("timing", "bias", "amplitude", "nonlinearity", "scatter")
 
 
 # ---------------------------------------------------------------------------
@@ -168,7 +171,7 @@ def _outlier_text(ratio: float) -> str:
     if ratio < 1.15:
         return lead + "errors are more even in size than normal noise"
     if ratio <= 1.40:
-        return lead + "errors look like ordinary noise"
+        return lead + "error sizes are spread like normal noise"
     if ratio <= 1.60:
         return lead + "somewhat heavy tails, some large errors"
     return lead + "a few large errors dominate"
@@ -211,9 +214,11 @@ class ErrorSourcesResult:
     Attributes:
         mse: mean squared error of the unshifted series on the common window
             (data units squared). The five components add up to it.
-        components: {"timing", "bias", "amplitude", "nonlinearity", "random"}:
-            each component in data units squared. NaN where undefined.
-        shares: the same keys, each component divided by ``mse`` (they add up to 1).
+        components: {"timing", "bias", "amplitude", "nonlinearity", "scatter"}:
+            each component in data units squared. NaN where undefined. The scatter is the linear
+            residual minus the nonlinearity.
+        scatter_size: the square root of the scatter component, in data units (a root mean square).
+        shares: the same keys as ``components``, each component divided by ``mse`` (they add up to 1).
         bias: signed bias after the shift, mean(prediction) - mean(observation), data units.
         slope: slope b of the straight-line fit of the shifted predictions on the observations.
         intercept: intercept of that line.
@@ -242,10 +247,19 @@ class ErrorSourcesResult:
         lag_at_edge: True when k* is at the edge of the search (+-max_lag) with a gain of at least 5%.
             The shift is then not accepted (``lag`` is 0 for the split): the true lag may be larger,
             so widen ``max_lag``.
+        correlations: None, or a read-only mapping from each name in ``near`` that could be used to a
+            read-only mapping with ``r`` (correlation of the leftover error between points close in that
+            item, NaN if too few points), ``p`` (chance of a value as large from sign flips), ``n``
+            (query points with a neighbour), ``detected`` (p <= 0.05 and r > 0), ``inseparable_from``
+            (names of items it always goes with, which were not left out) and ``text`` (one sentence).
+        pair_correlation: None, or a read-only mapping with ``r``, ``p``, ``n``, ``items`` (A, B: the
+            correlation between points with the nearest different A among points at the same B) and ``text``.
+            Only the pair that gains most over the single correlations is given, and only if it is detected.
     """
 
     mse: float
     components: Mapping[str, float]
+    scatter_size: float
     shares: Mapping[str, float]
     bias: float
     slope: float
@@ -268,6 +282,8 @@ class ErrorSourcesResult:
     step: Optional[Tuple[float, str]] = None
     best_lag: Optional[int] = None
     lag_at_edge: bool = False
+    correlations: Optional[Mapping[str, Mapping[str, Any]]] = None
+    pair_correlation: Optional[Mapping[str, Any]] = None
 
     def _dur(self, steps, signed=False):
         """A number of steps as text, in the unit of time_step when one was given."""
@@ -355,7 +371,17 @@ def _error_sources_report(result):
         if result.shape and result.shape["text"]:
             text += "; " + result.shape["text"]
         rows.append(("nonlinearity:", text))
-    rows.append(("random:", "undefined (the observations are constant)" if math.isnan(sh["random"]) else _pct(sh["random"])))
+    if math.isnan(sh["scatter"]):
+        rows.append(("scatter:", "undefined (the observations are constant)"))
+    elif math.isnan(result.scatter_size):
+        rows.append(("scatter:", _pct(sh["scatter"])))
+    else:
+        rows.append(("scatter:", f"{_pct(sh['scatter'])}; typical size {_g(result.scatter_size)} in data units (root mean square)"))
+    for name, found in (result.correlations or {}).items():
+        rows.append((f"near {name}:", found["text"]))
+    if result.pair_correlation is not None:
+        first, second = result.pair_correlation["items"]
+        rows.append((f"near {first} within {second}:", result.pair_correlation["text"]))
     rows.append(("outliers:", result.outlier_text + " (indicator, not a component of the sum)"))
     title = f"Error sources: MSE {_g(result.mse)} in squared data units, {result.n_used} points"
     return title, rows, list(result.notes)
@@ -375,33 +401,39 @@ def _empty_shares(value):
     return {k: value for k in _PARTS}
 
 
-def _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes):
+def _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes, group=None):
     """Step 1: search the lag on the mean-removed MSE and apply the acceptance rule.
 
     Returns ``(lag, lag_curve, lag_gain, lag_extra, raw)``; ``lag`` is 0 unless the best shift passes the
     gain rule and the bootstrap range excludes 0. Appends its remarks to ``notes``. With ``L == 0`` nothing
-    is tested and ``raw`` is None.
+    is tested and ``raw`` is None. ``group`` (None, or the time number 0, 1, ... of every window index) makes
+    the bootstrap sum the squared errors of all points at one time and draw blocks of consecutive times.
     """
     lag, lag_curve, lag_gain, lag_extra, raw = 0, None, 0.0, None, None
     if L == 0:
         return lag, lag_curve, lag_gain, lag_extra, raw
     N = int(idx.size)
+    series = N if group is None else int(group.max()) + 1  # length of the series the bootstrap draws blocks from
     lags = np.arange(-L, L + 1)
     centred = np.empty(lags.size)
     raw = np.empty(lags.size)
     blen, starts, totals = None, None, None
     if n_boot > 0:
-        blen = block_length if block_length is not None else min(max(2 * L + 1, int(round(N ** (1.0 / 3.0)))), max(N // 2, 1))
-        if blen > N:
-            raise ValueError(f"block_length must be at most the number of points on the window, {N}, got {blen}.")
-        starts = _bootstrap_starts(N, blen, n_boot, rng)
+        blen = block_length if block_length is not None else min(max(2 * L + 1, int(round(series ** (1.0 / 3.0)))), max(series // 2, 1))
+        if blen > series:
+            what = "points" if group is None else "distinct times"
+            raise ValueError(f"block_length must be at most the number of {what} on the window, {series}, got {blen}.")
+        starts = _bootstrap_starts(series, blen, n_boot, rng)
         totals = np.empty((lags.size, n_boot))
     for j, k in enumerate(lags):
         d = p_all[idx + k] - o
         centred[j] = np.var(d)
         raw[j] = np.mean(d * d)
         if totals is not None:
-            totals[j] = _resample_totals((d - np.mean(d)) ** 2, blen, starts)
+            squared = (d - np.mean(d)) ** 2
+            if group is not None:
+                squared = np.bincount(group, weights=squared, minlength=series)
+            totals[j] = _resample_totals(squared, blen, starts)
     lag_curve = {"lags": lags, "centred_mse": centred, "mse": raw}
     j0 = L
     jbest = _argmin_near_zero(centred, lags)
@@ -439,11 +471,12 @@ def _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes):
     return lag, lag_curve, lag_gain, lag_extra, raw
 
 
-def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
-    """Steps 2-5 on the (shifted, scaled) series: bias, amplitude, nonlinearity, random and the outlier ratio.
+def _mse_split(o, pk, mse0, displacement, n_blocks, notes, cv_order=None):
+    """Steps 2-5 on the (shifted, scaled) series: bias, amplitude, nonlinearity, scatter and the outlier ratio.
 
-    Returns ``(bias, slope, intercept, components, nonlinearity_estimated, shape, outlier_ratio)``, all scaled.
-    Appends its remarks to ``notes``.
+    Returns ``(bias, slope, intercept, components, nonlinearity_estimated, shape, outlier_ratio, residual)``, all
+    scaled; ``residual`` is the centred final residual. The curve step cross-validates over contiguous blocks of
+    the rows in the order ``cv_order`` (None: the order of the rows). Appends its remarks to ``notes``.
     """
     N = int(o.size)
     nan = float("nan")
@@ -460,11 +493,11 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
     nb_cv = min(n_blocks, N // _MIN_CV_BLOCK)
     nonlin, estimated = 0.0, False
     if nb_cv < 2:
-        notes.append(f"Nonlinearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the random component includes it.")
+        notes.append(f"Nonlinearity not estimated: it needs at least 2 time blocks of {_MIN_CV_BLOCK} points, and {N} points allow {nb_cv}. It is counted as 0 and the scatter component includes it.")
     else:
         estimated = True
         sse_lin = sse_iso = 0.0
-        for blk in np.array_split(np.arange(N), nb_cv):
+        for blk in np.array_split(np.arange(N) if cv_order is None else cv_order, nb_cv):
             train = np.ones(N, dtype=bool)
             train[blk] = False
             a, b = _line_fit(o[train], pk[train])
@@ -477,7 +510,7 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
             notes.append("Cross-validated nonlinearity exceeded the in-sample linear residual and was capped at it.")
         if nb_cv < n_blocks:
             notes.append(f"{nb_cv} time blocks were used for the curve step (at least {_MIN_CV_BLOCK} points per block).")
-    random = lin - nonlin
+    scatter = lin - nonlin
 
     # Final residual and shape.
     ux, fit_all = (None, None)
@@ -496,12 +529,12 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes):
     mae = float(np.mean(np.abs(resid)))
     ratio = float(np.sqrt(np.mean(resid ** 2)) / mae) if mae > 0 else nan
 
-    components = {"timing": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "random": random}
-    return bias_s, slope, intercept, components, estimated, shape, ratio
+    components = {"timing": displacement, "bias": bias_s ** 2, "amplitude": amp, "nonlinearity": nonlin, "scatter": scatter}
+    return bias_s, slope, intercept, components, estimated, shape, ratio, resid
 
 
 def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope, intercept, lag, lag_curve, lag_gain, nl_est, shape, ratio, notes_,
-                 lag_extra=None, lag_ran=True, outlier_override=None):
+                 lag_extra=None, lag_ran=True, outlier_override=None, correlations=None, pair_correlation=None):
     """Turn scaled quantities into the result; shares come from the scaled components.
 
     Call it directly from ``error_sources``: the warning's ``stacklevel=3`` points at the caller of ``error_sources``.
@@ -531,6 +564,9 @@ def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope,
     if step is not None and test_lags:
         val, unit = step
         label = f"{lag * val:g} {unit if unit else 'time units'}"
+    scatter_s = parts_s["scatter"]
+    with np.errstate(all="ignore"):
+        size = nan if not scatter_s >= 0 else float(scale * math.sqrt(scatter_s))
     if shape is not None:
         shape = _freeze({"thirds": {k: v * scale for k, v in shape["thirds"].items()}, "text": shape["text"]})
     curve = None
@@ -540,16 +576,39 @@ def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope,
             a.setflags(write=False)
         curve = MappingProxyType(arrays)
     return ErrorSourcesResult(
-        mse=mse_r, components=_freeze(restored), shares=_freeze(shares), bias=float(bias_s * scale),
+        mse=mse_r, components=_freeze(restored), scatter_size=size, shares=_freeze(shares), bias=float(bias_s * scale),
         slope=float(slope), intercept=float(intercept * scale), lag=int(lag), lag_label=label,
         max_lag=(L if (test_lags and lag_ran) else None), lag_curve=curve, lag_gain=float(lag_gain), n_used=N, n_input=n,
         nonlinearity_estimated=bool(nl_est), shape=shape, outlier_ratio=float(ratio),
-        outlier_text=outlier_override or _outlier_text(ratio), notes=tuple(notes_), step=step, **(lag_extra or {}))
+        outlier_text=outlier_override or _outlier_text(ratio), notes=tuple(notes_), step=step,
+        correlations=_freeze(correlations) if correlations is not None else None,
+        pair_correlation=_freeze(pair_correlation) if pair_correlation is not None else None, **(lag_extra or {}))
+
+
+def _series_keys(items, n, with_lag):
+    """(times, place codes, split by place) from ``near["time"]`` and ``near["place"]``.
+
+    The times of points without one are infinite. The place codes are 0 unless the places repeat (at most n / 3
+    distinct places), when each place is a series.
+    """
+    item = items["time"]
+    if item.kind not in ("number", "time"):
+        raise ValueError("near['time'] must be numbers or datetimes, one per point.")
+    if with_lag:
+        for name in ("time", "place"):
+            if name in items and items[name].missing.any():
+                raise ValueError(f"near[{name!r}] has missing values, and max_lag needs a {name} for every point. "
+                                 f"Remove those points or leave max_lag out.")
+    times = np.where(item.missing, np.inf, item.x[:, 0])
+    place = items.get("place")
+    codes, distinct = codes_of(place, n)
+    by_place = place is not None and repeats(distinct, n)
+    return times, (codes if by_place else np.zeros(n, dtype=np.int64)), by_place
 
 
 def error_sources(predictions, observations, max_lag: Optional[int] = None, time_step=None, n_blocks: int = 5,
-                  n_boot: int = 500, seed=None, block_length: Optional[int] = None) -> ErrorSourcesResult:
-    """Split the MSE of a prediction series into timing, bias, amplitude, nonlinearity and random components.
+                  n_boot: int = 500, seed=None, block_length: Optional[int] = None, near=None) -> ErrorSourcesResult:
+    """Split the MSE of a prediction series into timing, bias, amplitude, nonlinearity and scatter components.
 
     Args:
         predictions: 1-D predicted series in time order, equally spaced.
@@ -572,16 +631,26 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
         block_length: bootstrap block length in steps (integer, 1 <= block_length <= N). The default is
             max(2 * max_lag + 1, round(N ** (1 / 3))), capped at N // 2; for hourly data,
             block_length=24 (whole days) gives wider ranges.
+        near: None, or a mapping from a name to one value per point (numbers, datetimes, labels, or coordinates:
+            an (n, d) array, a tuple of d arrays, or a mapping with exactly "lat" and "lon" in degrees). The
+            correlation of the leftover error between points that are close in each item, and for the pair
+            that gains most, is reported in ``correlations`` and ``pair_correlation``. The names are free, but two
+            have a meaning: with "time", the shifts of the timing step are real time steps (the rows may be in any
+            order and several places may share the times; "place" splits them into series), and the curve
+            step cross-validates over blocks of time. Pandas and xarray values must have the index of the
+            observations. A point with a missing value is left out of the correlation check only; with
+            ``max_lag`` a missing time or place raises ``ValueError``. None: nothing changes.
 
     Returns:
         An ``ErrorSourcesResult``. Print it for a plain-language summary.
 
     Raises:
         ValueError: for inputs that are not 1-D, unequal in length, shorter than 20 valid
-            points, or for a bad ``max_lag``, ``time_step``, ``n_blocks``, ``n_boot`` or ``block_length``.
+            points, or for a bad ``max_lag``, ``time_step``, ``n_blocks``, ``n_boot``, ``block_length`` or ``near``
+            (also: times that repeat at one place, or are not equally spaced, when ``max_lag`` is given).
 
     Emits a ``MetricWarning`` when the observations are constant on the window (the amplitude,
-    nonlinearity and random components are then NaN) or a component cannot be stored as a float.
+    nonlinearity and scatter components are then NaN) or a component cannot be stored as a float.
 
     The five components add up to the MSE of the unshifted series on the window. Shift: the lag
     is chosen on the mean-removed MSE over k in [-max_lag, max_lag] (positive k: the model is late, so
@@ -591,8 +660,9 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
     search (+-max_lag) is not accepted: ``lag_at_edge`` is set and the lag is 0. Bias, amplitude and the linear residual are
     the systematic and unsystematic components of ``MSEsystematic`` (Willmott 1981) on the shifted
     series. Nonlinearity is the gain in time-blocked cross-validated squared error of an isotonic
-    curve over a straight line, and random is the linear residual minus it. The nonlinearity
-    and outlier steps are this library's own methods.
+    curve over a straight line, and scatter is the linear residual minus it. The nonlinearity
+    and outlier steps are this library's own methods. With ``near``, the scatter is also checked for
+    correlation between points that are close in each item (see docs/error-sources.md).
 
     References:
         Ebert and McBride (2000). Verification of precipitation in weather systems: determination of systematic errors. Journal of Hydrology 239:179-202, Sect. 2.3, Eq. 1-6. https://doi.org/10.1016/S0022-1694(00)00343-7
@@ -611,6 +681,8 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
         raise ValueError(f"observations and predictions must have the same length, got {obs.size} and {pred.size}.")
     check_labels_aligned(observations, predictions, "the predictions")
     n = int(obs.size)
+    items = None if near is None else read_near(near, observations, n)
+    has_time = items is not None and "time" in items
     n_blocks = _check_int("n_blocks", n_blocks, 2)
     n_boot = _check_int("n_boot", n_boot, 0)
     if block_length is not None:
@@ -622,30 +694,54 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
         L = 0
     else:
         L = _check_int("max_lag", max_lag, 0)
-        if 4 * L >= n:
+        if 4 * L >= n and not has_time:
             raise ValueError(f"max_lag must be below n / 4 = {n / 4:g} (n = {n}), got {L}.")
     test_lags = L > 0
+
+    # With near["time"] and a lag, the rows go in order of (place, time) with empty rows at every gap, so that a shift is a real time shift.
+    src, times, places = None, None, None
+    if has_time:
+        times, places, by_place = _series_keys(items, n, test_lags)
+        if test_lags:
+            n_times = int(np.unique(times).size)
+            if 4 * L >= n_times:
+                time_grid(times, places, by_place, 0)  # a repeated time or an uneven step is reported first
+                raise ValueError(f"max_lag must be below the number of distinct times / 4 = {n_times / 4:g} (distinct times = {n_times}), got {L}.")
+            src = time_grid(times, places, by_place, L)
+            real = src >= 0
+            at = np.where(real, src, 0)
+            obs, pred = np.where(real, obs[at], np.nan), np.where(real, pred[at], np.nan)
+    n_rows = int(obs.size)
 
     # Common window and valid indices.
     fin_o, fin_p = np.isfinite(obs), np.isfinite(pred)
     if test_lags:
         bad = np.concatenate(([0], np.cumsum(~fin_p)))
-        i = np.arange(L, n - L)
+        i = np.arange(L, n_rows - L)
         ok = fin_o[i] & ((bad[i + L + 1] - bad[i - L]) == 0)
         idx = i[ok]
-        in_window = n - 2 * L
+        in_window = n_rows - 2 * L
     else:
         idx = np.flatnonzero(fin_o & fin_p)
         in_window = n
     N = int(idx.size)
     if N < MIN_POINTS:
-        hint = (f" With max_lag={L}, one missing prediction removes up to {2 * L + 1} indices; try a smaller max_lag or max_lag=None."
-                if test_lags and not np.all(fin_p) else "")
+        missing_p = not np.all(fin_p if src is None else fin_p[src >= 0])
+        cause = "one missing prediction" if src is None else "each gap and each new place"
+        hint = (f" With max_lag={L}, {cause} removes up to {2 * L + 1} indices; try a smaller max_lag or max_lag=None."
+                if test_lags and (missing_p or src is not None) else "")
         raise ValueError(f"At least {MIN_POINTS} valid points are needed on the comparison window, found {N}." + hint)
-    if N < in_window:
+    if src is not None:
+        valid = int(np.sum(fin_o[real] & fin_p[real]))
+        if 2 * N < valid:
+            notes.append(f"Only {N} of {valid} points are on the common window of all tested shifts; try a smaller max_lag.")
+    elif N < in_window:
         notes.append(f"{in_window - N} of {in_window} points on the comparison window were dropped because of missing or non-finite values"
                      + (" (an index is dropped if any value needed at any tested shift is missing)." if test_lags else "."))
-    if test_lags:
+    edge = f"the first and last {L} points" if src is None else "the points without a partner at every shift"
+    if src is not None:
+        notes.append(f"The components are computed on the {N} points that have a partner at every tested shift; the others are used only as shift partners.")
+    elif test_lags:
         notes.append(f"The first and last {L} points are used only as shift partners; the components are computed on the other {N}.")
     elif max_lag is None:
         notes.append("Timing step skipped (max_lag not given).")
@@ -670,7 +766,9 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
         zero = _empty_shares(0.0)
         notes[:] = [n for n in notes if "shift partners" not in n]
         if test_lags:
-            notes.append(f"Timing was not tested (nothing to explain); the first and last {L} points are left out of the window.")
+            notes.append(f"Timing was not tested (nothing to explain); {edge} are left out of the window.")
+        if items is not None:
+            notes.append("The correlation of the leftover error was not checked because the predictions equal the observations.")
         return _make_result(scale, step, test_lags, L, N, n, zero, 0.0, 0.0, 1.0, 0.0, 0, None, 0.0, True, None, nan, notes, lag_ran=False,
                      outlier_override="not computed (the predictions equal the observations)")
 
@@ -678,22 +776,36 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
     if constant:
         bias_s = float(np.mean(p0) - np.mean(o))
         text = ("The observations are constant on the window, so the amplitude (slope of the predictions on the "
-                "observations) is undefined; amplitude, nonlinearity and random are NaN. Timing is not tested either.")
+                "observations) is undefined; amplitude, nonlinearity and scatter are NaN. Timing is not tested either.")
         warnings.warn(text, MetricWarning, stacklevel=2)
         notes.append(text)
-        components = {"timing": 0.0, "bias": bias_s ** 2, "amplitude": nan, "nonlinearity": nan, "random": nan}
+        components = {"timing": 0.0, "bias": bias_s ** 2, "amplitude": nan, "nonlinearity": nan, "scatter": nan}
         notes[:] = [n for n in notes if "shift partners" not in n]
         if test_lags:
-            notes.append(f"The first and last {L} points are left out of the window (it is the one the timing step would use).")
+            notes.append(f"{edge[0].upper() + edge[1:]} are left out of the window (it is the one the timing step would use).")
+        if items is not None:
+            notes.append("The correlation of the leftover error was not checked because the observations are constant.")
         return _make_result(scale, step, test_lags, L, N, n, components, mse0, bias_s, nan, nan, 0, None, 0.0, False, None, nan, notes, lag_ran=False,
                      outlier_override="not computed (the observations are constant)")
 
+    rows = idx if src is None else src[idx]
+    group = cv_order = None
+    if has_time:
+        window_times = times[rows]
+        cv_order = np.lexsort((places[rows], window_times))
+        group = np.unique(window_times, return_inverse=True)[1].ravel() if test_lags else None
+
     # Step 1: timing.
-    lag, lag_curve, lag_gain, lag_extra, raw = _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes)
+    lag, lag_curve, lag_gain, lag_extra, raw = _timing_step(p_all, o, idx, L, n_boot, block_length, rng, mse0, notes, group)
 
     mse_k = float(raw[lag + L]) if test_lags else mse0
     displacement = mse0 - mse_k if lag != 0 else 0.0
     pk = p_all[idx + lag]
 
-    bias_s, slope, intercept, components, estimated, shape, ratio = _mse_split(o, pk, mse0, displacement, n_blocks, notes)
-    return _make_result(scale, step, test_lags, L, N, n, components, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes, lag_extra=lag_extra)
+    bias_s, slope, intercept, components, estimated, shape, ratio, resid = _mse_split(o, pk, mse0, displacement, n_blocks, notes, cv_order)
+    correlations = pair = None
+    if items is not None:
+        correlations, pair, extra = check_scatter(resid, items, rows, rng)
+        notes.extend(extra)
+    return _make_result(scale, step, test_lags, L, N, n, components, mse0, bias_s, slope, intercept, lag, lag_curve, lag_gain, estimated, shape, ratio, notes,
+                        lag_extra=lag_extra, correlations=correlations, pair_correlation=pair)

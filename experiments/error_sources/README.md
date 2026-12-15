@@ -1,11 +1,12 @@
 # error_sources validation experiment
 
-Purpose: check `error_metrics.error_sources` on synthetic hourly series with known injected errors. Method and results summary: `docs/error-sources.md`. Nothing here is imported by the package.
+Purpose: check `error_metrics.error_sources` on synthetic hourly series with known injected errors. The cases of `run.py` call `error_sources` without `near`. `near.py` checks the `near` argument. Method and results summary: `docs/error-sources.md`. Nothing here is imported by the package.
 
 ## Files
 
 - `generate.py`: 60 days of hourly observations (diurnal cycle, three synoptic waves, AR(1) noise) and the recipe for every case.
-- `run.py`: runs 20 seeds per case, applies the pass rules (constants at the top of the file) and writes `results/raw.csv` (not tracked) and `results/summary.json`.
+- `near.py`: validation of the correlation check and of timing by real time (`error_sources(..., near=...)`) on synthetic data. It holds the case generators and the tags of the true causes, runs 100 runs per case and 30 runs per timing case (arguments: runs per case, runs per timing case), prints one line per case, and writes `results/near_summary.json` (per case and item: mean r, detection rate, pair rates; per timing case: rates of the right lag and the points kept). Run `python near.py` (about 4 minutes, 12 processes). Method and results: `docs/error-sources.md`.
+- `run.py`: runs 20 seeds per case, applies the pass rules (constants at the top of the file) and writes `results/raw.csv` (not tracked) and `results/summary.json`. The share columns and the summary use the component keys `timing`, `bias`, `amplitude`, `nonlinearity` and `scatter`.
 
 ## Run
 

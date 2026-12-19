@@ -4,7 +4,7 @@ import numpy as np
 import warnings
 from typing import Tuple
 
-from .._helpers import MetricWarning, _REMOVED_METHODS, _Undefined, _points, _sum_is_zero, _sum_overflows
+from .._helpers import MetricWarning, _REMOVED_METHODS, _Undefined, _points, _sum_is_zero, _sum_overflows, bn
 from .._registry import MetricRegistry, _negative_values_note, _skipped_zero_note
 
 
@@ -195,6 +195,34 @@ class _BiasMetrics:
         # Calculate geometric mean bias
         log_ratio = np.log(ratio)
         return np.exp(self._nan_mean(log_ratio))
+
+    @MetricRegistry.register(
+        "Symmetric Signed Percentage Bias", "SSPB", "Symmetric signed percentage bias",
+        best=0.0,
+        weighted=False,
+    )
+    def symmetric_signed_percentage_bias(self) -> float:
+        """Symmetric Signed Percentage Bias (SSPB).
+
+        Typical bias as a percent, where too high by a factor and too low by the same factor give values of equal size and opposite sign.
+
+        Formula: With M = median(ln(pred / obs)) over the pairs where both values are above 0, SSPB = 100 * sign(M) * (exp(|M|) - 1). For an even number of pairs, the median is the mean of the two middle values.
+        Range: any real number. Best value: 0. Units: percent.
+        Needs: pairs where both values are above 0. A pair with a value of 0 or less is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: no pair has both values above 0. If the predictions equal the observations, the result is 0, also when no pair has both values above 0. Also NaN when the result is beyond the float range, that is when |M| is above about 705. A pair whose ratio pred / obs overflows or underflows still counts, with ln(pred) - ln(obs).
+        Notes: Positive means predictions are higher than observations. A prediction twice the observation gives 100, and a prediction half the observation gives -100. Swapping the predictions and the observations changes only the sign. MSA gives the size of the typical error on the same scale. SSPB is eq 14 in section 4.2 of the accepted manuscript LA-UR-17-24737; the published version may number it differently.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -12.7.
+
+        References:
+            Morley, Brito and Welling (2018). Measures of model performance based on the log accuracy ratio. Space Weather 16:69-88. https://doi.org/10.1002/2017SW001669
+            Accepted manuscript LA-UR-17-24737. https://www.osti.gov/servlets/purl/1416283
+        """
+        median_log = bn.nanmedian(self._log_accuracy_ratios("SSPB"))
+        with np.errstate(over="ignore"):
+            value = 100 * np.sign(median_log) * np.expm1(np.abs(median_log))
+        if not np.isfinite(value):
+            raise _Undefined("the result overflows")
+        return value
 
     @MetricRegistry.register("Mean Bias Difference", "MBD", "Mean Bias Difference", best=0.0, scale_degree=0, weighted=True)
     def mean_bias_difference(self) -> float:

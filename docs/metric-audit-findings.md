@@ -1,6 +1,6 @@
 # Metric Audit Findings
 
-This page is generated from the 116 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.
+This page is generated from the 119 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.
 
 ## Review priority
 
@@ -10,7 +10,7 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 | --- | ---: |
 | High | 0 |
 | Medium | 28 |
-| Low | 87 |
+| Low | 90 |
 
 ## Possible defects
 
@@ -64,6 +64,9 @@ Each finding type has one priority. High is a possible defect. Medium is a defin
 | [ `GRMSE` ](metric-audit.md#metric-grmse) | The formula reduces to GMAE, and both metrics call one engine so they are exactly equal. | GRMSE adds no information beyond GMAE. | None. Both names stay because the review lists both. |
 | [ `FBCH` ](metric-audit.md#metric-fbch) | The abbreviation FB is already registered for the pointwise Yu et al. (2006) formula with the opposite sign, so the Chang and Hanna form is registered as FBCH. | Users get both forms under different names. | None. The abbreviation FBCH is settled in 0.2.0, and FBmean raises a ValueError that names FBCH. |
 | [ `NMAEF` ](metric-audit.md#metric-nmaef) | NMAEF is the pair of NMBF. Both use the same means, the same sign rule and the same undefined cases. | A user who reads NMBF without NMAEF sees the bias factor but not the error factor. | None. Documented in the 0.2.0 docstring. |
+| [ `MdAPE` ](metric-audit.md#metric-mdape) | MAPE is the mean of the same percentages, and both skip zero observations with the same warning. | MdAPE is less affected than MAPE by a few very large percentage errors. | None. Documented in the 0.2.0 docstring. |
+| [ `MSA` ](metric-audit.md#metric-msa) | SSPB uses the same log ratios. MSA is the median of their sizes and SSPB the median with its sign. | MSA gives the size of the typical error and SSPB its direction, both as a percent. | None. Documented in the 0.2.0 docstring. |
+| [ `SSPB` ](metric-audit.md#metric-sspb) | GMB is exp(mean(ln Q)) as a ratio with ideal 1. SSPB takes the median of the same log ratios and reports a signed percent with ideal 0. | SSPB is less affected than GMB by a few pairs with very large ratios. | None. Documented in the 0.2.0 docstring. |
 
 ## Test gaps
 

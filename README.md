@@ -5,12 +5,12 @@
 Compute error metrics for predictions against observations through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![116 metrics](https://img.shields.io/badge/metrics-116-blue)
+![119 metrics](https://img.shields.io/badge/metrics-119-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 </div>
 
-Error Metrics compares a series of predictions with a series of observations of the same length. It has 116 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
+Error Metrics compares a series of predictions with a series of observations of the same length. It has 119 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -198,7 +198,7 @@ print(metrics.get_metrics(["MAE", "RMSE"], round_factor=2, ci=0.95, blocks=24))
 metrics = ErrorMetrics(predictions, observations, point_weights=np.cos(np.radians(latitude)))
 ```
 
-`point_weights` gives each pair its own weight, such as the area of a grid cell. 80 of the 116 metrics take weights. The other 36 raise `ValueError` unless the weights are all equal. See [Weights for each pair](docs/weights.md).
+`point_weights` gives each pair its own weight, such as the area of a grid cell. 80 of the 119 metrics take weights. The other 39 raise `ValueError` unless the weights are all equal. See [Weights for each pair](docs/weights.md).
 
 ### Score each group, then summarise
 
@@ -225,7 +225,7 @@ print(error_sources(predictions, observations, max_lag=6, time_step="1 h"))
 The pages in `docs/` go deeper than this page.
 
 - [Usage guide](docs/usage.md): the core set, the label search, the full recipes, the ways to call a metric, the input rules for labelled data and missing values, and the speed notes.
-- [Metric reference](docs/metrics.md): the metric families, the table of all 116 metrics, and the formulas for six of them.
+- [Metric reference](docs/metrics.md): the metric families, the table of all 119 metrics, and the formulas for six of them.
 - [Ranking candidates](docs/ranking.md): the `rank` function, its methods, the weights, the stability checks, and how to read the printout.
 - [Error sources](docs/error-sources.md): the `error_sources` function, its formulas, the rule for accepting a time shift, the correlation check, and the validation.
 - [Intervals for metric values](docs/intervals.md): bootstrap intervals from `get_metrics`, with blocks and groups.

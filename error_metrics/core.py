@@ -673,6 +673,30 @@ class ErrorMetrics(
         safe_obs = np.where(self.observations == 0, np.nan, self.observations)
         return scale * self._nan_mean(np.abs(self.diff / safe_obs))
 
+    def _log_accuracy_ratios(self, abbr: str) -> np.ndarray:
+        """ln(pred / obs) over the pairs where both values are above 0; shared by MSA and SSPB.
+
+        A pair with a value of 0 or less is skipped, and a MetricWarning names how many. No pair left
+        raises _Undefined. Each pair uses the form that keeps its digits: log1p((pred - obs) / obs) for
+        a ratio from 1/2 to 2, where pred - obs is exact; ln(pred / obs) for other ratios; and
+        ln(pred) - ln(obs) where the ratio overflows or falls below the smallest normal float, so every
+        kept pair gives a finite value in the right order for the median.
+        """
+        keep = (self.predictions > 0) & (self.observations > 0)
+        if not keep.any():
+            raise _Undefined("no point has both values above 0")
+        skipped = int(keep.size - np.count_nonzero(keep))
+        if skipped:
+            warnings.warn(f"{abbr} skipped {_points(skipped)} with a value of 0 or less.", MetricWarning, stacklevel=2)
+        pred, obs = self.predictions[keep], self.observations[keep]
+        # Every branch is evaluated for every pair; the branches not chosen may overflow or divide by 0.
+        with np.errstate(over="ignore", under="ignore", divide="ignore"):
+            ratio = pred / obs
+            near = (ratio >= 0.5) & (ratio <= 2.0)
+            normal = np.isfinite(ratio) & (ratio >= np.finfo(np.float64).tiny)
+            return np.where(near, np.log1p((pred - obs) / obs),
+                            np.where(normal, np.log(np.where(normal, ratio, 1.0)), np.log(pred) - np.log(obs)))
+
     def _squared_error_ratio(self) -> float:
         """sum((pred - obs)^2) / sum((obs - mean(obs))^2); shared by RelSE and RRSE.
 
@@ -1236,7 +1260,7 @@ _ORDER = (
     'WASPAEF', 'INE', 'EventScores', 'ClassScores', 'DiagRatios', 'PinballLoss',
     'MSE', 'SSE', 'RelSE', 'RRSE', 'GMAE', 'GRMSE',
     'MSPE', 'RMSPE', 'MRAE', 'RD', 'FBCH',
-    'GTcriteria', 'Rm', 'NMAEF',
+    'GTcriteria', 'Rm', 'NMAEF', 'MdAPE', 'MSA', 'SSPB',
 )
 
 # The family classes are an implementation detail: report each metric as a method of ErrorMetrics.

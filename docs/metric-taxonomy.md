@@ -37,7 +37,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 
 ## Metrics by aspect
 
-### Accuracy (52)
+### Accuracy (54)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -93,8 +93,10 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`MRAE`](metric-audit.md#metric-mrae) | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `per_point` | `mean` | no | yes |
 | [`RD`](metric-audit.md#metric-rd) | `paired_point` | `squared` | `observations` | `per_point` | `sum` | no | no |
 | [`NMAEF`](metric-audit.md#metric-nmaef) | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | yes | no |
+| [`MdAPE`](metric-audit.md#metric-mdape) | `paired_point` | `absolute` | `observations` | `per_point` | `median` | no | yes |
+| [`MSA`](metric-audit.md#metric-msa) | `paired_point` | `log_ratio` | `observations` | `per_point` | `median` | yes | no |
 
-### Bias (12)
+### Bias (13)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -110,6 +112,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | [`NMBF`](metric-audit.md#metric-nmbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
 | [`MPE`](metric-audit.md#metric-mpe) | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
 | [`FBCH`](metric-audit.md#metric-fbch) | `unpaired` | `signed` | `pred_plus_obs` | `after_aggregation` | `not_applicable` | no | no |
+| [`SSPB`](metric-audit.md#metric-sspb) | `paired_point` | `log_ratio` | `observations` | `per_point` | `median` | no | no |
 
 ### Spread (4)
 

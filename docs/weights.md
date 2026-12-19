@@ -135,7 +135,7 @@ For a full field, pass a 2-D array of weights with the shape of the field, or a 
 
 ## Which metrics take weights
 
-80 of the 116 metrics take weights. 36 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. The fact `weighted` is True for a metric that takes weights and False for a metric that refuses them. To list both groups, run this code.
+80 of the 119 metrics take weights. 39 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. The fact `weighted` is True for a metric that takes weights and False for a metric that refuses them. To list both groups, run this code.
 
 ```python
 from error_metrics import MetricRegistry
@@ -150,11 +150,11 @@ print([a for a in names if not _spec(a).weighted])
 
 **Take weights (80).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `A10`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `A20`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`, `Rm`, `NMAEF`.
 
-**Refuse weights (36).** A refused metric raises `ValueError` when the weights are not all equal. The groups below name what the code of each metric uses. For these metrics the library does not define a weighted form.
+**Refuse weights (39).** A refused metric raises `ValueError` when the weights are not all equal. The groups below name what the code of each metric uses. For these metrics the library does not define a weighted form.
 
-Median, percentile, sort, rank, ECDF, histogram and largest value (21). A percentile is the value below which a given share of the data lies. A rank is the position of a value in the sorted data. The ECDF (empirical cumulative distribution function) gives the share of values at or below a given value. A histogram counts the values in bins of equal width. `MedAE` and `MEDIAN` take the median. `IQR`, `iqRMSE` and `MSPAEF` take percentiles of the observations. `SpearmanR`, `Esp` and `RNP` use the Spearman rank correlation, `KendallTau` uses the Kendall rank correlation, and `AD` is a rank statistic. `DE`, `RNP`, `Gini`, `BDSdecomposition` and `WASPAEF` sort the values. `QuantileDecomposition` groups the pairs by quantiles of the observations. `KSI` and `OVER` use the ECDF. `PHI`, `SUSE` and `SPAEF` use histograms. `ME` is the largest absolute error, which a weight does not define.
+Median, percentile, sort, rank, ECDF, histogram and largest value (24). A percentile is the value below which a given share of the data lies. A rank is the position of a value in the sorted data. The ECDF (empirical cumulative distribution function) gives the share of values at or below a given value. A histogram counts the values in bins of equal width. `MedAE`, `MEDIAN`, `MdAPE`, `MSA` and `SSPB` take the median. `IQR`, `iqRMSE` and `MSPAEF` take percentiles of the observations. `SpearmanR`, `Esp` and `RNP` use the Spearman rank correlation, `KendallTau` uses the Kendall rank correlation, and `AD` is a rank statistic. `DE`, `RNP`, `Gini`, `BDSdecomposition` and `WASPAEF` sort the values. `QuantileDecomposition` groups the pairs by quantiles of the observations. `KSI` and `OVER` use the ECDF. `PHI`, `SUSE` and `SPAEF` use histograms. `ME` is the largest absolute error, which a weight does not define.
 
-`MedAE`, `ME`, `SpearmanR`, `KendallTau`, `DE`, `KSI`, `PHI`, `SUSE`, `OVER`, `IQR`, `AD`, `iqRMSE`, `RNP`, `MEDIAN`, `Gini`, `BDSdecomposition`, `QuantileDecomposition`, `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF`.
+`MedAE`, `ME`, `SpearmanR`, `KendallTau`, `DE`, `KSI`, `PHI`, `SUSE`, `OVER`, `IQR`, `AD`, `iqRMSE`, `RNP`, `MEDIAN`, `Gini`, `BDSdecomposition`, `QuantileDecomposition`, `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF`, `MdAPE`, `MSA`, `SSPB`.
 
 Contains a refused metric (1). `CPI` is `(KSI + OVER + 2 RMSE) / 4`. It refuses weights because `KSI` and `OVER` do.
 

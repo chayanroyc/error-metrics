@@ -352,6 +352,70 @@ class _RelativeMetrics:
         return self._mean_absolute_percentage_error(scale=100)
 
     @MetricRegistry.register(
+        "Median Absolute Percentage Error", "MdAPE", "Median absolute percentage error",
+        best=0.0,
+        domain_note=_skipped_zero_note,
+        weighted=False,
+    )
+    def median_absolute_percentage_error(self) -> float:
+        """Median Absolute Percentage Error (MdAPE).
+
+        Middle value of the error sizes as a percent of the observed value. A few very large percentage errors move it less than they move MAPE.
+
+        Formula: 100 * median(|pred - obs| / |obs|), over the pairs where obs is not 0. For an even number of pairs, the median is the mean of the two middle values.
+        Range: 0 and above. Best value: 0. Units: percent.
+        Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Also NaN when the result is beyond the float range. A pair whose difference overflows still counts, with the ratio |pred / obs - 1|.
+        Notes: Over-prediction has no upper limit. For positive observations and predictions of 0 or more, under-prediction stops at 100 percent. MAPE is the mean of the same percentages.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 27.5.
+
+        References:
+            Hyndman and Koehler (2006). Another look at measures of forecast accuracy. International Journal of Forecasting 22:679-688, section 2.2. https://doi.org/10.1016/j.ijforecast.2006.03.001
+        """
+        keep = self.observations != 0
+        if not keep.any():
+            raise _Undefined("every observation is 0")
+        pred, obs, diff = self.predictions[keep], self.observations[keep], self.diff[keep]
+        with np.errstate(over="ignore"):
+            ratios = np.abs(diff / obs)
+            # A difference that overflows gives a ratio of 1 or more. pred / obs - 1 gives it without the overflow.
+            overflowed = ~np.isfinite(diff)
+            if overflowed.any():
+                ratios[overflowed] = np.abs(pred[overflowed] / obs[overflowed] - 1)
+            value = 100 * bn.nanmedian(ratios)
+        if not np.isfinite(value):
+            raise _Undefined("the result overflows")
+        return value
+
+    @MetricRegistry.register(
+        "Median Symmetric Accuracy", "MSA", "Median symmetric accuracy",
+        best=0.0,
+        weighted=False,
+    )
+    def median_symmetric_accuracy(self) -> float:
+        """Median Symmetric Accuracy (MSA).
+
+        Typical error as a percent, where too high by a factor and too low by the same factor count the same. A prediction twice the observation and a prediction half the observation both give 100.
+
+        Formula: 100 * (exp(median(|ln(pred / obs)|)) - 1), over the pairs where both values are above 0. For an even number of pairs, the median is the mean of the two middle values. Morley et al. (2018) call it zeta.
+        Range: 0 and above. Best value: 0. Units: percent.
+        Needs: pairs where both values are above 0. A pair with a value of 0 or less is skipped, and a MetricWarning says how many were skipped.
+        Undefined (NaN with a MetricWarning) when: no pair has both values above 0. If the predictions equal the observations, the result is 0, also when no pair has both values above 0. Also NaN when the result is beyond the float range, that is when the median of |ln(pred / obs)| is above about 705. A pair whose ratio pred / obs overflows or underflows still counts, with ln(pred) - ln(obs).
+        Notes: Swapping the predictions and the observations does not change MSA. SSPB gives the sign of the typical error on the same scale. MSA is eq 11 in section 4.1 of the accepted manuscript LA-UR-17-24737; the published version may number it differently.
+        Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 33.6.
+
+        References:
+            Morley, Brito and Welling (2018). Measures of model performance based on the log accuracy ratio. Space Weather 16:69-88. https://doi.org/10.1002/2017SW001669
+            Accepted manuscript LA-UR-17-24737. https://www.osti.gov/servlets/purl/1416283
+        """
+        log_ratios = self._log_accuracy_ratios("MSA")
+        with np.errstate(over="ignore"):
+            value = 100 * np.expm1(bn.nanmedian(np.abs(log_ratios)))
+        if not np.isfinite(value):
+            raise _Undefined("the result overflows")
+        return value
+
+    @MetricRegistry.register(
         "Symmetric Mean Absolute Percentage Error", "sMAPE", "Symmetric mean absolute percentage error",
         best=0.0,
         weighted=True,

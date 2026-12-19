@@ -4,22 +4,22 @@ This report is generated from `audit/metrics.yaml`. Do not edit it by hand.
 
 ## Audit summary
 
-- Total registered metrics: 116
-- Completed: 116
+- Total registered metrics: 119
+- Completed: 119
 - Pending: 0
 
 ### Metrics by category
 
 | Category | Metrics | Findings |
 | --- | ---: | ---: |
-| bias | 9 | 10 |
+| bias | 10 | 11 |
 | core error | 14 | 15 |
 | correlation and agreement | 14 | 14 |
 | diagnostic and decomposition | 13 | 13 |
 | distribution and statistical comparison | 11 | 10 |
 | efficiency and environmental evaluation | 24 | 22 |
 | normalized and relative error | 22 | 22 |
-| percentage error | 7 | 7 |
+| percentage error | 9 | 9 |
 | trend and direction | 2 | 2 |
 
 ### Findings by type
@@ -31,7 +31,7 @@ Priority groups the finding types. It does not change any finding.
 | `possible-defect` | 0 | High |
 | `definition-variant` | 28 | Medium |
 | `validation-gap` | 0 | Medium |
-| `duplicate-or-overlap` | 5 | Low |
+| `duplicate-or-overlap` | 8 | Low |
 | `test-gap` | 0 | Low |
 | `documentation-gap` | 1 | Low |
 | `consistent` | 81 | Low |
@@ -49,6 +49,7 @@ Priority groups the finding types. It does not change any finding.
 | [`MBF`](#metric-mbf) | Mean Bias Factor | `mean_bias_factor` | complete |
 | [`NMBF`](#metric-nmbf) | Normalized Mean Bias Factor | `nmbf` | complete |
 | [`FBCH`](#metric-fbch) | Fractional Bias of the Means | `fractional_bias_of_means` | complete |
+| [`SSPB`](#metric-sspb) | Symmetric Signed Percentage Bias | `symmetric_signed_percentage_bias` | complete |
 
 ## core error
 
@@ -155,6 +156,8 @@ Priority groups the finding types. It does not change any finding.
 | [`sMAPE`](#metric-smape) | Symmetric Mean Absolute Percentage Error | `symmetric_mean_absolute_percentage_error` | complete |
 | [`MSPE`](#metric-mspe) | Mean Square Percentage Error | `mean_square_percentage_error` | complete |
 | [`RMSPE`](#metric-rmspe) | Root Mean Square Percentage Error | `root_mean_square_percentage_error` | complete |
+| [`MdAPE`](#metric-mdape) | Median Absolute Percentage Error | `median_absolute_percentage_error` | complete |
+| [`MSA`](#metric-msa) | Median Symmetric Accuracy | `median_symmetric_accuracy` | complete |
 
 ## distribution and statistical comparison
 
@@ -7250,4 +7253,203 @@ No public parameters.
 - `duplicate-or-overlap`
   - Evidence: NMAEF is the pair of NMBF. Both use the same means, the same sign rule and the same undefined cases.
   - Impact: A user who reads NMBF without NMAEF sees the bias factor but not the error factor.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
+
+<a id="metric-mdape"></a>
+### `MdAPE`: Median Absolute Percentage Error
+
+- Registered method: `median_absolute_percentage_error`
+- Category: percentage error
+- Return shape: scalar
+- Implemented range: [0, infinity) percentage or NaN
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: 100*median(abs((prediction-observation)/observation)) over nonzero observations.
+- Preprocessing:
+  - Drop nonfinite pairs.
+  - Omit exactly zero observations.
+  - A pair whose difference overflows uses abs(prediction/observation - 1).
+  - Take the median; for an even count it is the mean of the two middle values.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy abs
+  - Bottleneck nanmedian
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed and zero-observation ratios omitted. A difference that overflows uses abs(prediction/observation - 1). A result beyond the float range returns NaN with a MetricWarning.
+- Zero inputs or denominators: Zero observations are omitted with a MetricWarning when some but not all are zero; all-zero observations return NaN with a MetricWarning, except exact all-zero agreement, which returns 0 by rule.
+- Negative inputs: Accepted; the absolute value makes each ratio nonnegative.
+- Constant series: Returns the absolute constant relative error percentage when the observation is nonzero.
+- No data after preprocessing: Construction raises ValueError.
+
+#### Scientific basis
+
+- Canonical or reference definition: MdAPE is the median of the absolute percentage errors 100|e/obs|; it is undefined for zero actuals.
+- References:
+  - [Another look at measures of forecast accuracy](https://doi.org/10.1016/j.ijforecast.2006.03.001), Hyndman and Koehler (2006), primary. Supports: Section 2.2 defines MdAPE as the median of |p_t|, with p_t = 100 e_t / Y_t, and notes that it is undefined for zero actuals.
+- Known variants:
+  - Hyndman and Koehler take e = actual - forecast; the absolute value removes the difference in sign.
+
+#### Characterization and tests
+
+- Ordinary case: Obs [3, 4, 8, 10], pred [2, 5, 9, 7]: ratios 1/3, 1/4, 1/8, 3/10, so MdAPE is 100*(1/4 + 3/10)/2 = 27.5.
+- Edge case: For [1, 2, 3, 5] versus [0, 0, 2, 4], the two zero-observation pairs are omitted and MdAPE is 100*(1/2 + 1/4)/2 = 37.5; all-zero observations return NaN.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_median_metrics.py::test_values_match_the_closed_forms_for_an_even_number_of_pairs
+  - tests/test_median_metrics.py::test_values_match_the_closed_forms_for_an_odd_number_of_pairs
+  - tests/test_median_metrics.py::test_random_data_match_the_standard_library_reference
+  - tests/test_median_metrics.py::test_mdape_skips_zero_observations_with_a_warning
+  - tests/test_median_metrics.py::test_mdape_counts_a_pair_whose_difference_overflows_with_its_true_ratio
+  - tests/test_median_metrics.py::test_no_pair_left_gives_nan_with_the_reason
+
+#### Findings and recommended future action
+
+- `duplicate-or-overlap`
+  - Evidence: MAPE is the mean of the same percentages, and both skip zero observations with the same warning.
+  - Impact: MdAPE is less affected than MAPE by a few very large percentage errors.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
+
+<a id="metric-msa"></a>
+### `MSA`: Median Symmetric Accuracy
+
+- Registered method: `median_symmetric_accuracy`
+- Category: percentage error
+- Return shape: scalar
+- Implemented range: [0, infinity) percentage or NaN
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: 100*(exp(median(abs(ln(prediction/observation)))) - 1) over pairs where both values are above 0 (Morley et al. 2018, accepted manuscript eq 11).
+- Preprocessing:
+  - Drop nonfinite pairs.
+  - Warn (MetricWarning) and omit every pair with a value of 0 or less.
+  - Compute ln(prediction / observation) per pair as log1p((prediction - observation) / observation) for a ratio in [1/2, 2], ln(ratio) for other normal finite ratios, and ln(prediction) - ln(observation) where the ratio overflows or underflows.
+  - Take the median; for an even count it is the mean of the two middle values.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy log, log1p and expm1
+  - Bottleneck nanmedian
+  - ErrorMetrics._log_accuracy_ratios
+  - warnings
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. A ratio that overflows or underflows uses ln(prediction) - ln(observation), so it stays finite. A result beyond the float range returns NaN with a MetricWarning.
+- Zero inputs or denominators: Any pair containing a value of 0 or less is omitted with a MetricWarning; if no pair remains the result is NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
+- Negative inputs: Pairs with a negative value are omitted with a MetricWarning.
+- Constant series: Positive constants are defined; exact agreement returns 0.
+- No data after preprocessing: Construction raises ValueError; metric-specific removal of every pair instead returns NaN with a MetricWarning.
+
+#### Scientific basis
+
+- Canonical or reference definition: Median symmetric accuracy (zeta) is 100(exp(median|ln Q|) - 1), Q = prediction/observation; a factor k too high and a factor k too low give the same value.
+- References:
+  - [Measures of model performance based on the log accuracy ratio](https://doi.org/10.1002/2017SW001669), Morley, Brito and Welling (2018), primary. Supports: Defines the log accuracy ratio ln(prediction / observation) and the measures built on its median for positive data.
+  - [Measures of model performance based on the log accuracy ratio (accepted manuscript LA-UR-17-24737)](https://www.osti.gov/servlets/purl/1416283), Morley, Brito and Welling (2018), primary. Supports: Section 4.1, eq 11: defines the median symmetric accuracy zeta. The equation numbers of the published version were not checked.
+- Known variants:
+  - Some papers abbreviate it MdSA.
+
+#### Characterization and tests
+
+- Ordinary case: Obs [3, 4, 8, 10], pred [2, 5, 9, 7]: the middle two |ln Q| are ln(5/4) and ln(10/7), so MSA is 100*(sqrt(25/14) - 1) = 33.63.
+- Edge case: Pred = 2 obs and pred = obs/2 both give 100; no pair with both values above 0 returns NaN.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_median_metrics.py::test_values_match_the_closed_forms_for_an_even_number_of_pairs
+  - tests/test_median_metrics.py::test_values_match_the_closed_forms_for_an_odd_number_of_pairs
+  - tests/test_median_metrics.py::test_a_factor_of_two_gives_100_and_the_sign_of_sspb_gives_the_direction
+  - tests/test_median_metrics.py::test_swapping_the_series_keeps_msa_and_flips_sspb
+  - tests/test_median_metrics.py::test_random_data_match_the_standard_library_reference
+  - tests/test_median_metrics.py::test_pairs_close_to_equal_keep_their_digits
+  - tests/test_median_metrics.py::test_msa_and_sspb_skip_pairs_with_a_value_of_0_or_less_with_a_warning
+  - tests/test_median_metrics.py::test_msa_and_sspb_count_a_pair_whose_ratio_overflows_or_underflows
+
+#### Findings and recommended future action
+
+- `duplicate-or-overlap`
+  - Evidence: SSPB uses the same log ratios. MSA is the median of their sizes and SSPB the median with its sign.
+  - Impact: MSA gives the size of the typical error and SSPB its direction, both as a percent.
+  - Recommended future action: None. Documented in the 0.2.0 docstring.
+
+<a id="metric-sspb"></a>
+### `SSPB`: Symmetric Signed Percentage Bias
+
+- Registered method: `symmetric_signed_percentage_bias`
+- Category: bias
+- Return shape: scalar
+- Implemented range: (-infinity, infinity) percentage or NaN
+- Ideal value: 0
+
+#### Implemented behavior
+
+- Formula: M = median(ln(prediction/observation)) over pairs where both values are above 0; 100*sign(M)*(exp(abs(M)) - 1) (Morley et al. 2018, accepted manuscript eq 14).
+- Preprocessing:
+  - Drop nonfinite pairs.
+  - Warn (MetricWarning) and omit every pair with a value of 0 or less.
+  - Compute ln(prediction / observation) per pair as log1p((prediction - observation) / observation) for a ratio in [1/2, 2], ln(ratio) for other normal finite ratios, and ln(prediction) - ln(observation) where the ratio overflows or underflows.
+  - Take the median; for an even count it is the mean of the two middle values.
+  - Apply the package edge-case rule: a perfect forecast (exact equality after preprocessing) returns 0, with a MetricWarning when the formula does not give it; otherwise a defined formula returns its number; an undefined result returns NaN with a MetricWarning; infinity is never returned and no arithmetic exception escapes.
+- Dependencies:
+  - NumPy log, log1p, sign and expm1
+  - Bottleneck nanmedian
+  - ErrorMetrics._log_accuracy_ratios
+  - warnings
+
+#### Parameters
+
+No public parameters.
+
+#### Edge cases
+
+- NaN and infinity: Nonfinite pairs are removed. A ratio that overflows or underflows uses ln(prediction) - ln(observation), so it stays finite. A result beyond the float range returns NaN with a MetricWarning.
+- Zero inputs or denominators: Any pair containing a value of 0 or less is omitted with a MetricWarning; if no pair remains the result is NaN with a MetricWarning, except exact agreement, which returns 0 by rule.
+- Negative inputs: Pairs with a negative value are omitted with a MetricWarning.
+- Constant series: Positive constants are defined; exact agreement returns 0.
+- No data after preprocessing: Construction raises ValueError; metric-specific removal of every pair instead returns NaN with a MetricWarning.
+
+#### Scientific basis
+
+- Canonical or reference definition: Symmetric signed percentage bias is 100 sgn(M)(exp|M| - 1), M = median(ln Q), Q = prediction/observation; a factor k too high and a factor k too low give values of equal size and opposite sign.
+- References:
+  - [Measures of model performance based on the log accuracy ratio](https://doi.org/10.1002/2017SW001669), Morley, Brito and Welling (2018), primary. Supports: Defines the log accuracy ratio ln(prediction / observation) and the measures built on its median for positive data.
+  - [Measures of model performance based on the log accuracy ratio (accepted manuscript LA-UR-17-24737)](https://www.osti.gov/servlets/purl/1416283), Morley, Brito and Welling (2018), primary. Supports: Section 4.2, eq 14: defines the symmetric signed percentage bias. The equation numbers of the published version were not checked.
+- Known variants:
+  - None
+
+#### Characterization and tests
+
+- Ordinary case: Obs [3, 4, 8, 10], pred [2, 5, 9, 7]: the middle two ln Q are ln(7/10) and ln(9/8), so SSPB is -100*(sqrt(80/63) - 1) = -12.69.
+- Edge case: Pred = 2 obs gives 100 and pred = obs/2 gives -100; no pair with both values above 0 returns NaN.
+- Existing tests:
+  - None
+- Characterization tests:
+  - tests/test_median_metrics.py::test_values_match_the_closed_forms_for_an_even_number_of_pairs
+  - tests/test_median_metrics.py::test_values_match_the_closed_forms_for_an_odd_number_of_pairs
+  - tests/test_median_metrics.py::test_a_factor_of_two_gives_100_and_the_sign_of_sspb_gives_the_direction
+  - tests/test_median_metrics.py::test_swapping_the_series_keeps_msa_and_flips_sspb
+  - tests/test_median_metrics.py::test_random_data_match_the_standard_library_reference
+  - tests/test_median_metrics.py::test_pairs_close_to_equal_keep_their_digits
+  - tests/test_median_metrics.py::test_msa_and_sspb_skip_pairs_with_a_value_of_0_or_less_with_a_warning
+  - tests/test_median_metrics.py::test_msa_and_sspb_count_a_pair_whose_ratio_overflows_or_underflows
+
+#### Findings and recommended future action
+
+- `duplicate-or-overlap`
+  - Evidence: GMB is exp(mean(ln Q)) as a ratio with ideal 1. SSPB takes the median of the same log ratios and reports a signed percent with ideal 0.
+  - Impact: SSPB is less affected than GMB by a few pairs with very large ratios.
   - Recommended future action: None. Documented in the 0.2.0 docstring.

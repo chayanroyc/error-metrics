@@ -14,7 +14,7 @@ from ._pairs import as_point_weights as _as_point_weights, check_labels_aligned
 from ._perpoint import cut_at, per_point_arrays
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
 from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
-from ._report import MetricResult
+from ._report import MetricResult, _plain, _write_csv
 from ._resample import (
     _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng,
 )
@@ -562,6 +562,9 @@ class GroupedResult(MetricResult):
     summary: the metric's own for ``mean``, ``median``, ``quantile``, ``min``, ``max``, ``worst``, ``best`` and
     ``trimmed_mean``, 0 for ``std`` and the quantile ranges, 1 for ``share_within``, the metric's own for
     ``rms`` when it is 0. It is blank where there is none.
+
+    ``as_rows()`` and ``to_csv(path)`` give the summary table, as for ``get_metrics``, with a last column
+    ``summary`` that names the summary. With ``per_group=True`` they give one row per group instead.
     """
 
     _plan: _Plan
@@ -578,6 +581,42 @@ class GroupedResult(MetricResult):
         k = len(self.group_labels)
         return [f"summary: {self._plan.text} across {k} {'group' if k == 1 else 'groups'}"]
 
+    def as_rows(self, per_group: bool = False) -> List[list]:
+        """The summary table as a header row and one row per value, or with ``per_group=True`` the per-group table.
+
+        The summary table has the columns of ``MetricResult.as_rows`` and a last column ``summary``, for example
+        ``mean``, ``("quantile", 0.9)`` or the name of a summary function. The per-group table has the columns ``group``, ``weight`` (from
+        ``group_weights``), then one column per name in ``per_group``; a tuple metric gives one column per
+        component, named like ``KGE[1]``. Its rows follow ``group_labels``. A NumPy datetime label is written as
+        its ISO text, for example ``2020-01-01T00:00:00.000000000``. A NumPy number or string becomes the Python
+        value. Any other label stays as it is, so a CSV file holds ``str(label)``: a Python ``datetime`` or a
+        pandas ``Timestamp`` in a list gives ``2020-01-01 00:00:00``.
+        """
+        if not per_group:
+            rows = super().as_rows()
+            spec = self._plan.spec
+            summary = spec if isinstance(spec, str) else self._plan.text  # mean, not "mean"
+            rows[0].append("summary")
+            for row in rows[1:]:
+                row.append(summary)
+            return rows
+        names, columns = [], []
+        for name, arr in self.per_group.items():
+            if arr.ndim == 2:
+                names += [f"{name}[{i}]" for i in range(arr.shape[1])]
+                columns += [arr[:, i] for i in range(arr.shape[1])]
+            else:
+                names.append(name)
+                columns.append(arr)
+        rows = [["group", "weight", *names]]
+        for g, label in enumerate(self.group_labels):
+            rows.append([_plain_label(label), float(self.group_weights[g]), *(_plain(c[g]) for c in columns)])
+        return rows
+
+    def to_csv(self, path, per_group: bool = False) -> None:
+        """Write ``as_rows(per_group)`` to a CSV file (UTF-8) at ``path``, a string or a ``pathlib.Path``."""
+        _write_csv(path, self.as_rows(per_group))
+
     def summarize(self, spec) -> "GroupedResult":
         """A new result with another summary of the same per-group scores. No metric is computed again."""
         plan = _parse_summary(spec)
@@ -588,6 +627,15 @@ class GroupedResult(MetricResult):
 
 
 GroupedResult.__module__ = "error_metrics.grouped"
+
+
+def _plain_label(label):
+    """A group label as a plain Python value for a CSV file: ISO text for a datetime, ``item()`` for other NumPy scalars."""
+    if isinstance(label, (np.datetime64, np.timedelta64)):
+        return str(label)
+    if isinstance(label, np.generic):
+        return label.item()
+    return label
 
 
 def _make_result(plan, per_group, group_weights, group_labels, infos, interval=None) -> GroupedResult:

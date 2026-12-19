@@ -64,7 +64,7 @@ RMSE    0.167  0        Root Mean Squared Error
 MBF     1.013  1        Ratio of mean prediction to mean observation
 ```
 
-`get_metrics` returns a `MetricResult`, a `dict` of plain Python floats (tuples of floats for tuple metrics) that prints as a table. The keys are the abbreviations. `perfect` is the value of a perfect forecast, and `none` means the metric has no fixed ideal. `round_factor=3` rounds each value to 3 decimals, and the table shows 3 decimals. Without it, the values are at full precision and the table shows 2 decimals. Use `result["MAE"]` or `dict(result)` to read the values. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
+`get_metrics` returns a `MetricResult`, a `dict` of plain Python floats (tuples of floats for tuple metrics) that prints as a table. The keys are the abbreviations. `perfect` is the value of a perfect forecast, and `none` means the metric has no fixed ideal. `round_factor=3` rounds each value to 3 decimals, and the table shows 3 decimals. Without it, the values are at full precision and the table shows 2 decimals. Use `result["MAE"]` or `dict(result)` to read the values, and `result.to_csv("scores.csv")` to save the table to a CSV file. An unknown abbreviation raises `ValueError`, and the message lists the closest abbreviations.
 
 <a id="choose-metrics"></a>
 <a id="which-metric-should-i-use"></a>

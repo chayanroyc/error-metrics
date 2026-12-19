@@ -83,6 +83,54 @@ def _rows(result) -> List[_Row]:
     return rows
 
 
+def _plain(value):
+    """A number as a Python int or float, so that a CSV writer prints every digit. Other values pass unchanged."""
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        return float(value)
+    return value
+
+
+def _flat_items(result):
+    """(name, base, index, in_tuple, value) for every number in the result. A tuple metric gives one item per
+    component, named like its interval key ("KGE[1]"), with in_tuple True. A requested component ("KGE[1]")
+    gives one item with in_tuple False."""
+    registry = MetricRegistry._metrics
+    for key, value in result.items():
+        text = str(key)
+        if isinstance(value, (tuple, list)):
+            for i, item in enumerate(value):
+                yield f"{text}[{i}]", text, i, True, item
+        else:
+            base, index = (text, None) if text in registry else split_component(text)
+            yield text, base, index, False, value
+
+
+def _meaning_of(base: str, index: Optional[int], in_tuple: bool) -> str:
+    """The meaning text of a metric, or of one of its components, as the printout (``_rows``) gives it.
+
+    Inside a whole tuple, the first component of a metric whose first component is an overall score shows the
+    metric's own text; a requested component ("KGE[0]") shows the text of the component.
+    """
+    info = MetricRegistry._metrics.get(base)
+    if info is None:
+        return ""
+    whole = " ".join((info.description or info.name).split())
+    if index is None or (in_tuple and index == 0 and _spec(base).overall_first is True):
+        return whole
+    return " ".join(_component_label(base, index)[1].split())
+
+
+def _write_csv(path, rows) -> None:
+    """Write rows to a UTF-8 CSV file with Python's csv module."""
+    import csv
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        csv.writer(fh).writerows(rows)
+
+
 def _has_nan(result) -> bool:
     def undefined(v):
         if isinstance(v, (tuple, list)):
@@ -110,6 +158,8 @@ class MetricResult(dict):
     component of a tuple metric) to an ``Interval`` with ``low``, ``high`` and ``n_undefined``, the
     number of resamples in which the value was undefined. The printout then has an ``interval``
     column and a footer. The dict values do not change.
+
+    ``as_rows()`` gives the table as a list of lists, and ``to_csv(path)`` writes it to a CSV file.
     """
 
     _round_factor: Optional[int] = None
@@ -163,6 +213,32 @@ class MetricResult(dict):
         if show:
             lines += ["", _settings_text(self)] + list(self.interval_notes)
         return "\n".join(lines)
+
+    def as_rows(self) -> List[list]:
+        """The table as a header row, then one row per value.
+
+        The columns are ``metric``, ``value``, ``perfect`` and ``meaning``. With ``ci`` the columns ``low``,
+        ``high`` and ``n_undefined`` of the interval follow ``value``; a key without an interval leaves them
+        empty. A tuple metric gives one row per component, named like its interval key, for example
+        ``KGE[1]``. The values are the numbers of the dict, as Python floats and ints, so a CSV file keeps
+        every digit and NaN is written as ``nan``.
+        """
+        show = bool(self.interval_settings)
+        registry = MetricRegistry._metrics
+        rows = [["metric", "value"] + (["low", "high", "n_undefined"] if show else []) + ["perfect", "meaning"]]
+        for name, base, index, in_tuple, value in _flat_items(self):
+            row = [name, _plain(value)]
+            if show:
+                interval = self.intervals.get(name)
+                row += (["", "", ""] if interval is None
+                        else [float(interval.low), float(interval.high), int(interval.n_undefined)])
+            perfect = self._perfect_cell_at(base, index) if base in registry else "none"
+            rows.append(row + [perfect, _meaning_of(base, index, in_tuple)])
+        return rows
+
+    def to_csv(self, path) -> None:
+        """Write ``as_rows()`` to a CSV file (UTF-8) at ``path``, a string or a ``pathlib.Path``."""
+        _write_csv(path, self.as_rows())
 
     def _repr_html_(self) -> str:
         """The same content as ``repr``, as an HTML table for Jupyter."""

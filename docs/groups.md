@@ -367,8 +367,38 @@ MetricWarning: R: 1 of 3 groups gave NaN and are left out of the summary.
 | `result.summary` | The summary that was used, as you passed it. |
 | `result.summarize(spec)` | A new `GroupedResult` with another summary of the same scores. No metric is computed again. |
 | `result.intervals`, `result.interval_settings`, `result.interval_notes` | Set when `ci` is given. See [Intervals](#intervals). |
+| `result.to_csv(path)`, `result.as_rows()` | The summary table as a CSV file or a list of lists, with the columns of `get_metrics` and a last column `summary`. With `per_group=True`, one row per group. |
 
 The printout is the table of `get_metrics` with one extra line, `summary: <spec> across <k> groups`. The `perfect` column shows the perfect value of the summary, which is the column of the summary table above. It is blank when the summary has none.
+
+`to_csv(path)` writes the summary table. Its columns are those of `get_metrics` (see [Save the scores to a CSV file](usage.md#save-the-scores-to-a-csv-file)) and a last column `summary`, for example `mean` or `("quantile", 0.9)`, so the file says which summary each value is. `to_csv(path, per_group=True)` writes one row per group instead: the columns are `group`, `weight` (from `group_weights`), then one column per requested name. A tuple metric gives one column per component, named like `KGE[1]`. The rows follow `group_labels`. A NumPy datetime label, which a pandas datetime column also gives, is written as ISO text, for example `2020-01-01T00:00:00.000000000`. A label of any other type is written as `str(label)`, so a list of Python `datetime` or pandas `Timestamp` values gives `2020-01-01 00:00:00`.
+
+```python
+from error_metrics import grouped_metrics
+
+pred = [2, 5, 9, 7, 3, 6, 8, 4]
+obs = [3, 4, 8, 10, 3, 5, 9, 5]
+stations = ["A", "A", "A", "A", "B", "B", "B", "B"]
+result = grouped_metrics(pred, obs, ["MAE", "RMSE"], stations)
+result.to_csv("summary.csv")
+result.to_csv("stations.csv", per_group=True)
+```
+
+`summary.csv`:
+
+```text
+metric,value,perfect,meaning,summary
+MAE,1.125,0,Mean Absolute Error,mean
+RMSE,1.299038105676658,0,Root Mean Squared Error,mean
+```
+
+`stations.csv`:
+
+```text
+group,weight,MAE,RMSE
+A,1.0,1.5,1.7320508075688772
+B,1.0,0.75,0.8660254037844386
+```
 
 ## Intervals
 

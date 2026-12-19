@@ -287,6 +287,26 @@ print(results["MAE"], results["PinballLoss"])
 0.874 0.426
 ```
 
+### Save the scores to a CSV file
+
+`to_csv(path)` writes the table of a `get_metrics` or `all_metrics` result to a CSV file in UTF-8. The columns are `metric`, `value`, `perfect` and `meaning`, as in the printout. With `ci`, the columns `low`, `high` and `n_undefined` of the interval follow `value`. A tuple metric gives one row per component, named like `KGE[1]`. The file keeps every digit of each value, and NaN is written as `nan`. `as_rows()` gives the same table as a list of lists, and pandas reads the file with `pandas.read_csv("scores.csv")`.
+
+```python
+from error_metrics import ErrorMetrics
+
+result = ErrorMetrics([2, 5, 9, 7], [3, 4, 8, 10]).get_metrics(["MAE", "MB"])
+result.to_csv("scores.csv")
+print(open("scores.csv").read())
+```
+
+```text
+metric,value,perfect,meaning
+MAE,1.5,0,Mean Absolute Error
+MB,-0.5,0,Mean Bias
+```
+
+For a `grouped_metrics` result, see [The result](groups.md#the-result) in the groups guide.
+
 ## API patterns
 
 Each example in this section continues from this block and uses its `metrics` object.

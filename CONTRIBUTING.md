@@ -50,6 +50,7 @@ Before you open a pull request, do these steps.
 - [ ] Add its purpose and range row and its family entry to `docs/metrics.md`.
 - [ ] Check the inputs, the denominators, and the options.
 - [ ] Add tests for the value, for bad inputs, and for the registry entry.
+- [ ] If the metric warns on a result that is not NaN, for example when it skips pairs, add the exact warning text to `DOMAIN_WARNINGS` in `tests/test_edge_case_rule.py`. If it has a `domain_note`, also add its abbreviation to `test_table_names_exactly_the_approved_metrics` in `tests/test_domain_warnings.py`.
 - [ ] Run the full test suite and the build with the development commands.
 
 ## Keep the docs in step with the code

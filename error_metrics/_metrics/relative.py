@@ -342,7 +342,7 @@ class _RelativeMetrics:
         Range: 0 and above. Best value: 0. Units: percent.
         Needs: observations that are not 0. A pair with obs = 0 is skipped, and a MetricWarning says how many were skipped.
         Undefined (NaN with a MetricWarning) when: every observation is 0. If the predictions are also all 0, the result is 0. Extreme values also give NaN: sums overflow near 1e308. With point_weights the weighted mean of the ratios is used and does not overflow there.
-        Notes: Over-prediction has no upper limit. Under-prediction of positive values stops at 100 percent. RE and MNAE give the same value divided by 100. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
+        Notes: Over-prediction has no upper limit. For positive observations and predictions of 0 or more, under-prediction stops at 100 percent. RE and MNAE give the same value divided by 100. With point_weights the weights of the skipped pairs are left out and the others are scaled to sum to 1.
         Example: obs [0, 2, 4], pred [1, 2, 3] gives 12.5, and the pair with obs = 0 is skipped.
 
         References:

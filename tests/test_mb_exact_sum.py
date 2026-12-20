@@ -9,7 +9,7 @@ import pytest
 
 import error_metrics.grouped as grouped_module
 from error_metrics import ErrorMetrics, grouped_metrics, rank
-from error_metrics._helpers import _differences_cancel, _mb_needs_exact_sum, _mean
+from error_metrics._helpers import _differences_cancel, _mb_needs_exact_sum, _mean, bn
 from error_metrics._intervals import mean_jackknife
 from error_metrics.ranking import _PointwiseTable, _resolve_metric
 
@@ -308,3 +308,46 @@ def test_the_rule_on_numbers_and_arrays():
     assert _mb_needs_exact_sum(1.0, 1e6, 2 ** 33, lambda: 1e6)
     out = _mb_needs_exact_sum(np.array([0.0, 1.0, np.nan, 1e-4]), np.array([1.0, 1.0, 1.0, 1e3]), 4, never)
     assert out.tolist() == [True, False, False, True]
+
+
+def _exact_mbd(pred, obs):
+    """100 * mean(pred - obs) / mean(obs) from exact rational arithmetic."""
+    n = len(pred)
+    mean_diff = sum(Fraction(p) - Fraction(o) for p, o in zip(pred, obs)) / n
+    return 100 * mean_diff / (sum(Fraction(o) for o in obs) / n)
+
+
+MBD_CASES = [
+    ([1.125899906842624e16, 24.0, -1.125899906842624e16], [1.0, 1.0, 1.0], 700.0),
+    ([1e16, 42.0, -1e16], [0.0, 1.0, 0.0], 4100.0),
+]
+
+
+@pytest.mark.parametrize("pred, obs, exact", MBD_CASES)
+@pytest.mark.parametrize("order", list(itertools.permutations(range(3))))
+def test_mbd_uses_the_exact_mean_difference_when_mb_does(pred, obs, exact, order):
+    p, o = np.array(pred)[list(order)], np.array(obs)[list(order)]
+    assert _exact_mbd(p, o) == exact
+    value = ErrorMetrics(p, o).get_metrics(["MBD"])["MBD"]
+    assert abs(value - exact) <= math.ulp(exact)
+    assert abs(ErrorMetrics(p, o).mean_bias_difference() - exact) <= math.ulp(exact)
+
+
+def test_mbd_unequal_weights_keep_the_weighted_value():
+    pred, obs = MBD_CASES[0][0], MBD_CASES[0][1]
+    em = ErrorMetrics(pred, obs, point_weights=[4.0, 1.0, 2.0])
+    assert em.mean_bias_difference() == 100 * (em._nan_mean(em.diff) / em.obs_mean)
+
+
+@pytest.mark.parametrize("seed", range(100))
+def test_mbd_ordinary_data_keeps_the_bits_of_the_plain_mean(seed):
+    pred, obs = _random_case(seed)
+    keep = np.isfinite(pred) & np.isfinite(obs)
+    if keep.sum() < 1:
+        pytest.skip("no pair")
+    em = ErrorMetrics(pred, obs)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        value = em.mean_bias_difference()
+    old = 100 * (bn.nanmean(em.diff) / em.obs_mean) if em.obs_mean != 0 else np.nan
+    assert np.float64(value).tobytes() == np.float64(old).tobytes() or (np.isnan(value) and np.isnan(old))

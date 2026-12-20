@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Tuple, Union, Optional
 from ._helpers import (  # noqa: F401
     MetricWarning, _accurate_sum, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
     _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
-    _ecdf, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
+    _ecdf, _exact_mean_difference, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
     _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
 )
 from ._registry import (  # noqa: F401
@@ -868,7 +868,13 @@ class ErrorMetrics(
             sum_observations = self._nan_sum(self.observations)
             return scale * _safe_divide(
                 self._nan_sum(self.predictions) - sum_observations, sum_observations)
-        return scale * (self._nan_mean(self.diff) / self.obs_mean)
+        mean_difference = self._nan_mean(self.diff)
+        if self._w is None and np.isfinite(mean_difference) and self._needs_exact_sum(mean_difference):
+            # The rule of MB: the float mean of pred - obs is poor here, so use the exactly rounded sum.
+            exact = _exact_mean_difference(self.predictions, self.observations)
+            if exact is not None:
+                mean_difference = exact
+        return scale * (mean_difference / self.obs_mean)
 
     def _mean_bias_factor_value(self) -> float:
         """mean(pred) / mean(obs) for positive means (the MBF formula)."""

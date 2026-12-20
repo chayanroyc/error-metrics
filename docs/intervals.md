@@ -48,6 +48,7 @@ The jackknife of one of these values is evaluated pair by pair, as for every oth
 - The errors are so nearly equal that the leave-one-out values differ by less than 1e9 roundings of the mean, as for `pred = obs + 0.3`. Rounding then decides the acceleration, so no two ways of computing it agree.
 - A leave-one-out mean of squares for `RMSE` comes out negative through rounding.
 - A normalised weight is below 1e-300.
+- The largest absolute value of all pairs, or of the pairs left after the pair with the largest value is removed, is above 0 and below 2^-200 (about 6e-61). `ErrorMetrics` computes tiny data on a copy multiplied by a power of two, which the sums of this method do not do.
 - For `MB` without unequal weights, the largest difference of all pairs, or of the pairs left after one is removed, is more than 2^20 times the mean difference, or the differences add up to little more than their rounding error. `MB` then takes an exact sum (`math.fsum`), which the sums of this method do not give.
 
 A call that also asks for another value, such as `MedAE` or `KGE`, evaluates the pair-by-pair jackknife for that value only.

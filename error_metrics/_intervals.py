@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import ndtr, ndtri
 
-from ._helpers import _MB_EXACT_RATIO, _differences_cancel, _mb_needs_exact_sum, _mean
+from ._helpers import _MB_EXACT_RATIO, _differences_cancel, _is_tiny_scale, _mb_needs_exact_sum, _mean
 
 UNDEFINED_SHARE_WARNING = 0.10  # warn when more than this share of resamples is undefined for a value
 
@@ -94,6 +94,7 @@ def mean_jackknife(base, predictions, observations, weights=None):
     pairs, which equals the slow jackknife up to rounding.
 
     None means that the jackknife must be computed by evaluating the metric on each subset: fewer than 3 pairs,
+    a sample or a subset without its largest pair whose largest value is tiny (``_is_tiny_scale``),
     a term, a sum of the terms or a weight that is not safe from overflow or underflow, or leave-one-out values
     that differ by less than ``_MIN_RESOLUTION`` roundings of the mean. In the last case a leave-one-out value is
     no more exact than its rounding error, and the slow path rounds differently.
@@ -111,6 +112,12 @@ def mean_jackknife(base, predictions, observations, weights=None):
         magnitude = np.abs(terms)
         size = float(np.sum(magnitude)) / n if weights is None else float(np.sum(weights * magnitude))
         if not size * n < _LARGEST_SUM:
+            return None
+        # A sample, or a subset without its largest pair, whose largest value is tiny is scored by ErrorMetrics on scaled data.
+        largest = np.maximum(np.abs(predictions), np.abs(observations))
+        top = int(np.argmax(largest))
+        second = np.partition(largest, n - 2)[n - 2]
+        if _is_tiny_scale(largest[top]) or _is_tiny_scale(second):
             return None
         if base == "MB" and weights is None and _mb_needs_exact_sum(_mean(terms), magnitude.max(), n, lambda: _mean(magnitude)):
             return None  # mean_bias takes its value from the exactly rounded sum here, so the subsets are scored one by one

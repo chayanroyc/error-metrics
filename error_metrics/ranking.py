@@ -52,7 +52,7 @@ from ._pairs import (
 )
 from ._perpoint import cut_per_point
 from ._text import _freeze, _pct
-from ._helpers import _EPS, _REMOVED_METRICS, _ArgumentError, _mb_needs_exact_sum, _mean, bn, split_component
+from ._helpers import _EPS, _REMOVED_METRICS, _ArgumentError, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn, split_component
 from ._registry import _component_requests, _ideal_at, _requested_components
 from .core import (
     ErrorMetrics,
@@ -1455,7 +1455,8 @@ class _PointwiseTable:
     absolute differences and squares are computed once, and a draw only gathers the drawn pairs and
     takes the same mean as the metric does (the same ``bn.nanmean`` and ``_mean`` calls on the same
     values in the same order, so the numbers are identical). ``values`` returns None when the generic
-    path must decide: a value that is zero (possibly a perfect fit) or not finite, or fewer than 2 pairs.
+    path must decide: a value that is zero (possibly a perfect fit) or not finite, fewer than 2 pairs, or a draw
+    whose largest value is tiny (``_is_tiny_scale``).
     """
 
     BASES = frozenset({"MB", "MAE", "MSE", "RMSE"})
@@ -1463,7 +1464,7 @@ class _PointwiseTable:
     def __init__(self, obs, preds, names, specs):
         self.specs = specs
         need = {s.base for s in specs}
-        self.diff, self.abs_diff, self.sq_diff = {}, {}, {}
+        self.diff, self.abs_diff, self.sq_diff, self.size = {}, {}, {}, {}
         for c in names:
             with np.errstate(over="ignore"):
                 diff = preds[c] - obs
@@ -1473,6 +1474,12 @@ class _PointwiseTable:
                 self.abs_diff[c] = np.abs(diff)
             if need & {"MSE", "RMSE"}:
                 self.sq_diff[c] = diff ** 2
+            # The largest |value| of each pair, to find a draw whose largest value is tiny. A pair with a NaN or infinite
+            # value is dropped by ErrorMetrics, so it counts as 0. A candidate with no pair of tiny size needs no test.
+            with np.errstate(invalid="ignore"):
+                size = np.where(np.isfinite(preds[c]) & np.isfinite(obs), np.maximum(np.abs(preds[c]), np.abs(obs)), 0.0)
+            if _is_tiny_scale(size).any():
+                self.size[c] = size
 
     @classmethod
     def plan(cls, obs, preds, names, specs, kept_params, per_point, point_weights=None):
@@ -1513,6 +1520,8 @@ class _PointwiseTable:
     def values(self, c, idx, o):
         if idx.size < 2:
             return None
+        if c in self.size and _is_tiny_scale(self.size[c][idx].max()):
+            return None  # the largest value of the draw is tiny: ErrorMetrics scores it on scaled data
         out = {}
         mse = None
         for s in self.specs:

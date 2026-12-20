@@ -451,6 +451,28 @@ Strings are never read as dates.
   `MB` adds the values with `math.fsum`, which rounds once. Predictions
   [1e16, 42, -1e16] against observations [0, 1, 0] give 13.666666666666666,
   and [1e16, 1, 1, -1e16] against [1, 1, 1, 1] give -0.5.
+- Tiny values keep their digits. When the largest absolute value of the
+  predictions and observations is above 0 and below 2^-200 (about 6e-61),
+  the 61 metrics with a registered `scale_degree` (see CONTRIBUTING.md) are
+  computed on the data multiplied by a power of two and the value is scaled
+  back. Squares and products of values below about 1e-156 would otherwise fall
+  into the subnormal range and lose digits. `RMSE` for predictions
+  1, 2, 4, 3.5, 5.2 and observations 1, 2, 3, 4, 5 times 1e-170 gives
+  5.0793700396801185e-171, where 0.1 gave 0.0. Three limits are measured.
+  - The rule needs the largest value of both series together to be tiny. Take
+    50 random points (`rng = np.random.default_rng(7)`,
+    `o = rng.normal(5, 1, 50)`, `p = o + rng.normal(0.3, 0.6, 50)`) and
+    multiply only the observations, or only the predictions, by 2^s. `R` then
+    loses digits from s = -514 (relative error about 3e-15), is 1e-5 to 2e-5
+    off at s = -530, and returns 1.0 with no warning, where the value is
+    0.8598, for every s from -540 to -1019 (the lowest tested).
+  - Extreme `point_weights` can make a weighted square subnormal even for
+    ordinary data, and the rule scales the data, not the weights. With weights
+    [1, 1e-300], predictions [1, 1.0000000001] and observations [1, 1],
+    `RMSE` is 9.99994e-161, where the exact value is 1.00000008e-160.
+  - A value too small to store as a float is 0.0 with no warning. `MSE` of the
+    50 points above, both series multiplied by 2^s, is 0.0 at s = -537 and
+    below (tested to -1000), because its true value is below 2^-1075.
 
 
 ## Performance

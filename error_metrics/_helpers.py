@@ -298,6 +298,24 @@ def _differences_cancel(mean_diff, mean_abs_diff, n):
         return (mean_abs_diff > 0) & np.isfinite(allowance) & np.isfinite(mean_diff) & (np.abs(mean_diff) <= allowance)
 
 
+_TINY_LIMIT = 2.0 ** -200
+
+
+def _is_tiny_scale(largest):
+    """True where the largest absolute value of the predictions and observations is finite, above 0 and below 2^-200; the one rule of the tiny retry.
+
+    On such data a metric with a ``scale_degree`` is computed on the data multiplied by a power of two (see
+    ``_apply_edge_case_rule``), because a square or a product of two values near 2^-518 and below falls into the
+    subnormal range and loses digits. Every shortcut that scores a metric without ``_apply_edge_case_rule`` hands
+    the data to ``ErrorMetrics`` where this is True. ``largest`` is a number or an array (one entry per group,
+    draw or subset).
+    """
+    if isinstance(largest, float):  # the common case, one value per call: no error state to set
+        return 0.0 < largest < _TINY_LIMIT
+    with np.errstate(all="ignore"):
+        return (largest > 0) & (largest < _TINY_LIMIT)
+
+
 _MB_EXACT_RATIO = 2.0 ** 20
 
 

@@ -681,7 +681,7 @@ The all-groups path runs when all of these hold.
 - The data and the weights are float64.
 - The name has no index and the call gives the metric no `params`.
 - A check of the path passes. Before the call uses the path, it scores fixed probe data (25 groups of 1 to 1000 pairs, with and without weights) both ways. A metric whose scores differ in any bit, or whose per-group score issues a warning, goes to the per-group path. A metric that warns for data outside its intended domain, needs an extra argument, or takes one value per pair as an argument goes there too. After the scoring, the call compares the all-groups path with `ErrorMetrics` on one group of each of up to 8 group sizes and applies the same rule.
-- A group whose score is not finite, or whose weights are so small that `ErrorMetrics` might drop a pair, is scored by `ErrorMetrics`.
+- A group whose score is not finite, whose weights are so small that `ErrorMetrics` might drop a pair, or whose largest absolute value is above 0 and below 2^-200 (about 6e-61), is scored by `ErrorMetrics`. `ErrorMetrics` computes tiny data on a copy multiplied by a power of two (see the input section of `docs/usage.md`).
 
 Every other metric uses the per-group path. Measured on one machine (Python 3.10.8, NumPy 1.26.4, Apple silicon, best of 3 runs), for `["MAE", "RMSE", "MB"]` on curves of 99 values:
 

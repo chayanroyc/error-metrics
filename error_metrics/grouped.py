@@ -9,7 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from ._checks import is_real_number as _is_real_number, to_float as _to_float
-from ._helpers import _EPS, _mb_needs_exact_sum, _mean, bn
+from ._helpers import _EPS, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn
 from ._pairs import as_point_weights as _as_point_weights, check_labels_aligned
 from ._perpoint import cut_at, per_point_arrays
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
@@ -733,8 +733,9 @@ def _fast_values(bases, pred, obs, weights, sizes):
     """({base: score of every group}, trusted) for groups laid out one after the other in ``pred`` and ``obs``.
 
     ``sizes`` is the number of pairs of each group. The pairs are the kept ones, so every value is finite and every
-    weight is above 0. ``trusted[i]`` is False when a score of group i is not finite or the group's weights are so
-    small that ErrorMetrics might drop a pair: ErrorMetrics must score such a group.
+    weight is above 0. ``trusted[i]`` is False when a score of group i is not finite, the group's weights are so
+    small that ErrorMetrics might drop a pair, or the group's largest |value| is tiny (``_is_tiny_scale``):
+    ErrorMetrics must score such a group.
     """
     n = sizes.size
     values = {base: np.full(n, np.nan) for base in bases}
@@ -768,6 +769,9 @@ def _fast_values(bases, pred, obs, weights, sizes):
                         scaled = raw / raw.max(axis=1, keepdims=True)
                         w = scaled / scaled.sum(axis=1, keepdims=True)
                         trusted[target[w.min(axis=1) < _FAST_TINY_WEIGHT]] = False
+                    # A group whose largest |value| is tiny (_is_tiny_scale) is computed by ErrorMetrics on scaled data.
+                    largest = np.maximum(np.maximum(p.max(axis=1), -p.min(axis=1)), np.maximum(o.max(axis=1), -o.min(axis=1)))
+                    trusted[target[_is_tiny_scale(largest)]] = False
                     for base, value in _block_values(bases, p, o, w).items():
                         values[base][target] = value
     for base in bases:

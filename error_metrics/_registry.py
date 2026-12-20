@@ -457,6 +457,44 @@ def _unscale(first, retried, checked, degree, shift, step):
     return first, False, bool(np.isinf(a))
 
 
+def _from_tiny_copy(first, scaled, degree, shift):
+    """Merge the value on tiny data (first) with the value on the data multiplied by a power of two (scaled).
+
+    ``scaled`` was computed on data divided by 2 ** shift (shift is negative), so a component with a degree is
+    its value on the original data times 2 ** (degree * shift), a scaling that is exact except where it rounds a
+    result into the subnormal range once. The copy is the data of scale 1 up to a power of two, so a component
+    that is NaN on the copy is NaN on the original data too, also where the first attempt is finite and wrong
+    (a product of two tiny means that underflows to 0 hides their signs). A component is taken from the copy when
+    it is NaN there, or finite and its scaled-back value is not 0 for a nonzero copy value. A true 0.0 is a result,
+    and a subnormal result is the correctly rounded value. A component that keeps the value of the first attempt
+    is one without a degree, one that is not a float or is infinite on the copy, and one whose true value is too
+    small to store (it keeps the value and the warning of the first attempt).
+
+    Returns (value, taken, kept). taken is True when at least one component comes from the copy and kept is True
+    when at least one keeps its first value.
+    """
+    a = _on_original_scale(scaled, degree, shift)
+    if a is None:
+        return first, False, True
+    tupled = isinstance(a, tuple)
+    parts = a if tupled else (a,)
+    copy_parts = scaled if tupled else (scaled,)
+    degrees = (degree if isinstance(degree, tuple) else (degree,) * len(parts))
+    base = (first if isinstance(first, tuple) and len(first) == len(parts) else (np.nan,) * len(parts)) if tupled else (first,)
+    out, taken, kept = [], False, False
+    for old, x, v, k in zip(base, parts, copy_parts, degrees):
+        if k is None or not _is_float(v) or np.isinf(v):
+            out.append(old)
+            kept = True
+        elif np.isnan(v) or (np.isfinite(x) and not (x == 0 and v != 0)):
+            out.append(np.nan if np.isnan(v) else x)
+            taken = True
+        else:
+            out.append(old)
+            kept = True
+    return (tuple(out) if tupled else out[0]), taken, kept
+
+
 def _apply_edge_case_rule(self, abbr, func, args, kwargs):
     """Compute one metric and apply the edge-case rule to its result.
 
@@ -468,9 +506,16 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
     When the retry is not possible, is NaN as well or fails the check, the result and the warning
     are those of the first attempt. A true value beyond the float range gives NaN with the reason
     "the result overflows".
+
+    A metric with a scale_degree on tiny data (``_is_tiny_scale`` of the largest value, which includes data whose
+    first attempt is finite and wrong) is also computed on the data multiplied by a power of two
+    (``ErrorMetrics._tiny_shift``), and each component is taken from that copy (``_from_tiny_copy``) unless the copy is
+    NaN or its scaled-back value is 0 for a nonzero copy value. A component that comes from the copy carries the
+    warnings and the domain note of the copy, and none of the first attempt.
     """
     value, undefined, undefined_reason, caught = _attempt(self, func, args, kwargs)
     cause_source = self  # the object whose data names the possible causes of a NaN with no stated reason
+    note_source = self   # the object whose data the domain note counts
     degree = _spec(abbr).scale_degree
     if undefined and degree is not None and not self._is_perfect:
         shift = self._rescaling_shift()
@@ -488,7 +533,27 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
                 # A component that is still NaN is NaN for a reason that the retry shows, not for the overflow.
                 undefined_reason = retry_reason if undefined else None
                 cause_source = twin
-
+    if degree is not None and not self._is_perfect:
+        shift = self._tiny_shift()
+        if shift is not None:
+            twin = self._rescaled(shift)
+            scaled, scaled_undefined, scaled_reason, scaled_caught = _attempt(twin, func, args, kwargs)
+            with np.errstate(all="ignore"):
+                merged, taken, kept = _from_tiny_copy(value, scaled, degree, shift)
+            if scaled is None and scaled_undefined:
+                # The copy is undefined for every component, as the data of scale 1 are. Its reason and causes apply.
+                value, undefined, undefined_reason, caught = None, True, scaled_reason, scaled_caught
+                cause_source = note_source = twin
+            elif taken:
+                # The components that come from the copy carry the warnings and the domain note of the copy. A NaN
+                # component of the copy has the reason and the causes of the copy. A component that keeps the value
+                # of the first attempt keeps its reason, so the NaN of a result too small to store still says so.
+                value, caught, note_source = merged, scaled_caught, twin
+                undefined = _is_undefined_value(value)
+                if not undefined:
+                    undefined_reason = None
+                elif not kept:
+                    undefined_reason, cause_source = scaled_reason, twin
     # Pass through our own and non-RuntimeWarning warnings; drop NumPy/SciPy noise.
     for item in caught:
         category = item.category
@@ -543,7 +608,7 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
         return result
     check = facts.domain_note
     if check is not None:
-        note = check(self, value, args, kwargs, abbr)
+        note = check(note_source, value, args, kwargs, abbr)
         if note:
             warnings.warn(note, MetricWarning, stacklevel=3)
     return value

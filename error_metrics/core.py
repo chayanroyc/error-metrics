@@ -15,7 +15,7 @@ from ._helpers import (  # noqa: F401
     MetricWarning, _accurate_sum, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
     _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
     _ecdf, _exact_mean_difference, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
-    _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
+    _is_tiny_scale, _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
 )
 from ._registry import (  # noqa: F401
     _RETRY_CHECK_STEP, MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
@@ -482,6 +482,20 @@ class ErrorMetrics(
                 if 0 < spread < np.inf and int(np.frexp(spread)[1]) - smallest_shift < -535:
                     return None
         return shift
+
+    def _tiny_shift(self) -> Optional[int]:
+        """Exponent e for the retry of a metric on tiny data, or None when the data are not tiny.
+
+        Tiny means ``_is_tiny_scale`` of the largest absolute value. The retry multiplies the predictions and
+        observations by 2 ** -e, which is exact for normal and subnormal values and does not overflow. e is
+        even and brings the largest value into [0.5, 2), so no square or product falls into the subnormal range.
+        The retry is ``self._rescaled(e)``.
+        """
+        largest = self._common_scale
+        if not _is_tiny_scale(largest):
+            return None
+        exponent = int(np.frexp(largest)[1])
+        return exponent if exponent % 2 == 0 else exponent - 1
 
     def _rescaled(self, shift: int) -> "ErrorMetrics":
         """A copy of this object with the predictions and observations divided by 2 ** shift.

@@ -601,7 +601,8 @@ class ErrorMetrics(
             return np.nan
         if self._w is not None:
             # Weighted covariance divided by each weighted standard deviation in turn, as np.corrcoef does.
-            # Near 1e-162 the products inside the covariance still lose digits, as in np.corrcoef.
+            # Near 1e-162 the products inside the covariance lose digits here, as in np.corrcoef. Registered metrics do
+            # not see this: _apply_edge_case_rule computes them on data scaled by a power of two when every value is tiny.
             # A weighted standard deviation of 0 also gives NaN.
             if not (self._pred_std > 0 and self._obs_std > 0):
                 return np.nan

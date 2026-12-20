@@ -298,6 +298,31 @@ def _differences_cancel(mean_diff, mean_abs_diff, n):
         return (mean_abs_diff > 0) & np.isfinite(allowance) & np.isfinite(mean_diff) & (np.abs(mean_diff) <= allowance)
 
 
+_MB_EXACT_RATIO = 2.0 ** 20
+
+
+def _mb_needs_exact_sum(mean_diff, max_abs_diff, n, mean_abs_diff):
+    """True where ``mean_bias`` takes the exactly rounded sum of the differences pred - obs; the one rule of MB.
+
+    Either rule is enough. The float mean of the differences is a poor value when the largest |d| is more than
+    ``_MB_EXACT_RATIO`` times |mean(d)|, because each difference near the largest one carries a rounding error that
+    the mean of the others does not remove. It is also poor when the float sum is zero up to rounding
+    (``_differences_cancel``). The arguments are numbers or arrays (one entry per group of ``n`` pairs). Both
+    rules are False when the mean or the largest |d| is not finite, and the first is True for a mean of 0 and a
+    largest |d| above 0.
+
+    ``mean_abs_diff`` is a function without arguments that returns the mean of |d|. It is called at most once, and
+    only when the second rule can hold where the first does not, which needs (n + 1) eps >= 1 / ``_MB_EXACT_RATIO``,
+    so it is not called for ordinary data.
+    """
+    with np.errstate(all="ignore"):
+        usable = np.isfinite(mean_diff) & np.isfinite(max_abs_diff)
+        wide = usable & (max_abs_diff > _MB_EXACT_RATIO * np.abs(mean_diff))
+        if np.any(usable & ~wide & (max_abs_diff > 0) & (np.abs(mean_diff) <= (n + 1) * _EPS * max_abs_diff)):
+            wide = wide | _differences_cancel(mean_diff, mean_abs_diff(), n)
+        return wide
+
+
 def _exact_mean_difference(pred, obs):
     """mean(pred - obs) from one exactly rounded sum, math.fsum of the predictions and the negated observations, or None.
 

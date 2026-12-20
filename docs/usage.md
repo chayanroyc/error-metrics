@@ -446,9 +446,11 @@ Strings are never read as dates.
   With values near the largest float (about 1.8e308) and two
   nearly equal means, that difference keeps only the rounding error of the
   means, about 1e-16 times the largest value. `MB` averages the pairwise
-  differences and avoids this. When those differences cancel to their
-  rounding error, `MB` adds the values with `math.fsum`, which rounds once:
-  predictions [1e16, 1, 1, -1e16] against observations [1, 1, 1, 1] give -0.5.
+  differences and avoids this. When the largest difference is more than 2^20
+  times the mean difference, or the differences cancel to their rounding error,
+  `MB` adds the values with `math.fsum`, which rounds once. Predictions
+  [1e16, 42, -1e16] against observations [0, 1, 0] give 13.666666666666666,
+  and [1e16, 1, 1, -1e16] against [1, 1, 1, 1] give -0.5.
 
 
 ## Performance

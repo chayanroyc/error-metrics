@@ -5,7 +5,7 @@ import warnings
 from typing import Tuple
 
 from .._helpers import (
-    MetricWarning, _EPS, _REMOVED_METHODS, _Undefined, _differences_cancel, _exact_mean_difference, _mean, _points,
+    MetricWarning, _EPS, _REMOVED_METHODS, _Undefined, _exact_mean_difference, _mb_needs_exact_sum, _mean, _points,
     _sum_is_zero, _sum_overflows, bn,
 )
 from .._registry import MetricRegistry, _negative_values_note, _skipped_zero_note
@@ -23,7 +23,7 @@ class _BiasMetrics:
         Formula: mean(pred - obs), which equals mean(pred) - mean(obs). MB averages the differences of the pairs, so two huge and nearly equal means do not cancel and leave their rounding error.
         Range: any real number. Best value: 0. Units: same as the data.
         Undefined (NaN with a MetricWarning) when: never for ordinary data. Large values give the true value whenever it fits in a float. When a pair's difference, or the sum of the differences, overflows, MB is taken from the two means. When a sum, a sum of squares or a product of two sums overflows, MB is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], MB is 6.667e307. NaN can remain when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
-        Notes: Positive means predictions are higher than observations. Some fields subtract the other way (obs - pred), which flips the sign. When |sum(pred - obs)| <= (n + 1) eps sum|pred - obs| (eps = 2.2e-16), the float sum of the differences can be pure rounding error. MB then divides math.fsum of the predictions and the negated observations, a sum rounded once, by n. With pred [1e16, 1, 1, -1e16] and obs [1, 1, 1, 1] the float sum is 0 and MB is -0.5. The rule applies without point_weights and with equal weights. With unequal point_weights the products of weight and difference round, so MB stays the weighted float mean. A sum just above the limit keeps its rounding error: with pred [1.125899906842624e16, 24, -1.125899906842624e16] and obs [1, 1, 1], the float mean is 8.0 and the exact value is 7.0.
+        Notes: Positive means predictions are higher than observations. Some fields subtract the other way (obs - pred), which flips the sign. MB divides math.fsum of the predictions and the negated observations, a sum rounded once, by n in two cases. In the first, the largest |pred - obs| is more than 2^20 (about 1e6) times |mean(pred - obs)|, so the rounding error of that difference is a large share of the mean. Predictions [1e16, 42, -1e16] against observations [0, 1, 0] give 13.666666666666666, where the float mean is 13.333333333333334. Predictions [1.125899906842624e16, 24, -1.125899906842624e16] against observations [1, 1, 1] give 7.0, where the float mean is 8.0. In the second case, |sum(pred - obs)| <= (n + 1) eps sum|pred - obs| (eps = 2.2e-16), so the float sum of the differences can be pure rounding error. Predictions [1e16, 1, 1, -1e16] against observations [1, 1, 1, 1] give -0.5, where the float sum is 0. Both cases apply without point_weights and with equal weights. With unequal point_weights the products of weight and difference round, so MB stays the weighted float mean.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.5.
 
         References:
@@ -32,7 +32,7 @@ class _BiasMetrics:
         """
         value = self._data_mean(self.diff)
         if np.isfinite(value):
-            if self._w is None and self._differences_sum_to_zero(value):
+            if self._w is None and self._needs_exact_sum(value):
                 exact = _exact_mean_difference(self.predictions, self.observations)
                 if exact is not None:
                     return exact
@@ -40,17 +40,14 @@ class _BiasMetrics:
         # A pair's difference, or the sum of the differences, overflows. The two means can still fit in a float.
         return self.pred_mean - self.obs_mean
 
-    def _differences_sum_to_zero(self, value: float) -> bool:
-        """True when the float mean ``value`` of pred - obs is zero up to rounding (the trigger of ``_differences_cancel``).
+    def _needs_exact_sum(self, value: float) -> bool:
+        """True when ``mean_bias`` takes the exactly rounded sum (the rule of ``_mb_needs_exact_sum``).
 
-        The mean of |pred - obs| is at most the largest |pred - obs|, so a ``value`` above twice the bound that uses
-        the largest one cannot trigger, and the second mean is computed only when it can.
+        ``value`` is the float mean of pred - obs. The largest |pred - obs| comes from the max and min that the
+        rule needs anyway, and the mean of |pred - obs| is computed only when the rule needs it.
         """
-        n = self.N
         largest = max(self.diff.max(), -self.diff.min())
-        if not abs(value) <= 2 * (n + 1) * _EPS * largest:
-            return False
-        return bool(_differences_cancel(value, _mean(np.abs(self.diff)), n))
+        return bool(_mb_needs_exact_sum(value, largest, self.N, lambda: _mean(np.abs(self.diff))))
 
     @MetricRegistry.register("Coefficient of Residual Mass", "CRM", "Coefficient of Residual Mass", best=0.0, scale_degree=0, weighted=True)
     def coefficient_of_residual_mass(self) -> float:

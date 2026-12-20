@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.special import ndtr, ndtri
 
-from ._helpers import _differences_cancel, _mean
+from ._helpers import _MB_EXACT_RATIO, _differences_cancel, _mb_needs_exact_sum, _mean
 
 UNDEFINED_SHARE_WARNING = 0.10  # warn when more than this share of resamples is undefined for a value
 
@@ -108,11 +108,11 @@ def mean_jackknife(base, predictions, observations, weights=None):
         terms = difference if base == "MB" else np.abs(difference) if base in ("MAE", "MAGE", "CRPS") else difference ** 2
         if not np.all(np.isfinite(terms)):
             return None
-        size = np.abs(terms)
-        size = float(np.sum(size)) / n if weights is None else float(np.sum(weights * size))
+        magnitude = np.abs(terms)
+        size = float(np.sum(magnitude)) / n if weights is None else float(np.sum(weights * magnitude))
         if not size * n < _LARGEST_SUM:
             return None
-        if base == "MB" and weights is None and _differences_cancel(_mean(terms), _mean(np.abs(terms)), n):
+        if base == "MB" and weights is None and _mb_needs_exact_sum(_mean(terms), magnitude.max(), n, lambda: _mean(magnitude)):
             return None  # mean_bias takes its value from the exactly rounded sum here, so the subsets are scored one by one
         if terms.min() == terms.max():  # equal terms leave every subset the same, so the acceleration is 0
             return np.full(n, np.sqrt(terms[0]) if base == "RMSE" else terms[0])
@@ -120,9 +120,16 @@ def mean_jackknife(base, predictions, observations, weights=None):
         if not np.all(np.isfinite(values)):
             return None
         if base == "MB" and weights is None:
-            # A subset can cancel when the full data does not. The fast and the slow sums of a subset differ by up to
-            # twice the rounding bound, so a subset within 4 times the bound is scored one by one.
-            if np.any(_differences_cancel(values, 4 * _leave_one_out_means(np.abs(terms), None), n - 1)):
+            # A subset can meet the rule of mean_bias when the full data does not. The fast and the slow sums of a
+            # subset differ by up to twice the rounding bound, so a subset within 4 times the bound of either part of
+            # the rule is scored one by one. The largest |term| of the subset without pair i is the second largest
+            # when pair i holds the largest.
+            if np.any(_differences_cancel(values, 4 * _leave_one_out_means(magnitude, None), n - 1)):
+                return None
+            top = int(np.argmax(magnitude))
+            largest_without = np.full(n, magnitude[top])
+            largest_without[top] = np.partition(magnitude, n - 2)[n - 2]
+            if np.any(largest_without > _MB_EXACT_RATIO / 4 * np.abs(values)):
                 return None
         if not float(values.max() - values.min()) > _MIN_RESOLUTION * np.finfo(float).eps * size:
             return None

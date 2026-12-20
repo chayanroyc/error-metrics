@@ -283,7 +283,7 @@ print(results["MAE"], results["PinballLoss"])
 ```
 
 ```text
-113
+117
 0.874 0.426
 ```
 
@@ -446,7 +446,9 @@ Strings are never read as dates.
   With values near the largest float (about 1.8e308) and two
   nearly equal means, that difference keeps only the rounding error of the
   means, about 1e-16 times the largest value. `MB` averages the pairwise
-  differences and avoids this.
+  differences and avoids this. When those differences cancel to their
+  rounding error, `MB` adds the values with `math.fsum`, which rounds once:
+  predictions [1e16, 1, 1, -1e16] against observations [1, 1, 1, 1] give -0.5.
 
 
 ## Performance

@@ -130,7 +130,7 @@ The [usage guide](docs/usage.md#find-metrics-by-their-labels) explains both labe
 
 ## Common tasks
 
-Each task below shows the shortest call. The linked page has the full recipe with data and output. The snippets assume `from error_metrics import ErrorMetrics` and `import numpy as np`. In them, `metrics` is `ErrorMetrics(predictions, observations)`.
+Each task below shows the shortest call. The linked page has the full recipe with data and output. The snippets assume `from error_metrics import ErrorMetrics` and `import numpy as np`. In them, `predictions` and `observations` are your own data, and `metrics` is `ErrorMetrics(predictions, observations)`. The 5 points of the quick start are too few for intervals and `error_sources`.
 
 ### Compare two models
 

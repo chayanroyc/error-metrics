@@ -401,8 +401,10 @@ def test_worst_and_best_use_a_perfect_value_given_in_ideals():
     best = _quiet(rank, cands, obs, ["MEAN[1]"], groups="rows", summary="best", ideals={"MEAN[1]": 8.0})
     for c, p in cands.items():
         v = p.mean(axis=1)
-        assert result.raw[c]["MEAN[1]"] == v[np.argmax(np.abs(v - 8.0))]
-        assert best.raw[c]["MEAN[1]"] == v[np.argmin(np.abs(v - 8.0))]
+        # Bottleneck and NumPy can each round the mean of a group one step to opposite sides of the exact value.
+        worst, nearest = v[np.argmax(np.abs(v - 8.0))], v[np.argmin(np.abs(v - 8.0))]
+        assert abs(result.raw[c]["MEAN[1]"] - worst) <= 2 * np.spacing(worst)
+        assert abs(best.raw[c]["MEAN[1]"] - nearest) <= 2 * np.spacing(nearest)
         assert result.distances[c]["MEAN[1]"] == pytest.approx(np.abs(v - 8.0).max())
     with pytest.raises(ValueError, match="no fixed perfect value"):
         rank(cands, obs, ["MEAN[1]"], groups="rows", summary="worst")

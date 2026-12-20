@@ -4,7 +4,7 @@ import numpy as np
 from typing import Tuple
 
 from .._helpers import (
-    _ArgumentError, _SKILL_TOO_NEGATIVE, _Undefined, _mean, _name_list, _points, _reject_complex, _std, bn,
+    _ArgumentError, _SKILL_TOO_NEGATIVE, _Undefined, _mean, _name_list, _own_exponent, _points, _reject_complex, _std, bn,
 )
 from .._registry import MetricRegistry, _few_points_note, _spec
 
@@ -68,6 +68,8 @@ class _DecompositionMetrics:
     def nu(self) -> float:
         """Calculate Non-uniformity. Available through msd_decomposition()."""
         b1, _ = self.linear_regression()
+        if self._pred_exponent:  # tiny predictions: (1 - b1)^2 overflows where the variance underflows, so square the product
+            return ((1 - b1) * self._pred_std) ** 2
         return (1 - b1) ** 2 * self._pred_var
 
     def lc(self) -> float:
@@ -319,9 +321,12 @@ class _DecompositionMetrics:
         obs, pred = self.observations, self.predictions
         if np.all(obs == obs[0]):
             raise _Undefined("the observations are constant, so the slope of the predictions on the observations is undefined")
+        # Tiny observations next to ordinary predictions: the squares of their deviations underflow, so the slope is
+        # fitted on the deviations multiplied by 2 ** own (exact) and multiplied by 2 ** own again.
+        own = self._obs_exponent
         if self._w is not None:
             # Weighted least squares: the weighted means and sums replace the plain ones.
-            obs_dev = obs - self.obs_mean
+            obs_dev = np.ldexp(obs - self.obs_mean, own) if own else obs - self.obs_mean
             numerator = np.sum(self._w * obs_dev * (pred - self.pred_mean))
             denominator = np.sum(self._w * obs_dev ** 2)
             if not np.isfinite(numerator):
@@ -329,9 +334,13 @@ class _DecompositionMetrics:
             if not np.isfinite(denominator):
                 raise _Undefined("a sum of squares overflows")
             slope = numerator / denominator
+            if own:
+                slope = np.ldexp(slope, own)
             return (self.pred_mean - slope * self.obs_mean) + slope * obs
         mean_obs, mean_pred = self._np_mean(obs), self._np_mean(pred)
         obs_dev = obs - mean_obs
+        if own:
+            obs_dev = np.ldexp(obs_dev, own)
         numerator = np.sum(obs_dev * (pred - mean_pred))
         denominator = np.sum(obs_dev ** 2)
         if not np.isfinite(numerator):
@@ -339,6 +348,8 @@ class _DecompositionMetrics:
         if not np.isfinite(denominator):
             raise _Undefined("a sum of squares overflows")
         slope = numerator / denominator
+        if own:
+            slope = np.ldexp(slope, own)
         intercept = mean_pred - slope * mean_obs
         return intercept + slope * obs
 
@@ -463,8 +474,18 @@ class _DecompositionMetrics:
         pred = self.predictions / scale
         obs = self.observations / scale
         mean_pred, mean_obs = _mean(pred), _mean(obs)
-        sd_pred, sd_obs = _std(pred, mean_pred), _std(obs, mean_obs)
-        cov = np.mean((pred - mean_pred) * (obs - mean_obs))
+        own_pred, own_obs = _own_exponent(pred), _own_exponent(obs)
+        if own_pred or own_obs:
+            # A series that is tiny next to the other one: its spread and the covariance are formed on the series
+            # multiplied by its own power of two (exact) and scaled back, as the squares would underflow.
+            unit_pred, unit_obs = np.ldexp(pred, own_pred), np.ldexp(obs, own_obs)
+            unit_mean_pred, unit_mean_obs = _mean(unit_pred), _mean(unit_obs)
+            sd_pred = np.ldexp(_std(unit_pred, unit_mean_pred), -own_pred)
+            sd_obs = np.ldexp(_std(unit_obs, unit_mean_obs), -own_obs)
+            cov = np.ldexp(np.mean((unit_pred - unit_mean_pred) * (unit_obs - unit_mean_obs)), -own_pred - own_obs)
+        else:
+            sd_pred, sd_obs = _std(pred, mean_pred), _std(obs, mean_obs)
+            cov = np.mean((pred - mean_pred) * (obs - mean_obs))
         msd = np.mean((pred - obs) ** 2)
         sb = (mean_pred - mean_obs) ** 2
         sdsd = (sd_pred - sd_obs) ** 2
@@ -534,18 +555,28 @@ class _DecompositionMetrics:
         scale = self._common_scale
         pred, obs = pred / scale, obs / scale
         mean_pred, mean_obs = self._data_mean(pred), self._data_mean(obs)
-        sd_pred, sd_obs = self._spread(pred, mean_pred), self._spread(obs, mean_obs)
+        # A series that is tiny next to the other one has squares that underflow. r and the spread of each series are
+        # taken on the series multiplied by its own power of two (exact); r does not change, and a spread is scaled back.
+        own_pred, own_obs = _own_exponent(pred), _own_exponent(obs)
+        if own_pred or own_obs:
+            unit_pred, unit_obs = np.ldexp(pred, own_pred), np.ldexp(obs, own_obs)
+            unit_mean_pred, unit_mean_obs = self._data_mean(unit_pred), self._data_mean(unit_obs)
+        else:
+            unit_pred, unit_obs, unit_mean_pred, unit_mean_obs = pred, obs, mean_pred, mean_obs
+        unit_sd_pred, unit_sd_obs = self._spread(unit_pred, unit_mean_pred), self._spread(unit_obs, unit_mean_obs)
+        sd_pred = np.ldexp(unit_sd_pred, -own_pred) if own_pred else unit_sd_pred
+        sd_obs = np.ldexp(unit_sd_obs, -own_obs) if own_obs else unit_sd_obs
         pred_constant = bool(np.all(pred == pred[0]))
         if pred_constant:
             r = np.nan
         elif self._w is None:
-            r = np.corrcoef(pred, obs)[0, 1]
-        elif not (sd_pred > 0 and sd_obs > 0):
+            r = np.corrcoef(unit_pred, unit_obs)[0, 1]
+        elif not (unit_sd_pred > 0 and unit_sd_obs > 0):
             r = np.nan
         else:
             with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-                cov = np.sum(self._w * (pred - mean_pred) * (obs - mean_obs))
-                r = float(np.clip(cov / sd_pred / sd_obs, -1.0, 1.0))
+                cov = np.sum(self._w * (unit_pred - unit_mean_pred) * (unit_obs - unit_mean_obs))
+                r = float(np.clip(cov / unit_sd_pred / unit_sd_obs, -1.0, 1.0))
         with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
             skill = 1.0 - self._np_mean((pred - obs) ** 2) / sd_obs ** 2
             c_term = ((mean_pred - mean_obs) / sd_obs) ** 2

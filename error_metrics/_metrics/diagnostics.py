@@ -99,13 +99,16 @@ class _DiagnosticMetrics:
             NIST/SEMATECH (2012). Linear Least Squares Regression. https://www.itl.nist.gov/div898/handbook/pmd/section1/pmd141.htm
             Gueymard (2014). A review of validation methodologies and statistical performance indicators for modeled solar radiation data: Towards a better bankability of solar projects. Renewable and Sustainable Energy Reviews 39:1024-1034, eq 6. https://doi.org/10.1016/j.rser.2014.07.117
         """
-        numerator = self._nan_sum((self.predictions - self.pred_mean) * (self.observations - self.obs_mean))
-        denominator = self._nan_sum((self.observations - self.obs_mean) ** 2)
+        own = self._obs_exponent  # tiny observations: the squares of their deviations underflow, so use 2^own times them and scale the slope back
+        obs_dev = np.ldexp(self.observations - self.obs_mean, own) if own else self.observations - self.obs_mean
+        numerator = self._nan_sum((self.predictions - self.pred_mean) * obs_dev)
+        denominator = self._nan_sum(obs_dev ** 2)
         if not np.isfinite(numerator):
             raise _Undefined("a sum of products overflows")
         if not np.isfinite(denominator):
             raise _Undefined("a sum of squares overflows")
-        return _safe_divide(numerator, denominator)
+        slope = _safe_divide(numerator, denominator)
+        return np.ldexp(slope, own) if own else slope
 
     @MetricRegistry.register("Uncertainty at 95%", "U95", "Uncertainty at 95%", best=0.0, scale_degree=0, weighted=True)
     def uncertainty_95(self) -> float:
@@ -342,7 +345,12 @@ class _DiagnosticMetrics:
             raise _Undefined(f"the series has fewer than {2 * window + 1} points", value=nothing)
         if np.all(obs == obs[0]):
             raise _Undefined("the observations are constant, so they have no peaks", value=nothing)
-        threshold = float(np.std(obs)) if prominence is None else prominence
+        if prominence is not None:
+            threshold = prominence
+        elif self._obs_exponent:  # tiny observations: the squares inside np.std underflow, so take it on 2^k times them
+            threshold = float(np.ldexp(np.std(np.ldexp(obs, self._obs_exponent)), -self._obs_exponent))
+        else:
+            threshold = float(np.std(obs))
         if not np.isfinite(threshold):
             raise _Undefined("the observation spread is too large to store", value=nothing)
         from scipy.signal import find_peaks

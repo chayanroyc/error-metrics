@@ -4,8 +4,8 @@ import numpy as np
 from typing import Tuple, Optional
 
 from .._helpers import (
-    _ArgumentError, _SPATIAL_TOO_EXTREME, _Undefined, _bin_edges, _mean, _reject_complex, _std, _sum_is_zero,
-    _sum_overflows,
+    _ArgumentError, _SPATIAL_TOO_EXTREME, _Undefined, _bin_edges, _mean, _own_exponent, _reject_complex, _std,
+    _sum_is_zero, _sum_overflows,
 )
 from .._registry import MetricRegistry, _spec
 
@@ -88,7 +88,13 @@ class _SpatialMetrics:
         iqr = float(q75 - q25)
         if iqr == 0:
             raise _Undefined("the interquartile range of the observations is 0", value=nothing)
-        r = float(np.corrcoef(pred, obs)[0, 1])
+        # r does not change when one series is multiplied by a positive number. A series that is tiny next to the other
+        # is multiplied by its own power of two first (_own_exponent), so its squares do not underflow.
+        k_pred, k_obs = _own_exponent(pred), _own_exponent(obs)
+        if k_pred or k_obs:
+            r = float(np.corrcoef(np.ldexp(pred, k_pred), np.ldexp(obs, k_obs))[0, 1])
+        else:
+            r = float(np.corrcoef(pred, obs)[0, 1])
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             nrmse = float(np.sqrt(np.mean((pred - obs) ** 2))) / iqr
             g = abs(mean_pred - mean_obs) / iqr

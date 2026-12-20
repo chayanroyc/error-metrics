@@ -15,7 +15,7 @@ from ._helpers import (  # noqa: F401
     MetricWarning, _accurate_sum, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
     _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
     _ecdf, _exact_mean_difference, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
-    _is_tiny_scale, _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
+    _is_tiny_scale, _own_exponent, _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
 )
 from ._registry import (  # noqa: F401
     _RETRY_CHECK_STEP, MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
@@ -394,11 +394,34 @@ class ErrorMetrics(
         return bool(np.all(self.predictions == self.predictions[0]))
 
     @cached_property
+    def _obs_exponent(self) -> int:
+        """``_own_exponent`` of the observations: 0 unless they are tiny (largest |value| below 2 ** -200), also next to ordinary predictions."""
+        return _own_exponent(self.observations)
+
+    @cached_property
+    def _pred_exponent(self) -> int:
+        """``_own_exponent`` of the predictions."""
+        return _own_exponent(self.predictions)
+
+    @cached_property
+    def _own_scaled(self) -> "ErrorMetrics":
+        """A copy whose predictions and observations are each multiplied by their own power of two (``_pred_exponent``, ``_obs_exponent``).
+
+        Only the correlation and the standard deviations of one series may be read from it: the squares of a series
+        that is tiny next to the other one underflow, and these values do not change under such a scaling.
+        """
+        return self._rescaled(-self._pred_exponent, -self._obs_exponent)
+
+    @cached_property
     def _obs_std(self) -> float:
+        if self._obs_exponent:  # std(x * 2^k) * 2^-k; the variance of tiny data may be below the float range while the std is not
+            return float(np.ldexp(self._own_scaled._obs_std, -self._obs_exponent))
         return np.sqrt(self._obs_var)
 
     @cached_property
     def _pred_std(self) -> float:
+        if self._pred_exponent:
+            return float(np.ldexp(self._own_scaled._pred_std, -self._pred_exponent))
         return np.sqrt(self._pred_var)
 
     @cached_property
@@ -497,8 +520,8 @@ class ErrorMetrics(
         exponent = int(np.frexp(largest)[1])
         return exponent if exponent % 2 == 0 else exponent - 1
 
-    def _rescaled(self, shift: int) -> "ErrorMetrics":
-        """A copy of this object with the predictions and observations divided by 2 ** shift.
+    def _rescaled(self, shift: int, obs_shift: Optional[int] = None) -> "ErrorMetrics":
+        """A copy of this object with the predictions divided by 2 ** shift and the observations by 2 ** obs_shift (default: shift).
 
         The copy keeps the class, the input shape, the kept-pair mask, the count of dropped pairs, the gap flag
         and the normalised point weights (weights are not data, so they are not scaled). The
@@ -511,7 +534,7 @@ class ErrorMetrics(
         for name in cached:
             twin.__dict__.pop(name, None)
         twin.predictions = np.ldexp(self.predictions, -shift)
-        twin.observations = np.ldexp(self.observations, -shift)
+        twin.observations = np.ldexp(self.observations, -shift if obs_shift is None else -obs_shift)
         with np.errstate(over="ignore"):
             twin.diff = twin.predictions - twin.observations
             twin.sum_ = twin.predictions + twin.observations
@@ -599,10 +622,13 @@ class ErrorMetrics(
         # which leaves deviations of about 1e-17 and a meaningless r.
         if self._pred_constant or self._obs_constant:
             return np.nan
+        if self._pred_exponent or self._obs_exponent:
+            # r does not change when one series is multiplied by a positive number: each series is brought to size 1.
+            return self._own_scaled._pearson_r
         if self._w is not None:
             # Weighted covariance divided by each weighted standard deviation in turn, as np.corrcoef does.
-            # Near 1e-162 the products inside the covariance lose digits here, as in np.corrcoef. Registered metrics do
-            # not see this: _apply_edge_case_rule computes them on data scaled by a power of two when every value is tiny.
+            # Data of a series below 2^-200 never reach this code: _pearson_r above computes r on each series
+            # multiplied by its own power of two, so the products inside the covariance keep their digits.
             # A weighted standard deviation of 0 also gives NaN.
             if not (self._pred_std > 0 and self._obs_std > 0):
                 return np.nan
@@ -612,6 +638,10 @@ class ErrorMetrics(
 
     @cached_property
     def _linreg(self) -> Tuple[float, float]:
+        if self._pred_exponent or self._obs_exponent:
+            # The slope of x * 2^kp and y * 2^ko is the slope of x and y times 2^(ko - kp); R2 does not change.
+            slope, r2 = self._own_scaled._linreg
+            return float(np.ldexp(slope, self._pred_exponent - self._obs_exponent)), r2
         x = self.predictions
         y = self.observations
         x_mean = self.pred_mean

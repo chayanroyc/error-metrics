@@ -5,6 +5,7 @@ import warnings
 import numpy as np
 import pytest
 from _metric_probe_kwargs import required_kwargs
+import _weights_reference as R
 from _weights_reference import ARGUMENTS
 
 from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
@@ -473,3 +474,187 @@ def test_crm_of_tiny_data_with_opposite_signed_means_is_nan_with_a_warning():
     obs = np.ldexp(np.arange(1.0, 21.0), -600)
     with pytest.warns(MetricWarning, match="CRM is NaN because the prediction and observation means have different signs"):
         assert np.isnan(ErrorMetrics(pred, obs).coefficient_of_residual_mass())
+
+
+# ---- one series tiny, the other ordinary: no wrong value without a warning ----------------------------------------
+
+ONE_SERIES_SHIFTS = (-530, -600, -1000)
+NORMAL_FLOAT = 2.0 ** -1022
+REFERENCED = sorted(R.REFERENCES)
+
+
+def _comparable(abbr, value):
+    """The components of a library value, squared as tests/test_point_weights_exact.py does for a square-root metric."""
+    with np.errstate(over="ignore"):
+        if abbr in R.TUPLES:
+            squared = R.SQUARED_PARTS.get(abbr, ())
+            return [v * abs(v) if i in squared else v for i, v in enumerate(value)]
+        value = value[0] if isinstance(value, tuple) else value
+        if abbr in R.SIGNED:
+            return [value * abs(value)]
+        return [value ** 2 if abbr in R.SQUARED else value]
+
+
+def _storable(reference):
+    """The reference as a float, or None when its true value is too large or too small (not 0) to be a normal float."""
+    try:
+        exact = float(reference)
+    except OverflowError:
+        return None
+    return None if reference != 0 and abs(exact) < NORMAL_FLOAT else exact
+
+
+# Named exemptions of the registry-wide one-series test, each with its reason. They are reported, not fixed here.
+# A component of EXEMPT_NAN may be NaN with a warning although the exact value fits in a float; a finite value must be exact.
+EXEMPT_NAN = {
+    ("KGE", 0): "the score divides by the mean of the tiny series; the true value is near 1e160 and above",
+    ("KGE", 1): "weighted KGE with tiny observations: a Python float ** overflows, all four components are NaN (as before)",
+    ("KGE", 3): "same as (KGE, 1)",
+    ("KGE", 2): "same as (KGE, 1)",
+    ("KGE2012", 0): "same cause as KGE",
+    ("KGEdp", 0): "same cause as KGE",
+    ("LME", 0): "same cause as KGE",
+    ("LCEf", 0): "same cause as KGE",
+    ("RED", 0): "same cause as KGE",
+    ("U95", 0): "same cause as KGE (it divides by the observation mean)",
+    ("RD", 0): "the sum of (error / observation)^2 overflows for tiny observations although the ratio of sums fits",
+}
+# A component of EXEMPT_LOSSY is not checked: these metrics have no scale_degree and their docstring states the NaN or the
+# digits near 2^-530 that tiny data lose (GTcriteria, Rm), or they are outside this fix (INE).
+EXEMPT_LOSSY = {("GTcriteria", i) for i in range(5)} | {("Rm", 0)} | {("INE", i) for i in range(6)}
+# These are 1 - ratio with a ratio within 1e-157 of 1: no double holds the difference, so the absolute error counts.
+CANCELLATION = {"EV", "VAF", "WIA", "lambda"}
+
+
+def _series_data(pred, obs, which, shift):
+    """The data with one series (or, for "split", the predictions by 2 ** (3 shift / 2) and the observations by 2 ** (shift / 2)) scaled."""
+    if which == "split":  # both tiny, at different sizes
+        return np.ldexp(np.array(pred, float), 3 * shift // 2), np.ldexp(np.array(obs, float), shift // 2)
+    return (np.ldexp(np.array(pred, float), shift if which == "pred" else 0),
+            np.ldexp(np.array(obs, float), shift if which == "obs" else 0))
+
+
+def _one_series_failures(abbr, which, shifts=ONE_SERIES_SHIFTS, weighted=False):
+    """(data, shift, component, got, reference, warnings) of every component that is not the exact value.
+
+    ``which`` names the series multiplied by 2 ** shift ("pred" or "obs"), or "split" for both at different sizes.
+    A component whose exact value is a normal float (or 0) must equal it within 1e-9 relative (1e-12 absolute for 0).
+    A component whose exact value is undefined must be NaN, with exactly one MetricWarning. A component whose exact
+    value is not a normal float is not checked. EXEMPT_NAN, EXEMPT_LOSSY and CANCELLATION name the exceptions.
+    """
+    _, kinds = R.REFERENCES[abbr]
+    failures = []
+    for index, (pred, obs, w) in enumerate(R.DATASETS[kinds[0]][:2]):
+        weights = w if weighted else [1] * len(pred)
+        for shift in shifts:
+            p, o = _series_data(pred, obs, which, shift)
+            reference = R.evaluate(abbr, p, o, weights)
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                em = ErrorMetrics(p, o, point_weights=weights if weighted else None)
+                value = MetricRegistry.get_metric(abbr).function(em, **ARGUMENTS.get(abbr, {}))
+            texts = [str(m.message) for m in caught if issubclass(m.category, MetricWarning)]
+            got = _comparable(abbr, value)
+            parts = [None] * len(got) if reference is None else list(reference) if isinstance(reference, tuple) else [reference]
+            for i, (g, ref) in enumerate(zip(got, parts)):
+                label = (f"{which}[{index}]", shift, i)
+                exact = None if ref is None else _storable(ref)
+                if ref is not None and exact is None:
+                    continue
+                if exact is None:
+                    if not (math.isnan(g) and len(texts) == 1):
+                        failures.append((*label, g, ref, texts))
+                elif (abbr, i) in EXEMPT_LOSSY or ((abbr, i) in EXEMPT_NAN and math.isnan(g)):
+                    continue
+                elif abbr in CANCELLATION:
+                    if not abs(g - exact) <= 1e-10:
+                        failures.append((*label, g, exact, texts))
+                elif not math.isfinite(g) or not (abs(g - exact) <= 1e-9 * abs(exact) if exact else abs(g) <= 1e-12):
+                    failures.append((*label, g, exact, texts))
+    return failures
+
+
+@pytest.mark.parametrize("which", ["pred", "obs", "split"])
+@pytest.mark.parametrize("abbr", REFERENCED)
+def test_one_series_tiny_gives_the_exact_value_or_a_warned_nan(abbr, which):
+    assert _one_series_failures(abbr, which) == []
+
+
+@pytest.mark.parametrize("which", ["pred", "obs"])
+@pytest.mark.parametrize("abbr", ["R", "KGE", "NSEdecomposition"])
+def test_one_series_tiny_with_weights_gives_the_exact_value_or_a_warned_nan(abbr, which):
+    assert _one_series_failures(abbr, which, weighted=True) == []
+
+
+@pytest.mark.parametrize("abbr", ["SpearmanR", "KendallTau", "dCor"])
+@pytest.mark.parametrize("which", ["pred", "obs"])
+@pytest.mark.parametrize("shift", ONE_SERIES_SHIFTS)
+def test_rank_and_distance_correlations_do_not_change_when_one_series_is_scaled(abbr, which, shift):
+    pred, obs, _ = R.DATASETS["positive"][1]
+    base = MetricRegistry.get_metric(abbr).function(ErrorMetrics(np.array(pred, float), np.array(obs, float)))
+    p = np.ldexp(np.array(pred, float), shift if which == "pred" else 0)
+    o = np.ldexp(np.array(obs, float), shift if which == "obs" else 0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = MetricRegistry.get_metric(abbr).function(ErrorMetrics(p, o))
+    assert got == pytest.approx(base, rel=1e-12)
+
+
+@pytest.mark.parametrize("shift", (-514, -520, -530, -540, -600, -1000))
+@pytest.mark.parametrize("which", ["pred", "obs"])
+def test_r_of_one_tiny_series_equals_r_at_scale_one(which, shift):
+    rng = np.random.default_rng(7)
+    o = rng.normal(5, 1, 50)
+    p = o + rng.normal(0.3, 0.6, 50)
+    base = ErrorMetrics(p, o).pearson_r() if hasattr(ErrorMetrics, "pearson_r") else float(np.corrcoef(p, o)[0, 1])
+    scaled = (np.ldexp(p, shift), o) if which == "pred" else (p, np.ldexp(o, shift))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = MetricRegistry.get_metric("R").function(ErrorMetrics(*scaled))
+    assert got == pytest.approx(base, rel=1e-12)
+
+
+def test_weighted_r_of_one_tiny_series_is_a_number_not_a_warned_nan():
+    pred, obs, w = R.DATASETS["positive"][1]
+    for which in ("pred", "obs"):
+        p = np.ldexp(np.array(pred, float), -600 if which == "pred" else 0)
+        o = np.ldexp(np.array(obs, float), -600 if which == "obs" else 0)
+        signed_square = float(R.evaluate("R", p, o, w))  # the reference of R is sign(r) * r^2
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            got = MetricRegistry.get_metric("R").function(ErrorMetrics(p, o, point_weights=w))
+        assert got == pytest.approx(math.copysign(math.sqrt(abs(signed_square)), signed_square), rel=1e-9)
+
+
+@pytest.mark.parametrize("shift", (-530, -600, -1000))
+@pytest.mark.parametrize("which", ["pred", "obs", "both"])
+def test_peak_timing_uses_the_observation_spread_of_tiny_data(which, shift):
+    # The default prominence is the standard deviation of the observations. Its squares underflow for tiny
+    # observations, which gave 0, so 44 small wiggles counted as peaks instead of the 5 real ones.
+    rng = np.random.default_rng(5)
+    o = np.sin(np.arange(200) / 6.0) * 3 + rng.normal(0, 0.6, 200) + 5
+    p = np.roll(o, 2) + rng.normal(0, 0.2, 200)
+    peak_timing = MetricRegistry.get_metric("PeakTiming").function
+    base = peak_timing(ErrorMetrics(p, o), window=3, distance=3)
+    assert base[1] == 5
+    got = peak_timing(ErrorMetrics(np.ldexp(p, shift if which != "obs" else 0), np.ldexp(o, shift if which != "pred" else 0)),
+                      window=3, distance=3)
+    assert got == base
+
+
+@pytest.mark.parametrize("tiny", ["pred", "obs"])
+def test_mspaef_r_keeps_its_digits_when_one_series_is_tiny(tiny):
+    # MSPAEF takes r from its own np.corrcoef. With one series times 2^-530 its squares are subnormal, and r was
+    # 0.86011 or 0.860033 where the value is 0.859811. The score itself is NaN with a warning there (see its docstring).
+    rng = np.random.default_rng(7)
+    obs = rng.normal(5, 1, 50)
+    pred = obs + rng.normal(0.3, 0.6, 50)
+    expected = np.corrcoef(pred, obs)[0, 1]
+    if tiny == "pred":
+        pred = np.ldexp(pred, -530)
+    else:
+        obs = np.ldexp(obs, -530)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        r = ErrorMetrics(pred, obs).modified_spatial_efficiency()[1]
+    assert r == pytest.approx(expected, rel=1e-13)

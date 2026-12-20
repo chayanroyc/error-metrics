@@ -375,24 +375,19 @@ def test_result_beyond_the_float_range_is_nan_with_the_reason():
 
 
 @pytest.mark.parametrize("pred, obs, sbf", [
-    ([1e308, 1e308, 1.0], [1.1, 2.3, 3.7], None),
+    ([1e308, 1e308, 1.0], [1.1, 2.3, 3.7], -3.9370078740157484e+307),  # exact SBF, by Fraction
     ([1.1, 2.3, 3.7], [1e308, 1e308, 1.0], -2.0000000000000003e-308),  # exact SBF, by Fraction
 ])
-def test_a_result_that_lost_digits_to_subnormal_numbers_stays_nan_with_the_first_warning(pred, obs, sbf):
-    # After dividing by 2 ** 534 the squares of the small series are about 2 ** -1066. They are subnormal, so
-    # a run on 2 ** 8 less data differs from a run on more, and R and R2 are not returned (exact R2: 0.7508).
-    # SBF divides by the sum of squares of the large series only, so it keeps its value when that is the observations.
-    with pytest.warns(MetricWarning) as record:
+def test_a_small_series_that_turns_subnormal_in_the_retry_keeps_its_digits(pred, obs, sbf):
+    # After dividing by 2 ** 534 the small series is about 2 ** -532, so its squares would be subnormal. The r and
+    # the spread of that series are computed on it multiplied by its own power of two, so R, R2 and SBF are exact
+    # (by Fraction: R = -0.8873565094161139, R2 = 0.7874015748031498). Until the per-series rule they were NaN.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", MetricWarning)
         result = ErrorMetrics(pred, obs).get_metrics(["R", "R2", "SBF"])
-    assert np.isnan(result["R"]) and np.isnan(result["R2"])
-    texts = sorted(str(w.message) for w in record if issubclass(w.category, MetricWarning))
-    expected = ["R is NaN because a sum of squares overflows.", "R2 is NaN because a sum of squares overflows."]
-    if sbf is None:
-        assert np.isnan(result["SBF"])
-        expected.append("SBF is NaN because a sum of products overflows.")
-    else:
-        assert result["SBF"] == pytest.approx(sbf, rel=1e-12)
-    assert texts == expected
+    assert result["R"] == pytest.approx(-0.8873565094161139, rel=1e-15)
+    assert result["R2"] == pytest.approx(0.7874015748031498, rel=1e-15)
+    assert result["SBF"] == pytest.approx(sbf, rel=1e-12)
 
 
 @pytest.mark.parametrize("pred, obs", [

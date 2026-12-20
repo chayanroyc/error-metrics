@@ -316,6 +316,23 @@ def _is_tiny_scale(largest):
         return (largest > 0) & (largest < _TINY_LIMIT)
 
 
+def _own_exponent(values):
+    """The even exponent k that brings the largest absolute value of one series into [0.5, 2) when it is tiny, else 0.
+
+    "Tiny" is ``_is_tiny_scale`` of that series alone. A Pearson correlation does not change when one series is
+    multiplied by a positive number, and a standard deviation of ``x * 2 ** k`` times ``2 ** -k`` is the one of ``x``,
+    so a series that is tiny next to the other one is multiplied by ``2 ** k`` (exact) before its squares are formed.
+    ``values`` holds finite numbers.
+    """
+    if not values.size:
+        return 0
+    largest = float(np.max(np.abs(values)))
+    if not _is_tiny_scale(largest):
+        return 0
+    exponent = int(np.frexp(largest)[1])
+    return -(exponent if exponent % 2 == 0 else exponent - 1)
+
+
 _MB_EXACT_RATIO = 2.0 ** 20
 
 

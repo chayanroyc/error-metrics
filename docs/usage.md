@@ -458,18 +458,35 @@ Strings are never read as dates.
   back. Squares and products of values below about 1e-156 would otherwise fall
   into the subnormal range and lose digits. `RMSE` for predictions
   1, 2, 4, 3.5, 5.2 and observations 1, 2, 3, 4, 5 times 1e-170 gives
-  5.0793700396801185e-171, where 0.1 gave 0.0. Three limits are measured.
-  - The rule needs the largest value of both series together to be tiny. Take
-    50 random points (`rng = np.random.default_rng(7)`,
-    `o = rng.normal(5, 1, 50)`, `p = o + rng.normal(0.3, 0.6, 50)`) and
-    multiply only the observations, or only the predictions, by 2^s. `R` then
-    loses digits from s = -514 (relative error about 3e-15), is 1e-5 to 2e-5
-    off at s = -530, and returns 1.0 with no warning, where the value is
-    0.8598, for every s from -540 to -1019 (the lowest tested).
-    `R2` follows `R`. With only the predictions tiny (10 points times 2^-600,
-    checked against exact fractions), `CI`, `RED`, the score and r of `KGE`,
-    `KGE2012` and `KGEdp`, the alpha of `KGE2012`, the r of `LME` and the A and B
-    of `NSEdecomposition` are also wrong with no warning.
+  5.0793700396801185e-171, where 0.1 gave 0.0. These cases are measured.
+  - One tiny series next to an ordinary one is covered for the correlation
+    and for the standard deviation of one series. The Pearson `r` (so `R`,
+    `R2`, `CI`, `RED`, the KGE family and `LME`), the standard deviations,
+    the least-squares slope of `SBF`, `MAEdecomposition`, `MSDdecomposition`
+    and the decompositions of `KSdecomposition` and `NSEdecomposition` are
+    computed on each series multiplied by its own power of two (`r` does not
+    change when one series is multiplied by a positive number), and the
+    default prominence of `PeakTiming` (the standard deviation of the
+    observations) is computed the same way. Take 50 random points
+    (`rng = np.random.default_rng(7)`, `o = rng.normal(5, 1, 50)`,
+    `p = o + rng.normal(0.3, 0.6, 50)`) and multiply only the observations,
+    or only the predictions, by 2^s. `R` is 0.8598105073271148 for every s
+    tested from -514 to -1000. 0.1 gave 0.8598265386594615 at s = -530 and
+    1.0 for s = -540 and below. With predictions 3, 3, 4, 6, 5, 9, 7, 8 times
+    2^-600 and observations 2, 3, 5, 4, 6, 8, 7, 9, `R` is 0.8887886398864688
+    (0.1: 1.0), `CI` is 0.3400582622174316 (0.1: 0.3826086956521739) and `RED`
+    is 1.4185795594954487 (0.1: 1.0), the exact values.
+  - With only the observations tiny, the next metrics are still NaN with a
+    `MetricWarning` where the exact value fits in a float: the score of `KGE`,
+    `KGE2012`, `KGEdp`, `LME` and `LCEf`, `RED`, `U95` and `RD` (the score of
+    `LCEf` also with only the predictions tiny). The weighted
+    `KGE`, `KGE2012`, `KGEdp`, `LME` and `LCEf` (with `point_weights`) are NaN in
+    every component then, with a warning that names an OverflowError. `GTcriteria`, `Rm` and `INE` have no
+    registered `scale_degree`; they lose digits near 2^-530 and are NaN with a
+    warning below that. A result that is `1 - ratio` with the ratio within
+    1e-157 of 1 (`EV`, `VAF`, `WIA` and `lambda` with one series tiny) is
+    0.0 where the exact value is about 1e-160 (`EV` is 4.7e-160 for the first
+    data set of tests/_weights_reference.py with the predictions times 2^-530).
   - Extreme `point_weights` can make a weighted square subnormal even for
     ordinary data, and the rule scales the data, not the weights. With weights
     [1, 1e-300], predictions [1, 1.0000000001] and observations [1, 1],

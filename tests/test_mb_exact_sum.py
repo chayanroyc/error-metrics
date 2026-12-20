@@ -126,13 +126,8 @@ def test_fast_jackknife_steps_aside_for_a_triggering_sample():
 def test_fast_jackknife_matches_each_subset_when_only_a_subset_triggers():
     # The full sample does not trigger, but leaving out the last pair gives FAIL_PRED, FAIL_OBS, where MB is -0.5.
     pred, obs = np.array(FAIL_PRED + [1e10 + 1]), np.array(FAIL_OBS + [1.0])
-    fast = mean_jackknife("MB", pred, obs)
-    if fast is not None:
-        keep = np.ones(pred.size, dtype=bool)
-        for i in range(pred.size):
-            keep[:] = True
-            keep[i] = False
-            assert fast[i] == pytest.approx(_mb(pred[keep], obs[keep]), rel=1e-9)
+    assert _mb(pred[:-1], obs[:-1]) == -0.5
+    assert mean_jackknife("MB", pred, obs) is None
 
 
 def _random_case(seed):

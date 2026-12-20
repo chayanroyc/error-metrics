@@ -286,6 +286,31 @@ def _mean(x: np.ndarray) -> float:
     return bn.nanmean(x)
 
 
+def _differences_cancel(mean_diff, mean_abs_diff, n):
+    """True where the float sum of the differences pred - obs is zero up to rounding; the one trigger rule of MB.
+
+    The rule is |sum(d)| <= (n + 1) eps sum|d|, the bound on the error of a left-to-right float sum, written on
+    the means: |mean(d)| <= (n + 1) eps mean(|d|). It is False when mean(|d|) is 0 (every difference is 0) and when
+    either mean or the bound is not finite. The arguments can be numbers or arrays (one entry per group of n pairs).
+    """
+    with np.errstate(all="ignore"):
+        allowance = (n + 1) * _EPS * mean_abs_diff
+        return (mean_abs_diff > 0) & np.isfinite(allowance) & np.isfinite(mean_diff) & (np.abs(mean_diff) <= allowance)
+
+
+def _exact_mean_difference(pred, obs):
+    """mean(pred - obs) from one exactly rounded sum, math.fsum of the predictions and the negated observations, or None.
+
+    None when the sum overflows or is not finite, so the caller keeps its float value.
+    """
+    try:
+        total = math.fsum(np.asarray(pred, dtype=float).tolist() + (-np.asarray(obs, dtype=float)).tolist())
+    except (OverflowError, ValueError):
+        return None
+    value = total / len(pred)
+    return value if math.isfinite(value) else None
+
+
 def _accurate_sum(values) -> float:
     """Sum of finite floats with an error of about one rounding of the result, as long as the sum is not much smaller than 1e-16 times the sum of the absolute values.
 

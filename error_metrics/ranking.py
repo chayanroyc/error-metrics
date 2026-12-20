@@ -52,7 +52,7 @@ from ._pairs import (
 )
 from ._perpoint import cut_per_point
 from ._text import _freeze, _pct
-from ._helpers import _REMOVED_METRICS, _ArgumentError, _mean, bn, split_component
+from ._helpers import _EPS, _REMOVED_METRICS, _ArgumentError, _differences_cancel, _mean, bn, split_component
 from ._registry import _component_requests, _ideal_at, _requested_components
 from .core import (
     ErrorMetrics,
@@ -1500,6 +1500,19 @@ class _PointwiseTable:
                         return None
         return table
 
+    @staticmethod
+    def _cancels(d, mean):
+        """True when the float sum of the drawn differences ``d`` is zero up to rounding, so ``mean_bias`` uses the exact sum.
+
+        The mean of |d| is computed only when ``mean`` is within twice the bound that uses the largest |d|.
+        A NaN in ``d`` is not counted in n, as ``ErrorMetrics`` drops that pair.
+        """
+        with np.errstate(all="ignore"):
+            if not abs(mean) <= 2 * (d.size + 1) * _EPS * np.nanmax(np.abs(d)):
+                return False
+            n = d.size - int(np.count_nonzero(np.isnan(d)))
+            return bool(_differences_cancel(mean, _mean(np.abs(d)), n))
+
     def values(self, c, idx, o):
         if idx.size < 2:
             return None
@@ -1508,7 +1521,10 @@ class _PointwiseTable:
         for s in self.specs:
             base = s.base
             if base == "MB":
-                v = _mean(self.diff[c][idx])
+                d = self.diff[c][idx]
+                v = _mean(d)
+                if self._cancels(d, v):
+                    return None
             elif base == "MAE":
                 v = bn.nanmean(self.abs_diff[c][idx])
             else:

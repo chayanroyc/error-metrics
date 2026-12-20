@@ -9,7 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 
 from ._checks import is_real_number as _is_real_number, to_float as _to_float
-from ._helpers import _mean, bn
+from ._helpers import _EPS, _differences_cancel, _mean, bn
 from ._pairs import as_point_weights as _as_point_weights, check_labels_aligned
 from ._perpoint import cut_at, per_point_arrays
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
@@ -687,6 +687,26 @@ def _row_data_mean(values: np.ndarray, weights: Optional[np.ndarray]) -> np.ndar
     return np.where(values.min(axis=1) == values.max(axis=1), values[:, 0], mean)
 
 
+def _row_mean_bias(diff: np.ndarray, weights: Optional[np.ndarray]) -> np.ndarray:
+    """``mean_bias`` of every row of the differences ``diff``, with NaN for a row that ErrorMetrics must score.
+
+    Without weights, a row whose float sum is zero up to rounding (``_differences_cancel``) gets NaN, because
+    ``mean_bias`` takes its value from the exactly rounded sum there. ``_fast_values`` then sends the group to ErrorMetrics.
+    The mean of |diff| is computed only for the rows that can trigger (their mean is within twice the bound that
+    uses the largest |diff|).
+    """
+    mean = _row_data_mean(diff, weights)
+    if weights is None and diff.shape[0]:
+        size = diff.shape[1]
+        largest = np.maximum(diff.max(axis=1), -diff.min(axis=1))
+        with np.errstate(all="ignore"):
+            near = np.flatnonzero(np.abs(mean) <= 2 * (size + 1) * _EPS * largest)
+        if near.size:
+            mean_abs = _row_data_mean(np.abs(diff[near]), None)
+            mean[near[_differences_cancel(mean[near], mean_abs, size)]] = np.nan
+    return mean
+
+
 def _block_values(bases, pred: np.ndarray, obs: np.ndarray, weights: Optional[np.ndarray]) -> Dict[str, np.ndarray]:
     """The scores of every row of ``pred`` and ``obs`` (groups of equal size) for the fast bases, as ErrorMetrics computes them."""
     out: Dict[str, np.ndarray] = {}
@@ -701,7 +721,7 @@ def _block_values(bases, pred: np.ndarray, obs: np.ndarray, weights: Optional[np
                 squares = _row_mean((pred - obs) ** 2, weights)
             out[base] = squares if base == "MSE" else np.sqrt(squares)
         else:  # MB
-            out[base] = _row_data_mean(pred - obs, weights)
+            out[base] = _row_mean_bias(pred - obs, weights)
     perfect = (pred == obs).all(axis=1)  # ErrorMetrics returns the best value, +0.0, for a perfect fit; any other group keeps its sign
     if perfect.any():
         out = {base: np.where(perfect, 0.0, value) for base, value in out.items()}

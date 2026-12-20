@@ -466,6 +466,10 @@ Strings are never read as dates.
     loses digits from s = -514 (relative error about 3e-15), is 1e-5 to 2e-5
     off at s = -530, and returns 1.0 with no warning, where the value is
     0.8598, for every s from -540 to -1019 (the lowest tested).
+    `R2` follows `R`. With only the predictions tiny (10 points times 2^-600,
+    checked against exact fractions), `CI`, `RED`, the score and r of `KGE`,
+    `KGE2012` and `KGEdp`, the alpha of `KGE2012`, the r of `LME` and the A and B
+    of `NSEdecomposition` are also wrong with no warning.
   - Extreme `point_weights` can make a weighted square subnormal even for
     ordinary data, and the rule scales the data, not the weights. With weights
     [1, 1e-300], predictions [1, 1.0000000001] and observations [1, 1],

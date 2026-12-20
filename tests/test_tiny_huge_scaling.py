@@ -167,3 +167,17 @@ def test_observations_that_scale_to_zero_still_name_the_cause():
     em = ErrorMetrics([1e300, -1e300, 0.0], [1e-300, 2e-300, 0.0])
     with pytest.warns(MetricWarning, match=f"NSE {TOO_NEGATIVE}"):
         assert np.isnan(em.nash_sutcliffe_efficiency())
+
+
+@pytest.mark.parametrize("shift", [-540, -600, -800, -1000])
+def test_pcd_counts_matching_steps_at_any_scale(shift):
+    # The product of two tiny differences underflows to 0, which counted a matching step as a miss.
+    pred = np.array([1.0, 2.0, 1.5, 3.0, 3.0, 2.0])
+    obs = np.array([1.0, 2.0, 3.0, 2.0, 2.5, 1.0])
+    base = ErrorMetrics(pred, obs).prediction_of_change_in_direction()
+    assert base == pytest.approx(2 / 5)  # steps 1 and 5 match; the flat step 4 of pred does not
+    scale = 2.0 ** shift
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        value = ErrorMetrics(pred * scale, obs * scale).prediction_of_change_in_direction()
+    assert value == base

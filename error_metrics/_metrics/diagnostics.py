@@ -226,9 +226,9 @@ class _DiagnosticMetrics:
         pred_diff = self.predictions[1:] - self.predictions[:-1]
         obs_diff = self.observations[1:] - self.observations[:-1]
         
-        # Check if direction changes match (both positive or both negative)
-        # This is equivalent to checking if their product is positive
-        direction_matches = (pred_diff * obs_diff) > 0
+        # A step matches when both differences are positive or both are negative. The signs are compared, not the
+        # product, because the product of two tiny differences underflows to 0.
+        direction_matches = ((pred_diff > 0) & (obs_diff > 0)) | ((pred_diff < 0) & (obs_diff < 0))
         
         # Calculate PCD as proportion of correct direction predictions
         return np.sum(direction_matches) / (self.N - 1)

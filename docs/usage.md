@@ -1,6 +1,97 @@
 # Usage guide
 
-This page holds the core set, the label search, the recipes for common tasks, the ways to call a metric, the input rules, and the speed notes.
+This page holds the choice of a metric by question, the core set, the label search, the recipes for common tasks, the ways to call a metric, the input rules, and the speed notes.
+
+## Choose a metric by question
+
+The [table in the README](../README.md#i-want-to-know) names the metrics for each question. This section says what each metric does and what it needs.
+
+### Is my model too high or too low on average?
+
+- Positive and negative errors cancel in a signed mean, so a value near perfect can hide large errors.
+- `MB`: a positive value means the predictions are higher.
+- `MBF` is the ratio of the two means and needs positive means.
+- `MFB` needs values of zero or more.
+
+### How large are the errors, in the units of the data?
+
+- `RMSE` gives large errors more weight than `MAE` does.
+- `MedAE` is the median absolute error, so a few large errors barely change it.
+- `ME` is the largest single absolute error.
+
+### How large are the errors compared with a reference?
+
+- Use these to compare different variables or sites. Each divides the error by a reference value, and the reference must be nonzero.
+- `MASE` divides by the mean absolute change between consecutive observations, which is the error of a forecast that repeats the previous observation, so it needs values in time order.
+- `NMAEp` divides by the mean observation and uses `p=1` by default.
+- `iqRMSE` divides by the interquartile range of the observations.
+- `FAE` divides by the sum of each prediction and observation.
+
+### How large is the error in percent?
+
+- `MAPE` and `MPE` divide by each observation, so the error becomes very large near zero. They drop each pair with an observation of 0 and add a warning.
+- `sMAPE` divides by the mean of the absolute prediction and the absolute observation and is at most 200. It drops each pair where both values are 0.
+- `MAAPE` (radians, 0 to pi/2) and `MFE` (a fraction, 0 to 2) stay bounded near zero, so they suit observations that can be 0. `MFE` needs values of zero or more.
+
+### Does the model follow the ups and downs of the observations?
+
+- A correlation does not measure the size of the error. A model with a large constant bias can still have a correlation of 1.
+- `SpearmanR` and `KendallTau` use only ranks. `R` and `dCor` also change when the values are changed by a monotone transformation that keeps every rank, so in the [robustness test](metric-robustness.md) only the two rank correlations measured pattern alone.
+- `dCor` also detects relations that are not straight lines.
+- `LCCC` also drops when the means or the spreads differ.
+- `KGE` combines the correlation with the ratio of standard deviations and the ratio of means.
+- A constant series makes `R`, `SpearmanR`, `KendallTau`, `dCor`, and `KGE` undefined. `LCCC` returns 0 for it.
+
+### How well does the model reproduce a series overall?
+
+- Hydrology and environmental science use these scores. They compare the errors with the variance, the mean, or the correlation of the series.
+- A constant observation series makes `NSE`, `LCE`, `KGE`, `KGE2012`, `KGEdp`, and `DE` undefined.
+- A constant prediction series makes `KGE`, `KGE2012`, `KGEdp`, and `DE` undefined.
+- `WIA` is defined for both.
+
+### Do predictions and observations have the same distribution of values?
+
+- `PHI`, `SUSE`, and `AD` compare the sets of values and ignore which prediction goes with which observation.
+- `KLD` divides each series by the sum of its absolute values and compares them entry by entry, so the order of the values matters and both sums must be nonzero.
+- `PHI` and `SUSE` depend on the number of histogram bins.
+
+### Are my maps similar?
+
+- Pass each map as an array. `ErrorMetrics` flattens it and drops pairs with a NaN, so the position of a cell is not used.
+- None of these four metrics takes `point_weights`, so no cell weights (by area or by anything else) can be passed.
+- For `WASPAEF`, 0 is best. For the other three, 1 is best.
+- `SPAEF` and `Esp` use the coefficient of variation, which is the standard deviation divided by the mean, so means near zero or of opposite sign make them unstable.
+- `MSPAEF` needs a nonzero interquartile range of the observations.
+- `SPAEF` depends on the number of histogram bins.
+- A constant map makes all four undefined.
+
+### Does the model get the direction of change or the time of peaks right?
+
+- `PCD` counts only whether each step goes up or down, not by how much.
+- `PeakTiming` measures only the time offset at observed peaks. Its defaults, a window of 3 steps and at least 100 steps between peaks, come from daily streamflow.
+- Both need values in time order.
+
+### Do I catch the events above or below a threshold?
+
+- `threshold` is required. An event is a value at or above the threshold, or at or below it with `direction="below"`.
+- `EventScores` returns the nine scores of forecast verification.
+- `ClassScores` returns the ten scores of classification, such as `MCC`, `F1` and `BA`.
+- `DiagRatios` returns the two ratios that have no finite best value, `LR+` and `DOR`. Both are `NaN` for a forecast without false alarms, also for a perfect forecast.
+- A score is `NaN` when its denominator is zero, for example `POD` when the observations hold no event.
+
+### Is my quantile forecast good?
+
+- `PinballLoss` needs `alpha`, which must be strictly between 0 and 1.
+- Lower is better. With `alpha=0.5`, the loss is `MAE / 2`.
+
+### Where does the error come from?
+
+- `error_sources` is a function. It splits the mean squared error of one series into five components. See [Error sources](error-sources.md).
+- `INE` splits the error into an information error along the observed anomaly and a noise error at right angles to it. It is undefined when the observed anomaly is 0 or negligible.
+
+### Which of several models is best?
+
+- `rank` is a function. It needs at least 2 candidates. See [Ranking candidates](ranking.md).
 
 ## Start with a core set
 

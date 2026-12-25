@@ -2,7 +2,9 @@
 
 import numpy as np
 
-__all__ = ["plot_ranks"]
+from ._text import _pct
+
+__all__ = ["plot_error_sources", "plot_ranks"]
 
 
 def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
@@ -78,5 +80,67 @@ def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
     cbar.ax.invert_yaxis()  # 1 at the top
     if own_figure:
         # Keep rotated column labels and long candidate names inside the figure.
+        ax.figure.tight_layout()
+    return ax
+
+
+def _share_label(result, name):
+    """The text at the end of a bar: the percentage of the printout, or why there is none."""
+    if name == "timing":
+        if result.max_lag is None:
+            return "not tested"
+        if result.lag_at_edge or (result.lag == 0 and result.lag_range not in (None, (0, 0))):
+            return "unclear"
+    share = result.shares[name]
+    return "undefined" if np.isnan(share) else _pct(share)
+
+
+def plot_error_sources(result, ax=None, color="slategray"):
+    """Draw the components of an ``error_sources`` result as horizontal bars.
+
+    The length of a bar is the share of the mean squared error (MSE) that the component
+    holds. The bars are in the order of the printout, with timing at the top. The text at
+    the end of a bar is the percentage of the printout, or one of these words:
+
+    - "not tested": no time shift was tested, because ``error_sources`` got no ``max_lag``,
+      the observations are constant, or the predictions equal the observations.
+    - "unclear": the best shift is at the edge of the search, or its bootstrap range
+      includes 0. The split uses no shift, so a timing error stays in the other components.
+    - "undefined": the component cannot be computed, for example for constant observations.
+
+    Args:
+        result: the ``ErrorSourcesResult`` that ``error_sources`` returns.
+        ax: a matplotlib Axes to draw on, or None to create a figure.
+        color: a matplotlib color for the bars.
+
+    Returns:
+        The matplotlib Axes. The function never calls ``plt.show()``.
+
+    Raises:
+        ImportError: matplotlib is not installed.
+    """
+    try:
+        import matplotlib.pyplot as plt
+    except ImportError:
+        raise ImportError("plot_error_sources needs matplotlib: pip install matplotlib") from None
+
+    names = list(result.shares)
+    shares = np.nan_to_num([result.shares[name] for name in names], nan=0.0)
+    own_figure = ax is None
+    if own_figure:
+        _, ax = plt.subplots(figsize=(5.0, 3.0))
+    ax.barh(range(len(names)), shares, height=0.62, color=color)
+    for i, name in enumerate(names):
+        ax.annotate(_share_label(result, name), (shares[i], i), xytext=(5, 0), textcoords="offset points", va="center")
+    ax.set_yticks(range(len(names)))
+    ax.set_yticklabels(names)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1.15 * max(shares.max(), 0.1))  # room for the text after the longest bar
+    ax.set_xticks([])
+    ax.set_xlabel("share of the MSE")
+    ax.tick_params(length=0)
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
+    if own_figure:
         ax.figure.tight_layout()
     return ax

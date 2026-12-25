@@ -42,7 +42,8 @@ rng = np.random.default_rng(1)
 t = np.arange(24 * 60)                                                     # 60 days of hourly steps
 obs = 40 + 15 * np.sin(2 * np.pi * t / 24) + rng.normal(0, 2, t.size)    # observations
 pred = 6 + 0.8 * np.roll(obs, 2) + rng.normal(0, 2, t.size)              # 2 h late, range 24 not 30 ppb, mean 2 ppb low, noisy
-print(error_sources(pred, obs, max_lag=6, time_step="1 h", seed=0))
+result = error_sources(pred, obs, max_lag=6, time_step="1 h", seed=0)
+print(result)
 ```
 
 ```text
@@ -72,6 +73,35 @@ To read the printout, note that each component line ends with its share of the M
 - `outliers` compares the RMSE with the MAE of the error that is left. For normally distributed errors this ratio is 1.25. A larger ratio means that a few large errors dominate. This line is not a component of the sum.
 - The first and last 6 points serve only as partners for the shifted series, so 1428 of the 1440 points remain.
 - `Notes` prints the text of `result.notes`: the points used, the assumptions, and how the bootstrap range was built.
+
+### Plot the components
+
+`plot_error_sources(result, ax=None, color="slategray")` draws the shares of the MSE as bars and returns the matplotlib Axes. Without `ax` it makes its own figure. The code below draws the first two days of the series on the left and the bars on the right.
+
+```python
+import matplotlib.pyplot as plt
+from error_metrics import plot_error_sources
+
+fig, (left, right) = plt.subplots(1, 2, figsize=(10, 3.5))
+left.plot(obs[:48], label="observations")
+left.plot(pred[:48], label="predictions")
+left.set_xlabel("hour")
+left.set_ylabel("synthetic ozone (ppb)")
+left.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncol=2, frameon=False)
+plot_error_sources(result, ax=right)
+fig.subplots_adjust(wspace=0.4)
+fig.savefig("error_sources.png", transparent=True, bbox_inches="tight")
+```
+
+![Left: 48 hours of observations and predictions, with the predictions 2 hours late. Right: bars of the share of the MSE: timing 72%, bias 9%, amplitude 11%, nonlinearity 0%, scatter 9%](figures/error_sources_example.png)
+
+The percentages are those of the printout. A word replaces the percentage in three cases:
+
+- "not tested": no time shift was tested, because `max_lag` was not given, the observations are constant, or the predictions equal the observations.
+- "unclear": the best shift is at the edge of the search, or its bootstrap range includes 0. The split uses no shift, so a timing error stays in the other components.
+- "undefined": the component cannot be computed, for example the amplitude when the observations are constant.
+
+The function never calls `plt.show()`. It needs matplotlib (`pip install "error-metrics[plot]"`) and raises `ImportError` without it.
 
 ## How each component is computed
 

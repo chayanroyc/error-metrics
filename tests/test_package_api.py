@@ -23,6 +23,7 @@ def test_package_exports_supported_api():
         "RankResult",
         "error_sources",
         "grouped_metrics",
+        "plot_error_sources",
         "plot_ranks",
         "rank",
         "rank_table",

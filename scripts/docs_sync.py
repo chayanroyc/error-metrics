@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Report which hand-written docs may need updates after code changes.
 
-    python scripts/docs_sync.py status [--since COMMIT]
+    python scripts/docs_sync.py status [--since COMMIT] [--check]
     python scripts/docs_sync.py mark [--force]
 
-The script never edits a doc. `mark` only writes docs/.last-checked.
+`status --check` exits with 1 when a public name changed after the commit. The script never
+edits a doc. `mark` only writes docs/.last-checked.
 """
 
 import argparse
@@ -297,7 +298,8 @@ def _display(key: str, abbreviations: Dict[str, str]) -> Tuple[str, str, List[st
     return MODULE_LEVEL, key, [key]
 
 
-def build_report(root: Path, base: str, abbreviations: Optional[Dict[str, str]] = None) -> str:
+def build_report(root: Path, base: str, abbreviations: Optional[Dict[str, str]] = None) -> Tuple[str, bool]:
+    """Return (report, True when a public name changed after the commit ``base``)."""
     full = resolve_commit(root, base)
     short = full[:7]
     commits = git(root, "log", "--oneline", f"{full}..HEAD").splitlines()
@@ -307,7 +309,7 @@ def build_report(root: Path, base: str, abbreviations: Optional[Dict[str, str]] 
     changes, private, moved = diff_packages(_package_sources(root, full),
                                             _package_sources(root, "HEAD"))
     if not changes and not private and not moved:
-        return f"Docs checked at {short}; no code changes since.{note}"
+        return f"Docs checked at {short}; no code changes since.{note}", False
 
     if abbreviations is None:
         abbreviations = registry_abbreviations(root)
@@ -336,17 +338,18 @@ def build_report(root: Path, base: str, abbreviations: Optional[Dict[str, str]] 
             lines.append(f"  {label}: " + ", ".join(hits))
     if missing:
         lines.append("Not mentioned in any doc: " + ", ".join(n for n, _, _ in missing))
-    return "\n".join(lines) + note
+    return "\n".join(lines) + note, bool(changes)
 
 
-def cmd_status(root: Path, since: Optional[str]) -> int:
+def cmd_status(root: Path, since: Optional[str], check: bool = False) -> int:
     if since is None:
         marker = root / MARKER
         if not marker.is_file():
             raise UsageError(f"{MARKER} is missing; pass --since COMMIT")
         since = marker.read_text(encoding="utf-8").strip()
-    print(build_report(root, since))
-    return 0
+    report, changed = build_report(root, since)
+    print(report)
+    return 1 if check and changed else 0
 
 
 def cmd_mark(root: Path, force: bool) -> int:
@@ -371,13 +374,15 @@ def main(argv=None, root: Path = ROOT) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     status = sub.add_parser("status", help="report code changes and the docs that mention them")
     status.add_argument("--since", help="base commit (default: the hash in docs/.last-checked)")
+    status.add_argument("--check", action="store_true",
+                        help="exit with 1 when a public name changed after the base commit")
     mark = sub.add_parser("mark", help="record HEAD as the last commit the docs were checked against")
     mark.add_argument("--force", action="store_true",
                       help="write even if the working tree has uncommitted changes")
     args = parser.parse_args(argv)
     try:
         if args.cmd == "status":
-            return cmd_status(root, args.since)
+            return cmd_status(root, args.since, args.check)
         return cmd_mark(root, args.force)
     except UsageError as err:
         print(f"error: {err}", file=sys.stderr)

@@ -141,6 +141,7 @@ def test_end_to_end_in_temporary_repo(tmp_path, capsys):
 
     assert ds.main(["status"], root=tmp_path) == 0
     assert "no code changes since" in capsys.readouterr().out
+    assert ds.main(["status", "--check"], root=tmp_path) == 0
 
     (tmp_path / "error_metrics" / "m.py").write_text(
         "def old():\n    return 2\n\ndef brand_new():\n    return 3\n")
@@ -152,6 +153,8 @@ def test_end_to_end_in_temporary_repo(tmp_path, capsys):
     assert "old (changed)" in out and "brand_new (new)" in out
     assert "old: README.md:1" in out
     assert "Not mentioned in any doc: brand_new" in out
+    assert ds.main(["status", "--check"], root=tmp_path) == 1
+    assert ds.main(["status", "--check", "--since", "HEAD"], root=tmp_path) == 0
 
     assert ds.main(["status", "--since", "nope"], root=tmp_path) == 2
 
@@ -229,3 +232,15 @@ def test_private_module_name_is_public_only_if_a_public_module_exports_it():
     changes, private, _ = ds.diff_packages(old, new)
     assert changes == [("shown", "new")]
     assert private == 2
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
+def test_status_check_ignores_changes_to_private_names(tmp_path):
+    (tmp_path / "error_metrics").mkdir()
+    (tmp_path / "error_metrics" / "m.py").write_text("def _hidden():\n    return 1\n")
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "one")
+    (tmp_path / "error_metrics" / "m.py").write_text("def _hidden():\n    return 2\n")
+    _git(tmp_path, "commit", "-qam", "two")
+    assert ds.main(["status", "--check", "--since", "HEAD~1"], root=tmp_path) == 0

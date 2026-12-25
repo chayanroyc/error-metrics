@@ -119,6 +119,16 @@ def test_every_reference_names_a_registered_metric_and_has_data():
         assert list(_cases(abbr)), abbr
 
 
+# Weighted metrics without an exact reference: their value is not rational, and neither is its square.
+NO_EXACT_REFERENCE = {
+    "GMAE": "logarithm", "GRMSE": "logarithm", "GMB": "logarithm", "MSLE": "logarithm", "MAAPE": "arctangent",
+}
+
+
+def test_every_weighted_metric_has_an_exact_reference_or_a_reason():
+    assert set(weighted_metrics()) - set(R.REFERENCES) == set(NO_EXACT_REFERENCE)
+
+
 @pytest.mark.parametrize("abbr", REFERENCED)
 def test_the_reference_equals_the_library_without_weights(abbr):
     """With all weights 1 the reference is the plain definition, so it must match the unweighted library value."""

@@ -135,6 +135,12 @@ def test_every_registered_metric_has_facts_and_exempt_set_is_the_documented_one(
     assert EXEMPT and EXEMPT == no_ideal_in_audit
 
 
+def test_every_registered_metric_has_a_name_and_a_description():
+    empty = [a for a, info in MetricRegistry.get_all_metrics().items()
+             if not info.name.strip() or not info.description.strip()]
+    assert empty == []
+
+
 def test_views_round_trip_from_the_facts():
     assert REQUIRED_PARAMS == {a: f.requires for a, f in FACTS.items() if f.requires}
     assert _BEST_VALUES == {a: f.best for a, f in FACTS.items() if f.best is not NO_IDEAL}

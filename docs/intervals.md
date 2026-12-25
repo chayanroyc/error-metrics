@@ -96,6 +96,35 @@ Intervals: 95% percentile, 1000 resamples of moving blocks of 24 pairs. Bootstra
 
 With single pairs (`blocks=None`) the MAE interval is [0.73, 0.78]. The errors are correlated, so single pairs make the value look more certain than it is. To draw whole days, pass `blocks=np.repeat(np.arange(60), 24)`. Labels can be one per year, station or profile in the same way.
 
+### Plot the intervals
+
+The code below draws both kinds of interval with matplotlib. The library has no plot function for them.
+
+```python
+import matplotlib.pyplot as plt
+
+names = ["MAE", "RMSE"]
+single = metrics.get_metrics(names, round_factor=2, ci=0.95, n_boot=1000, seed=1)
+
+fig, ax = plt.subplots(figsize=(6, 2.2))
+for label, scores, shift, color in [("single pairs", single, -0.13, "C0"), ("blocks of 24 hours", result, 0.13, "C1")]:
+    rows = np.arange(len(names)) + shift
+    low = [scores.intervals[name].low for name in names]
+    high = [scores.intervals[name].high for name in names]
+    ax.hlines(rows, low, high, color=color, linewidth=2, label=label)
+    ax.plot([scores[name] for name in names], rows, "o", color=color)
+ax.set_yticks(range(len(names)))
+ax.set_yticklabels(names)
+ax.set_ylim(len(names) - 0.5, -0.5)           # first metric at the top
+ax.set_xlabel("value with its 95% interval")
+ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1), ncol=2, frameon=False)
+fig.savefig("intervals.png", transparent=True, bbox_inches="tight")
+```
+
+![MAE and RMSE as dots with their 95% intervals as lines. The intervals from blocks of 24 hours are about three times as wide as those from single pairs](figures/intervals_example.png)
+
+A dot is the value, which is the same for both kinds. A line is the interval. The lines from blocks of 24 hours are about three times as long, because the errors last about a day.
+
 ## Caution about squared-error scores
 
 Clark et al. (2021) report that in hydrologic modelling a few large errors can dominate squared-error scores such as NSE and KGE, and that traditional bootstrap methods may severely underestimate the sampling uncertainty when the errors are very skewed. Clark et al. did not test RMSE, but the same concern applies to it. Read the interval together with the size of the largest errors. Intervals do not need to be symmetric around the value, so read the low and high ends as given.

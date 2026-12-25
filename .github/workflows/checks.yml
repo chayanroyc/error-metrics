@@ -12,14 +12,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {python: "3.9", block_bottleneck: "0"}
-          - {python: "3.13", block_bottleneck: "0"}
-          - {python: "3.13", block_bottleneck: "1"}
+          - {python: "3.9", block_bottleneck: "0", packages: "pandas xarray scikit-learn statsmodels cftime"}
+          - {python: "3.13", block_bottleneck: "0", packages: "pandas xarray scikit-learn statsmodels cftime"}
+          - {python: "3.13", block_bottleneck: "1", packages: ""}  # the library must also work without them
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv venv --python ${{ matrix.python }}
-      - run: uv pip install -e ".[test]"
+      - run: uv pip install -e ".[test]" ${{ matrix.packages }}
       - run: .venv/bin/python -m pytest -q
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"

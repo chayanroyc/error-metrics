@@ -12,6 +12,10 @@ Compute error metrics for predictions against observations through one Python AP
 
 Error Metrics compares a series of predictions with a series of observations of the same length. It has 119 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
+![Four questions and the function for each one. How good is my model: ErrorMetrics. At which station or day is it worst: grouped_metrics. Which of my models is best: rank. Why is my model wrong: error_sources.](https://raw.githubusercontent.com/chayanroyc/error-metrics/docs-look/docs/figures/which_function.png)
+
+See an example of [`ErrorMetrics`](#quick-start), [`grouped_metrics`](#score-each-group-then-summarise), [`rank`](#rank-several-models) or [`error_sources`](#split-the-error-into-sources).
+
 - [Installation](#installation)
 - [Quick start](#quick-start)
 - [I want to know...](#i-want-to-know)

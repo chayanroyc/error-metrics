@@ -102,8 +102,8 @@ def plot_error_sources(result, ax=None, color="slategray"):
     holds. The bars are in the order of the printout, with timing at the top. The text at
     the end of a bar is the percentage of the printout, or one of these words:
 
-    - "not tested": no time shift was tested, because ``error_sources`` got no ``max_lag``,
-      the observations are constant, or the predictions equal the observations.
+    - "not tested": no time shift was tested, because ``max_lag`` was not given or 0, the
+      observations are constant, or the predictions equal the observations.
     - "unclear": the best shift is at the edge of the search, or its bootstrap range
       includes 0. The split uses no shift, so a timing error stays in the other components.
     - "undefined": the component cannot be computed, for example for constant observations.

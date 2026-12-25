@@ -335,7 +335,13 @@ def _error_sources_report(result):
     sh = result.shares
     rows = []
     if result.max_lag is None:
-        rows.append(("timing:", "not tested (max_lag not given)"))
+        if not any(sh.values()):  # every share is 0 only for a perfect forecast; NaN counts as non-zero
+            why = "the predictions equal the observations"
+        elif math.isnan(sh["amplitude"]):
+            why = "the observations are constant"
+        else:
+            why = "max_lag not given or 0"
+        rows.append(("timing:", f"not tested ({why})"))
     elif result.lag_at_edge:
         rows.append(("timing:", f"lag at the search edge (best shift {result.best_lag:+d} steps, limit +-{result.max_lag}); the true lag may be larger, widen max_lag; lag 0 is used for the split; 0%"))
     elif result.lag == 0:

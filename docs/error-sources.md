@@ -97,7 +97,7 @@ fig.savefig("error_sources.png", transparent=True, bbox_inches="tight")
 
 The percentages are those of the printout. A word replaces the percentage in three cases:
 
-- "not tested": no time shift was tested, because `max_lag` was not given, the observations are constant, or the predictions equal the observations.
+- "not tested": no time shift was tested, because `max_lag` was not given or 0, the observations are constant, or the predictions equal the observations.
 - "unclear": the best shift is at the edge of the search, or its bootstrap range includes 0. The split uses no shift, so a timing error stays in the other components.
 - "undefined": the component cannot be computed, for example the amplitude when the observations are constant.
 

@@ -431,6 +431,23 @@ def test_time_step_labels_range_in_units():
     assert "model 3 steps late" in repr(r0)
 
 
+@pytest.mark.parametrize("max_lag", [None, 0, 3])
+def test_timing_line_gives_the_true_reason_when_no_shift_is_tested(max_lag):
+    def timing(pred, obs):
+        r = error_sources(pred, obs, max_lag=max_lag, seed=0)
+        line = next(x for x in repr(r).splitlines() if x.strip().startswith("timing:"))
+        text = line.split("timing:")[1].strip()
+        assert text in r._repr_html_().replace("&#x27;", "'")
+        return text
+
+    o, _ = _series(n=200)
+    assert timing(o.copy(), o) == "not tested (the predictions equal the observations)"
+    with pytest.warns(MetricWarning, match="The observations are constant"):
+        assert timing(np.arange(40.0), np.full(40, 4.0)) == "not tested (the observations are constant)"
+    text = timing(_late(o, 1), o)
+    assert (text == "not tested (max_lag not given or 0)") if not max_lag else ("not tested" not in text)
+
+
 def test_skipped_timing_paths_report_max_lag_none_and_reasons():
     p = np.arange(40.0)
     with pytest.warns(MetricWarning):

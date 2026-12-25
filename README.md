@@ -144,12 +144,18 @@ Build one `ErrorMetrics` object for each model against the same observations. Th
 ### Rank several models
 
 ```python
-from error_metrics import rank
+from error_metrics import plot_ranks, rank
 
-print(rank({"model_a": model_a, "model_b": model_b, "model_c": model_c}, observations, ["KGEdp", "KendallTau", "RMSE"]))
+result = rank({"model_a": model_a, "model_b": model_b, "model_c": model_c}, observations, ["KGEdp", "KendallTau", "RMSE"])
+print(result)
+plot_ranks(result)
 ```
 
 `rank` scores every candidate on the metrics you list and returns one order. [Ranking candidates](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md) covers the methods, the stability checks, and the printout.
+
+`plot_ranks` draws a heatmap of the ranks and needs matplotlib. Each row is a candidate, with the best one at the top. The columns on the left are the metrics, and the columns on the right are the ranking methods. Rank 1 is the best and the darkest. This heatmap is from the [ranking example](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md#example), which has four candidates and eight metrics.
+
+![Heatmap of the rank of four candidates on eight metrics and under seven ranking methods](https://raw.githubusercontent.com/chayanroyc/error-metrics/main/docs/figures/rank_grid_example.png)
 
 ### Score a map
 
@@ -203,12 +209,20 @@ metrics = ErrorMetrics(predictions, observations, point_weights=np.cos(np.radian
 ### Score each group, then summarise
 
 ```python
+import matplotlib.pyplot as plt
 from error_metrics import grouped_metrics
 
-print(grouped_metrics(predictions, observations, ["MAE", "RMSE"], station, summary="worst"))
+result = grouped_metrics(predictions, observations, ["MAE", "RMSE"], station, summary="worst")
+print(result)
+plt.bar(result.group_labels, result.per_group["RMSE"])
+plt.ylabel("RMSE")
 ```
 
 `grouped_metrics` scores every metric separately in each group of points, such as a station, a day, or a profile, then combines the scores with `summary`. The summary is `"mean"`, `"median"`, `"worst"`, or another rule. See [Scores for each group](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md).
+
+`result.per_group` holds the score of every group, in the order of `result.group_labels`. The last two lines of the snippet plot these scores with matplotlib. This plot is from the [stations example](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md#example-stations), where station D has the largest error.
+
+![Bar plot of the RMSE of four stations](https://raw.githubusercontent.com/chayanroyc/error-metrics/main/docs/figures/grouped_station_rmse.png)
 
 ### Split the error into sources
 

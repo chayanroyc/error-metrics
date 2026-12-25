@@ -575,6 +575,22 @@ summary: "worst" across 4 groups
 1.21
 ```
 
+To compare the stations, plot the scores in `per_group`. The library has no plot function for groups, so this code uses matplotlib.
+
+```python
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(figsize=(5, 3))
+ax.bar(result.group_labels, result.per_group["RMSE"])
+ax.set_xlabel("station")
+ax.set_ylabel("RMSE")
+fig.savefig("station_rmse.png", transparent=True, bbox_inches="tight")
+```
+
+![Bar plot of the RMSE of stations A, B, C and D](figures/grouped_station_rmse.png)
+
+Station D has the largest `RMSE`, 2.48, which is the value that `summary="worst"` returns. Bars suit a few named groups. For days, use a line. For grid cells, use a map.
+
 ## Ranking with groups
 
 `rank(candidates, observations, metrics, groups=..., summary=...)` scores every metric in every group for every candidate, summarises the scores across the groups, and ranks the candidates on the summarised scores. `groups` and `summary` have the meaning given above. `summary` defaults to `"mean"`, and giving `summary` without `groups` raises `ValueError`.

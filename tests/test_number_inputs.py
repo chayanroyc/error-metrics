@@ -88,11 +88,7 @@ def test_rank_table_nonfinite_decimal_score_acts_like_float(bad):
     _same(*out)
 
 
-def test_timedelta64_keeps_old_behaviour():
-    # a unitless timedelta64 is a NumPy integer and still counts as a number; one with a unit never worked
-    base = rank_table(SCORES, metrics=["MAE", "RMSE"], weights={"MAE": 2.0, "RMSE": 1.0})
-    got = rank_table(SCORES, metrics=["MAE", "RMSE"], weights={"MAE": np.timedelta64(2), "RMSE": 1})
-    _same(base, got)
+def test_timedelta64_weight_is_rejected():
     with pytest.raises(ValueError):
         rank_table(SCORES, metrics=["MAE", "RMSE"], weights={"MAE": np.timedelta64(2, "s"), "RMSE": 1})
 

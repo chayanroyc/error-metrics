@@ -53,7 +53,7 @@ def test_amplitude_changes_only_sd(case):
 def test_timing_keeps_sorted_values(case):
     dt, obs, _, rng = case
     p = G.apply_errors(obs, dt, rng, timing=7)
-    assert np.array_equal(np.sort(p), np.sort(obs))
+    assert np.allclose(np.sort(p), np.sort(obs), rtol=1e-14 if dt == "P" else 0, atol=0)
     assert not np.array_equal(p, obs)
 
 

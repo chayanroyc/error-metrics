@@ -90,7 +90,7 @@ repeated {'MAE': 1.25, 'RMSE': 1.5}
 plain {'MAE': 1.0, 'RMSE': 1.291}
 ```
 
-The errors are 1, 0 and 2. The weighted `MAE` is (1 + 0 + 2 x 2) / 4 = 1.25, and the weighted `RMSE` is sqrt((1 + 0 + 2 x 4) / 4) = 1.5.
+The errors are 1, 0 and 2. The weighted `MAE` is (1 + 0 + 2 × 2) / 4 = 1.25, and the weighted `RMSE` is sqrt((1 + 0 + 2 × 4) / 4) = 1.5.
 
 Area weights on a latitude grid. The four values lie at 0, 30, 60 and 80 degrees north. The weight `cos(latitude)` shrinks toward the pole, so the large error at 80 degrees counts less.
 
@@ -154,7 +154,7 @@ print(dict(metrics.get_metrics(["MB", "MAE", "RMSE"], round_factor=3)))
 {'MB': 0.324, 'MAE': 0.757, 'RMSE': 1.139}
 ```
 
-The weighted `MAE` is (4 x 1 + 4 x 0 + 1 x 2 + 0.25 x 4) / 9.25 = 0.757. The pair with the largest error has the largest `sigma`, so it counts least.
+The weighted `MAE` is (4 × 1 + 4 × 0 + 1 × 2 + 0.25 × 4) / 9.25 = 0.757. The pair with the largest error has the largest `sigma`, so it counts least.
 
 For a full field, pass a 2-D array of weights with the shape of the field, or a 1-D array of the flattened values. Cells with NaN in the prediction or the observation are dropped together with their weights.
 
@@ -193,7 +193,7 @@ All combinations or probability vectors (3). `BM` uses terms over every predicti
 
 `BM`, `dCor`, `KLD`.
 
-Contingency counts (3). These metrics count pairs in a 2 x 2 table of hits, false alarms, misses and correct negatives. The library does not define weighted counts.
+Contingency counts (3). These metrics count pairs in a 2 × 2 table of hits, false alarms, misses and correct negatives. The library does not define weighted counts.
 
 `EventScores`, `ClassScores`, `DiagRatios`.
 

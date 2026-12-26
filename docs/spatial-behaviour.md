@@ -24,7 +24,7 @@ Source: Gomez, Barboza, Hidalgo and Alfaro (2024), Int. J. Climatol. 44(13):4907
 
 | Item | Value |
 |---|---|
-| Grid | 5 x 5 cells, 100 states, so 2500 values per map |
+| Grid | 5 × 5 cells, 100 states, so 2500 values per map |
 | Matérn form | standard, $`\nu = 1.5`$: $`(1 + \sqrt{3} \, r) \exp(-\sqrt{3} \, r)`$ |
 | rho | -0.9, -0.3, 0.3, 0.9 |
 | lambda (SD ratio, model over reference) | 0.1, 0.7, 1.0, 1.3, 1.9 |
@@ -42,7 +42,7 @@ Source: Karpasitis, Hadjinicolaou and Zittis (2026), Geosci. Model Dev. 19:345-3
 
 | Item | Value |
 |---|---|
-| Grid | 10 x 10 cells, one field realization per repeat, 100 values |
+| Grid | 10 × 10 cells, one field realization per repeat, 100 values |
 | Matérn form | as coded by the authors: $`s = \sqrt{2 \nu r}`$, $`C = \frac{2^{1-\nu}}{\Gamma(\nu)} \, s^{\nu} K_{\nu}(s)`$, with C = 1 at r = 0 ($`\nu = 1.5`$) |
 | rho | -0.9, -0.3, 0.3, 0.9 |
 | lambda | 0.3, 0.5, 0.7, 1.0, 1.3, 1.5, 1.8 |

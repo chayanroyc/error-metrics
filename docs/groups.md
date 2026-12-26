@@ -159,7 +159,7 @@ iqr                          2.0
 rms                          5.099
 ```
 
-The mean is 20 / 5 = 4. The trimmed mean drops `floor(0.2 x 5) = 1` group at each end and averages 2, 3 and 4. The standard deviation is `sqrt((9 + 4 + 1 + 0 + 36) / 5)`. The quantile of level 0.9 is the score at sorted position `ceil(0.9 x 5) = 5`. `"iqr"` is the score at position 4 minus the score at position 2. Three of the five scores are at most 3, so the share is 0.6.
+The mean is 20 / 5 = 4. The trimmed mean drops `floor(0.2 × 5) = 1` group at each end and averages 2, 3 and 4. The standard deviation is `sqrt((9 + 4 + 1 + 0 + 36) / 5)`. The quantile of level 0.9 is the score at sorted position `ceil(0.9 × 5) = 5`. `"iqr"` is the score at position 4 minus the score at position 2. Three of the five scores are at most 3, so the share is 0.6.
 
 A function summary gets the arrays described above. This one returns the second largest score.
 
@@ -265,7 +265,7 @@ print(repeated.per_group["MAE"], repeated.group_weights, round(repeated["MAE"], 
 [0.25 3.5 ] [1. 1.] 1.875
 ```
 
-The scores of the groups agree. The group weights differ, because group `g` has a mean point weight of 2 with the weights and of 1 with the repeated rows. The weighted mean is `(1 x 0.25 + 0.5 x 3.5) / 1.5 = 1.3333`.
+The scores of the groups agree. The group weights differ, because group `g` has a mean point weight of 2 with the weights and of 1 with the repeated rows. The weighted mean is `(1 × 0.25 + 0.5 × 3.5) / 1.5 = 1.3333`.
 
 Regions with different areas. Each region has two cells, and both cells of a region have the same area.
 
@@ -289,7 +289,7 @@ print(weighted.group_labels, weighted.per_group["MAE"], weighted.group_weights, 
 ['mid' 'north' 'south'] [3.  0.5 1.5] [0.5 0.1 1. ] 1.9062
 ```
 
-The weighted mean is `(0.5 x 3 + 0.1 x 0.5 + 1 x 1.5) / 1.6 = 1.9062`.
+The weighted mean is `(0.5 × 3 + 0.1 × 0.5 + 1 × 1.5) / 1.6 = 1.9062`.
 
 ## Metrics that return several values
 

@@ -369,6 +369,20 @@ def test_unrelated_white_noise_gives_cant_tell():
     assert any("includes 0" in n or "at least 5% needed" in n for n in r.notes)
 
 
+@pytest.mark.parametrize("n_boot", [200, 0])  # with 0 there is no bootstrap range
+def test_a_shift_rejected_by_the_plain_mse_is_printed_as_not_accepted(n_boot):
+    # 2 steps late, with an offset that partly cancels the trend: the shift cuts the mean-removed MSE, not the plain MSE.
+    noise = np.random.default_rng(5).normal(size=217)
+    o = np.convolve(noise, np.ones(8) / 8, "valid") + 0.02 * np.arange(210)
+    r = error_sources(o[8:-2] + 0.6, o[10:], max_lag=5, seed=0, n_boot=n_boot)
+    assert r.lag == 0 and r.best_lag == 2 and not r.lag_at_edge
+    assert r.lag_range == ((2, 2) if n_boot else None)
+    assert any("it did not reduce the plain MSE" in note for note in r.notes)
+    line = next(text for text in repr(r).splitlines() if "timing:" in text)
+    assert "best shift +2 steps was not accepted" in line
+    assert "includes 0" not in line and "no shift found" not in line
+
+
 def test_noisy_true_lag_is_accepted_with_a_range_around_it():
     o, _ = _series(seed=21)
     p = _late(o, 2) + np.random.default_rng(3).normal(0, 0.5 * o.std(), o.size)

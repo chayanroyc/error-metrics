@@ -287,6 +287,27 @@ class ErrorSourcesResult:
     correlations: Optional[Mapping[str, Mapping[str, Any]]] = None
     pair_correlation: Optional[Mapping[str, Any]] = None
 
+    @property
+    def _timing_outcome(self) -> str:
+        """The outcome of the timing step in one word, for the printout and the plot.
+
+        "untested", "accepted", "edge" (best shift at the edge of the search), "none" (no shift found), "unclear" (the
+        bootstrap range includes 0) or "rejected" (a best shift that was not accepted for another reason).
+        """
+        if self.max_lag is None:
+            return "untested"
+        if self.lag_at_edge:
+            return "edge"
+        if self.lag != 0:
+            return "accepted"
+        if self.lag_range is None:
+            return "rejected" if self.best_lag != 0 and self.lag_gain >= _ACCEPT_GAIN else "none"
+        if self.lag_range == (0, 0):
+            return "none"
+        if self.lag_range[0] <= 0 <= self.lag_range[1]:
+            return "unclear"
+        return "rejected" if self.best_lag != 0 else "none"
+
     def _dur(self, steps, signed=False):
         """A number of steps as text, in the unit of time_step when one was given."""
         if self.step is not None:
@@ -337,7 +358,8 @@ def _error_sources_report(result):
     """(title, [(label, text)], notes) of an ``ErrorSourcesResult``, shared by ``repr`` and the HTML display."""
     sh = result.shares
     rows = []
-    if result.max_lag is None:
+    outcome = result._timing_outcome
+    if outcome == "untested":
         if not any(sh.values()):  # every share is 0 only for a perfect forecast; NaN counts as non-zero
             why = "the predictions equal the observations"
         elif math.isnan(sh["amplitude"]):
@@ -345,14 +367,15 @@ def _error_sources_report(result):
         else:
             why = "max_lag not given or 0"
         rows.append(("timing:", f"not tested ({why})"))
-    elif result.lag_at_edge:
+    elif outcome == "edge":
         rows.append(("timing:", f"lag at the search edge (best shift {result.best_lag:+d} steps, limit +-{result.max_lag}); the true lag may be larger, widen max_lag; lag 0 is used for the split; 0%"))
-    elif result.lag == 0:
-        if result.lag_range is None or result.lag_range == (0, 0):
-            rows.append(("timing:", f"no shift found (tested up to {result.max_lag} steps); 0%"))
-        else:
-            lo, hi = result.lag_range
-            rows.append(("timing:", f"can't tell if there is a timing shift (bootstrap range {result._dur(lo, True)} to {result._dur(hi, True)}{result._unit()} includes 0); lag 0 is used for the split; 0%"))
+    elif outcome == "none":
+        rows.append(("timing:", f"no shift found (tested up to {result.max_lag} steps); 0%"))
+    elif outcome == "rejected":
+        rows.append(("timing:", f"best shift {result.best_lag:+d} steps was not accepted (see the notes); lag 0 is used for the split; 0%"))
+    elif outcome == "unclear":
+        lo, hi = result.lag_range
+        rows.append(("timing:", f"can't tell if there is a timing shift (bootstrap range {result._dur(lo, True)} to {result._dur(hi, True)}{result._unit()} includes 0); lag 0 is used for the split; 0%"))
     else:
         side = "late" if result.lag > 0 else "early"
         head = f"model {result._dur(abs(result.lag))}{result._unit(result.lag)} {side}"

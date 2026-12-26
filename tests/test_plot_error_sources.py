@@ -68,6 +68,15 @@ def test_timing_says_unclear_when_the_bootstrap_range_includes_zero(plt):
     assert _labels(plot_error_sources(result))["timing"] == "unclear"
 
 
+@pytest.mark.parametrize("n_boot", [200, 0])
+def test_timing_says_not_accepted_when_the_shift_does_not_lower_the_plain_mse(plt, n_boot):
+    noise = np.random.default_rng(5).normal(size=217)
+    obs = np.convolve(noise, np.ones(8) / 8, "valid") + 0.02 * np.arange(210)
+    result = error_sources(obs[8:-2] + 0.6, obs[10:], max_lag=5, seed=0, n_boot=n_boot)
+    assert "was not accepted" in str(result)
+    assert _labels(plot_error_sources(result))["timing"] == "not accepted"
+
+
 def test_an_undefined_share_has_no_bar_and_says_so(plt):
     with pytest.warns(MetricWarning, match="The observations are constant"):
         result = error_sources(np.arange(50.0), np.full(50, 3.0), seed=0)

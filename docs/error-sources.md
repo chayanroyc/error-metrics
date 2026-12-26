@@ -124,10 +124,11 @@ fig.savefig("error_sources.png", transparent=True, bbox_inches="tight")
 
 ![Left: 48 hours of observations and predictions, with the predictions 2 hours late. Right: bars of the share of the MSE: timing 72%, bias 9%, amplitude 11%, nonlinearity 0%, scatter 9%](figures/error_sources_example.png)
 
-The percentages are those of the printout. A word replaces the percentage in three cases:
+The percentages are those of the printout. A word replaces the percentage in four cases:
 
 - "not tested": no time shift was tested, because `max_lag` was not given or 0, the observations are constant, or the predictions equal the observations.
 - "unclear": the best shift is at the edge of the search, or its bootstrap range includes 0. The split uses no shift, so a timing error stays in the other components.
+- "not accepted": a best shift was found, but it does not lower the MSE or lowers the mean-removed MSE by less than 5 percent. The split uses no shift, and the notes of the result give the reason.
 - "undefined": the component cannot be computed, for example the amplitude when the observations are constant.
 
 The function never calls `plt.show()`. It needs matplotlib (`pip install "error-metrics[plot]"`) and raises `ImportError` without it.
@@ -166,7 +167,7 @@ The split uses a non-zero lag only if all of the following hold.
 - k* is not at the edge of the search. The edge case is k* = +-L with a gain of at least 5 percent. The result then has `lag_at_edge=True`, `best_lag` holds k*, the printout says "the true lag may be larger, widen max_lag", and lag 0 is used.
 - The accepted shift lowers the plain MSE. Otherwise lag 0 is used, so timing is never negative.
 
-When the range includes 0, the printout says "can't tell if there is a timing shift (bootstrap range a to b ... includes 0)" and lag 0 is used. `n_boot=0` skips the bootstrap, and the 5 percent rule then decides alone. `seed` (an int or a `numpy.random.Generator`) makes the range reproducible. With `seed=None`, a borderline range can change between calls. `lag_sign_share` is the share of resamples whose best shift has the sign of k*. The memory for the lag search is about N * (2 * max_lag + 1) numbers.
+When the range includes 0, the printout says "can't tell if there is a timing shift (bootstrap range a to b ... includes 0)" and lag 0 is used. When the range excludes 0 but another rule rejects the shift, it says "best shift k steps was not accepted (see the notes)", and lag 0 is used. `n_boot=0` skips the bootstrap, and the 5 percent rule then decides alone. `seed` (an int or a `numpy.random.Generator`) makes the range reproducible. With `seed=None`, a borderline range can change between calls. `lag_sign_share` is the share of resamples whose best shift has the sign of k*. The memory for the lag search is about N * (2 * max_lag + 1) numbers.
 
 ## Choosing the arguments
 

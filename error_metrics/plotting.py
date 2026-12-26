@@ -101,10 +101,9 @@ def _block_headings(ax, blocks):
 def _share_label(result, name):
     """The text at the end of a bar: the percentage of the printout, or why there is none."""
     if name == "timing":
-        if result.max_lag is None:
-            return "not tested"
-        if result.lag_at_edge or (result.lag == 0 and result.lag_range not in (None, (0, 0))):
-            return "unclear"
+        words = {"untested": "not tested", "edge": "unclear", "unclear": "unclear", "rejected": "not accepted"}
+        if result._timing_outcome in words:
+            return words[result._timing_outcome]
     share = result.shares[name]
     return "undefined" if np.isnan(share) else _pct(share)
 
@@ -120,6 +119,8 @@ def plot_error_sources(result, ax=None, color="slategray"):
       observations are constant, or the predictions equal the observations.
     - "unclear": the best shift is at the edge of the search, or its bootstrap range
       includes 0. The split uses no shift, so a timing error stays in the other components.
+    - "not accepted": a best shift was found, but it does not lower the MSE or lowers the mean-removed MSE by
+      less than 5%. The split uses no shift. The notes of the result give the reason.
     - "undefined": the component cannot be computed, for example for constant observations.
 
     Args:

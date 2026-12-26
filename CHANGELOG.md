@@ -2,7 +2,7 @@
 
 ## Unreleased (0.2.0)
 
-The package version is `0.2.0.dev0`. The registry has 119 metrics (0.1 had 89). Read "Breaking changes" first when you upgrade from 0.1.x.
+The package version is `0.2.0.dev0`. The registry has 117 metrics (0.1 had 89). Read "Breaking changes" first when you upgrade from 0.1.x.
 
 ### Breaking changes
 
@@ -27,6 +27,7 @@ The package version is `0.2.0.dev0`. The registry has 119 metrics (0.1 had 89). 
 
 - `NAE` is removed. Use `FAE`, which computes the same formula. The registry and `get_metrics` raise `ValueError` for `NAE`. Its method `normalized_absolute_error()` is removed too.
 - `nESkew`, `nEKurt`, `RMBF`, `RNMBF` and `TAcc` are removed. No published source defines them. Their methods `normalized_error_skewness()`, `normalized_error_kurtosis()`, `relative_mean_bias_factor()`, `rnmbf()` and `trend_accuracy()` are removed too.
+- `A10` and its method `a10_index()` are removed. Use `AIndex` with a tolerance of 0.1: `get_metrics(["AIndex"], params={"AIndex": {"tolerance": 0.1}})` or `a_index(0.1)`. The old names raise a `ValueError` that gives the new call. `AIndex` divides the observation by the prediction, and 0.1 used |error/obs| <= 0.1, so values can differ. Obs 100, pred 111: 0.0 -> 1.0. Obs 100, pred 90.5: 1.0 -> 0.0.
 - `MSDdec` is now `MSDdecomposition`. `SMA` is now `SMAdecomposition`, and its method `sma_metrics()` is now `sma_decomposition()`. The old names raise a `ValueError` that names the new one, in the registry and in `get_metrics`.
 - The `BM` argument `c` (default 2) is removed. See `BM` below.
 - `normed_mean_bias_factor()` and `revised_nmbf()`, which returned the pair (NMBF, NMAEF), now raise a `ValueError`. The first method gave -0.8 for prediction mean -1 and observation mean -5, because it used the formula of Yu et al. (2006), which holds for positive means only. Use `get_metrics(["NMBF", "NMAEF"])`, or the methods `nmbf()` and `nmaef()`.
@@ -45,7 +46,6 @@ Each metric now computes its published formula. Example values are 0.1 -> 0.2.0.
 - `lambda`: adds the Duveiller et al. (2016) kappa (0 if covariance >= 0, else 2|covariance|) to the denominator, so the range is [0, 1]. It equaled `LCCC` before. Obs [1, 2, 3], pred [3, 2, 1]: -1.0 -> 0.0. `LCCC` stays -1.0. With positive covariance, `lambda` still equals `LCCC`.
 - `FAC2`: now the share of points with obs/pred in [0.5, 2], a fraction from 0 to 1 (best 1). It was multiplied by 100 and used pred/obs. A (0, 0) pair is now a hit. It was a miss. Obs [1, 2, 4, 0], pred [2, 5, 4, 0]: 50.0 -> 0.75.
 - `BM`: the unsourced factor c (default 2) is removed from mu, as in Kyriakidis et al. (2015) eq 6. A value of 0 now means no better than random pairing. It was 0.5. Range [-1, 1]. Obs 1, 2, pred 2, 1: 0.0 -> -1.0.
-- `A10`: now the share of points with obs/pred in [0.9, 1.1]. It was |error/obs| <= 0.1. A (0, 0) pair is a hit. Obs 100, pred 111: 0.0 -> 1.0. Obs 100, pred 90.5: 1.0 -> 0.0.
 - `DE`: now sqrt(B_rel_mean^2 + B_area^2 + (r - 1)^2) (Schwemmle et al. 2021), range [0, inf), best 0. It returned 1 minus that. Obs 1, 2, 3, 4, 10, pred 2, 2, 4, 3, 12: 0.6302 -> 0.3698.
 - `U2`: now Theil's (1966) form on changes, sqrt(sum (pred_t - obs_t)^2) / sqrt(sum (obs_t - obs_(t-1))^2) over t = 2..N, so a forecast that repeats the previous observation scores 1. It was RMSE / RMS(obs) on raw values (Kyriakidis et al. 2015 eq 3). The data must be in time order. Constant nonzero observations now give NaN. Obs 10, 11, 12, pred 10, 10, 11: 0.074 -> 1.0.
 - `RAE`: now sum|pred - obs| / sum|obs - mean(obs)| (mlr3measures). Constant observations are undefined. It was the uncentered L2 ratio. Same input as `DE`: 0.2320 -> 0.4167.
@@ -73,7 +73,7 @@ Each metric now computes its published formula. Example values are 0.1 -> 0.2.0.
 
 ### Added
 
-- `point_weights` for `ErrorMetrics(predictions, observations, point_weights=None)` and `rank(..., point_weights=None)`: one non-negative weight per pair, such as the area of a grid cell, the inverse variance of a measurement or the length of a time step. 80 of the 119 metrics take weights. Details, formulas and the list of metrics are in `docs/weights.md`.
+- `point_weights` for `ErrorMetrics(predictions, observations, point_weights=None)` and `rank(..., point_weights=None)`: one non-negative weight per pair, such as the area of a grid cell, the inverse variance of a measurement or the length of a time step. 78 of the 117 metrics take weights. Details, formulas and the list of metrics are in `docs/weights.md`.
   - Weights have the shape of the observations or are 1-D. Only their ratios matter, and equal weights give the unweighted values exactly. A pair with weight 0, or with a weight that rounds to 0 after division by the largest weight, is dropped like a NaN pair and, when it lies between kept pairs, counts as a gap for the metrics that need the time order. At a pair that is already dropped for a NaN or infinity, the weight is ignored. A single number, a weight that is NaN, infinite or negative at a kept pair, a wrong size, labels that differ, and weights that are all 0 raise `ValueError`.
   - Means, variances, covariances, Pearson correlation, least-squares fits, shares and geometric means become their weighted forms. A pair that a metric skips leaves the mean, and the other weights are scaled to sum to 1.
   - The 39 metrics without a weighted form (`MedAE`, `ME`, `SpearmanR`, `KendallTau`, `MASE`, `TS`, `RSE`, `DE`, `KSI`, `PHI`, `SUSE`, `OVER`, `IQR`, `CPI`, `AD`, `KLD`, `U2`, `BM`, `dCor`, `iqRMSE`, `RNP`, `MEDIAN`, `Gini`, `PCD`, `BDSdecomposition`, `QuantileDecomposition`, `KSdecomposition`, `PeakTiming`, `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF`, `EventScores`, `ClassScores`, `DiagRatios`, `SSE`, `MdAPE`, `MSA`, `SSPB`) raise `ValueError` when the weights are not all equal. `all_metrics` skips them with one `MetricWarning`. `rank` raises for a named metric of this kind.
@@ -132,7 +132,7 @@ Each metric now computes its published formula. Example values are 0.1 -> 0.2.0.
   - Karpasitis et al. (2026) call it WSPAEF and compute it differently.
 - `MSPAEF` (`modified_spatial_efficiency()`), `SPAEF` (`spatial_efficiency(n_bins=None)`) and `Esp` (`spatial_pattern_efficiency()`): single scores for how well a predicted map matches an observed map. The maps are passed flattened to 1-D, with no area weighting. Each returns the score first, then its components: (MSPAEF, r, NRMSE, G, D), (SPAEF, r, CV ratio, histogram intersection) and (Esp, Spearman rho, CV ratio, z-score term). Sources: Karpasitis, Hadjinicolaou and Zittis (2026) Eq. 7-9 (checked against the authors' Zenodo code); Demirel et al. (2018) Eq. 7; Dembélé et al. (2020) Eq. 4-7. SPAEF uses common histogram bins for both maps, unlike the authors' reference code. Taxonomy: coupling `mixed`, aspect `composite`.
 - `PeakTiming` (`peak_timing(window=3, distance=100, prominence=None)`): time offset between the observed peaks and the highest prediction near each. It returns (mean absolute offset, number of peaks used) in time steps. Source: Kratzert, Klotz, Hochreiter and Nearing (2021), Appendix B; reference implementation NeuralHydrology `mean_peak_timing` (BSD-3-Clause). It is the first metric with taxonomy aspect `timing`.
-- `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in [1 - tolerance, 1 + tolerance]. The tolerance must satisfy 0 < tolerance < 1. `A20` is `AIndex` with tolerance 0.20. Obs 100, pred 85: ratio 1.176, a hit for `AIndex` and `A20`, a miss for `A10`.
+- `AIndex` (`a_index(tolerance=0.20)`): share of points with obs/pred in [1 - tolerance, 1 + tolerance]. The tolerance must satisfy 0 < tolerance < 1. Obs 100, pred 85: ratio 1.176, a hit with tolerance 0.20 and a miss with 0.10.
 - Error decompositions:
   - `BVdecomposition` (`bias_variance_decomposition()`): MSE split into squared bias and error variance. Returns (MSE, Bias^2, Var(e)). Hodson, Over and Foks (2021), eq 13.
   - `BDSdecomposition` (`bias_distribution_sequence_decomposition()`): MSE split into squared bias, a distribution component (wrong values) and a sequence component (wrong order). Returns (MSE, Bias^2, Distribution, Sequence). Sequence and Distribution are exactly 0 on constant data where the exact value is 0. Hodson et al. (2021), eq 23-31.

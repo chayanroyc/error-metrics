@@ -39,7 +39,7 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 
 ## Metrics by aspect
 
-### Accuracy (54)
+### Accuracy (52)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -51,7 +51,6 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | `EC` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
 | `MASE` | `sequential` | `absolute` | `persistence_baseline` | `after_aggregation` | `not_applicable` | no | yes |
 | `MAAPE` | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
-| `A10` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | `ME` | `paired_point` | `absolute` | `none` | `not_applicable` | `max` | yes | yes |
 | `MNAE` | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
 | `FAE` | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
@@ -79,7 +78,6 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 | `NMAEp` | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | no | yes |
 | `PCD` | `sequential` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
 | `AIndex` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
-| `A20` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
 | `EventScores` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
 | `ClassScores` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
 | `DiagRatios` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
@@ -213,7 +211,6 @@ The metrics in each group share one computation engine, as their docstrings stat
 - `CRM`, `MBD`
 - `RE`, `MAPE`, `MNAE`
 - `EC`, `NSE`, `SS`
-- `A10`, `AIndex`, `A20`
 - `MNB`, `MPE`
 - `FAE`, `MFE`
 - `KGE`, `RED`
@@ -259,5 +256,5 @@ A person wrote these relations. Each was checked against the code on random posi
 The library has no metric for these topics. `error_metrics/_metrics/` contains none.
 
 - Time shift or lag: no cross-correlation function and no lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for the persistence baseline.
-- Event-based scores: `EventScores`, `ClassScores` and `DiagRatios` cover binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9, and the binary scores of Naser and Alavi 2023, Table 2). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `A10`, `A20` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak metric. It scores the time offset at observed peaks, not the peak magnitude.
+- Event-based scores: `EventScores`, `ClassScores` and `DiagRatios` cover binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9, and the binary scores of Naser and Alavi 2023, Table 2). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `AIndex` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak metric. It scores the time offset at observed peaks, not the peak magnitude.
 - Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have `after_aggregation` scaling order, because each divides an aggregated error by an aggregated persistence error. `RAE` compares summed errors with an observation-mean baseline, not with a point-by-point benchmark forecast.

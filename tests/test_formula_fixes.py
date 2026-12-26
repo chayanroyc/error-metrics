@@ -1,4 +1,4 @@
-"""Examples for the published-formula fixes (VAF, MAGE, NMBF, R2, MASE, WIAr, A10, CRM, RED)."""
+"""Examples for the published-formula fixes (VAF, MAGE, NMBF, R2, MASE, WIAr, AIndex, CRM, RED)."""
 import itertools
 import re
 import warnings
@@ -6,7 +6,7 @@ import warnings
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricWarning
+from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
 
 
 def test_vaf_is_100_times_explained_variance():
@@ -108,6 +108,21 @@ def test_retired_nmbf_nmaef_pair_methods_raise_and_name_the_replacements(name):
         assert replacement in message
 
 
+@pytest.mark.parametrize("name, tolerance", [("A10", 0.1), ("A20", 0.2)])
+def test_a10_and_a20_are_removed_and_the_message_gives_the_call_that_replaces_them(name, tolerance):
+    metrics = ErrorMetrics([10, 11, 13, 8.5, 9.5], [10, 10, 10, 10, 10])
+    with pytest.raises(ValueError) as by_name:
+        metrics.get_metrics([name])
+    with pytest.raises(ValueError) as by_method:
+        getattr(metrics, f"{name.lower()}_index")()
+    call = f'get_metrics(["AIndex"], params={{"AIndex": {{"tolerance": {tolerance}}}}})'
+    assert str(by_name.value) == f"{name} was removed in 0.2.0. Use {call}."
+    assert str(by_method.value) == f"{name.lower()}_index() was removed in 0.2.0. Use a_index({tolerance})."
+    params = {"AIndex": {"tolerance": tolerance}}
+    assert metrics.get_metrics(["AIndex"], params=params)["AIndex"] == {0.1: 0.6, 0.2: 0.8}[tolerance]
+    assert name not in MetricRegistry.get_all_metrics()
+
+
 def test_r2_is_squared_pearson_correlation():
     # Moriasi et al. 2007; the old 1 - SSE/SST gave -4.5 here (that value is NSE).
     metrics = ErrorMetrics([2, 4, 6, 8, 10], [1, 2, 3, 4, 5])
@@ -162,12 +177,12 @@ def test_wiar_poor_fit_branch_is_negative():
     assert ErrorMetrics([3, 0, 5], [1, 2, 3]).refined_index_of_agreement() == pytest.approx(-1 / 3)
 
 
-def test_a10_uses_the_observation_over_prediction_ratio_band():
-    assert ErrorMetrics([111], [100]).a10_index() == 1.0  # 100 / 111 = 0.901, inside [0.9, 1.1]
-    assert ErrorMetrics([90.5], [100]).a10_index() == 0.0  # 100 / 90.5 = 1.105, outside
+def test_a_index_uses_the_observation_over_prediction_ratio_band():
+    assert ErrorMetrics([111], [100]).a_index(0.10) == 1.0  # 100 / 111 = 0.901, inside [0.9, 1.1]
+    assert ErrorMetrics([90.5], [100]).a_index(0.10) == 0.0  # 100 / 90.5 = 1.105, outside
     # Zero handling: (0, 0) hit, zero on one side only is a miss.
     metrics = ErrorMetrics([0, 5, 0, 100], [0, 0, 5, 100])
-    assert metrics.a10_index() == pytest.approx(0.5)
+    assert metrics.a_index(0.10) == pytest.approx(0.5)
     assert metrics._a_index(0.10) == pytest.approx(0.5)
     assert metrics._a_index(0.0) == pytest.approx(0.5)
 
@@ -340,12 +355,11 @@ def test_fac2_is_a_fraction_with_observation_over_prediction_ratio():
     assert ErrorMetrics([1, 2], [1, 2]).get_metrics(["FAC2"])["FAC2"] == 1.0
 
 
-def test_a_index_and_a20_examples():
+def test_a_index_examples():
     metrics = ErrorMetrics([85], [100])  # ratio 100 / 85 = 1.176
-    assert metrics.a20_index() == 1.0
+    assert metrics.a_index(0.20) == 1.0
     assert metrics.a_index() == 1.0
     assert metrics.a_index(tolerance=0.10) == 0.0
-    assert metrics.a10_index() == 0.0
     assert metrics.get_metrics(["AIndex"], params={"AIndex": {"tolerance": 0.3}})["AIndex"] == 1.0
     assert ErrorMetrics([70], [100]).get_metrics(["AIndex"], params={"AIndex": {"tolerance": 0.3}})["AIndex"] == 0.0
     assert ErrorMetrics([70], [100]).a_index() == 0.0  # ratio 1.43 > 1.2

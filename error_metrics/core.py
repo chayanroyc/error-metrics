@@ -1294,7 +1294,7 @@ class ErrorMetrics(
 _ORDER = (
     'MB', 'MAE', 'MedAE', 'RMSE', 'R', 'SpearmanR',
     'KendallTau', 'LCCC', 'EV', 'NMSE', 'CRM', 'RE',
-    'EC', 'MASE', 'MAAPE', 'A10', 'CI', 'ME',
+    'EC', 'MASE', 'MAAPE', 'CI', 'ME',
     'R2', 'MNB', 'MNAE', 'FB', 'FAE', 'MFB',
     'MFE', 'MAGE', 'GMB', 'FAC2', 'MBD', 'RMSD',
     'MAD', 'SD', 'SBF', 'U95', 'TS', 'NSE',
@@ -1306,7 +1306,7 @@ _ORDER = (
     'sMAPE', 'CRPS', 'U2', 'BM', 'dCor', 'lambda',
     'iqRMSE', 'SMAdecomposition', 'RNP', 'TSS', 'MEAN', 'MEDIAN',
     'CRMSE', 'MSLE', 'NMAEp', 'Gini', 'PCD', 'AIndex',
-    'A20', 'BVdecomposition', 'BDSdecomposition', 'QuantileDecomposition', 'MAEdecomposition', 'MSEsystematic',
+    'BVdecomposition', 'BDSdecomposition', 'QuantileDecomposition', 'MAEdecomposition', 'MSEsystematic',
     'KSdecomposition', 'NSEdecomposition', 'PeakTiming', 'MSPAEF', 'SPAEF', 'Esp',
     'WASPAEF', 'INE', 'EventScores', 'ClassScores', 'DiagRatios', 'PinballLoss',
     'MSE', 'SSE', 'RelSE', 'RRSE', 'GMAE', 'GRMSE',

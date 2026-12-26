@@ -253,7 +253,6 @@ FAMILIES = {
     "KGE2012[2]": "SPAEF[2] Esp[2]",
     "EV": "VAF",
     "RAE": "LCE",
-    "A20": "AIndex",
     "GMAE": "GRMSE",
     # Event scores: PSS = 2 BA - 1, F1 = 2 CSI / (1 + CSI), ETS = HSS / (2 - HSS), TNR = 1 - POFD, FOR = 1 - NPV.
     "EventScores[7]": "ClassScores[9]",

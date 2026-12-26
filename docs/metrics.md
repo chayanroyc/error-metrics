@@ -11,7 +11,7 @@ This page groups the metrics by family and lists every metric with its method, r
 
 ## Metric families
 
-The table groups the 119 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
+The table groups the 117 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
 
 | Family | Relevant abbreviations |
 | --- | --- |
@@ -25,14 +25,14 @@ The table groups the 119 metrics by what they measure. A decomposition splits on
 | Trend and direction | `PCD`, `PeakTiming`, `SBF` |
 | Spatial pattern | `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF` |
 | Binary events | `EventScores`, `ClassScores`, `DiagRatios` |
-| Diagnostics and decompositions | `A10`, `A20`, `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `INE`, `MEAN`, `MEDIAN` |
+| Diagnostics and decompositions | `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `INE`, `MEAN`, `MEDIAN` |
 
 ## Complete metric reference
 
 The table lists every metric in the registry, in registry order. "Metric" links to the formula, an example and the references of the metric. "Method" is the method name on `ErrorMetrics`. "Range" is the set of possible values, and "Ideal" is the value for a perfect match. "Takes weights" says whether the metric accepts unequal `point_weights` (see [Weights for each pair](weights.md)). "Context-dependent" means that no single value applies. In the table, OLS is an ordinary least-squares straight-line fit, SD is the standard deviation, and CV is the coefficient of variation. The Lp-norm in the `NMAEp` row is `mean(abs(error) ** p) ** (1 / p)`. With `p=2` it is the RMSE, and with `p=1` it is the MAE.
 
 <details>
-<summary>Show the table of all 119 metrics</summary>
+<summary>Show the table of all 117 metrics</summary>
 
 <!-- metric-reference:start -->
 | Abbreviation | Metric | Method | Purpose | Range | Ideal | Takes weights |
@@ -52,7 +52,6 @@ The table lists every metric in the registry, in registry order. "Metric" links 
 | `EC` | [Efficiency Coefficient](metric-details.md#ec) | `efficiency_coefficient` | Efficiency Coefficient | (-∞, 1] | `1` | yes |
 | `MASE` | [Mean Absolute Scaled Error](metric-details.md#mase) | `mean_absolute_scaled_error` | Mean Absolute Scaled Error | [0, ∞) | `0` | no |
 | `MAAPE` | [Mean Arctangent Absolute Percentage Error](metric-details.md#maape) | `mean_arctangent_absolute_percentage_error` | Bounded angular percentage error (radians) | [0, π/2] | `0` | yes |
-| `A10` | [A10 Index](metric-details.md#a10) | `a10_index` | A10 Index | [0, 1] | `1` | yes |
 | `CI` | [Confidence Index](metric-details.md#ci) | `confidence_index` | Confidence Index | [-1, 1] | `1` | yes |
 | `ME` | [Max Error](metric-details.md#me) | `max_error` | Max Error | [0, ∞) | `0` | no |
 | `R2` | [Coefficient of Determination](metric-details.md#r2) | `coefficient_of_determination` | R-squared | [0, 1] | `1` | yes |
@@ -121,7 +120,6 @@ The table lists every metric in the registry, in registry order. "Metric" links 
 | `Gini` | [Gini Coefficient](metric-details.md#gini) | `gini_coefficient` | Gini coefficient for ranking evaluation | Context-dependent | No fixed ideal | no |
 | `PCD` | [Prediction of Change in Direction](metric-details.md#pcd) | `prediction_of_change_in_direction` | Prediction of Change in Direction | [0, 1] | `1` | no |
 | `AIndex` | [A-Index](metric-details.md#aindex) | `a_index` | Share of points with observation/prediction within 1 +/- tolerance (default 0.20, 0 < tolerance < 1) | [0, 1] | `1` | yes |
-| `A20` | [A20 Index](metric-details.md#a20) | `a20_index` | A20 Index | [0, 1] | `1` | yes |
 | `BVdecomposition` | [Bias-Variance Decomposition](metric-details.md#bvdecomposition) | `bias_variance_decomposition` | MSE split into squared bias and error variance (Hodson et al. 2021); returns (MSE, Bias^2, Var(e)) | Each component [0, ∞) | `(0, 0, 0)` | yes |
 | `BDSdecomposition` | [Bias-Distribution-Sequence Decomposition](metric-details.md#bdsdecomposition) | `bias_distribution_sequence_decomposition` | MSE split into bias, distribution and sequence components (Hodson et al. 2021); returns (MSE, Bias^2, Distribution, Sequence) | Each component [0, ∞) | `(0, 0, 0, 0)` | no |
 | `QuantileDecomposition` | [Quantile Decomposition](metric-details.md#quantiledecomposition) | `quantile_decomposition` | MSE split by observation quantile bins (Hodson et al. 2021); integer `n_bins >= 1`, default 4; returns (MSE, share_1, ..., share_k) | Each component [0, ∞) | All zeros (length `n_bins + 1`) | no |

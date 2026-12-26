@@ -174,7 +174,7 @@ def counts_for(kind, n, zeros=False):
 
 EXTRA_ARGUMENTS = {
     "NMAEp": [{"p": 1.0}, {"p": 3.0}],
-    "AIndex": [{"tolerance": 0.3}],
+    "AIndex": [{"tolerance": 0.1}, {"tolerance": 0.3}],
     "PinballLoss": [{"alpha": 0.5}, {"alpha": 0.1}],
     "INE": [{"climatology": "per-point"}, {"climatology": "per-point", "subtract_mean": False}],
 }

@@ -131,11 +131,16 @@ _REMOVED_METRICS = {
     "MSDdec": "MSDdec was renamed in 0.2.0. Use MSDdecomposition.",
     "SMA": "SMA was renamed in 0.2.0. Use SMAdecomposition.",
     "FBmean": "FBmean was renamed in 0.2.0. Use FBCH.",
+    **{name: f'{name} was removed in 0.2.0. Use get_metrics(["AIndex"], params={{"AIndex": {{"tolerance": {tolerance}}}}}).'
+       for name, tolerance in (("A10", 0.1), ("A20", 0.2))},
 }
 
 _REMOVED_METHODS = {
     name: f"{name}() was removed in 0.2.0. Use get_metrics([\"NMBF\", \"NMAEF\"]), or the methods nmbf() and nmaef()."
     for name in ("normed_mean_bias_factor", "revised_nmbf")
+} | {
+    name: f"{name}() was removed in 0.2.0. Use a_index({tolerance})."
+    for name, tolerance in (("a10_index", 0.1), ("a20_index", 0.2))
 }
 
 

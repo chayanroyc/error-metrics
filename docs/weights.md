@@ -61,7 +61,7 @@ Let $`w_i`$ be the weights of the kept pairs (the pairs that remain after the re
 | Covariance of x and y | $`\mathrm{cov}(x, y) = \sum_i w_i \, (x_i - m(x)) (y_i - m(y))`$. |
 | Pearson correlation r | $`r = \frac{\mathrm{cov}(x, y)}{\mathrm{sd}(x) \, \mathrm{sd}(y)}`$. Pearson r measures how well two series follow a straight-line relation. |
 | Least-squares fit of y on x | The line that minimises $`\sum_i w_i \, (y_i - a - b x_i)^2`$. The slope is $`b = \mathrm{cov}(x, y) / \mathrm{var}(x)`$ and the intercept is $`a = m(y) - b \, m(x)`$. |
-| Share | The sum of $`w_i`$ over the pairs that meet a condition, for example the pairs where the ratio of observation to prediction lies inside a band (`FAC2`, `A10`, `A20`, `AIndex`). |
+| Share | The sum of $`w_i`$ over the pairs that meet a condition, for example the pairs where the ratio of observation to prediction lies inside a band (`FAC2`, `AIndex`). |
 | Geometric mean | $`\exp\left( \sum_i w_i \ln x_i \right)`$. `GMB` uses $`x_i = P_i / O_i`$, and `GMAE` and `GRMSE` use $`x_i = \lvert P_i - O_i \rvert`$, with $`P_i`$ the predictions and $`O_i`$ the observations. |
 
 A ratio of means, such as `MBF` (the prediction mean divided by the observation mean) or `FBCH`, is a ratio of weighted means. A mean of ratios, such as `FB`, `MPE` or `MAPE`, is the weighted mean of the pointwise ratios.
@@ -160,7 +160,7 @@ For a full field, pass a 2-D array of weights with the shape of the field, or a 
 
 ## Which metrics take weights
 
-80 of the 119 metrics take weights. 39 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. To list both groups, run this code.
+78 of the 117 metrics take weights. 39 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. To list both groups, run this code.
 
 ```python
 from error_metrics import MetricRegistry
@@ -171,7 +171,7 @@ print(MetricRegistry.filter(weighted=False))
 
 You can combine `weighted` with the labels of the [usage guide](usage.md#find-metrics-by-their-labels), for example `MetricRegistry.filter(aspect="bias", weighted=True)` for the bias metrics that take weights.
 
-**Take weights (80).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `A10`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `A20`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`, `Rm`, `NMAEF`.
+**Take weights (78).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`, `Rm`, `NMAEF`.
 
 **Refuse weights (39).** A refused metric raises `ValueError` when the weights are not all equal. The groups below name what the code of each metric uses. For these metrics the library does not define a weighted form.
 

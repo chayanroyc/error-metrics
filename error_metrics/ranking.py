@@ -95,7 +95,7 @@ _HIGHER_IS_BETTER = frozenset({"topsis", "topsis_kuo", "promethee"})
 _FIXED_RANGES = MappingProxyType({
     "R": (-1.0, 1.0), "SpearmanR": (-1.0, 1.0), "KendallTau": (-1.0, 1.0), "LCCC": (-1.0, 1.0),
     "WIAr": (-1.0, 1.0), "BM": (-1.0, 1.0),
-    "A10": (0.0, 1.0), "A20": (0.0, 1.0), "FAC2": (0.0, 1.0), "WIA": (0.0, 1.0), "PHI": (0.0, 1.0),
+    "FAC2": (0.0, 1.0), "WIA": (0.0, 1.0), "PHI": (0.0, 1.0),
     "lambda": (0.0, 1.0), "dCor": (0.0, 1.0), "PCD": (0.0, 1.0), "AIndex": (0.0, 1.0), "R2": (0.0, 1.0),
     "MFB": (-2.0, 2.0), "MFE": (0.0, 2.0), "sMAPE": (0.0, 200.0),
 })
@@ -113,7 +113,7 @@ _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")
 #        so ln is undefined and the plain distance is the honest choice.
 #   EventScores[0] (FBI): 0 when no event is predicted, a defined worst case,
 #        so ln is undefined there and the plain distance is used.
-#   R, NSE, KGE (overall), WIA, FAC2, A10, ...: bounded or skill scores.
+#   R, NSE, KGE (overall), WIA, FAC2, AIndex, ...: bounded or skill scores.
 _RATIO_SCALARS = frozenset(a for a, f in MetricRegistry._facts.items() if f.ratio is True)
 # Ratio components of tuple metrics, by index (ideal 1, positive when defined).
 _RATIO_COMPONENTS = MappingProxyType({a: f.ratio for a, f in MetricRegistry._facts.items()

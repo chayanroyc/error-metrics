@@ -331,14 +331,6 @@ def fac2(p, o, w):
     return _ratio_share(p, o, w, 0.5, 2.0)
 
 
-def a10(p, o, w):
-    return _ratio_share(p, o, w, 1 - 0.10, 1 + 0.10)
-
-
-def a20(p, o, w):
-    return _ratio_share(p, o, w, 1 - 0.20, 1 + 0.20)
-
-
 def aindex(p, o, w, tolerance=0.20):
     return _ratio_share(p, o, w, 1 - tolerance, 1 + tolerance)
 
@@ -730,8 +722,6 @@ REFERENCES = {
     "RAE": (rae, KINDS_ALL),
     "LCE": (lce, KINDS_ALL),
     "FAC2": (fac2, KINDS_NONNEG),
-    "A10": (a10, KINDS_NONNEG),
-    "A20": (a20, KINDS_NONNEG),
     "AIndex": (aindex, KINDS_NONNEG),
     "NSE": (nse, KINDS_ALL),
     "EC": (nse, KINDS_ALL),

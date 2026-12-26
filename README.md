@@ -5,12 +5,12 @@
 Compute error metrics for predictions against observations through one Python API.
 
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
-![119 metrics](https://img.shields.io/badge/metrics-119-blue)
+![117 metrics](https://img.shields.io/badge/metrics-117-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](https://github.com/chayanroyc/error-metrics/blob/main/LICENSE)
 
 </div>
 
-Error Metrics compares a series of predictions with a series of observations of the same length. It has 119 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
+Error Metrics compares a series of predictions with a series of observations of the same length. It has 117 metrics. Each metric has an abbreviation, such as `MAE` or `KGE`, and a Python method on `ErrorMetrics`. The library also ranks several prediction series against each other and splits the error of one series into its sources.
 
 ![Four questions and the function for each one. How good is my model: ErrorMetrics. At which station or day is it worst: grouped_metrics. Which of my models is best: rank. Why is my model wrong: error_sources.](https://raw.githubusercontent.com/chayanroyc/error-metrics/main/docs/figures/which_function.png)
 
@@ -212,7 +212,7 @@ print(metrics.get_metrics(["MAE", "RMSE"], round_factor=2, ci=0.95, blocks=24))
 metrics = ErrorMetrics(predictions, observations, point_weights=np.cos(np.radians(latitude)))
 ```
 
-`point_weights` gives each pair its own weight, such as the area of a grid cell. 80 of the 119 metrics take weights. The other 39 raise `ValueError` unless the weights are all equal. See [Weights for each pair](https://github.com/chayanroyc/error-metrics/blob/main/docs/weights.md).
+`point_weights` gives each pair its own weight, such as the area of a grid cell. 78 of the 117 metrics take weights. The other 39 raise `ValueError` unless the weights are all equal. See [Weights for each pair](https://github.com/chayanroyc/error-metrics/blob/main/docs/weights.md).
 
 ### Score each group, then summarise
 
@@ -249,7 +249,7 @@ The pages in `docs/` go deeper than this page.
 ### Guides
 
 - [Usage guide](https://github.com/chayanroyc/error-metrics/blob/main/docs/usage.md): the core set, the label search, the full recipes, the ways to call a metric, the input rules for labelled data and missing values, and the speed notes.
-- [Metric reference](https://github.com/chayanroyc/error-metrics/blob/main/docs/metrics.md): the metric families, the table of all 119 metrics, and the formulas for six of them.
+- [Metric reference](https://github.com/chayanroyc/error-metrics/blob/main/docs/metrics.md): the metric families, the table of all 117 metrics, and the formulas for six of them.
 - [Metric details](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-details.md): the formula, an example, the undefined cases, and the references of each metric.
 - [Ranking candidates](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md): the `rank` function, its methods, the weights, the stability checks, and how to read the printout.
 - [Error sources](https://github.com/chayanroyc/error-metrics/blob/main/docs/error-sources.md): the `error_sources` function, its formulas, the rule for accepting a time shift, the correlation check, and the validation.

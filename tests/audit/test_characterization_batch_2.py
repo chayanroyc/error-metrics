@@ -17,7 +17,7 @@ def test_batch_2_metrics_match_hand_calculations_and_return_scalars():
         "mean_arctangent_absolute_percentage_error": (
             np.pi / 4 + np.pi / 4 + np.arctan(0.25)
         ) / 3,
-        "a10_index": 0.0,
+        "a_index": 0.0,
         "confidence_index": np.sqrt(3.0 / 28.0) * (28.0 / 55.0),
         "max_error": 2.0,
         # R2 is the squared Pearson correlation (Moriasi et al. 2007); it was 1 - SSE/SST = -2/7.
@@ -35,7 +35,7 @@ def test_perfect_varying_predictions_reach_implemented_ideals():
     metrics = ErrorMetrics([1.0, 2.0, 3.0], [1.0, 2.0, 3.0])
     for method in ("coefficient_of_residual_mass", "relative_error", "mean_absolute_scaled_error", "mean_arctangent_absolute_percentage_error", "max_error", "mean_normalized_bias"):
         assert getattr(metrics, method)() == pytest.approx(0.0)
-    for method in ("efficiency_coefficient", "a10_index", "confidence_index", "coefficient_of_determination"):
+    for method in ("efficiency_coefficient", "a_index", "confidence_index", "coefficient_of_determination"):
         assert getattr(metrics, method)() == pytest.approx(1.0)
 
 
@@ -49,7 +49,7 @@ def test_maape_uses_canonical_zero_actual_contributions():
     )
     with pytest.warns(MetricWarning, match=re.escape("MNB skipped 1 point where the observation is 0.")):
         assert mixed.mean_normalized_bias() == pytest.approx(1.0)
-    assert mixed.a10_index() == pytest.approx(0.0)
+    assert mixed.a_index() == pytest.approx(0.0)
 
     zeros = ErrorMetrics([0.0, 0.0], [0.0, 0.0])
     # A perfect all-zero forecast takes each metric's best value by rule.
@@ -62,10 +62,10 @@ def test_maape_uses_canonical_zero_actual_contributions():
     for method, value in expected.items():
         with pytest.warns(MetricWarning, match="predictions equal the observations"):
             assert getattr(zeros, method)() == value
-    # A (0, 0) pair is an A10 hit, so the formula already gives 1.0 and no warning is needed.
+    # A (0, 0) pair is an AIndex hit, so the formula already gives 1.0 and no warning is needed.
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert zeros.a10_index() == 1.0
+        assert zeros.a_index() == 1.0
     assert zeros.mean_arctangent_absolute_percentage_error() == pytest.approx(0.0)
     assert zeros.max_error() == pytest.approx(0.0)
 
@@ -118,7 +118,7 @@ def test_r2_is_squared_correlation_and_ec_is_nse():
 def test_nonfinite_pairs_are_removed_and_mase_warns_about_broken_spacing():
     filtered = ErrorMetrics([2.0, np.nan, 4.0, np.inf], [1.0, 3.0, 2.0, 8.0])
     direct = ErrorMetrics([2.0, 4.0], [1.0, 2.0])
-    methods = ("coefficient_of_residual_mass", "relative_error", "efficiency_coefficient", "mean_arctangent_absolute_percentage_error", "a10_index", "confidence_index", "max_error", "coefficient_of_determination", "mean_normalized_bias")
+    methods = ("coefficient_of_residual_mass", "relative_error", "efficiency_coefficient", "mean_arctangent_absolute_percentage_error", "a_index", "confidence_index", "max_error", "coefficient_of_determination", "mean_normalized_bias")
     with np.errstate(all="ignore"):
         for method in methods:
             assert getattr(filtered, method)() == pytest.approx(getattr(direct, method)(), nan_ok=True)

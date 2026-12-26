@@ -8,47 +8,6 @@ In the formulas, `pred` is the predictions, `obs` is the observations, `|x|` is 
 
 `scripts/audit_metrics.py` makes this page from the docstrings in the code. In Python, `help(ErrorMetrics.mean_absolute_error)` prints the same text for one metric.
 
-### A10
-
-<details>
-<summary>A10 Index</summary>
-
-**A10 Index (A10).** Share of points whose observation-to-prediction ratio is within 10 percent of 1.
-
-- **Method:** `a10_index`
-- **Formula:** (1 / N) \* count(0.9 \<= obs / pred \<= 1.1)
-- **Range:** 0 to 1. Best value: 1. Units: fraction.
-- **Example:** obs \[10, 10, 10, 10\], pred \[10, 11, 12, 9\] gives 0.5. The ratios are 1, 0.909, 0.833 and 1.111, and the first two are inside 0.9 to 1.1.
-- **Undefined (NaN with a MetricWarning) when:** never for finite data.
-- **Names:** AIndex with tolerance 0.10.
-- **Notes:** A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019). With point\_weights the share is the sum of the weights of the hits, and the weights sum to 1 over the points used.
-- **References:**
-  - Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. <https://doi.org/10.1016/j.mtcomm.2026.115277>
-  - Le and coauthors (2022). Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks. Rock Mech. Rock Eng. 55:6805-6840, eq 9. <https://doi.org/10.1007/s00603-022-02992-8>
-  - Also in permetrics v1.4.3: <https://permetrics.readthedocs.io/v1.4.3/pages/regression/A10.html> (the code uses the same obs / pred ratio band; the formula on its docs page does not).
-
-</details>
-
-### A20
-
-<details>
-<summary>A20 Index</summary>
-
-**A20 Index (A20).** Share of points whose observation-to-prediction ratio is within 20 percent of 1.
-
-- **Method:** `a20_index`
-- **Formula:** (1 / N) \* count(0.8 \<= obs / pred \<= 1.2)
-- **Range:** 0 to 1. Best value: 1. Units: fraction.
-- **Example:** obs \[10, 10, 10, 10\], pred \[10, 11, 13, 8\] gives 0.5. The ratios are 1, 0.909, 0.769 and 1.25, and the first two are inside 0.8 to 1.2.
-- **Undefined (NaN with a MetricWarning) when:** never for finite data.
-- **Names:** AIndex with tolerance 0.20.
-- **Notes:** A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019). With point\_weights the share is the sum of the weights of the hits, and the weights sum to 1 over the points used.
-- **References:**
-  - Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. <https://doi.org/10.1016/j.mtcomm.2026.115277>
-  - Le and coauthors (2022). Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks. Rock Mech. Rock Eng. 55:6805-6840, eq 9. <https://doi.org/10.1007/s00603-022-02992-8>
-
-</details>
-
 ### AD
 
 <details>
@@ -82,11 +41,12 @@ In the formulas, `pred` is the predictions, `obs` is the observations, `|x|` is 
 - **Example:** obs \[10, 10, 10, 10\], pred \[10, 11, 12, 9\] gives 1.0, and 0.5 with tolerance=0.1.
 - **Arguments:** tolerance, a finite real number with 0 \< tolerance \< 1 (default 0.20). Any other value raises ValueError.
 - **Undefined (NaN with a MetricWarning) when:** never for finite data.
-- **Names:** A10 is AIndex with tolerance 0.10. A20 is AIndex with tolerance 0.20.
+- **Names:** a10-index for tolerance 0.10, a20-index for tolerance 0.20.
 - **Notes:** A pair (0, 0) is a hit. A pair with a zero on one side only is a miss. A pair with opposite signs is a miss. A ratio too large to store is a miss. Le and coauthors (2022), eq 9, attribute the index to Apostolopoulou and coauthors (2019, 2020) and to Asteris and Mokos (2019). With point\_weights the share is the sum of the weights of the hits, and the weights sum to 1 over the points used.
 - **References:**
   - Getachew and coauthors (2026). Data-informed multi-scale prediction of compressive strength in concrete with ground recycled cement. Mater. Today Commun. 53:115277, eq 7. <https://doi.org/10.1016/j.mtcomm.2026.115277>
   - Le and coauthors (2022). Correlating the Unconfined Compressive Strength of Rock with the Compressional Wave Velocity Effective Porosity and Schmidt Hammer Rebound Number Using Artificial Neural Networks. Rock Mech. Rock Eng. 55:6805-6840, eq 9. <https://doi.org/10.1007/s00603-022-02992-8>
+  - Also in permetrics v1.4.3: <https://permetrics.readthedocs.io/v1.4.3/pages/regression/A10.html> (tolerance 0.10; the code uses the same obs / pred ratio band, the formula on its docs page does not).
 
 </details>
 

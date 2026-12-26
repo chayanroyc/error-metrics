@@ -12,7 +12,7 @@ from typing import Mapping, Optional
 
 import numpy as np
 
-from ._pairs import _is_data_array, check_labels_aligned
+from ._pairs import check_labels_aligned
 
 _WHOLE_STEP = 0.01   # a gap is a whole number of steps if it is within 1% of one step of it
 _RARELY = 3          # values repeat when there are at most n / 3 distinct values
@@ -163,6 +163,8 @@ def _read_item(name, value, n) -> NearItem:
         got = "a single value" if arr.ndim == 0 else f"{arr.shape[0]} values"
         raise ValueError(f"near[{name!r}] must have one value per point ({n}), got {got}.")
     if arr.ndim == 2:
+        if arr.shape[1] == 0:
+            raise ValueError(f"near[{name!r}] has no columns; (n, d) coordinates need at least one.")
         columns = [np.ma.masked_array(arr[:, c], mask[:, c]) if mask is not None else arr[:, c] for c in range(arr.shape[1])]
         coords, missing = _coordinates(name, columns, n)
         return NearItem(name, "number" if coords.shape[1] == 1 else "coords", coords, coords, missing)
@@ -171,13 +173,6 @@ def _read_item(name, value, n) -> NearItem:
     kind, arr = _classify(arr, label=str(getattr(value, "dtype", "")) == "category")
     x, missing = _one_column(name, kind, arr, mask)
     return NearItem(name, kind, x, x, missing)
-
-
-def _labelled_rows(part, observations):
-    """The first column of an (n, d) DataArray whose rows are the points: it has the labels of the rows. Else ``part``."""
-    if _is_data_array(part) and _is_data_array(observations) and part.ndim == 2 and part.shape[1] and part.dims[:1] == observations.dims:
-        return part[:, 0]
-    return part
 
 
 def read_near(near, observations, n) -> dict:
@@ -196,7 +191,7 @@ def read_near(near, observations, n) -> dict:
         elif isinstance(value, tuple):
             parts = [(f"near[{name!r}][{i}]", part) for i, part in enumerate(value)]
         for label, part in parts:
-            check_labels_aligned(observations, _labelled_rows(part, observations), label, name=label, labels=True)
+            check_labels_aligned(observations, part, label, name=label, labels=True, columns=part is value)
         items[name] = _read_item(name, value, n)
     return items
 

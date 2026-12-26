@@ -327,14 +327,32 @@ def _same_labels(a, b, noun, who, fix, name="pred"):
                          f"The times cannot be compared. {hint}.") from None
 
 
-def check_labels_aligned(obs, other, who, name="pred", labels=False):
+def _dimensions_message(da, db, who, name, by_position, columns):
+    """The error text for the dimensions ``da`` of the observations and ``db`` of ``who``, with advice only if it works.
+
+    ``by_position`` is the text on ``to_numpy()``, or "". ``columns`` is True when a second dimension may hold columns.
+    """
+    verb = "has" if who.startswith(("candidate", "near")) else "have"
+    text = f"the observations have dimensions {da} but {who} {verb} dimensions {db}"
+    columns = columns and len(db) == 2
+    if set(da) == set(db) or (columns and db[1:] == da):  # to_numpy() would pair the wrong points here
+        return f"{text}; transpose first, e.g. {name} = {name}.transpose(*obs.dims{', ...' if columns else ''})."
+    if len(da) == len(db) or columns:
+        new = dict(zip([d for d in db if d not in da], [d for d in da if d not in db]))
+        return f"{text}. If they are the same dimensions, rename them, e.g. {name} = {name}.rename({new}){by_position}."
+    flat = len(db) == 1 and by_position  # one value per point of a grid
+    return f"{text}. The dimensions must be the same{by_position if flat else ''}."
+
+
+def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=False):
     """Raise ValueError when two labelled inputs would be paired against their labels.
 
     ``obs`` and ``other`` are the inputs as the user passed them, ``who`` names the second one in a
     message (for example "the predictions" or "candidate 'x'"). ``name`` is the variable the hints use for the second input.
     ``labels`` is True when the second input is a set of labels (``groups``, ``blocks``): the hints then also name the
     by-position way out, ``name.to_numpy()``, because reindexing labels that have another kind of index gives all NaN.
-    Nothing is aligned silently.
+    ``columns`` is True when an xarray input may have a second dimension with the columns of each point, as an (n, d)
+    item of ``near`` does. Nothing is aligned silently.
 
     * pandas (both have an ``index``): the indexes must be equal, same labels in the same order. A
       DataFrame pair must also have equal ``columns``.
@@ -357,10 +375,8 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False):
                              f"e.g. {name} = {name}[obs.columns]{by_position}.")
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
-        if da != db:
-            rest = ", ..." if set(da) < set(db) else ""  # transpose needs the ellipsis when there are more dimensions
-            raise ValueError(f"the observations have dimensions {da} but {who} has dimensions {db}; "
-                             f"transpose first, e.g. {name} = {name}.transpose(*obs.dims{rest}){by_position}.")
+        if da != db and not (columns and len(db) == 2 and db[:1] == da):
+            raise ValueError(_dimensions_message(da, db, who, name, by_position, columns))
         for dim in da:
             if dim in obs.coords and dim in other.coords and not _same_labels(
                     _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim), name):

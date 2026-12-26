@@ -173,3 +173,97 @@ def test_real_dataarray_when_xarray_is_installed():
         rank({"a": obs + 1, "b": obs.assign_coords(y=[1, 0])}, obs, ["MAE"])
     ErrorMetrics(obs.reindex_like(obs), obs)
     ErrorMetrics(xr.DataArray(v + 1, dims=("y", "x")), obs)  # no coordinates on one side: by position
+
+
+# ---- xarray dimensions: the advice in the message must work ----------------------------------------
+def _grid(xr, dims=("a", "b"), shape=(6, 6), seed=0):
+    return xr.DataArray(np.random.default_rng(seed).normal(size=shape), dims=dims)
+
+
+def _advice(call, start="e.g. "):
+    """(message, the code that the message suggests) of the ValueError that ``call`` raises."""
+    with pytest.raises(ValueError, match="have dimensions") as info:
+        call()
+    text = str(info.value)
+    return text, (text.split(start, 1)[1].split(" = ", 1)[1].split(", or, to pair")[0].rstrip(".") if start in text else None)
+
+
+def _calls(obs):
+    """name: a function that uses its argument in that place, next to observations ``obs``."""
+    pred = obs + 0.1
+    return {
+        "pred": lambda x: ErrorMetrics(x, obs).get_metrics(["RMSE"]),
+        "candidate": lambda x: rank({"x": x, "y": pred}, obs, ["RMSE"], n_resamples=0),
+        "blocks": lambda x: rank({"x": pred, "y": obs + 0.2}, obs, ["RMSE"], blocks=x, n_resamples=20, seed=0),
+        "point_weights": lambda x: ErrorMetrics(pred, obs, point_weights=x),
+    }
+
+
+def _values(xr, name, dims, shape):
+    if name == "blocks":
+        size = int(np.prod(shape))
+        return xr.DataArray((np.arange(size) * 6 // size).reshape(shape), dims=dims)
+    return abs(_grid(xr, dims, shape, seed=1))
+
+
+@pytest.mark.parametrize("name", ["pred", "candidate", "blocks", "point_weights"])
+def test_transposed_dataarray_gets_the_advice_to_transpose_and_it_works(name):
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr)
+    call, turned = _calls(obs)[name], _values(xr, name, ("b", "a"), (6, 6))
+    text, code = _advice(lambda: call(turned))
+    assert ".transpose(" in text
+    assert "to_numpy" not in text   # on a square grid that would pair the wrong points without an error
+    call(eval(code, {"obs": obs, "pred": turned, "blocks": turned, "point_weights": turned}))
+
+
+@pytest.mark.parametrize("name", ["pred", "candidate", "blocks", "point_weights"])
+def test_dataarray_with_another_dimension_name_gets_the_advice_to_rename_and_it_works(name):
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr)
+    call, other = _calls(obs)[name], _values(xr, name, ("a", "q"), (6, 6))
+    text, code = _advice(lambda: call(other))
+    assert ".rename(" in text and "transpose" not in text
+    call(eval(code, {"obs": obs, "pred": other, "blocks": other, "point_weights": other}))
+
+
+def test_near_with_another_dimension_name_gets_the_advice_to_rename_and_it_works():
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr, ("t",), (60,))
+    pred = obs + _grid(xr, ("t",), (60,), seed=2)
+    for near in ({"x": _grid(xr, ("u",), (60,), seed=3)}, {"x": _grid(xr, ("u", "axis"), (60, 2), seed=3)}):
+        text, code = _advice(lambda: error_sources(pred, obs, near=near))
+        assert ".rename(" in text and "transpose" not in text
+        error_sources(pred, obs, near={"x": eval(code, {"near": near})})
+
+
+def test_no_advice_that_cannot_work_when_the_number_of_dimensions_differs():
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr, ("t",), (60,))
+    pred = obs + 0.1
+    blocks = _values(xr, "blocks", ("t", "m"), (60, 2))
+    lat = _grid(xr, ("axis", "t"), (2, 60))
+    for call in (lambda: rank({"x": pred, "y": obs + 0.2}, obs, ["RMSE"], blocks=blocks),
+                 lambda: ErrorMetrics(pred, obs).get_metrics(["RMSE"], ci=0.9, blocks=blocks),
+                 lambda: error_sources(pred, obs, near={"x": _grid(xr, ("t", "axis", "z"), (60, 2, 2))}),
+                 lambda: error_sources(pred, obs, near={"x": {"lat": lat, "lon": obs}}),
+                 lambda: error_sources(pred, obs, near={"x": (lat, obs)})):
+        text, code = _advice(call)
+        assert code is None
+        assert not any(word in text for word in ("transpose", "rename", "to_numpy"))
+
+
+def test_flat_blocks_for_a_grid_get_the_advice_to_pair_by_position_and_it_works():
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr)
+    call, flat = _calls(obs)["blocks"], _values(xr, "blocks", ("p",), (36,))
+    text, code = _advice(lambda: call(flat))
+    assert code is None and "pass blocks.to_numpy()" in text
+    call(flat.to_numpy())
+
+
+def test_the_message_on_dimensions_uses_the_right_verb():
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr)
+    assert "but the predictions have dimensions ('b', 'a')" in _advice(lambda: ErrorMetrics(_grid(xr, ("b", "a")), obs))[0]
+    assert "but candidate 'x' has dimensions ('b', 'a')" in _advice(lambda: _calls(obs)["candidate"](_grid(xr, ("b", "a"))))[0]

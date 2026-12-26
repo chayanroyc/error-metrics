@@ -663,6 +663,12 @@ def test_the_hint_for_a_transposed_n_by_d_dataarray_works():
     assert error_sources(pred, obs, seed=0, near={"place": fixed}).correlations == error_sources(pred, obs, seed=0, near={"place": xy}).correlations
 
 
+def test_an_array_without_columns_is_refused_with_a_clear_message():
+    o, p, _, _ = _case(60, 6)
+    with pytest.raises(ValueError, match=r"near\['x'\] has no columns"):
+        error_sources(p, o, near={"x": np.zeros((60, 0))})
+
+
 def test_datetime_objects_with_a_missing_one_give_no_warning():
     """NumPy 2.5 warns about a NaT without a unit and will refuse it later."""
     o, p, _, _ = _case(60, 6)

@@ -1,6 +1,6 @@
 """Per-point array arguments of metrics (the climatology of INE), cut to the pairs that are kept.
 
-Shared by ``rank`` and ``grouped_metrics``. A per-point argument is an array with one value per
+Shared by ``rank``, ``grouped_metrics`` and the intervals of ``get_metrics``. A per-point argument is an array with one value per
 observation, listed in the registry facts as ``per_point``. When pairs are removed or grouped, the array must
 follow the pairs.
 """
@@ -57,4 +57,18 @@ def cut_per_point(params, bases, shape, index, size):
     for base, key, value in per_point_arrays(params, bases, shape):
         cut = cut_at(value, index, size, base, key)
         out = {**out, base: {**out[base], key: cut}}
+    return out
+
+
+def put_at(params, found, index):
+    """``params`` for one draw or group: every array of ``found`` is put back with its values at ``index``.
+
+    ``found`` is the list of ``per_point_arrays`` with each array flat and already cut to the pairs that ``index``
+    (an integer array or a slice) counts. ``params`` is not changed, and is returned itself when ``found`` is empty.
+    """
+    if not found:
+        return params
+    out = {base: dict(entry) if isinstance(entry, dict) else entry for base, entry in params.items()}
+    for base, key, value in found:
+        out[base][key] = value[index]
     return out

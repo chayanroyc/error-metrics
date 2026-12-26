@@ -43,6 +43,7 @@ from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
 )
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 from ._resample import _MIN_RESAMPLE_N, _check_blocks_type, _draws_of_pairs, _make_sampler, _resampling_rng
+from ._perpoint import per_point_arrays, put_at
 from ._intervals import MEAN_JACKKNIFE_BASES, UNDEFINED_SHARE_WARNING, Interval, interval_table, mean_jackknife
 
 _TAXONOMY_AXES = TAXONOMY_AXES
@@ -1169,16 +1170,8 @@ class ErrorMetrics(
                     f"their values in the resamples are not comparable with the original. Pass blocks=<length> or "
                     f"group labels to keep neighbouring points together.", MetricWarning, stacklevel=3)
             registry = MetricRegistry.get_all_metrics()
-            keep = self._keep_mask
-            static = {}
-            per_point = []  # (base, key, values cut to the kept pairs)
-            for base in bases:
-                entry = params.get(base) or {}
-                static[base] = dict(entry)
-                for key in _spec(base).per_point:
-                    value = entry.get(key)
-                    if value is not None and np.ndim(value) > 0:
-                        per_point.append((base, key, _cut_by_mask(value, keep)))
+            per_point = [(base, key, _cut_by_mask(value, self._keep_mask))  # cut to the kept pairs
+                         for base, key, value in per_point_arrays(params, bases)]
             kept_pred, kept_obs, kept_w = self.predictions, self.observations, self._w
 
             def evaluate(idx, only=None):
@@ -1190,13 +1183,11 @@ class ErrorMetrics(
                                        point_weights=None if kept_w is None else kept_w[idx])
                 except _ArgumentError:  # invalid for this resample only (every drawn weight is 0)
                     return np.full(len(targets), np.nan)
-                sub_params = {b: dict(e) for b, e in static.items()}
-                for base, key, value in per_point:
-                    sub_params[base][key] = value[idx]
+                sub_params = put_at(params, per_point, idx)
                 vals = {}
                 for b in (bases if only is None else [b for b in bases if any(targets[t][1] == b for t in wanted)]):
                     try:
-                        vals[b] = registry[b].function(sub, **sub_params.get(b, {}))
+                        vals[b] = registry[b].function(sub, **(sub_params.get(b) or {}))
                     except _ArgumentError:  # invalid for this resample only (for example all drawn weights 0)
                         vals[b] = None
                 out = np.full(len(targets), np.nan)

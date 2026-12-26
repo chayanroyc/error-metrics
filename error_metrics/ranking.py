@@ -51,7 +51,7 @@ from ._pairs import (
     as_float, as_point_weights, check_labels_aligned, check_same_shape, finite_mask, normalised_weights,
     weight_keep_mask,
 )
-from ._perpoint import cut_per_point
+from ._perpoint import cut_per_point, per_point_arrays, put_at
 from ._text import _NUMBER_CELL, _TEXT_CELL, _freeze, _pct
 from ._helpers import _EPS, _REMOVED_METRICS, _ArgumentError, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn, split_component
 from ._registry import _component_requests, _ideal_at, _requested_components
@@ -1580,13 +1580,7 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
     per_point = []
     if params and group_table is None:
         kept_params = {b: v for b, v in params.items() if b in bases} or None
-        for base in bases:
-            entry = (kept_params or {}).get(base)
-            if isinstance(entry, dict):
-                for key in _spec(base).per_point:
-                    value = entry.get(key)
-                    if value is not None and np.ndim(value) > 0:
-                        per_point.append((base, key, np.asarray(value)))
+        per_point = [(base, key, np.asarray(value)) for base, key, value in per_point_arrays(kept_params, bases)]
     m = len(names)
     fast = None if group_table is not None else _PointwiseTable.plan(obs, preds, names, specs, kept_params, per_point,
                                                                       point_weights)
@@ -1602,12 +1596,7 @@ def _resample_check(obs, preds, names, specs, params, method, normalization, p, 
             if group_table is not None:
                 table = group_table(idx)
             else:
-                draw_params = kept_params
-                if per_point:
-                    draw_params = {base: dict(entry) if isinstance(entry, dict) else entry
-                                   for base, entry in kept_params.items()}
-                    for base, key, value in per_point:
-                        draw_params[base][key] = value[idx]
+                draw_params = put_at(kept_params, per_point, idx)
                 o = obs[idx]
                 draw_weights = None if point_weights is None else point_weights[idx]
                 table = {}

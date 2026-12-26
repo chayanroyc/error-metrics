@@ -11,7 +11,7 @@ import numpy as np
 from ._checks import is_real_number as _is_real_number, to_float as _to_float
 from ._helpers import _EPS, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn
 from ._pairs import as_point_weights as _as_point_weights, check_labels_aligned
-from ._perpoint import cut_at, per_point_arrays
+from ._perpoint import cut_at, per_point_arrays, put_at
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
 from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
 from ._report import MetricResult, _plain, _write_csv
@@ -958,11 +958,7 @@ def _score_groups(pred, obs, raw_w, keep_sorted, group_starts, group_ends, sizes
                 if not need:
                     continue
                 a, b = int(group_starts[position]), int(group_ends[position])
-                group_params = params
-                if per_point:
-                    group_params = {base: dict(entry) for base, entry in params.items()}
-                    for base, key, arr in per_point:
-                        group_params.setdefault(base, {})[key] = arr[a:b]
+                group_params = put_at(params, per_point, slice(a, b))
                 sub = ErrorMetrics(pred[a:b], obs[a:b], None if raw_w is None else raw_w[a:b])
                 result = sub.get_metrics(need, params=group_params)
                 for name in need:

@@ -118,6 +118,8 @@ mixed = {
 mixed_result = rank(mixed, y, list(CORE_SET), stability=True, blocks=10, seed=0)
 print(mixed_result)
 print()
+print(mixed_result.rank_grid())
+print()
 print(error_sources(mixed["shifted + too smooth"], y, max_lag=6, seed=0))
 ```
 
@@ -144,6 +146,12 @@ How robust is this?
 Notes (1): Ratio metrics KGE[2] are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5
   are equally far from perfect.
 
+candidate             MB  MAE  MRAE  KGE[2]  SBF  KendallTau  KSI  BM  PROMETHEE II  mean rank  TOPSIS  TOPSIS (Kuo)  distance to perfect  SyI  VIKOR
+noisy + biased         4    1     2       3    2           1    3   1             1          1       2             2                    1    1      1
+shifted + too smooth   1    2     1       4    4           2    2   2             2          2       4             4                    4    2      2
+too smooth + noisy     2    4     3       1    3           4    1   4             3          3       1             1                    2    3      3
+shifted + biased       3    3     4       2    1           2    4   3             4          4       3             3                    3    4      4
+
 Error sources: MSE 1.8 in squared data units, 108 points
 
   timing:       model 2 steps late (bootstrap range 2 steps); removes 67% of the error
@@ -166,8 +174,14 @@ Notes (4):
 
 The picture comes from the plot code above, with `mixed` in place of `candidates` and `mixed_result` in place of `result`.
 
+`plot_ranks(mixed_result)` draws the ranks as a heatmap (see [Rank grid and figure](#rank-grid-and-figure)).
+
+![Heatmap of the rank of the four mixed candidates on eight metrics and under seven ranking methods. No candidate is first on every metric. Five methods put noisy and biased first, and TOPSIS and TOPSIS (Kuo) put too smooth and noisy first](figures/rank_mixed_grid_example.png)
+
+- No candidate is best on every metric. `'noisy + biased'` is first overall and last on `MB`.
+- The ranking methods disagree. Five of the seven put `'noisy + biased'` first. TOPSIS and TOPSIS (Kuo) put `'too smooth + noisy'` first.
 - The ranking is less certain than with one error each. `'noisy + biased'` is first in 78% of the resamples and in 57% of the random weightings, so the verdict says "not firmly". The order also depends on how large each error is.
-- Two errors can hide each other in one metric. In `'too smooth + noisy'`, smoothing makes the spread of the predictions smaller and the noise makes it larger again. Its ratio of standard deviations, `KGE[2]`, is 1.01, which is almost perfect, but it has the largest `MAE` of the four. Rank on several metrics to see both.
+- Two errors can hide each other in one metric. In `'too smooth + noisy'`, smoothing makes the spread of the predictions smaller and the noise makes it larger again. Its ratio of standard deviations, `KGE[2]`, is 1.01, which is almost perfect, but it has the largest `MAE` of the four. It is first on `KGE[2]` and `KSI`, which ignore how the values are paired, and last on `MAE`, `KendallTau` and `BM`, which use the pairs. Rank on several metrics to see both.
 - `rank` says which candidate is best, not what is wrong with it. `error_sources` splits the error of one candidate. For `'shifted + too smooth'`, 67% of the MSE comes from the shift of 2 steps and 33% from the amplitude that is too small (slope 0.70). See [Error sources](error-sources.md).
 
 ## What happens to each metric

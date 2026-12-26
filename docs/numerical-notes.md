@@ -2,12 +2,13 @@
 
 # Numerical notes
 
-This page explains how the library handles rounding, very large values and very small values, and how the weighted and grouped results are tested. You do not need it for ordinary data.
+This page explains how the library handles rounding, very large values and very small values, and how the weighted, ranked and grouped results are tested. You do not need it for ordinary data.
 
 - [Very large values](#very-large-values)
 - [Very small values](#very-small-values)
 - [Overflow with weights](#overflow-with-weights)
 - [How the weighted values are checked](#how-the-weighted-values-are-checked)
+- [How the TOPSIS (Kuo) score is checked](#how-the-topsis-kuo-score-is-checked)
 - [How the group results are checked](#how-the-group-results-are-checked)
 
 ## Very large values
@@ -105,6 +106,10 @@ A wrong formula differs by far more than these bounds. `GMB`, `GMAE`, `GRMSE`, `
 - `MRAE` leaves out a pair whose observation lies within rounding of the mean of the observations. An observation just outside that range gives a term of order 1/|obs - mean|, so weights that differ by 1e-13 can change `MRAE` from 0.75 to about 5e12.
 - The slope of `SMAdecomposition` is sign(r) x (standard deviation of the predictions) / (standard deviation of the observations). When the true correlation r is exactly 0, rounding leaves r slightly above or below 0, so the slope is 0 or about plus or minus the ratio of the standard deviations.
 - `INE` with a climatology that is about 1e9 times larger than the data loses about 7 significant digits in its information and noise components, because the fit subtracts two nearly equal values.
+
+## How the TOPSIS (Kuo) score is checked
+
+The road examples of Section 5 (Tables 5 and 6) cannot be reproduced from the printed decision matrices. With `w_plus = 1`, applying Section 2 (vector normalization of the benefit and cost columns, then weighting) and Eq. 4 gives the orders A4, A1, A2, A3 and A2, A1, A3, A4, while the paper prints A1, A4, A3, A2 and A1, A2, A4, A3. Sum, max and min-max normalization do not give the printed orders either. These two examples are therefore not used as tests. Example 1 (p. 157) is reproduced.
 
 ## How the group results are checked
 

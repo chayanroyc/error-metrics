@@ -54,8 +54,8 @@ DOCS_NAV = (
 METRICS_DOC_START = "<!-- metric-reference:start -->"
 METRICS_DOC_END = "<!-- metric-reference:end -->"
 METRICS_DOC_HEADER = (
-    "| Abbreviation | Metric | Method | Purpose | Range | Ideal | Takes weights |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| Abbreviation | Metric | Method | Purpose | Range | Ideal | Takes weights | Returns |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
 )
 
 RECORD_FIELDS = ("name", "method", "output", "references", "taxonomy")
@@ -447,6 +447,15 @@ def takes_weights(abbreviation: str) -> str:
     return "yes" if _spec(abbreviation).weighted else "no"
 
 
+def number_of_values(abbreviation: str) -> str:
+    """How many numbers a registered metric returns."""
+    sys.path.insert(0, str(ROOT))
+    from error_metrics.core import _spec
+
+    facts = _spec(abbreviation)
+    return str(len(facts.components) or 1) if facts.per_bin_default is None else "`n_bins + 1`"
+
+
 def canonical_ideal(abbreviation: str) -> str:
     """Ideal value text of a registered metric, built from its registry facts."""
     sys.path.insert(0, str(ROOT))
@@ -544,7 +553,8 @@ def render_metrics_doc(text: str, registry: Mapping[str, Any]) -> str:
         rows.append(
             f"| `{abbreviation}` | [{info.name}](metric-details.md#{abbreviation.lower()}) | `{info.function.__name__}` | "
             f"{purpose} | {value_range} | "
-            f"{_metrics_doc_ideal_cell(canonical_ideal(abbreviation))} | {takes_weights(abbreviation)} |"
+            f"{_metrics_doc_ideal_cell(canonical_ideal(abbreviation))} | {takes_weights(abbreviation)} | "
+            f"{number_of_values(abbreviation)} |"
         )
     return text[:start] + "\n" + "\n".join(rows) + "\n" + text[end:]
 

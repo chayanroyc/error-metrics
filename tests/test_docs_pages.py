@@ -2,10 +2,12 @@ import inspect
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from error_metrics import MetricRegistry
+from error_metrics import ErrorMetrics, MetricRegistry
 from error_metrics.core import _spec
+from _metric_probe_kwargs import required_kwargs
 from _scripts import audit_script
 
 README = Path(__file__).parents[1] / "README.md"
@@ -71,7 +73,7 @@ def test_metrics_doc_metric_reference_matches_registry():
     ]
 
     assert len(rows) == len(registered)
-    assert all(len(row) == 7 for row in cells)
+    assert all(len(row) == 8 for row in cells)
     assert len(abbreviations) == len(set(abbreviations))
     assert abbreviations == [key for key, _ in registered]
     assert documented == dict(registered)
@@ -112,6 +114,21 @@ def test_metrics_doc_says_which_metrics_take_weights():
     rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("| `")]
     documented = {row[0].strip("`"): row[6] for row in rows}
     assert documented == {key: "yes" if _spec(key).weighted else "no" for key in MetricRegistry.get_all_metrics()}
+
+
+@pytest.mark.filterwarnings("ignore::error_metrics.MetricWarning")
+def test_metrics_doc_says_how_many_numbers_each_metric_returns():
+    table = METRICS_DOC.read_text(encoding="utf-8").split(START, 1)[1].split(END, 1)[0]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("| `")]
+    documented = {row[0].strip("`"): row[7] for row in rows}
+    rng = np.random.default_rng(0)
+    obs = rng.gamma(4.0, 2.0, 60)
+    metrics = ErrorMetrics(obs + rng.normal(0, 0.5, 60), obs)
+    sizes = {key: np.size(getattr(metrics, info.function.__name__)(**required_kwargs(key)))
+             for key, info in MetricRegistry.get_all_metrics().items()}
+    assert documented.pop("QuantileDecomposition") == "`n_bins + 1`"
+    assert sizes.pop("QuantileDecomposition") == 5  # the default is 4 bins
+    assert documented == {key: str(size) for key, size in sizes.items()}
 
 
 def test_metrics_doc_row_missing_for_a_registered_metric_is_an_error():

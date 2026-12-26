@@ -29,7 +29,7 @@ The table groups the 117 metrics by what they measure. A decomposition splits on
 
 ## Complete metric reference
 
-The table lists every metric in the registry, in registry order. "Metric" links to the formula, an example and the references of the metric. "Method" is the method name on `ErrorMetrics`. "Range" is the set of possible values, and "Ideal" is the value for a perfect match. "Takes weights" says whether the metric accepts unequal `point_weights` (see [Weights for each pair](weights.md)). "Context-dependent" means that no single value applies. In the table, OLS is an ordinary least-squares straight-line fit, SD is the standard deviation, and CV is the coefficient of variation. The Lp-norm in the `NMAEp` row is `mean(abs(error) ** p) ** (1 / p)`. With `p=2` it is the RMSE, and with `p=1` it is the MAE.
+The table lists every metric in the registry, in registry order. "Metric" links to the formula, an example and the references of the metric. "Method" is the method name on `ErrorMetrics`. "Range" is the set of possible values, and "Ideal" is the value for a perfect match. "Takes weights" says whether the metric accepts unequal `point_weights` (see [Weights for each pair](weights.md)). "Returns" is how many numbers the metric gives. A metric with more than one returns a tuple. "Context-dependent" means that no single value applies. In the table, OLS is an ordinary least-squares straight-line fit, SD is the standard deviation, and CV is the coefficient of variation. The Lp-norm in the `NMAEp` row is `mean(abs(error) ** p) ** (1 / p)`. With `p=2` it is the RMSE, and with `p=1` it is the MAE.
 
 <details>
 <summary>Show the table of all 117 metrics</summary>

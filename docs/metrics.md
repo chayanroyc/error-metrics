@@ -11,21 +11,21 @@ This page groups the metrics by family and lists every metric with its method, r
 
 ## Metric families
 
-The table groups the 117 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.
+The table groups the 117 metrics by what they measure. Each name links to the formula, an example and the references of the metric. A decomposition splits one total error, such as the MSE, into components that add up to it.
 
 | Family | Relevant abbreviations |
 | --- | --- |
-| Core error | `MAE`, `MedAE`, `RMSE`, `ME`, `MAGE`, `RMSD`, `MAD`, `SD`, `RSE`, `CRMSE`, `MSLE`, `CRPS`, `PinballLoss`, `MSE`, `SSE`, `GMAE`, `GRMSE` |
-| Normalized or relative error | `NMSE`, `RE`, `MASE`, `MNAE`, `RAE`, `FAE`, `RED`, `iqRMSE`, `NMAEp`, `U2`, `MRAE`, `NMAEF` |
-| Bias | `MB`, `CRM`, `MNB`, `FB`, `MFB`, `MFE`, `GMB`, `MBD`, `MBF`, `NMBF`, `FBCH`, `SSPB` |
-| Correlation and agreement | `R`, `SpearmanR`, `KendallTau`, `LCCC`, `R2`, `CI`, `WIA`, `WIAr`, `RD`, `GTcriteria`, `Rm`, `BM`, `dCor`, `lambda` |
-| Efficiency and environmental scores | `EV`, `EC`, `NSE`, `NNSE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `DE`, `LME`, `LCEf`, `LCE`, `RNP`, `TSS`, `SS`, `RelSE`, `RRSE` |
-| Distribution and statistics | `KSI`, `PHI`, `SUSE`, `AD`, `KLD`, `IQR`, `STD`, `Gini` |
-| Percentage | `MAAPE`, `FAC2`, `MPE`, `MAPE`, `sMAPE`, `MSPE`, `RMSPE`, `MdAPE`, `MSA` |
-| Trend and direction | `PCD`, `PeakTiming`, `SBF` |
-| Spatial pattern | `MSPAEF`, `SPAEF`, `Esp`, `WASPAEF` |
-| Binary events | `EventScores`, `ClassScores`, `DiagRatios` |
-| Diagnostics and decompositions | `AIndex`, `U95`, `TS`, `OVER`, `CPI`, `FoM`, `MSDdecomposition`, `SMAdecomposition`, `BVdecomposition`, `BDSdecomposition`, `QuantileDecomposition`, `MAEdecomposition`, `MSEsystematic`, `KSdecomposition`, `NSEdecomposition`, `INE`, `MEAN`, `MEDIAN` |
+| Core error | [`MAE`](metric-details.md#mae), [`MedAE`](metric-details.md#medae), [`RMSE`](metric-details.md#rmse), [`ME`](metric-details.md#me), [`MAGE`](metric-details.md#mage), [`RMSD`](metric-details.md#rmsd), [`MAD`](metric-details.md#mad), [`SD`](metric-details.md#sd), [`RSE`](metric-details.md#rse), [`CRMSE`](metric-details.md#crmse), [`MSLE`](metric-details.md#msle), [`CRPS`](metric-details.md#crps), [`PinballLoss`](metric-details.md#pinballloss), [`MSE`](metric-details.md#mse), [`SSE`](metric-details.md#sse), [`GMAE`](metric-details.md#gmae), [`GRMSE`](metric-details.md#grmse) |
+| Normalized or relative error | [`NMSE`](metric-details.md#nmse), [`RE`](metric-details.md#re), [`MASE`](metric-details.md#mase), [`MNAE`](metric-details.md#mnae), [`RAE`](metric-details.md#rae), [`FAE`](metric-details.md#fae), [`RED`](metric-details.md#red), [`iqRMSE`](metric-details.md#iqrmse), [`NMAEp`](metric-details.md#nmaep), [`U2`](metric-details.md#u2), [`MRAE`](metric-details.md#mrae), [`NMAEF`](metric-details.md#nmaef) |
+| Bias | [`MB`](metric-details.md#mb), [`CRM`](metric-details.md#crm), [`MNB`](metric-details.md#mnb), [`FB`](metric-details.md#fb), [`MFB`](metric-details.md#mfb), [`MFE`](metric-details.md#mfe), [`GMB`](metric-details.md#gmb), [`MBD`](metric-details.md#mbd), [`MBF`](metric-details.md#mbf), [`NMBF`](metric-details.md#nmbf), [`FBCH`](metric-details.md#fbch), [`SSPB`](metric-details.md#sspb) |
+| Correlation and agreement | [`R`](metric-details.md#r), [`SpearmanR`](metric-details.md#spearmanr), [`KendallTau`](metric-details.md#kendalltau), [`LCCC`](metric-details.md#lccc), [`R2`](metric-details.md#r2), [`CI`](metric-details.md#ci), [`WIA`](metric-details.md#wia), [`WIAr`](metric-details.md#wiar), [`RD`](metric-details.md#rd), [`GTcriteria`](metric-details.md#gtcriteria), [`Rm`](metric-details.md#rm), [`BM`](metric-details.md#bm), [`dCor`](metric-details.md#dcor), [`lambda`](metric-details.md#lambda) |
+| Efficiency and environmental scores | [`EV`](metric-details.md#ev), [`EC`](metric-details.md#ec), [`NSE`](metric-details.md#nse), [`NNSE`](metric-details.md#nnse), [`VAF`](metric-details.md#vaf), [`KGE`](metric-details.md#kge), [`KGE2012`](metric-details.md#kge2012), [`KGEdp`](metric-details.md#kgedp), [`DE`](metric-details.md#de), [`LME`](metric-details.md#lme), [`LCEf`](metric-details.md#lcef), [`LCE`](metric-details.md#lce), [`RNP`](metric-details.md#rnp), [`TSS`](metric-details.md#tss), [`SS`](metric-details.md#ss), [`RelSE`](metric-details.md#relse), [`RRSE`](metric-details.md#rrse) |
+| Distribution and statistics | [`KSI`](metric-details.md#ksi), [`PHI`](metric-details.md#phi), [`SUSE`](metric-details.md#suse), [`AD`](metric-details.md#ad), [`KLD`](metric-details.md#kld), [`IQR`](metric-details.md#iqr), [`STD`](metric-details.md#std), [`Gini`](metric-details.md#gini) |
+| Percentage | [`MAAPE`](metric-details.md#maape), [`FAC2`](metric-details.md#fac2), [`MPE`](metric-details.md#mpe), [`MAPE`](metric-details.md#mape), [`sMAPE`](metric-details.md#smape), [`MSPE`](metric-details.md#mspe), [`RMSPE`](metric-details.md#rmspe), [`MdAPE`](metric-details.md#mdape), [`MSA`](metric-details.md#msa) |
+| Trend and direction | [`PCD`](metric-details.md#pcd), [`PeakTiming`](metric-details.md#peaktiming), [`SBF`](metric-details.md#sbf) |
+| Spatial pattern | [`MSPAEF`](metric-details.md#mspaef), [`SPAEF`](metric-details.md#spaef), [`Esp`](metric-details.md#esp), [`WASPAEF`](metric-details.md#waspaef) |
+| Binary events | [`EventScores`](metric-details.md#eventscores), [`ClassScores`](metric-details.md#classscores), [`DiagRatios`](metric-details.md#diagratios) |
+| Diagnostics and decompositions | [`AIndex`](metric-details.md#aindex), [`U95`](metric-details.md#u95), [`TS`](metric-details.md#ts), [`OVER`](metric-details.md#over), [`CPI`](metric-details.md#cpi), [`FoM`](metric-details.md#fom), [`MSDdecomposition`](metric-details.md#msddecomposition), [`SMAdecomposition`](metric-details.md#smadecomposition), [`BVdecomposition`](metric-details.md#bvdecomposition), [`BDSdecomposition`](metric-details.md#bdsdecomposition), [`QuantileDecomposition`](metric-details.md#quantiledecomposition), [`MAEdecomposition`](metric-details.md#maedecomposition), [`MSEsystematic`](metric-details.md#msesystematic), [`KSdecomposition`](metric-details.md#ksdecomposition), [`NSEdecomposition`](metric-details.md#nsedecomposition), [`INE`](metric-details.md#ine), [`MEAN`](metric-details.md#mean), [`MEDIAN`](metric-details.md#median) |
 
 ## Complete metric reference
 

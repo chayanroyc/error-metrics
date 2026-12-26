@@ -4,6 +4,14 @@
 
 This page holds the choice of a metric by question, the core set, the label search, the recipes for common tasks, the ways to call a metric, the input rules, and the speed notes.
 
+- [Choose a metric by question](#choose-a-metric-by-question)
+- [Start with a core set](#start-with-a-core-set)
+- [Find metrics by their labels](#find-metrics-by-their-labels)
+- [Common tasks](#common-tasks)
+- [API patterns](#api-patterns)
+- [Input validation and missing values](#input-validation-and-missing-values)
+- [Performance](#performance)
+
 ## Choose a metric by question
 
 The [table in the README](../README.md#i-want-to-know) names the metrics for each question. This section says what each metric does and what it needs.

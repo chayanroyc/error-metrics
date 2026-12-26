@@ -2,6 +2,16 @@
 
 # Error sources (`error_sources`)
 
+- [What it reports](#what-it-reports)
+- [Example](#example)
+- [How each component is computed](#how-each-component-is-computed)
+- [Timing acceptance rule](#timing-acceptance-rule)
+- [Choosing the arguments](#choosing-the-arguments)
+- [Correlation of the leftover error (near)](#correlation-of-the-leftover-error-near)
+- [Assumptions and limits](#assumptions-and-limits)
+- [Validation](#validation)
+- [References](#references)
+
 ## What it reports
 
 `error_sources(predictions, observations, max_lag=None, time_step=None, n_blocks=5, n_boot=500, seed=None, block_length=None, near=None)` splits the mean squared error (MSE) of one prediction series against one observation series into five components that add up to it. Two pandas Series must have equal indexes (and two xarray DataArrays equal coordinates), or `ValueError` asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position.

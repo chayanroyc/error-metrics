@@ -83,10 +83,13 @@ def test_metrics_doc_metric_families_partition_registry():
     text = METRICS_DOC.read_text(encoding="utf-8")
     table = text.split(FAMILIES_START, 1)[1].split("\n\n", 1)[0]
     abbreviations = [
-        token.strip("`")
+        token
         for line in table.splitlines()[2:]
         for token in line.split("|")[2].strip().split(", ")
     ]
+    links = [re.fullmatch(r"\[`([^`]+)`\]\(metric-details\.md#(.+)\)", token) for token in abbreviations]
+    assert all(links) and all(link[2] == link[1].lower() for link in links)
+    abbreviations = [link[1] for link in links]
 
     assert len(abbreviations) == len(set(abbreviations))
     assert set(abbreviations) == set(MetricRegistry.get_all_metrics())
@@ -163,3 +166,12 @@ def test_every_metric_in_the_reference_table_links_to_its_details():
 
 def test_metric_details_matches_the_docstrings():
     assert DETAILS_DOC.read_text(encoding="utf-8") == AUDIT.render_metric_details(MetricRegistry.get_all_metrics())
+
+
+@pytest.mark.parametrize("page", ["usage", "ranking", "error-sources", "intervals", "weights", "groups"])
+def test_long_pages_start_with_a_list_of_their_sections(page):
+    text = re.sub(r"^```.*?^```", "", (METRICS_DOC.parent / f"{page}.md").read_text(encoding="utf-8"), flags=re.M | re.S)
+    start = text.split("\n## ", 1)[0]
+    listed = re.findall(r"^- \[(.+)\]\(#(.+)\)$", start, flags=re.MULTILINE)
+    headings = re.findall(r"^## (.+)$", text, flags=re.MULTILINE)
+    assert listed == [(h.replace("`", ""), re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")) for h in headings]

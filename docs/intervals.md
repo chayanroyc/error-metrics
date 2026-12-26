@@ -22,6 +22,13 @@ get_metrics(metric_names, round_factor=None, params=None, *, ci=None, n_boot=100
 
 Each resample draws pairs of observation and prediction from the finite pairs. The metric is computed again on the drawn pairs, with the same arguments, including per-point arguments such as weights or a climatology, which are drawn with their pairs. The `point_weights` of the data are drawn with their pairs too. Pairs are drawn with equal probability, not in proportion to their weights, and the weights of a draw are scaled to sum to 1 again. See [Weights for each pair](weights.md).
 
+- [Reading the result](#reading-the-result)
+- [When an interval is not given](#when-an-interval-is-not-given)
+- [Time order](#time-order)
+- [Cost](#cost)
+- [Example](#example)
+- [References](#references)
+
 ## Reading the result
 
 `result["MAE"]` is the value. `result.intervals["MAE"]` is an `Interval` with `low`, `high` and `n_undefined`. `n_undefined` counts the resamples in which the value was undefined. A tuple metric has one interval per component, for example `result.intervals["KGE[2]"]`. A count, such as the number of peaks used by `PeakTiming`, has no interval. `result.interval_settings` holds the level, method, number of resamples and kind of resampling. `result.interval_notes` holds the cases that need a warning or a note.

@@ -16,6 +16,18 @@ rank_table(scores, metrics=None, method="promethee", normalization="vector", wei
 
 Every candidate must have the shape of the observations, and `rank` does not pair data by position when they carry labels: two pandas objects need equal indexes, and two xarray DataArrays equal dims and coordinates, or `rank` raises `ValueError` and asks you to align them first, for example `pred = pred.reindex(obs.index)`. If only one input has an index, the values pair by position. `point_weights` gives each pair a weight, the same for every candidate. A metric without a weighted form raises `ValueError`, unless the weights are all equal. See [Weights for each pair](weights.md). `point_weights` is unrelated to `weights`, which weights the metrics. `metrics` is required for `rank`. For `rank_table`, `None` uses every metric of the first candidate. `params` is `{abbreviation: {keyword: value}}`, passed to `get_metrics`, for example `{"QuantileDecomposition": {"n_bins": 6}}`. `groups` and `summary` rank the candidates on a summary of per-group scores. See [Scores per group](#scores-per-group-groups-summary). `summary` needs `groups` and raises `ValueError` without it. `rank_table` accepts the output of `get_metrics` with component names such as `"KGE[2]"`.
 
+- [Example](#example)
+- [What happens to each metric](#what-happens-to-each-metric)
+- [Choosing a method](#choosing-a-method)
+- [Weights, NaN and edge cases](#weights-nan-and-edge-cases)
+- [Stability report (stability=True)](#stability-report-stabilitytrue)
+- [Data resampling (n_resamples, blocks)](#data-resampling-n_resamples-blocks)
+- [Scores per group (groups, summary)](#scores-per-group-groups-summary)
+- [Reading the printout](#reading-the-printout)
+- [Rank grid and figure](#rank-grid-and-figure)
+- [Not supported](#not-supported)
+- [References](#references)
+
 ## Example
 
 One metric can favor one candidate and another metric a different one, so `rank` uses all the metrics you choose. Pass `list(CORE_SET)` as a start.

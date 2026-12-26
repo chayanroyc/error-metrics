@@ -491,7 +491,7 @@ def _check_interval_options(ci, n_boot, blocks, seed, method, size, shape, obser
                                            "percentile" if method is _UNSET else method)
     method = "percentile" if method is _UNSET else method
     blocks = None if blocks is _UNSET else blocks
-    check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True)
+    check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True, gaps=False)
     _, labels = _check_blocks_type(blocks, size, shape, name="blocks", expected=_BLOCKS_EXPECTED, with_groups=True)
     if method == "bca":
         raise ValueError("method='bca' is not available with groups. Its acceleration comes from a jackknife that "
@@ -888,7 +888,7 @@ def _group_layout(groups, size, shape, observations=None):
     if groups is None or (isinstance(groups, (int, np.integer)) and not isinstance(groups, (bool, np.bool_))):
         raise ValueError("groups must be 'rows' or one label per observation.")
     if observations is not None:
-        check_labels_aligned(observations, groups, "groups", name="groups", labels=True)
+        check_labels_aligned(observations, groups, "groups", name="groups", labels=True, gaps=False)
     _, labels = _check_blocks_type(groups, size, shape, name="groups", expected="'rows' or one label per observation")
     try:
         uniq, codes = np.unique(labels, return_inverse=True)

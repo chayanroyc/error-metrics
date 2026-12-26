@@ -181,12 +181,15 @@ def test_label_advice_is_given_only_when_it_pairs_by_label(name):
     a, b, suggested = LABEL_CASES[name]
     index = lambda labels: pd.MultiIndex.from_tuples(labels) if isinstance(labels[0], tuple) else pd.Index(labels)   # noqa: E731
     obs, other = pd.Series(_by_label(a), index=index(a)), pd.Series(_by_label(b), index=index(b))
-    calls = {"pred": lambda x: ErrorMetrics(x, obs), "point_weights": lambda x: ErrorMetrics(obs + 1, obs, point_weights=x.fillna(0)),
-             "climatology": lambda x: ErrorMetrics(obs + 1, obs).get_metrics(["INE"], params={"INE": {"climatology": x.fillna(0)}})}
+    calls = {"pred": lambda x: ErrorMetrics(x, obs), "point_weights": lambda x: ErrorMetrics(obs + 1, obs, point_weights=x),
+             "climatology": lambda x: ErrorMetrics(obs + 1, obs).get_metrics(["INE"], params={"INE": {"climatology": x}})}
     for variable, call in calls.items():
         with pytest.raises(ValueError, match="differ") as info:
             call(other)
         text = str(info.value)
+        if suggested and variable != "pred" and not set(a) <= set(b):   # a prediction may have gaps, a weight may not
+            assert "e.g. " not in text and "3 of the 12 labels of the observations are missing" in text, text
+            continue
         assert ("e.g. " in text) == suggested, text
         if suggested:
             fixed = _advised(text, {variable: other, "obs": obs})
@@ -274,9 +277,9 @@ def test_random_pandas_labels(seed):
         obs, other = (pd.Series(_by_label([str(v)[:10] for v in i]), index=i) for i in index)
         truth = obs.to_numpy()
         accepted += _follow(lambda x: ErrorMetrics(x, obs), "pred", other, obs, truth)
-        _follow(lambda x: ErrorMetrics(obs, obs, point_weights=x.fillna(0) if x.isna().any() else x), "point_weights", other, obs, truth)
+        _follow(lambda x: ErrorMetrics(obs, obs, point_weights=x), "point_weights", other, obs, truth)
         table = obs.to_frame("obs")   # a table of one column next to one labelled series
-        in_table += _follow(lambda x: ErrorMetrics(table, table).get_metrics(["INE"], params={"INE": {"weights": x.fillna(0)}}), "weights", other, table, truth)
+        in_table += _follow(lambda x: ErrorMetrics(table, table).get_metrics(["INE"], params={"INE": {"weights": x}}), "weights", other, table, truth)
     assert accepted > 10 and in_table > 10
 
 
@@ -312,3 +315,35 @@ def test_xarray_levels_with_other_names_do_not_get_advice_that_raises():
     make = lambda names, values: xr.DataArray(values, dims="p", coords=xr.Coordinates.from_pandas_multiindex(pd.MultiIndex.from_tuples(LEVELS, names=names), "p"))   # noqa: E731
     obs, pred = make(["a", "b"], OBS[:12]), make(["c", "d"], PRED[:12])[::-1]
     _follow(lambda x: ErrorMetrics(x, obs), "pred", pred, obs, PRED[:12])
+
+
+def test_labels_of_groups_and_blocks_with_gaps_do_not_get_advice_that_leaves_gaps():
+    pd = pytest.importorskip("pandas")
+    obs, day = pd.Series(OBS), pd.Series(DAY, index=range(10, N + 10))
+    for name, call in {"groups": lambda x: grouped_metrics(obs + 1, obs, ["MAE"], x), "blocks": lambda x: rank({"x": obs + 1, "y": obs + 2}, obs, ["MAE"], blocks=x, n_resamples=20)}.items():
+        with pytest.raises(ValueError, match="10 of the 120 labels of the observations are missing") as info:
+            call(day)
+        assert "e.g. " not in str(info.value) and f"pass {name}.to_numpy()" in str(info.value)
+        call(day.to_numpy())
+
+
+@pytest.mark.parametrize("labelled", [False, True])
+def test_ragged_labels_keep_their_clear_messages(labelled):
+    obs = pytest.importorskip("pandas").Series(OBS) if labelled else OBS
+    ragged = [[1, 2], [1]]
+    for text, call in {"blocks must be": lambda: ErrorMetrics(obs + 1, obs).get_metrics(["MAE"], ci=0.9, blocks=ragged),
+                       "groups must be": lambda: grouped_metrics(obs + 1, obs, ["MAE"], ragged),
+                       "could not be read as one value per point": lambda: error_sources(obs + 1, obs, near={"p": ragged})}.items():
+        with pytest.raises(ValueError, match=text):
+            call()
+
+
+def test_time_zone_advice_works_for_a_coordinate_without_an_index():
+    xr, pd = pytest.importorskip("xarray"), pytest.importorskip("pandas")
+    days = pd.date_range("2026-01-01", periods=N)
+    obs = xr.DataArray(OBS, dims="x", coords={"x": days}).drop_indexes("x")
+    pred = xr.DataArray(PRED, dims="x", coords={"x": days.tz_localize("UTC")})
+    with pytest.raises(ValueError, match="has no time zone") as info:
+        ErrorMetrics(pred, obs)
+    code = str(info.value).split("for example ", 1)[1].split(" = ", 1)[1].rstrip(".")
+    ErrorMetrics(pred, eval(code, {"obs": obs, "pd": pd}))

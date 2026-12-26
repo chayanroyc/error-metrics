@@ -2478,7 +2478,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         check_same_shape(obs_full.shape, arr.shape, who)
         check_labels_aligned(observations, series, who)
         preds[name] = arr.ravel()
-    check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True)
+    check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True, gaps=False)
     check_per_point_labels(params, bases, observations)
     kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape, with_groups=groups is not None)
     layout = None

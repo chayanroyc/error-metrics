@@ -1116,7 +1116,7 @@ class ErrorMetrics(
     def _check_interval_args(self, ci, n_boot, blocks, seed, method, bases) -> Dict[str, Any]:
         """Validate the interval arguments before any metric is computed, and return what the bootstrap needs."""
         level, count = _check_interval_scalars(ci, n_boot, seed, method)
-        _check_labels_aligned(self._labelled_observations, blocks, "blocks", name="blocks", labels=True)
+        _check_labels_aligned(self._labelled_observations, blocks, "blocks", name="blocks", labels=True, gaps=False)
         kind, spec = _check_blocks_type(blocks, self._keep_mask.size, self._input_shape)
         if method == "bca" and kind != "points":
             raise ValueError("method='bca' needs blocks=None. Its acceleration comes from a jackknife that drops one "

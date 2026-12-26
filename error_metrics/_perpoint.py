@@ -42,7 +42,7 @@ def check_per_point_labels(params, bases, observations):
             value = entry.get(key)
             # A list has no labels, one number fits every observation, and a wrong shape gets its own message later.
             if getattr(value, "ndim", 0) and _fits(value.shape, observations):
-                check_labels_aligned(observations, value, f"{base} {key}", name=key)
+                check_labels_aligned(observations, value, f"{base} {key}", name=key, gaps=False)
 
 
 def cut_at(value, index, size, base, key):

@@ -87,7 +87,7 @@ def as_point_weights(point_weights, observations, shape):
     if raw.shape != shape and not (raw.ndim == 1 and raw.size == size):
         raise _ArgumentError(f"point_weights has shape {raw.shape}, but the observations have shape {shape}. "
                              f"Pass an array of that shape, or a 1-D array with {size} values.")
-    check_labels_aligned(observations, point_weights, "point_weights", name="point_weights")
+    check_labels_aligned(observations, point_weights, "point_weights", name="point_weights", gaps=False)
     return raw.astype(float).ravel()
 
 
@@ -307,7 +307,7 @@ def _pandas_fix(attr):
 def _xarray_fix(dim):
     """The code that gives an xarray coordinate a time zone. A coordinate has no ``tz_localize``."""
     return lambda var, level: None if level is not None else (
-        f"{var} = {var}.assign_coords({{{dim!r}: pd.DatetimeIndex({var}.indexes[{dim!r}]).tz_localize('UTC')}})")
+        f"{var} = {var}.assign_coords({{{dim!r}: pd.DatetimeIndex({var}[{dim!r}].to_index()).tz_localize('UTC')}})")
 
 
 def _same_labels(a, b, noun, who, fix, name="pred"):
@@ -354,16 +354,21 @@ def _found(obs_labels, labels):
     return None
 
 
-def _align_message(text, pairs, who, code, change, obs, by_position, columns=False, every=False):
+def _align_message(text, pairs, who, code, change, obs, by_position, columns=False, gaps=True):
     """``text`` and what to do about it. ``code`` is suggested only when it was tried and pairs by label.
 
-    ``pairs`` holds the (observations, ``who``) labels that differ, and ``change`` does what ``code`` says. ``every`` asks
-    for all labels of the observations, because pandas raises for a missing column. Labels that go with ``by_position``
-    (groups, blocks, near) may have none in common, because the text then also gives the other way out.
+    ``pairs`` holds the (observations, ``who``) labels that differ, and ``change`` does what ``code`` says. ``gaps``
+    is False when every observation needs a value. Labels that go with ``by_position`` (groups, blocks, near) may have
+    none in common, because the text then also gives the other way out.
     """
     found = [_found(a, b) for a, b in pairs]
-    if all(f is not None and (f.all() if every else f.any() or by_position) for f in found) and _works(change, obs, columns):
-        return f"{text}; align them first, e.g. {code}{by_position}."
+    if all(f is not None for f in found):
+        if all(f.all() or (f.any() and gaps) or (by_position and not f.any()) for f in found) and _works(change, obs, columns):
+            return f"{text}; align them first, e.g. {code}{by_position}."
+        partly = [f for f in found if f.any() and not f.all()]
+        if partly and not gaps:
+            return (f"{text}. {int((~partly[0]).sum())} of the {partly[0].size} labels of the observations are missing in {who}. "
+                    f"Give one value for every observation{by_position}.")
     for a, b in pairs:
         for labels, owner in ((b, who), (a, "the observations")):
             if getattr(labels, "is_unique", None) is False:
@@ -403,7 +408,7 @@ def _dimensions_message(obs, other, who, name, by_position, columns):
     return f"{text}. The dimensions must be the same."
 
 
-def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=False):
+def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=False, gaps=True):
     """Raise ValueError when two labelled inputs would be paired against their labels.
 
     ``obs`` and ``other`` are the inputs as the user passed them, ``who`` names the second one in a
@@ -411,7 +416,8 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=Fal
     ``labels`` is True when the second input is a set of labels (``groups``, ``blocks``): the hints then also name the
     by-position way out, ``name.to_numpy()``, because reindexing labels that have another kind of index gives all NaN.
     ``columns`` is True when an xarray input may have a second dimension with the columns of each point, as an (n, d)
-    item of ``near`` does. Nothing is aligned silently.
+    item of ``near`` does. ``gaps`` is False when every observation needs a value, as for weights, groups and blocks.
+    Nothing is aligned silently.
 
     * pandas (both have an ``index``): the indexes must be equal, same labels in the same order. A
       DataFrame pair must also have equal ``columns``.
@@ -422,8 +428,10 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=Fal
       on only one, a ValueError says which input has none, even when the clock times match.
     * Only one input has labels, or neither: nothing is checked and the data pair by position.
     """
-    by_position = f", or, to pair by position, pass {name}.to_numpy()" if labels and _fits(np.shape(other), obs, columns) else ""
     a, b = _pandas_index(obs), _pandas_index(other)
+    if not ((a is not None and b is not None) or (_is_data_array(obs) and _is_data_array(other))):
+        return
+    by_position = f", or, to pair by position, pass {name}.to_numpy()" if labels and _fits(np.shape(other), obs, columns) else ""
     if a is not None and b is not None:
         ca, cb = getattr(obs, "columns", None), getattr(other, "columns", None)
         if not _same_labels(a, b, "index", who, _pandas_fix("index"), name):
@@ -431,10 +439,10 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=Fal
             if ca is not None and cb is None and len(ca) > 1:  # one value per cell of a table
                 fits = f". To pair by position, row by row, pass {name}.to_numpy()" if _fits(np.shape(other), obs) else ""
                 raise ValueError(f"{text}, and labels of rows and columns cannot be matched to one index{fits}.")
-            raise ValueError(_align_message(text, [(a, b)], who, f"{name} = {name}.reindex(obs.index)", lambda: other.reindex(a), obs, by_position, columns))
+            raise ValueError(_align_message(text, [(a, b)], who, f"{name} = {name}.reindex(obs.index)", lambda: other.reindex(a), obs, by_position, columns, gaps))
         if ca is not None and cb is not None and not _same_labels(ca, cb, "column index", who, _pandas_fix("columns"), name):
             raise ValueError(_align_message(f"the columns of the observations and {who} differ", [(ca, cb)], who,
-                                            f"{name} = {name}[obs.columns]", lambda: other[ca], obs, by_position, every=True))
+                                            f"{name} = {name}[obs.columns]", lambda: other[ca], obs, by_position, gaps=False))
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
         if da != db and not (columns and len(db) == 2 and db[:1] == da):
@@ -444,7 +452,7 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=Fal
         if differ:  # reindex_like aligns every dimension, so all of them must match by label
             raise ValueError(_align_message(
                 f"the coordinate {differ[0]!r} differs between the observations and {who}", [pairs[dim] for dim in differ], who,
-                f"{name} = {name}.reindex_like(obs)", lambda: other.reindex({dim: pairs[dim][0] for dim in differ}), obs, by_position, columns))
+                f"{name} = {name}.reindex_like(obs)", lambda: other.reindex({dim: pairs[dim][0] for dim in differ}), obs, by_position, columns, gaps))
 
 
 class _LabelView:

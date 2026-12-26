@@ -21,10 +21,11 @@ def _blocks(text):
 
 
 LONG = r"-?\d+\.\d{12,}(?:e-?\d+)?"   # a float with all its digits: the last ones depend on the NumPy version
+NOISE = r"\d(?:\.\d+)?e-1[3-9]"   # rounding noise in place of 0: its digits depend on the machine
 
 
 def _lines(text):
-    return [re.sub(LONG, "<float>", line.rstrip()) for line in text.strip("\n").split("\n")]
+    return [re.sub(NOISE, "<noise>", re.sub(LONG, "<float>", line.rstrip())) for line in text.strip("\n").split("\n")]
 
 
 def _long_numbers(text):

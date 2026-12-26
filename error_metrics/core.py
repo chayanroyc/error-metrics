@@ -10,18 +10,16 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import Any, Dict, List, Tuple, Union, Optional
 
-# The helpers, registry and facts moved to _helpers.py and _registry.py; the names stay importable here.
+# The helpers, registry and facts live in _helpers.py and _registry.py; the tests import some of them from here.
 from ._helpers import (  # noqa: F401
-    MetricWarning, _accurate_sum, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _NanReductions, _REMOVED_METRICS,
-    _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _SPATIAL_TOO_EXTREME, _Undefined, _ad_ksamp, _because_of, _bin_edges, _bottleneck,
-    _ecdf, _exact_mean_difference, _fmt, _make_nan_reducer, _mean, _name_list, _points, _reject_complex, _safe_divide, _std, _steps,
-    _is_tiny_scale, _own_exponent, _signed_sum_is_zero, _sum_is_zero, _sum_overflows, bn, split_component,
+    MetricWarning, _accurate_sum, _ArgumentError, _EPS, _HAS_BOTTLENECK, _LARGE_VALUE, _REMOVED_METRICS,
+    _RATIO_TOO_LARGE, _SKILL_TOO_NEGATIVE, _Undefined, _ad_ksamp, _because_of, _bin_edges, _ecdf, _exact_mean_difference,
+    _mean, _points, _safe_divide, _std, _is_tiny_scale, _own_exponent, _signed_sum_is_zero, _sum_is_zero, _sum_overflows,
+    bn, split_component,
 )
 from ._registry import (  # noqa: F401
-    _RETRY_CHECK_STEP, MetricInfo, MetricRegistry, NO_IDEAL, _FunctionInfo, _MetricFacts, _NO_FACTS, _NoIdeal,
-    _apply_edge_case_rule, _best_output, _best_value_for, _component_requests, _few_points_note, _no_weighted_form_text,
-    _is_finite, _is_undefined_value, _matches_best, _negative_value_note, _negative_values_note, _requested_components,
-    _skipped_zero_note, _spec, _state, _validate_facts, _without_infinities,
+    _RETRY_CHECK_STEP, MetricInfo, MetricRegistry, NO_IDEAL, _MetricFacts, _best_value_for, _component_requests,
+    _no_weighted_form_text, _requested_components, _spec, _state, _validate_facts,
 )
 from ._report import MetricResult
 from ._taxonomy_vocab import TAXONOMY_AXES
@@ -39,9 +37,8 @@ from ._checks import is_real_number as _is_real_number, to_float as _to_float  #
 from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
     as_float as _as_float, as_point_weights as _as_point_weights, check_labels_aligned as _check_labels_aligned,
     cut_by_mask as _cut_by_mask, finite_mask as _finite_mask, normalised_weights as _normalised_weights,
-    unmask as _unmask, weight_keep_mask as _weight_keep_mask, label_view as _label_view,
+    weight_keep_mask as _weight_keep_mask, label_view as _label_view,
 )
-from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
 from ._resample import _MIN_RESAMPLE_N, _check_blocks_type, _draws_of_pairs, _make_sampler, _resampling_rng
 from ._perpoint import per_point_arrays, put_at
 from ._intervals import MEAN_JACKKNIFE_BASES, UNDEFINED_SHARE_WARNING, Interval, interval_table, mean_jackknife

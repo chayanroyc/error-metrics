@@ -287,12 +287,24 @@ def _is_data_array(x):
     return hasattr(x, "dims") and hasattr(x, "coords")
 
 
+def _labels_without_index(coordinate):
+    """The labels of an xarray coordinate that has no index, as an array. ``np.asarray`` alone drops the time zone."""
+    try:
+        index = coordinate.to_index()
+        if getattr(index, "tz", None) is not None:
+            return np.array(index, dtype=object)
+    except Exception:
+        pass
+    return np.array(coordinate)
+
+
 def _dim_labels(x, dim):
     """The labels of coordinate ``dim``: xarray's pandas index when there is one (it keeps the time zone), else an array."""
     try:
         return x.indexes[dim]
     except Exception:
-        return np.asarray(x.coords[dim])
+        labels = x.coords[dim]
+        return labels if isinstance(labels, np.ndarray) else _labels_without_index(labels)
 
 
 def _pandas_fix(attr):
@@ -491,7 +503,7 @@ def label_view(obj):
                 try:
                     indexes[dim] = coords[dim] = obj.indexes[dim]
                 except Exception:
-                    coords[dim] = np.array(obj.coords[dim])
+                    coords[dim] = _labels_without_index(obj.coords[dim])
         labels.update(dims=dims, coords=coords, indexes=indexes)
     if hasattr(obj, "shape"):
         labels["data_shape"] = tuple(obj.shape)

@@ -347,3 +347,20 @@ def test_time_zone_advice_works_for_a_coordinate_without_an_index():
         ErrorMetrics(pred, obs)
     code = str(info.value).split("for example ", 1)[1].split(" = ", 1)[1].rstrip(".")
     ErrorMetrics(pred, eval(code, {"obs": obs, "pd": pd}))
+
+
+@pytest.mark.parametrize("without_index", [("obs",), ("pred",), ("obs", "pred")])
+def test_a_zoned_coordinate_without_an_index_keeps_its_zone(without_index):
+    xr, pd = pytest.importorskip("xarray"), pytest.importorskip("pandas")
+    days = pd.date_range("2026-01-01", periods=N, tz="UTC")
+    data = {"obs": xr.DataArray(OBS, dims="x", coords={"x": days}), "pred": xr.DataArray(PRED, dims="x", coords={"x": days})}
+    turned = {"obs": data["obs"], "pred": data["pred"][::-1]}
+    for pair in (data, turned):
+        for name in without_index:
+            pair[name] = pair[name].drop_indexes("x")
+    em = ErrorMetrics(data["pred"], data["obs"])
+    np.testing.assert_array_equal(em.predictions, PRED)
+    em.get_metrics(["MAE"], ci=0.9, n_boot=10, seed=0, blocks=xr.DataArray(DAY, dims="x", coords={"x": days}))
+    with pytest.raises(ValueError, match="coordinate 'x' differs") as info:
+        ErrorMetrics(turned["pred"], turned["obs"])
+    assert "e.g. " not in str(info.value)   # reindex_like needs an index on both sides

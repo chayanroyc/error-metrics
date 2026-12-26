@@ -100,6 +100,76 @@ To read the printout:
 - `How robust is this?` appears with `stability=True`. ✓ means the check agrees with the first candidate, ~ means mixed, and · is information only. Here all 7 methods, the 1000 resamples (blocks of 10 contiguous points), dropping any one metric and dropping any one candidate agree. Only the random weights are mixed: `'noisy'` is first in 85 percent of them. The last · line says no candidate is dominated, that is, no candidate is beaten by another on every metric.
 - The last table is `result.rank_grid()`: the rank on each metric and under each method, 1 is best. The methods agree on the winner and on last place. TOPSIS and TOPSIS (Kuo) put `'shifted'` second, and the other five methods put `'too smooth'` second. SPOTIS has no column because `MB`, `MAE`, `MRAE`, `KGE[2]`, `SBF` and `KSI` have no fixed range.
 
+### Models with mixed errors
+
+Each candidate above has one kind of error, which makes the ranking easy to check by eye. A real model often has several errors at once. This example uses the same observations `y` and gives each candidate two errors. The code continues from the example above.
+
+```python
+from error_metrics import error_sources
+
+rng = np.random.default_rng(0)
+late = y[np.clip(t - 2, 0, n - 1)]                                        # 2 points late
+mixed = {
+    "noisy + biased": 1.1 * y + rng.normal(0, 0.7, n),                    # 10% too high, random scatter
+    "too smooth + noisy": y.mean() + 0.6 * (y - y.mean()) + rng.normal(0, 1.8, n),
+    "shifted + biased": 1.1 * late,
+    "shifted + too smooth": y.mean() + 0.7 * (late - y.mean()),
+}
+mixed_result = rank(mixed, y, list(CORE_SET), stability=True, blocks=10, seed=0)
+print(mixed_result)
+print()
+print(error_sources(mixed["shifted + too smooth"], y, max_lag=6, seed=0))
+```
+
+```text
+Ranking of 4 candidates on 8 metrics (PROMETHEE II, higher is better)
+Metrics: MB, MAE, MRAE, KGE[2], SBF, KendallTau, KSI, BM
+
+  #  candidate             score
+  1  noisy + biased        +0.75
+  2  shifted + too smooth  +0.38
+  3  too smooth + noisy    -0.50
+  4  shifted + biased      -0.62
+
+Verdict: 'noisy + biased' is best, but not firmly: 'shifted + too smooth' is first when SBF or KendallTau is left out and in 29% of the random weightings and in 14% of the resamples; 'too smooth + noisy' is first under TOPSIS and TOPSIS (Kuo) and in 10% of the random weightings; 'shifted + biased' is first in 9% of the resamples
+
+How robust is this?
+  ~ PROMETHEE II, mean rank, distance to perfect, SyI and VIKOR pick 'noisy + biased'; TOPSIS and TOPSIS (Kuo) pick 'too smooth + noisy'
+  ~ Resampled data: 'noisy + biased' first in 78% of 1000 resamples, 'shifted + too smooth' 14%, 'shifted + biased' 9%, 'too smooth + noisy' 2%  (blocks of 10 points; ties count for each tied candidate)
+  ~ Dropping any one metric: leaving out SBF makes 'shifted + too smooth' win; leaving out KendallTau makes 'noisy + biased' and 'shifted + too smooth' tie
+  ✓ Dropping any one candidate: order of the others unchanged
+  ~ Random metric weights: 'noisy + biased' first in 57%, 'shifted + too smooth' 29%, 'too smooth + noisy' 10%, 'shifted + biased' 3%  (1000 draws)
+  · No candidate is dominated by another
+
+Notes (1): Ratio metrics KGE[2] are scored by |ln(value)|, so a ratio of 2 and a ratio of 0.5
+  are equally far from perfect.
+
+Error sources: MSE 1.8 in squared data units, 108 points
+
+  timing:       model 2 steps late (bootstrap range 2 steps); removes 67% of the error
+  bias:         +0.0197 (model high); <1%
+  amplitude:    slope 0.70; 33%
+  nonlinearity: 0%
+  scatter:      <1%; typical size 1.3e-15 in data units (root mean square)
+  outliers:     not defined (the final residual is zero, so there is no error left to judge) (indicator, not a component of the sum)
+
+Notes (4):
+  1. The first and last 6 points are used only as shift partners; the components are computed on
+     the other 108.
+  2. Observations are assumed much more accurate than the model, and equally spaced in time.
+  3. Lag range: 5th to 95th percentile of the best shift over 500 moving-block bootstrap
+     resamples (block length 13).
+  4. 3 time blocks were used for the curve step (at least 30 points per block).
+```
+
+![Four panels with the observations as a thick black line and one candidate as a thin blue line. Rank 1: noisy and biased. Rank 2: shifted and too smooth. Rank 3: too smooth and noisy, with large random scatter. Rank 4: shifted and biased](figures/rank_mixed_example.png)
+
+The picture comes from the plot code above, with `mixed` in place of `candidates` and `mixed_result` in place of `result`.
+
+- The ranking is less certain than with one error each. `'noisy + biased'` is first in 78% of the resamples and in 57% of the random weightings, so the verdict says "not firmly". The order also depends on how large each error is.
+- Two errors can hide each other in one metric. In `'too smooth + noisy'`, smoothing makes the spread of the predictions smaller and the noise makes it larger again. Its ratio of standard deviations, `KGE[2]`, is 1.01, which is almost perfect, but it has the largest `MAE` of the four. Rank on several metrics to see both.
+- `rank` says which candidate is best, not what is wrong with it. `error_sources` splits the error of one candidate. For `'shifted + too smooth'`, 67% of the MSE comes from the shift of 2 steps and 33% from the amplitude that is too small (slope 0.70). See [Error sources](error-sources.md).
+
 ## What happens to each metric
 
 Every value becomes a distance from the perfect value. Lower is better from then on.

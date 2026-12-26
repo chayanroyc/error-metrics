@@ -786,3 +786,18 @@ def test_the_result_records_the_summary_and_the_number_of_groups_in_its_notes():
     assert 'summary ("quantile", 0.9)' in repr(result)
     plain = _quiet(rank, cands, obs, PLAIN)
     assert not any("groups" in n for n in plain.notes)
+
+
+def test_the_printout_names_the_blocks_that_were_drawn():
+    rng = np.random.default_rng(0)
+    obs = rng.lognormal(size=200)
+    candidates = {"a": 1.1 * obs + rng.normal(0, 0.3, 200), "b": 0.8 * obs + rng.normal(0, 0.3, 200)}
+    profile, day = np.repeat(np.arange(40), 5), np.repeat(np.arange(4), 50)
+
+    def line(**kwargs):
+        text = repr(rank(candidates, obs, ["MAE"], n_resamples=20, seed=0, **kwargs))
+        return next(row for row in text.splitlines() if "Resampled data" in row)
+
+    assert "(4 blocks of 40 groups" in line(groups=profile, blocks=day)
+    assert "(40 groups" in line(groups=profile)
+    assert "(4 groups" in line(blocks=day)

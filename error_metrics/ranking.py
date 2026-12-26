@@ -548,6 +548,8 @@ class RankResult:
             how = f"blocks of {rs['block_length']} points"
         else:
             how = f"{rs['n_groups']} groups"
+            if rs.get("n_blocks") is not None:  # whole blocks of groups were drawn, not single groups
+                how = f"{rs['n_blocks']} blocks of {how}"
         if rs["n_ranked"] == 0:
             return ("resampled", "·", f"Resampled data: no resample could be ranked ({rs['n_resamples']} resamples, {how})")
         shares = rs["p_rank1"]

@@ -30,7 +30,7 @@ Add one test for the value and one test for the registry entry.
 def test_mean_signed_cubic_error():
     metrics = ErrorMetrics([2.0, 4.0], [1.0, 2.0])
 
-    assert metrics.mean_signed_cubic_error() == 4.5
+    assert metrics.get_metrics(["MSCE"])["MSCE"] == 4.5
 
 
 def test_mean_signed_cubic_error_registry_mapping():
@@ -66,4 +66,4 @@ Before a release, follow these steps.
 3. Commit the doc changes.
 4. Run `python scripts/docs_sync.py mark` and commit `docs/.last-checked`.
 
-`mark` refuses to run while `error_metrics/` or the docs have uncommitted changes. Add `--force` to override. The generated file `docs/metric-taxonomy.md` is outside this check. Run `python scripts/audit_metrics.py render --write` to update it.
+`mark` refuses to run while `error_metrics/` or the docs have uncommitted changes. Add `--force` to override. The generated files `docs/metric-taxonomy.md` and `docs/metric-details.md` are outside this check. Run `python scripts/audit_metrics.py render --write` to update them and the metric table in `docs/metrics.md`.

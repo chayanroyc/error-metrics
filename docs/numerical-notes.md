@@ -56,9 +56,10 @@ into the subnormal range and lose digits. `RMSE` for predictions
   `KGE2012`, `KGEdp`, `LME` and `LCEf`, `RED`, `U95` and `RD` (the score of
   `LCEf` also with only the predictions tiny). The weighted
   `KGE`, `KGE2012`, `KGEdp`, `LME` and `LCEf` (with `point_weights`) are NaN in
-  every component then, with a warning that names an OverflowError. `GTcriteria`, `Rm` and `INE` have no
+  every component then, with a warning that names an OverflowError. `GTcriteria` and `Rm` have no
   registered `scale_degree`; they lose digits near 2^-530 and are NaN with a
-  warning below that. A result that is `1 - ratio` with the ratio within
+  warning below that. `INE` is NaN with a warning as soon as the spread of the
+  observations is about 1e-12 of the predictions, because it then counts as 0. A result that is `1 - ratio` with the ratio within
   1e-157 of 1 (`EV`, `VAF`, `WIA` and `lambda` with one series tiny) is
   0.0 where the exact value is about 1e-160 (`EV` is 4.7e-160 for the first
   data set of tests/_weights_reference.py with the predictions times 2^-530).

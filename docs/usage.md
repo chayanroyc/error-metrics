@@ -33,7 +33,7 @@ The [table in the README](../README.md#i-want-to-know) names the metrics for eac
 
 - Use these to compare different variables or sites. Each divides the error by a reference value, and the reference must be nonzero.
 - `MASE` divides by the mean absolute change between consecutive observations, which is the error of a forecast that repeats the previous observation, so it needs values in time order.
-- `NMAEp` divides by the mean observation and uses `p=1` by default.
+- `NMAEp` divides by the absolute value of the mean observation and uses `p=1` by default.
 - `iqRMSE` divides by the interquartile range of the observations.
 - `FAE` divides by the sum of each prediction and observation.
 
@@ -147,7 +147,7 @@ BM          0.901  1        Berry & Mielke's agreement score
 The registry is the list of all metrics in the library. Each metric in it has labels. This section uses two of them, `aspect` and `coupling`.
 
 - `aspect` is the part of the mismatch that the metric measures, such as `bias`, `accuracy`, `association`, or `timing`.
-- `coupling` is how the metric matches predictions to observations. `paired_point` compares each prediction with its own observation. `paired_pattern` compares how the two series vary together, as a correlation does. `unpaired` compares the two series as distributions and ignores which value goes with which. `sequential` uses the time order.
+- `coupling` is how the metric matches predictions to observations. `paired_point` compares each prediction with its own observation. `paired_pattern` compares how the two series vary together, as a correlation does. `unpaired` compares the two series as distributions and ignores which value goes with which. `sequential` uses the time order. `mixed` combines more than one of these, as `KGE` and `SPAEF` do.
 
 `MetricRegistry.filter` takes any label or data requirement as a keyword and returns the matching abbreviations. `weighted=True` returns the metrics that take [weights](weights.md). `MetricRegistry.taxonomy` returns all labels of one metric. An unknown keyword or value raises `ValueError` and lists the allowed ones. [docs/metric-taxonomy.md](metric-taxonomy.md) defines every label and lists metrics that compute the same thing.
 
@@ -195,7 +195,7 @@ RMSE    1.084  0        Root Mean Squared Error
 MB      1.083  0        Mean Bias
 ```
 
-For `model_b`, `MB` equals `MAE`. This happens only when every prediction is too high.
+For `model_b`, `MB` equals `MAE`. This happens only when no prediction is too low.
 
 ### Rank several models
 
@@ -384,9 +384,11 @@ print(results["MAE"], results["PinballLoss"])
 ```
 
 ```text
-117
+115
 0.874 0.426
 ```
+
+The 115 scores are all 117 metrics without `ClassScores` and `DiagRatios`, which got no threshold here.
 
 ### Save the scores to a CSV file
 
@@ -515,8 +517,8 @@ order), and two xarray DataArrays equal dims and coordinates. Otherwise a
 `ValueError` asks you to align them first, for example
 `pred = pred.reindex(obs.index)`. Nothing is aligned silently. If only one input
 has an index, the values pair by position. `point_weights` follows the same
-label rules as the data, and so do `blocks` labels and `groups` labels. `INE`
-weights are checked for shape only.
+label rules as the data, and so do `blocks` labels, `groups` labels, and the
+`climatology` and `weights` of `INE`.
 
 Time labels (a pandas index or columns, or an xarray coordinate) are compared as
 times.

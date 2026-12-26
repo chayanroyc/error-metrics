@@ -206,7 +206,7 @@ A custom metric that does not declare `weighted` counts as refusing weights.
 ## get_metrics, all_metrics and rank
 
 - `get_metrics` on an object with unequal weights raises `ValueError` for a name that has no weighted form: `MedAE has no weighted form in this library; leave point_weights out to compute it`.
-- `all_metrics` skips the refused metrics and issues one `MetricWarning` that lists them. It still skips `EventScores`, `ClassScores`, `DiagRatios` and `PinballLoss` unless `params` gives their arguments, so the warning lists only the refused metrics among those it would compute. With unequal weights, `all_metrics` returns the 79 weighted metrics when `params` gives `PinballLoss` its `alpha`. `EventScores` is refused, so it is skipped and named in the warning even when `params` gives it a threshold.
+- `all_metrics` skips the refused metrics and issues one `MetricWarning` that lists them. It still skips `EventScores`, `ClassScores`, `DiagRatios` and `PinballLoss` unless `params` gives their arguments, so the warning lists only the refused metrics among those it would compute. With unequal weights, `all_metrics` returns the 78 weighted metrics when `params` gives `PinballLoss` its `alpha`. `EventScores` is refused, so it is skipped and named in the warning even when `params` gives it a threshold.
 - `rank` raises `ValueError` when a metric in `metrics` has no weighted form and the weights are not all equal. `rank` never drops a named metric silently.
 - Weights that are all equal count as no weights in all three. Every metric then runs, as it does without weights.
 
@@ -227,4 +227,4 @@ INE got weights and the data has point_weights. Pass one of them: point_weights 
 
 ## Rounding and checks
 
-If a square or a product of large values overflows, the library computes the metric again on scaled data, as it does without weights. In three cases, a tiny change in the weights can change the result a lot: `MRAE`, the slope of `SMAdecomposition`, and `INE`. [Numerical notes](numerical-notes.md#overflow-with-weights) explains both, and how the weighted values are tested.
+If a square or a product of large values overflows, the library computes the metric again on scaled data, as it does without weights. In three cases, a tiny change in the weights can change the result a lot: `MRAE`, the slope of `SMAdecomposition`, and `INE`. [Numerical notes](numerical-notes.md#overflow-with-weights) explains these cases, and how the weighted values are tested.

@@ -24,7 +24,7 @@ Three rules apply to every metric output. The thresholds 0.99, 0.9 and 0.1 are c
 
 - R1, defined: the output is finite in at least 99 % of the pairs at every damage level.
 - R2, reacts: the output moves away from its perfect value at two damage levels in at least 90 % of the seeds. A signed bias output must also have the right sign.
-- R3, ignores: under a damage that the question must ignore, the median shift of the output is at most 0.1 times its shift under the largest target damage.
+- R3, ignores: under a damage that the question must ignore, the shift of the output is at most 0.1 times its shift under the largest target damage. This is the median of the ratio over the seeds.
 
 Each of the ten questions has its own target and ignored damages. Only outputs that apply to all four arrangements can win. Outputs that need time order, such as `MASE`, are scored on series only and cannot win.
 

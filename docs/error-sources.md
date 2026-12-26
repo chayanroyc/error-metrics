@@ -354,7 +354,7 @@ Without `near["time"]`, `max_lag` works as before: the rows must be in time orde
 | pure autocorrelated noise; noise growing with level | nonlinearity 0 percent |
 | trend + lag; 100 points; lag flipping sign halfway | lag 2 in 20 of 20; lag 2 in 20 of 20; lag 0 in 20 of 20 |
 
-Single-source cases contain no other error. The three sizes of noise and of heavy-tailed errors differ by a scale factor only. Observation error, missing values and unequal spacing are not tested.
+Single-source cases contain no other error. The three sizes of noise and of heavy-tailed errors differ by a scale factor only. Observation error and unequal spacing are not tested. Missing hours are tested only for the timing step with `near`, in a table below.
 
 Runtime: about 0.004 s for n = 1440, `max_lag=6` and `n_boot=500`.
 

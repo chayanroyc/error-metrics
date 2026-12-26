@@ -96,6 +96,10 @@ Two checks repeat the winner decision of the test. `experiments/metric_robustnes
 
 **Seed redraw check.** A redraw picks 500 seeds with replacement from the 500 seeds of the run. A seed drawn twice counts twice in every share, median and count, and the whole decision is repeated on the redrawn seeds. The check ran 200 redraws (`B` = 200). Each share below is the share of the 200 redraws.
 
+![Bars of the share of the 200 redraws for each question. The same winner in all redraws: bias, pattern, error size, relative error size, overall and event frequency. Spread: same winner 7.5%, tie 74%, other winner 18.5%. Distribution: tie 100%. Gain: same winner 58%, tie 42%. Event agreement: same winner 92%, other winner 8%](figures/winner_stability.png)
+
+A blue bar means that the winner of the test wins again. A grey bar means that it ties with other metrics. An orange bar means that other metrics win. For distribution, the test itself ends in a tie. The table names the winners.
+
 | Question | Base winner | Wins | Ties | Another family wins |
 | --- | --- | ---: | ---: | ---: |
 | Bias | `KGEdp[3] / MB` | 100 % | 0 % | 0 % |

@@ -1,5 +1,6 @@
 """The advice in an error message must work: each case raises the message, then does what the message says."""
 import warnings
+import zlib
 
 import numpy as np
 import pytest
@@ -86,7 +87,7 @@ CASES = {
         (lambda: _ci(ci=0.9, method="bca", blocks=5), [lambda: _ci(ci=0.9, method="percentile", blocks=5), lambda: _ci(ci=0.9, method="bca", blocks=None)]),
     "method='bca' is not available with groups": (lambda: _grouped(DAY, ci=0.9, n_boot=20, method="bca"), [lambda: _grouped(DAY, ci=0.9, n_boot=20, method="percentile")]),
     "is not a library metric": (lambda: rank_table({"x": {"mine": 1.0}, "y": {"mine": 2.0}}), [lambda: rank_table({"x": {"mine": 1.0}, "y": {"mine": 2.0}}, ideals={"mine": 0.0})]),
-    "has no fixed perfect value": (lambda: rank(CANDS, OBS, ["GTcriteria[0]", "MSEsystematic[0]", "TS", "MSDdecomposition[0]", "QuantileDecomposition[0]", "SMAdecomposition[0]", "BVdecomposition[0]", "SD", "IQR"], n_resamples=0), None),
+    "has no fixed perfect value": (lambda: rank(CANDS, OBS, ["MEAN[1]"], n_resamples=0), [lambda: rank(CANDS, OBS, ["MEAN[1]"], n_resamples=0, ideals={"MEAN[1]": 40.0})]),
     "weights must give every metric a weight": (lambda: rank(CANDS, OBS, ["MAE", "R"], weights={"MAE": 1}), [lambda: rank(CANDS, OBS, ["MAE", "R"], weights={"MAE": 1, "R": 2})]),
     "metrics is empty": (lambda: rank(CANDS, OBS, []), [lambda: rank(CANDS, OBS, ["MAE"])]),
     "summary needs groups": (lambda: rank(CANDS, OBS, ["MAE"], summary="worst"), [lambda: rank({k: v.reshape(12, 10) for k, v in CANDS.items()}, OBS.reshape(12, 10), ["MAE"], summary="worst", groups="rows")]),
@@ -107,7 +108,7 @@ def test_following_the_message_works(message):
         with pytest.raises(ValueError) as info:
             bad()
         assert message in str(info.value)
-        for fix in fixes or ():
+        for fix in fixes:
             fix()
 
 
@@ -157,3 +158,72 @@ def test_repeated_xarray_labels_do_not_get_the_advice_to_reindex():
     with pytest.raises(ValueError, match="labels repeat") as info:
         ErrorMetrics(pred, obs)
     assert "reindex_like(" not in str(info.value)
+
+
+def _by_label(labels):
+    """A value that depends on the label only, so a wrong pairing shows."""
+    return np.array([zlib.crc32(str(label).encode()) % 1000 + 1.0 for label in labels])
+
+
+LEVELS = [(s, h) for s in "abc" for h in range(4)]
+LABEL_CASES = {   # (labels of the observations, labels of the other input): does the message suggest code?
+    "reversed": (list(range(12)), list(range(12))[::-1], True), "some others": (list(range(12)), list(range(3, 15)), True),
+    "no common label": (list(range(12)), list(range(50, 62)), False), "the observations repeat": ([0, 1] * 6, list(range(12)), False),
+    "the other repeats": (list(range(12)), [0, 1] * 6, False), "both repeat": ([0, 1] * 6, [1, 0] * 6, False),
+    "two levels, reversed": (LEVELS, LEVELS[::-1], True), "two levels, swapped": (LEVELS, [(h, s) for s, h in LEVELS], False),
+    "two levels against one": (LEVELS, list(range(12)), False)}
+
+
+@pytest.mark.filterwarnings("ignore:INE is NaN")   # the climatology equals the observations here
+@pytest.mark.parametrize("name", list(LABEL_CASES))
+def test_label_advice_is_given_only_when_it_pairs_by_label(name):
+    pd = pytest.importorskip("pandas")
+    a, b, suggested = LABEL_CASES[name]
+    index = lambda labels: pd.MultiIndex.from_tuples(labels) if isinstance(labels[0], tuple) else pd.Index(labels)   # noqa: E731
+    obs, other = pd.Series(_by_label(a), index=index(a)), pd.Series(_by_label(b), index=index(b))
+    calls = {"pred": lambda x: ErrorMetrics(x, obs), "point_weights": lambda x: ErrorMetrics(obs + 1, obs, point_weights=x.fillna(0)),
+             "climatology": lambda x: ErrorMetrics(obs + 1, obs).get_metrics(["INE"], params={"INE": {"climatology": x.fillna(0)}})}
+    for variable, call in calls.items():
+        with pytest.raises(ValueError, match="differ") as info:
+            call(other)
+        text = str(info.value)
+        assert ("e.g. " in text) == suggested, text
+        if suggested:
+            fixed = _advised(text, {variable: other, "obs": obs})
+            call(fixed)
+            here = fixed.notna().to_numpy()
+            np.testing.assert_array_equal(fixed.to_numpy()[here], obs.to_numpy()[here])
+            assert here.sum() == len(set(a) & set(b))
+
+
+def test_other_column_names_do_not_get_advice_that_raises():
+    pd = pytest.importorskip("pandas")
+    obs = pd.DataFrame({"u": OBS, "v": OBS + 1})
+    with pytest.raises(ValueError, match="columns of the observations and the predictions differ") as info:
+        ErrorMetrics(obs.rename(columns={"v": "w"}), obs)
+    assert "e.g. " not in str(info.value)
+    turned = obs[["v", "u"]]
+    with pytest.raises(ValueError, match="columns .* differ") as info:
+        ErrorMetrics(turned, obs)
+    assert ErrorMetrics(_advised(str(info.value), {"pred": turned, "obs": obs}), obs).get_metrics(["MAE"])["MAE"] == 0
+
+
+@pytest.mark.parametrize("library", ["pandas", "xarray"])
+def test_one_labelled_value_per_cell_of_a_table_gets_the_advice_to_pair_by_position(library):
+    module = pytest.importorskip(library)
+    table = (lambda v: module.DataFrame(v)) if library == "pandas" else (lambda v: module.DataArray(v, dims=("y", "x")))
+    flat = (lambda v: module.Series(v)) if library == "pandas" else (lambda v: module.DataArray(v, dims="p"))
+    obs, pred, extra = table(OBS.reshape(12, 10)), table(PRED.reshape(12, 10)), flat(W)
+    calls = {"point_weights": lambda x: str(ErrorMetrics(pred, obs, point_weights=x).get_metrics(["MAE"])),
+             "climatology": lambda x: str(ErrorMetrics(pred, obs).get_metrics(["INE"], params={"INE": {"climatology": x}})),
+             "weights": lambda x: str(ErrorMetrics(pred, obs).get_metrics(["INE"], params={"INE": {"weights": x}}))}
+    for name, call in calls.items():
+        with pytest.raises(ValueError, match=rf"pass {name}\.to_numpy\(\)") as info:
+            call(extra)
+        assert "reindex" not in str(info.value)
+        assert call(extra.to_numpy()) == call(W.reshape(12, 10))
+
+
+def test_a_ragged_climatology_keeps_its_clear_message():
+    with pytest.raises(ValueError, match="climatology must be None, a number or an array of numbers"):
+        ErrorMetrics([1, 2, 3], [2, 1, 3]).get_metrics(["INE"], params={"INE": {"climatology": [[1, 2], [1]]}})

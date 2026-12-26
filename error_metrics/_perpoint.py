@@ -36,8 +36,11 @@ def per_point_arrays(params, bases, shape=None):
 
 def check_per_point_labels(params, bases, observations):
     """Raise ValueError when a per-point array carries other labels (pandas, xarray) than ``observations``, as the data must not."""
-    for base, key, value in per_point_arrays(params, bases):
-        check_labels_aligned(observations, value, f"{base} {key}", name=key)
+    for base in bases:
+        entry = (params or {}).get(base)
+        for key in _spec(base).per_point if isinstance(entry, dict) else ():
+            if getattr(entry.get(key), "ndim", 0):   # a list has no labels, and one number fits every observation
+                check_labels_aligned(observations, entry[key], f"{base} {key}", name=key)
 
 
 def cut_at(value, index, size, base, key):

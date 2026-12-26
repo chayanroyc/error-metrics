@@ -245,6 +245,8 @@ print(error_sources(predictions, observations, max_lag=6, time_step="1 h"))
 
 The pages in `docs/` go deeper than this page.
 
+### Guides
+
 - [Usage guide](https://github.com/chayanroyc/error-metrics/blob/main/docs/usage.md): the core set, the label search, the full recipes, the ways to call a metric, the input rules for labelled data and missing values, and the speed notes.
 - [Metric reference](https://github.com/chayanroyc/error-metrics/blob/main/docs/metrics.md): the metric families, the table of all 119 metrics, and the formulas for six of them.
 - [Ranking candidates](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md): the `rank` function, its methods, the weights, the stability checks, and how to read the printout.
@@ -252,6 +254,9 @@ The pages in `docs/` go deeper than this page.
 - [Intervals for metric values](https://github.com/chayanroyc/error-metrics/blob/main/docs/intervals.md): bootstrap intervals from `get_metrics`, with blocks and groups.
 - [Weights for each pair](https://github.com/chayanroyc/error-metrics/blob/main/docs/weights.md): `point_weights`, the rules, the formulas, and the metrics that take weights.
 - [Scores for each group](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md): `grouped_metrics`, its summaries, group weights, intervals, and ranking with groups.
+
+### Background
+
 - [Numerical notes](https://github.com/chayanroyc/error-metrics/blob/main/docs/numerical-notes.md): rounding, very large and very small values, and how the weighted and grouped results are tested.
 - [How CORE_SET was chosen](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-robustness.md): the robustness test behind the core set.
 - [Metric taxonomy](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-taxonomy.md): the labels of every metric.

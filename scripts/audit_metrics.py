@@ -2,6 +2,7 @@
 """Validate the metric inventory and render the docs and labels that come from it."""
 
 import argparse
+import inspect
 import json
 import pprint
 import re
@@ -37,6 +38,7 @@ TAXONOMY_SCALED = _VOCAB.TAXONOMY_SCALED
 TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
 TAXONOMY_MODULE_PATH = ROOT / "error_metrics" / "_taxonomy.py"
 METRICS_DOC_PATH = ROOT / "docs" / "metrics.md"
+DETAILS_PATH = ROOT / "docs" / "metric-details.md"
 # The line of links at the top of every page in docs/.
 DOCS_NAV = (
     "[Home](../README.md) | "
@@ -540,11 +542,67 @@ def render_metrics_doc(text: str, registry: Mapping[str, Any]) -> str:
     for abbreviation, info in registry.items():
         purpose, value_range = prose[abbreviation]
         rows.append(
-            f"| `{abbreviation}` | {info.name} | `{info.function.__name__}` | "
+            f"| `{abbreviation}` | [{info.name}](metric-details.md#{abbreviation.lower()}) | `{info.function.__name__}` | "
             f"{purpose} | {value_range} | "
             f"{_metrics_doc_ideal_cell(canonical_ideal(abbreviation))} | {takes_weights(abbreviation)} |"
         )
     return text[:start] + "\n" + "\n".join(rows) + "\n" + text[end:]
+
+
+DETAILS_INTRO = DOCS_NAV + """
+
+# Metric details
+
+This page has an entry for each metric, in alphabetical order. Open an entry to see the formula, the range, an example, the cases in which the metric is undefined, and the references. The [metric reference](metrics.md#complete-metric-reference) lists all metrics in one table.
+
+In the formulas, `pred` is the predictions, `obs` is the observations, `|x|` is the absolute value of x, and `^` is a power.
+
+`scripts/audit_metrics.py` makes this page from the docstrings in the code. In Python, `help(ErrorMetrics.mean_absolute_error)` prints the same text for one metric.
+"""
+_DOCSTRING_LABEL = re.compile(r"([A-Z][a-z]+(?: \([^:]*\))?(?: when)?):(?: (.*))?")
+_URL = re.compile(r"(https?://\S*[^\s.,;:])")
+
+
+def _markdown(text: str) -> str:
+    """Plain text as markdown: markup characters are escaped and every URL is a link."""
+    parts = _URL.split(text)
+    parts[::2] = [re.sub(r"([\\`*_\[\]<>~|$])", r"\\\1", part) for part in parts[::2]]
+    parts[1::2] = [f"<{url}>" for url in parts[1::2]]
+    return "".join(parts)
+
+
+def _details_entry(abbreviation: str, info: Any) -> List[str]:
+    """The lines of one metric: its docstring as a folded list, with the example after the range."""
+    text, references = inspect.getdoc(info.function).split("\nReferences:\n")
+    head, _, facts = text.partition("\nFormula")
+    title, _, description = head.partition("\n")
+    items: List[tuple] = []
+    for line in ("Formula" + facts).splitlines():
+        if line.startswith(" "):
+            items[-1][1].append(f"  - {_markdown(line.strip())}")
+        elif line:
+            match = _DOCSTRING_LABEL.fullmatch(line)
+            label, body = match.groups(default="") if match else ("", line)
+            items.append((label, [((f"- **{label}:** " if label else "- ") + _markdown(body)).rstrip()]))
+    labels = [label for label, _ in items]
+    items.insert(labels.index("Range") + 1, items.pop(labels.index("Example")))
+    return [
+        f"### {abbreviation}", "", "<details>", f"<summary>{info.name}</summary>", "",
+        f"**{_markdown(title)}** {_markdown(' '.join(description.split()))}", "",
+        f"- **Method:** `{info.function.__name__}`",
+        *(line for _, lines in items for line in lines),
+        "- **References:**",
+        *(f"  - {_markdown(line.strip())}" for line in references.splitlines() if line.strip()),
+        "", "</details>", "",
+    ]
+
+
+def render_metric_details(registry: Mapping[str, Any]) -> str:
+    """Render docs/metric-details.md from the docstrings of the registered metrics."""
+    lines = [DETAILS_INTRO]
+    for abbreviation in sorted(registry, key=str.lower):
+        lines.extend(_details_entry(abbreviation, registry[abbreviation]))
+    return "\n".join(lines)
 
 
 def _live_registry() -> Mapping[str, Any]:
@@ -583,6 +641,7 @@ def _render_command(check: bool, write: bool) -> int:
         return 1
     taxonomy_rendered = render_taxonomy_markdown(load_inventory(INVENTORY_PATH))
     module_rendered = render_taxonomy_module(load_inventory(INVENTORY_PATH))
+    details_rendered = render_metric_details(registry)
     if write:
         TAXONOMY_PATH.write_text(taxonomy_rendered, encoding="utf-8")
         print(f"Wrote {TAXONOMY_PATH.relative_to(ROOT)}")
@@ -590,6 +649,8 @@ def _render_command(check: bool, write: bool) -> int:
         print(f"Wrote {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
         METRICS_DOC_PATH.write_text(metrics_doc_rendered, encoding="utf-8")
         print(f"Wrote {METRICS_DOC_PATH.relative_to(ROOT)}")
+        DETAILS_PATH.write_text(details_rendered, encoding="utf-8")
+        print(f"Wrote {DETAILS_PATH.relative_to(ROOT)}")
         return 0
     if check:
         if not TAXONOMY_PATH.is_file() or TAXONOMY_PATH.read_text(encoding="utf-8") != taxonomy_rendered:
@@ -602,10 +663,14 @@ def _render_command(check: bool, write: bool) -> int:
         if metrics_doc_rendered != metrics_doc_text:
             print(f"Out of date: {METRICS_DOC_PATH.relative_to(ROOT)}")
             return 1
+        if not DETAILS_PATH.is_file() or DETAILS_PATH.read_text(encoding="utf-8") != details_rendered:
+            print(f"Out of date: {DETAILS_PATH.relative_to(ROOT)}")
+            return 1
         print(f"Up to date: {INVENTORY_PATH.relative_to(ROOT)}")
         print(f"Up to date: {METRICS_DOC_PATH.relative_to(ROOT)}")
         print(f"Up to date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
         print(f"Up to date: {TAXONOMY_PATH.relative_to(ROOT)}")
+        print(f"Up to date: {DETAILS_PATH.relative_to(ROOT)}")
         return 0
     raise AssertionError("render mode not selected")
 

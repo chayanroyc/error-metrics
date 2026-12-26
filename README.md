@@ -250,6 +250,7 @@ The pages in `docs/` go deeper than this page.
 
 - [Usage guide](https://github.com/chayanroyc/error-metrics/blob/main/docs/usage.md): the core set, the label search, the full recipes, the ways to call a metric, the input rules for labelled data and missing values, and the speed notes.
 - [Metric reference](https://github.com/chayanroyc/error-metrics/blob/main/docs/metrics.md): the metric families, the table of all 119 metrics, and the formulas for six of them.
+- [Metric details](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-details.md): the formula, an example, the undefined cases, and the references of each metric.
 - [Ranking candidates](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md): the `rank` function, its methods, the weights, the stability checks, and how to read the printout.
 - [Error sources](https://github.com/chayanroyc/error-metrics/blob/main/docs/error-sources.md): the `error_sources` function, its formulas, the rule for accepting a time shift, the correlation check, and the validation.
 - [Intervals for metric values](https://github.com/chayanroyc/error-metrics/blob/main/docs/intervals.md): bootstrap intervals from `get_metrics`, with blocks and groups.

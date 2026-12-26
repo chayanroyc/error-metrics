@@ -1,3 +1,5 @@
+import inspect
+import re
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,7 @@ from _scripts import audit_script
 README = Path(__file__).parents[1] / "README.md"
 METRICS_DOC = Path(__file__).parents[1] / "docs" / "metrics.md"
 USAGE_DOC = Path(__file__).parents[1] / "docs" / "usage.md"
+DETAILS_DOC = Path(__file__).parents[1] / "docs" / "metric-details.md"
 START = "<!-- metric-reference:start -->"
 END = "<!-- metric-reference:end -->"
 AUDIT = audit_script()
@@ -116,3 +119,30 @@ def test_metrics_doc_row_missing_for_a_registered_metric_is_an_error():
     lines = [line for line in text.splitlines() if not line.startswith("| `MAE` |")]
     with pytest.raises(ValueError, match="MAE"):
         AUDIT.render_metrics_doc("\n".join(lines), MetricRegistry.get_all_metrics())
+
+
+def _words(text):
+    """The words and numbers of ``text``, sorted, without markup. Backslashes only escape markdown."""
+    return sorted(re.findall(r"\w+", text.replace("\\", "")))
+
+
+def test_metric_details_has_the_whole_docstring_of_every_metric():
+    parts = re.split(r"^### (.+)$", DETAILS_DOC.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    entries = dict(zip(parts[1::2], parts[2::2]))
+    registry = MetricRegistry.get_all_metrics()
+    assert parts[1::2] == sorted(registry, key=str.lower)
+    for abbreviation, info in registry.items():
+        body = re.search(r"</summary>\n(.*)</details>", entries[abbreviation], re.DOTALL).group(1)
+        docstring = inspect.getdoc(info.function)
+        method = f"Method {info.function.__name__} "
+        assert _words(body) == _words(method + docstring), abbreviation
+
+
+def test_every_metric_in_the_reference_table_links_to_its_details():
+    table = METRICS_DOC.read_text(encoding="utf-8").split(START, 1)[1].split(END, 1)[0]
+    links = dict(re.findall(r"^\| `([^`]+)` \| \[[^\]]+\]\(metric-details\.md#([^)]+)\) \|", table, re.MULTILINE))
+    assert links == {name: name.lower() for name in MetricRegistry.get_all_metrics()}
+
+
+def test_metric_details_matches_the_docstrings():
+    assert DETAILS_DOC.read_text(encoding="utf-8") == AUDIT.render_metric_details(MetricRegistry.get_all_metrics())

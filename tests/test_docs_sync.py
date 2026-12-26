@@ -113,8 +113,7 @@ def test_find_mentions_matches_whole_words_only(tmp_path):
 
 def test_doc_files_skip_generated_and_research(tmp_path):
     (tmp_path / "docs" / "research").mkdir(parents=True)
-    for name in ("README.md", "CHANGELOG.md", "docs/a.md", "docs/metric-audit.md",
-                 "docs/metric-taxonomy.md", "docs/metric-audit-findings.md",
+    for name in ("README.md", "CHANGELOG.md", "docs/a.md", "docs/metric-taxonomy.md",
                  "docs/research/r.md"):
         (tmp_path / name).write_text("x")
     names = sorted(p.relative_to(tmp_path).as_posix() for p in ds.doc_files(tmp_path))

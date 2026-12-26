@@ -43,206 +43,206 @@ Running the code gives four labels: the `unpaired` and `paired_pattern` values o
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`MAE`](metric-audit.md#metric-mae) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | yes | yes |
-| [`MedAE`](metric-audit.md#metric-medae) | `paired_point` | `absolute` | `none` | `not_applicable` | `median` | yes | yes |
-| [`RMSE`](metric-audit.md#metric-rmse) | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | yes | yes |
-| [`NMSE`](metric-audit.md#metric-nmse) | `paired_point` | `squared` | `pred_plus_obs` | `after_aggregation` | `mean` | yes | no |
-| [`RE`](metric-audit.md#metric-re) | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
-| [`EC`](metric-audit.md#metric-ec) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`MASE`](metric-audit.md#metric-mase) | `sequential` | `absolute` | `persistence_baseline` | `after_aggregation` | `not_applicable` | no | yes |
-| [`MAAPE`](metric-audit.md#metric-maape) | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
-| [`A10`](metric-audit.md#metric-a10) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
-| [`ME`](metric-audit.md#metric-me) | `paired_point` | `absolute` | `none` | `not_applicable` | `max` | yes | yes |
-| [`MNAE`](metric-audit.md#metric-mnae) | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
-| [`FAE`](metric-audit.md#metric-fae) | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
-| [`MFE`](metric-audit.md#metric-mfe) | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
-| [`MAGE`](metric-audit.md#metric-mage) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | yes | yes |
-| [`FAC2`](metric-audit.md#metric-fac2) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | yes | no |
-| [`RMSD`](metric-audit.md#metric-rmsd) | `paired_point` | `squared` | `observations` | `after_aggregation` | `mean` | no | yes |
-| [`MAD`](metric-audit.md#metric-mad) | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | no | yes |
-| [`NSE`](metric-audit.md#metric-nse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`NNSE`](metric-audit.md#metric-nnse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`RAE`](metric-audit.md#metric-rae) | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`RSE`](metric-audit.md#metric-rse) | `paired_point` | `squared` | `none` | `not_applicable` | `sum` | yes | yes |
-| [`WIA`](metric-audit.md#metric-wia) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | no |
-| [`WIAr`](metric-audit.md#metric-wiar) | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`LCE`](metric-audit.md#metric-lce) | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`FoM`](metric-audit.md#metric-fom) | `paired_point` | `absolute` | `dimensionless_by_construction` | `not_applicable` | `sum` | yes | no |
-| [`SS`](metric-audit.md#metric-ss) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`MAPE`](metric-audit.md#metric-mape) | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
-| [`sMAPE`](metric-audit.md#metric-smape) | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
-| [`CRPS`](metric-audit.md#metric-crps) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | yes | yes |
-| [`U2`](metric-audit.md#metric-u2) | `sequential` | `squared` | `persistence_baseline` | `after_aggregation` | `not_applicable` | no | yes |
-| [`BM`](metric-audit.md#metric-bm) | `mixed` | `absolute` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`iqRMSE`](metric-audit.md#metric-iqrmse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `mean` | no | yes |
-| [`MSLE`](metric-audit.md#metric-msle) | `paired_point` | `log_ratio` | `none` | `not_applicable` | `mean` | yes | no |
-| [`NMAEp`](metric-audit.md#metric-nmaep) | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | no | yes |
-| [`PCD`](metric-audit.md#metric-pcd) | `sequential` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`AIndex`](metric-audit.md#metric-aindex) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
-| [`A20`](metric-audit.md#metric-a20) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
-| [`EventScores`](metric-audit.md#metric-eventscores) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
-| [`ClassScores`](metric-audit.md#metric-classscores) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
-| [`DiagRatios`](metric-audit.md#metric-diagratios) | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
-| [`PinballLoss`](metric-audit.md#metric-pinballloss) | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | no | no |
-| [`MSE`](metric-audit.md#metric-mse) | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | yes | yes |
-| [`SSE`](metric-audit.md#metric-sse) | `paired_point` | `squared` | `none` | `not_applicable` | `sum` | yes | yes |
-| [`RelSE`](metric-audit.md#metric-relse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`RRSE`](metric-audit.md#metric-rrse) | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
-| [`GMAE`](metric-audit.md#metric-gmae) | `paired_point` | `absolute` | `none` | `not_applicable` | `geometric_mean` | yes | yes |
-| [`GRMSE`](metric-audit.md#metric-grmse) | `paired_point` | `squared` | `none` | `not_applicable` | `geometric_mean` | yes | yes |
-| [`MSPE`](metric-audit.md#metric-mspe) | `paired_point` | `squared` | `observations` | `per_point` | `mean` | no | yes |
-| [`RMSPE`](metric-audit.md#metric-rmspe) | `paired_point` | `squared` | `observations` | `per_point` | `mean` | no | yes |
-| [`MRAE`](metric-audit.md#metric-mrae) | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `per_point` | `mean` | no | yes |
-| [`RD`](metric-audit.md#metric-rd) | `paired_point` | `squared` | `observations` | `per_point` | `sum` | no | no |
-| [`NMAEF`](metric-audit.md#metric-nmaef) | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | yes | no |
-| [`MdAPE`](metric-audit.md#metric-mdape) | `paired_point` | `absolute` | `observations` | `per_point` | `median` | no | yes |
-| [`MSA`](metric-audit.md#metric-msa) | `paired_point` | `log_ratio` | `observations` | `per_point` | `median` | yes | no |
+| `MAE` | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | yes | yes |
+| `MedAE` | `paired_point` | `absolute` | `none` | `not_applicable` | `median` | yes | yes |
+| `RMSE` | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | yes | yes |
+| `NMSE` | `paired_point` | `squared` | `pred_plus_obs` | `after_aggregation` | `mean` | yes | no |
+| `RE` | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
+| `EC` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `MASE` | `sequential` | `absolute` | `persistence_baseline` | `after_aggregation` | `not_applicable` | no | yes |
+| `MAAPE` | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
+| `A10` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
+| `ME` | `paired_point` | `absolute` | `none` | `not_applicable` | `max` | yes | yes |
+| `MNAE` | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
+| `FAE` | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
+| `MFE` | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
+| `MAGE` | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | yes | yes |
+| `FAC2` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | yes | no |
+| `RMSD` | `paired_point` | `squared` | `observations` | `after_aggregation` | `mean` | no | yes |
+| `MAD` | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | no | yes |
+| `NSE` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `NNSE` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `RAE` | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `RSE` | `paired_point` | `squared` | `none` | `not_applicable` | `sum` | yes | yes |
+| `WIA` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | no |
+| `WIAr` | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `LCE` | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `FoM` | `paired_point` | `absolute` | `dimensionless_by_construction` | `not_applicable` | `sum` | yes | no |
+| `SS` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `MAPE` | `paired_point` | `absolute` | `observations` | `per_point` | `mean` | no | yes |
+| `sMAPE` | `paired_point` | `absolute` | `pred_plus_obs` | `per_point` | `mean` | yes | no |
+| `CRPS` | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | yes | yes |
+| `U2` | `sequential` | `squared` | `persistence_baseline` | `after_aggregation` | `not_applicable` | no | yes |
+| `BM` | `mixed` | `absolute` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `iqRMSE` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `mean` | no | yes |
+| `MSLE` | `paired_point` | `log_ratio` | `none` | `not_applicable` | `mean` | yes | no |
+| `NMAEp` | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | no | yes |
+| `PCD` | `sequential` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `AIndex` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
+| `A20` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `mean` | no | no |
+| `EventScores` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
+| `ClassScores` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
+| `DiagRatios` | `paired_point` | `hit_rate` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
+| `PinballLoss` | `paired_point` | `absolute` | `none` | `not_applicable` | `mean` | no | no |
+| `MSE` | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | yes | yes |
+| `SSE` | `paired_point` | `squared` | `none` | `not_applicable` | `sum` | yes | yes |
+| `RelSE` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `RRSE` | `paired_point` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `sum` | no | yes |
+| `GMAE` | `paired_point` | `absolute` | `none` | `not_applicable` | `geometric_mean` | yes | yes |
+| `GRMSE` | `paired_point` | `squared` | `none` | `not_applicable` | `geometric_mean` | yes | yes |
+| `MSPE` | `paired_point` | `squared` | `observations` | `per_point` | `mean` | no | yes |
+| `RMSPE` | `paired_point` | `squared` | `observations` | `per_point` | `mean` | no | yes |
+| `MRAE` | `paired_point` | `absolute` | `obs_spread_or_mean_baseline` | `per_point` | `mean` | no | yes |
+| `RD` | `paired_point` | `squared` | `observations` | `per_point` | `sum` | no | no |
+| `NMAEF` | `paired_point` | `absolute` | `observations` | `after_aggregation` | `mean` | yes | no |
+| `MdAPE` | `paired_point` | `absolute` | `observations` | `per_point` | `median` | no | yes |
+| `MSA` | `paired_point` | `log_ratio` | `observations` | `per_point` | `median` | yes | no |
 
 ### Bias (13)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`MB`](metric-audit.md#metric-mb) | `unpaired` | `signed` | `none` | `not_applicable` | `not_applicable` | no | no |
-| [`CRM`](metric-audit.md#metric-crm) | `unpaired` | `signed` | `observations` | `after_aggregation` | `not_applicable` | no | no |
-| [`MNB`](metric-audit.md#metric-mnb) | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
-| [`FB`](metric-audit.md#metric-fb) | `paired_point` | `signed` | `pred_plus_obs` | `per_point` | `mean` | no | no |
-| [`MFB`](metric-audit.md#metric-mfb) | `paired_point` | `signed` | `pred_plus_obs` | `per_point` | `mean` | no | no |
-| [`GMB`](metric-audit.md#metric-gmb) | `unpaired` | `log_ratio` | `observations` | `per_point` | `not_applicable` | no | no |
-| [`MBD`](metric-audit.md#metric-mbd) | `unpaired` | `signed` | `observations` | `after_aggregation` | `not_applicable` | no | no |
-| [`TS`](metric-audit.md#metric-ts) | `paired_point` | `moments` | `dimensionless_by_construction` | `not_applicable` | `mean` | yes | yes |
-| [`MBF`](metric-audit.md#metric-mbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
-| [`NMBF`](metric-audit.md#metric-nmbf) | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
-| [`MPE`](metric-audit.md#metric-mpe) | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
-| [`FBCH`](metric-audit.md#metric-fbch) | `unpaired` | `signed` | `pred_plus_obs` | `after_aggregation` | `not_applicable` | no | no |
-| [`SSPB`](metric-audit.md#metric-sspb) | `paired_point` | `log_ratio` | `observations` | `per_point` | `median` | no | no |
+| `MB` | `unpaired` | `signed` | `none` | `not_applicable` | `not_applicable` | no | no |
+| `CRM` | `unpaired` | `signed` | `observations` | `after_aggregation` | `not_applicable` | no | no |
+| `MNB` | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
+| `FB` | `paired_point` | `signed` | `pred_plus_obs` | `per_point` | `mean` | no | no |
+| `MFB` | `paired_point` | `signed` | `pred_plus_obs` | `per_point` | `mean` | no | no |
+| `GMB` | `unpaired` | `log_ratio` | `observations` | `per_point` | `not_applicable` | no | no |
+| `MBD` | `unpaired` | `signed` | `observations` | `after_aggregation` | `not_applicable` | no | no |
+| `TS` | `paired_point` | `moments` | `dimensionless_by_construction` | `not_applicable` | `mean` | yes | yes |
+| `MBF` | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
+| `NMBF` | `unpaired` | `moments` | `observations` | `after_aggregation` | `not_applicable` | no | no |
+| `MPE` | `paired_point` | `signed` | `observations` | `per_point` | `mean` | no | no |
+| `FBCH` | `unpaired` | `signed` | `pred_plus_obs` | `after_aggregation` | `not_applicable` | no | no |
+| `SSPB` | `paired_point` | `log_ratio` | `observations` | `per_point` | `median` | no | no |
 
 ### Spread (4)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`EV`](metric-audit.md#metric-ev) | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | yes |
-| [`SD`](metric-audit.md#metric-sd) | `paired_pattern` | `squared` | `observations` | `after_aggregation` | `not_applicable` | no | yes |
-| [`VAF`](metric-audit.md#metric-vaf) | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | yes |
-| [`CRMSE`](metric-audit.md#metric-crmse) | `paired_pattern` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | yes |
+| `EV` | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | yes |
+| `SD` | `paired_pattern` | `squared` | `observations` | `after_aggregation` | `not_applicable` | no | yes |
+| `VAF` | `paired_pattern` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | yes |
+| `CRMSE` | `paired_pattern` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | yes |
 
 ### Association (7)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`R`](metric-audit.md#metric-r) | `paired_pattern` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`SpearmanR`](metric-audit.md#metric-spearmanr) | `paired_pattern` | `rank` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`KendallTau`](metric-audit.md#metric-kendalltau) | `paired_pattern` | `rank` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`R2`](metric-audit.md#metric-r2) | `paired_pattern` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`SBF`](metric-audit.md#metric-sbf) | `paired_pattern` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`dCor`](metric-audit.md#metric-dcor) | `paired_pattern` | `dependence` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`Gini`](metric-audit.md#metric-gini) | `paired_pattern` | `rank` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `R` | `paired_pattern` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `SpearmanR` | `paired_pattern` | `rank` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `KendallTau` | `paired_pattern` | `rank` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `R2` | `paired_pattern` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `SBF` | `paired_pattern` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `dCor` | `paired_pattern` | `dependence` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `Gini` | `paired_pattern` | `rank` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 
 ### Distribution shape (6)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`KSI`](metric-audit.md#metric-ksi) | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`PHI`](metric-audit.md#metric-phi) | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`SUSE`](metric-audit.md#metric-suse) | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`OVER`](metric-audit.md#metric-over) | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | yes |
-| [`AD`](metric-audit.md#metric-ad) | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`KLD`](metric-audit.md#metric-kld) | `paired_point` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
+| `KSI` | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `PHI` | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `SUSE` | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `OVER` | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | yes |
+| `AD` | `unpaired` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `KLD` | `paired_point` | `distribution_distance` | `dimensionless_by_construction` | `not_applicable` | `sum` | no | no |
 
 ### Timing (1)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`PeakTiming`](metric-audit.md#metric-peaktiming) | `sequential` | `absolute` | `none` | `not_applicable` | `not_applicable` | no | no |
+| `PeakTiming` | `sequential` | `absolute` | `none` | `not_applicable` | `not_applicable` | no | no |
 
 ### Composite (20)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`LCCC`](metric-audit.md#metric-lccc) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`CI`](metric-audit.md#metric-ci) | `mixed` | `not_applicable` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`U95`](metric-audit.md#metric-u95) | `paired_point` | `squared` | `observations` | `after_aggregation` | `mean` | no | yes |
-| [`KGE`](metric-audit.md#metric-kge) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`KGE2012`](metric-audit.md#metric-kge2012) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`KGEdp`](metric-audit.md#metric-kgedp) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`DE`](metric-audit.md#metric-de) | `mixed` | `not_applicable` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`LME`](metric-audit.md#metric-lme) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`LCEf`](metric-audit.md#metric-lcef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`CPI`](metric-audit.md#metric-cpi) | `mixed` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | yes | no |
-| [`RED`](metric-audit.md#metric-red) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`lambda`](metric-audit.md#metric-lambda) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`RNP`](metric-audit.md#metric-rnp) | `mixed` | `not_applicable` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`TSS`](metric-audit.md#metric-tss) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
-| [`MSPAEF`](metric-audit.md#metric-mspaef) | `mixed` | `moments` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | no |
-| [`SPAEF`](metric-audit.md#metric-spaef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`Esp`](metric-audit.md#metric-esp) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`WASPAEF`](metric-audit.md#metric-waspaef) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`GTcriteria`](metric-audit.md#metric-gtcriteria) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
-| [`Rm`](metric-audit.md#metric-rm) | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `LCCC` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `CI` | `mixed` | `not_applicable` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `U95` | `paired_point` | `squared` | `observations` | `after_aggregation` | `mean` | no | yes |
+| `KGE` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `KGE2012` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `KGEdp` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `DE` | `mixed` | `not_applicable` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `LME` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `LCEf` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `CPI` | `mixed` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | yes | no |
+| `RED` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `lambda` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `RNP` | `mixed` | `not_applicable` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `TSS` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | yes | no |
+| `MSPAEF` | `mixed` | `moments` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | no |
+| `SPAEF` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `Esp` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `WASPAEF` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `GTcriteria` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
+| `Rm` | `mixed` | `moments` | `dimensionless_by_construction` | `not_applicable` | `not_applicable` | no | no |
 
 ### Decomposed (10)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`MSDdecomposition`](metric-audit.md#metric-msddecomposition) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | no |
-| [`SMAdecomposition`](metric-audit.md#metric-smadecomposition) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | no |
-| [`BVdecomposition`](metric-audit.md#metric-bvdecomposition) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | yes |
-| [`BDSdecomposition`](metric-audit.md#metric-bdsdecomposition) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | no |
-| [`QuantileDecomposition`](metric-audit.md#metric-quantiledecomposition) | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | no | yes |
-| [`MAEdecomposition`](metric-audit.md#metric-maedecomposition) | `mixed` | `absolute` | `none` | `not_applicable` | `not_applicable` | no | yes |
-| [`MSEsystematic`](metric-audit.md#metric-msesystematic) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | yes |
-| [`KSdecomposition`](metric-audit.md#metric-ksdecomposition) | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | no |
-| [`NSEdecomposition`](metric-audit.md#metric-nsedecomposition) | `mixed` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | no |
-| [`INE`](metric-audit.md#metric-ine) | `paired_pattern` | `squared` | `none` | `not_applicable` | `not_applicable` | no | no |
+| `MSDdecomposition` | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | no |
+| `SMAdecomposition` | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | no |
+| `BVdecomposition` | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | yes |
+| `BDSdecomposition` | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | no |
+| `QuantileDecomposition` | `paired_point` | `squared` | `none` | `not_applicable` | `mean` | no | yes |
+| `MAEdecomposition` | `mixed` | `absolute` | `none` | `not_applicable` | `not_applicable` | no | yes |
+| `MSEsystematic` | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | no | yes |
+| `KSdecomposition` | `mixed` | `squared` | `none` | `not_applicable` | `not_applicable` | yes | no |
+| `NSEdecomposition` | `mixed` | `squared` | `obs_spread_or_mean_baseline` | `after_aggregation` | `not_applicable` | no | no |
+| `INE` | `paired_pattern` | `squared` | `none` | `not_applicable` | `not_applicable` | no | no |
 
 ### Summary (4)
 
 | Metric | coupling | error form | scaling | scaling order | aggregation | swap invariant | penalty symmetric |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`IQR`](metric-audit.md#metric-iqr) | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
-| [`STD`](metric-audit.md#metric-std) | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
-| [`MEAN`](metric-audit.md#metric-mean) | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
-| [`MEDIAN`](metric-audit.md#metric-median) | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
+| `IQR` | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
+| `STD` | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
+| `MEAN` | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
+| `MEDIAN` | `univariate` | `not_applicable` | `none` | `not_applicable` | `not_applicable` | n/a | n/a |
 
 ## Confirmed duplicates
 
 The metrics in each group share one computation engine, as their docstrings state. Within a group, the metrics differ only by a scale, a flag, or a special-case rule.
 
-- [`MAE`](metric-audit.md#metric-mae), [`MAGE`](metric-audit.md#metric-mage), [`CRPS`](metric-audit.md#metric-crps)
-- [`LCCC`](metric-audit.md#metric-lccc), [`lambda`](metric-audit.md#metric-lambda)
-- [`EV`](metric-audit.md#metric-ev), [`VAF`](metric-audit.md#metric-vaf)
-- [`CRM`](metric-audit.md#metric-crm), [`MBD`](metric-audit.md#metric-mbd)
-- [`RE`](metric-audit.md#metric-re), [`MAPE`](metric-audit.md#metric-mape), [`MNAE`](metric-audit.md#metric-mnae)
-- [`EC`](metric-audit.md#metric-ec), [`NSE`](metric-audit.md#metric-nse), [`SS`](metric-audit.md#metric-ss)
-- [`A10`](metric-audit.md#metric-a10), [`AIndex`](metric-audit.md#metric-aindex), [`A20`](metric-audit.md#metric-a20)
-- [`MNB`](metric-audit.md#metric-mnb), [`MPE`](metric-audit.md#metric-mpe)
-- [`FAE`](metric-audit.md#metric-fae), [`MFE`](metric-audit.md#metric-mfe)
-- [`KGE`](metric-audit.md#metric-kge), [`RED`](metric-audit.md#metric-red)
-- [`GMAE`](metric-audit.md#metric-gmae), [`GRMSE`](metric-audit.md#metric-grmse)
+- `MAE`, `MAGE`, `CRPS`
+- `LCCC`, `lambda`
+- `EV`, `VAF`
+- `CRM`, `MBD`
+- `RE`, `MAPE`, `MNAE`
+- `EC`, `NSE`, `SS`
+- `A10`, `AIndex`, `A20`
+- `MNB`, `MPE`
+- `FAE`, `MFE`
+- `KGE`, `RED`
+- `GMAE`, `GRMSE`
 
 ## Candidate duplicates
 
 Each group lists metrics that are not `univariate` and have the same label on coupling, error_form, scaling, scaling_order, aggregation, swap_invariant and penalty_symmetric. Groups that share one engine are left out. Equal labels do not mean equal values. The groups are unconfirmed and mark metrics to compare.
 
-- [`RMSE`](metric-audit.md#metric-rmse), [`MSE`](metric-audit.md#metric-mse) (coupling `paired_point`, error form `squared`, scaling `none`)
-- [`R`](metric-audit.md#metric-r), [`R2`](metric-audit.md#metric-r2) (coupling `paired_pattern`, error form `moments`, scaling `dimensionless_by_construction`)
-- [`SpearmanR`](metric-audit.md#metric-spearmanr), [`KendallTau`](metric-audit.md#metric-kendalltau) (coupling `paired_pattern`, error form `rank`, scaling `dimensionless_by_construction`)
-- [`LCCC`](metric-audit.md#metric-lccc), [`lambda`](metric-audit.md#metric-lambda), [`TSS`](metric-audit.md#metric-tss) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
-- [`RE`](metric-audit.md#metric-re), [`MAAPE`](metric-audit.md#metric-maape), [`MNAE`](metric-audit.md#metric-mnae), [`MAPE`](metric-audit.md#metric-mape) (coupling `paired_point`, error form `absolute`, scaling `observations`)
-- [`EC`](metric-audit.md#metric-ec), [`NSE`](metric-audit.md#metric-nse), [`NNSE`](metric-audit.md#metric-nnse), [`SS`](metric-audit.md#metric-ss), [`RelSE`](metric-audit.md#metric-relse), [`RRSE`](metric-audit.md#metric-rrse) (coupling `paired_point`, error form `squared`, scaling `obs_spread_or_mean_baseline`)
-- [`CI`](metric-audit.md#metric-ci), [`DE`](metric-audit.md#metric-de), [`RNP`](metric-audit.md#metric-rnp) (coupling `mixed`, error form `not_applicable`, scaling `dimensionless_by_construction`)
-- [`FB`](metric-audit.md#metric-fb), [`MFB`](metric-audit.md#metric-mfb) (coupling `paired_point`, error form `signed`, scaling `pred_plus_obs`)
-- [`FAE`](metric-audit.md#metric-fae), [`MFE`](metric-audit.md#metric-mfe), [`sMAPE`](metric-audit.md#metric-smape) (coupling `paired_point`, error form `absolute`, scaling `pred_plus_obs`)
-- [`RMSD`](metric-audit.md#metric-rmsd), [`U95`](metric-audit.md#metric-u95) (coupling `paired_point`, error form `squared`, scaling `observations`)
-- [`MAD`](metric-audit.md#metric-mad), [`NMAEp`](metric-audit.md#metric-nmaep) (coupling `paired_point`, error form `absolute`, scaling `observations`)
-- [`RAE`](metric-audit.md#metric-rae), [`WIAr`](metric-audit.md#metric-wiar), [`LCE`](metric-audit.md#metric-lce) (coupling `paired_point`, error form `absolute`, scaling `obs_spread_or_mean_baseline`)
-- [`RSE`](metric-audit.md#metric-rse), [`SSE`](metric-audit.md#metric-sse) (coupling `paired_point`, error form `squared`, scaling `none`)
-- [`KGE`](metric-audit.md#metric-kge), [`KGE2012`](metric-audit.md#metric-kge2012), [`KGEdp`](metric-audit.md#metric-kgedp), [`LME`](metric-audit.md#metric-lme), [`LCEf`](metric-audit.md#metric-lcef), [`RED`](metric-audit.md#metric-red), [`SPAEF`](metric-audit.md#metric-spaef), [`Esp`](metric-audit.md#metric-esp), [`WASPAEF`](metric-audit.md#metric-waspaef), [`GTcriteria`](metric-audit.md#metric-gtcriteria), [`Rm`](metric-audit.md#metric-rm) (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
-- [`KSI`](metric-audit.md#metric-ksi), [`PHI`](metric-audit.md#metric-phi), [`SUSE`](metric-audit.md#metric-suse), [`AD`](metric-audit.md#metric-ad) (coupling `unpaired`, error form `distribution_distance`, scaling `dimensionless_by_construction`)
-- [`MBF`](metric-audit.md#metric-mbf), [`NMBF`](metric-audit.md#metric-nmbf) (coupling `unpaired`, error form `moments`, scaling `observations`)
-- [`MSDdecomposition`](metric-audit.md#metric-msddecomposition), [`SMAdecomposition`](metric-audit.md#metric-smadecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
-- [`BDSdecomposition`](metric-audit.md#metric-bdsdecomposition), [`KSdecomposition`](metric-audit.md#metric-ksdecomposition) (coupling `mixed`, error form `squared`, scaling `none`)
-- [`EventScores`](metric-audit.md#metric-eventscores), [`ClassScores`](metric-audit.md#metric-classscores), [`DiagRatios`](metric-audit.md#metric-diagratios) (coupling `paired_point`, error form `hit_rate`, scaling `dimensionless_by_construction`)
-- [`MSPE`](metric-audit.md#metric-mspe), [`RMSPE`](metric-audit.md#metric-rmspe) (coupling `paired_point`, error form `squared`, scaling `observations`)
+- `RMSE`, `MSE` (coupling `paired_point`, error form `squared`, scaling `none`)
+- `R`, `R2` (coupling `paired_pattern`, error form `moments`, scaling `dimensionless_by_construction`)
+- `SpearmanR`, `KendallTau` (coupling `paired_pattern`, error form `rank`, scaling `dimensionless_by_construction`)
+- `LCCC`, `lambda`, `TSS` (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
+- `RE`, `MAAPE`, `MNAE`, `MAPE` (coupling `paired_point`, error form `absolute`, scaling `observations`)
+- `EC`, `NSE`, `NNSE`, `SS`, `RelSE`, `RRSE` (coupling `paired_point`, error form `squared`, scaling `obs_spread_or_mean_baseline`)
+- `CI`, `DE`, `RNP` (coupling `mixed`, error form `not_applicable`, scaling `dimensionless_by_construction`)
+- `FB`, `MFB` (coupling `paired_point`, error form `signed`, scaling `pred_plus_obs`)
+- `FAE`, `MFE`, `sMAPE` (coupling `paired_point`, error form `absolute`, scaling `pred_plus_obs`)
+- `RMSD`, `U95` (coupling `paired_point`, error form `squared`, scaling `observations`)
+- `MAD`, `NMAEp` (coupling `paired_point`, error form `absolute`, scaling `observations`)
+- `RAE`, `WIAr`, `LCE` (coupling `paired_point`, error form `absolute`, scaling `obs_spread_or_mean_baseline`)
+- `RSE`, `SSE` (coupling `paired_point`, error form `squared`, scaling `none`)
+- `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `RED`, `SPAEF`, `Esp`, `WASPAEF`, `GTcriteria`, `Rm` (coupling `mixed`, error form `moments`, scaling `dimensionless_by_construction`)
+- `KSI`, `PHI`, `SUSE`, `AD` (coupling `unpaired`, error form `distribution_distance`, scaling `dimensionless_by_construction`)
+- `MBF`, `NMBF` (coupling `unpaired`, error form `moments`, scaling `observations`)
+- `MSDdecomposition`, `SMAdecomposition` (coupling `mixed`, error form `squared`, scaling `none`)
+- `BDSdecomposition`, `KSdecomposition` (coupling `mixed`, error form `squared`, scaling `none`)
+- `EventScores`, `ClassScores`, `DiagRatios` (coupling `paired_point`, error form `hit_rate`, scaling `dimensionless_by_construction`)
+- `MSPE`, `RMSPE` (coupling `paired_point`, error form `squared`, scaling `observations`)
 
 ### Known algebraic relations
 

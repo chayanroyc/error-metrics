@@ -19,7 +19,7 @@ from typing import Dict, List, Optional, Tuple
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = "docs/.last-checked"
 CODE_DIR = "error_metrics"
-GENERATED_DOCS = {"metric-audit.md", "metric-audit-findings.md", "metric-taxonomy.md"}
+GENERATED_DOCS = {"metric-taxonomy.md"}
 WATCHED = [CODE_DIR, "README.md", "CONTRIBUTING.md", "CHANGELOG.md", "docs"]
 
 

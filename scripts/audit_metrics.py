@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and render the metric behavior audit inventory."""
+"""Validate the metric inventory and render the docs and labels that come from it."""
 
 import argparse
 import json
@@ -34,9 +34,7 @@ TAXONOMY_BOOLEAN_PROPERTIES = _VOCAB.TAXONOMY_BOOLEAN_PROPERTIES
 TAXONOMY_VALUES = _VOCAB.TAXONOMY_VALUES
 TAXONOMY_PROPERTY_VALUES = _VOCAB.TAXONOMY_PROPERTY_VALUES
 TAXONOMY_SCALED = _VOCAB.TAXONOMY_SCALED
-REPORT_PATH = ROOT / "docs" / "metric-audit.md"
 TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
-FINDINGS_PATH = ROOT / "docs" / "metric-audit-findings.md"
 TAXONOMY_MODULE_PATH = ROOT / "error_metrics" / "_taxonomy.py"
 METRICS_DOC_PATH = ROOT / "docs" / "metrics.md"
 # The line of links at the top of every page in docs/.
@@ -140,17 +138,6 @@ FINDING_ORDER = (
     "documentation-gap",
     "consistent",
 )
-FINDING_PRIORITY = {
-    "possible-defect": "High",
-    "definition-variant": "Medium",
-    "validation-gap": "Medium",
-    "duplicate-or-overlap": "Low",
-    "test-gap": "Low",
-    "documentation-gap": "Low",
-    "consistent": "Low",
-}
-
-
 def load_inventory(path: Path) -> Dict[str, Any]:
     """Load the JSON-compatible YAML inventory at *path*."""
     with path.open(encoding="utf-8") as inventory_file:
@@ -431,304 +418,6 @@ def validate_inventory(
     return errors
 
 
-def _ideal_line(output: Mapping[str, Any]) -> str:
-    """The ideal value text, followed by its hand-written note when there is one."""
-    note = output.get("ideal_note")
-    return output["ideal_value"] + (f" ({note})" if note else "")
-
-
-def _render_string_items(lines: List[str], label: str, values: List[str]) -> None:
-    lines.append(f"- {label}:")
-    if values:
-        lines.extend(f"  - {value}" for value in values)
-    else:
-        lines.append("  - None")
-
-
-def _reference_title(reference: Mapping[str, Any]) -> str:
-    """Title as a Markdown link when url_or_doi is a URL or a DOI; otherwise the title and the field as plain text."""
-    title = reference["title"]
-    target = reference["url_or_doi"]
-    if target.startswith(("http://", "https://")):
-        return f"[{title}]({target})"
-    if target.startswith("10."):
-        return f"[{title}](https://doi.org/{target})"
-    if target.startswith("doi:"):
-        return f"[{title}](https://doi.org/{target[len('doi:'):].strip()})"
-    return f"{title}, {target}"
-
-
-def _render_metric_record(
-    lines: List[str], abbreviation: str, record: Mapping[str, Any]
-) -> None:
-    anchor = abbreviation.lower()
-    lines.extend(
-        [
-            f'<a id="metric-{anchor}"></a>',
-            f"### `{abbreviation}`: {record['name']}",
-            "",
-            f"- Registered method: `{record['method']}`",
-            f"- Category: {record['category']}",
-            f"- Return shape: {record['output']['return_shape']}",
-            f"- Implemented range: {record['output']['implemented_range']}",
-            f"- Ideal value: {_ideal_line(record['output'])}",
-            "",
-            "#### Implemented behavior",
-            "",
-            f"- Formula: {record['implemented_behavior']['formula']}",
-        ]
-    )
-    _render_string_items(
-        lines, "Preprocessing", record["implemented_behavior"]["preprocessing"]
-    )
-    _render_string_items(
-        lines, "Dependencies", record["implemented_behavior"]["dependencies"]
-    )
-    lines.extend(["", "#### Parameters", ""])
-    if record["parameters"]:
-        lines.extend(
-            [
-                "| Name | Default | Accepted types | Validation | Invalid behavior |",
-                "| --- | --- | --- | --- | --- |",
-            ]
-        )
-        for parameter in record["parameters"]:
-            accepted = ", ".join(parameter["accepted_types"])
-            lines.append(
-                f"| `{parameter['name']}` | `{parameter['default']}` | "
-                f"{_markdown_cell(accepted)} | {_markdown_cell(parameter['validation'])} | "
-                f"{_markdown_cell(parameter['invalid_behavior'])} |"
-            )
-    else:
-        lines.append("No public parameters.")
-
-    lines.extend(["", "#### Edge cases", ""])
-    edge_labels = (
-        ("nan_and_infinity", "NaN and infinity"),
-        ("zero_inputs_or_denominators", "Zero inputs or denominators"),
-        ("negative_inputs", "Negative inputs"),
-        ("constant_series", "Constant series"),
-        ("no_data_after_preprocessing", "No data after preprocessing"),
-    )
-    for field, label in edge_labels:
-        lines.append(f"- {label}: {record['edge_cases'][field]}")
-
-    basis = record["scientific_basis"]
-    lines.extend(
-        [
-            "",
-            "#### Scientific basis",
-            "",
-            f"- Canonical or reference definition: {basis['canonical_definition']}",
-            "- References:",
-        ]
-    )
-    if basis["references"]:
-        for reference in basis["references"]:
-            lines.append(
-                f"  - {_reference_title(reference)}, "
-                f"{reference['authors_or_organization']} ({reference['year']}), "
-                f"{reference['type']}. Supports: {reference['supports']}"
-            )
-    else:
-        lines.append("  - None; see the explicit unknown explanation above.")
-    _render_string_items(lines, "Known variants", basis["known_variants"])
-
-    verification = record["verification"]
-    lines.extend(
-        [
-            "",
-            "#### Characterization and tests",
-            "",
-            f"- Ordinary case: {verification['ordinary_case']}",
-            f"- Edge case: {verification['edge_case']}",
-        ]
-    )
-    _render_string_items(lines, "Existing tests", verification["existing_tests"])
-    _render_string_items(
-        lines, "Characterization tests", verification["characterization_tests"]
-    )
-
-    lines.extend(["", "#### Findings and recommended future action", ""])
-    if record["findings"]:
-        for finding in record["findings"]:
-            lines.extend(
-                [
-                    f"- `{finding['type']}`",
-                    f"  - Evidence: {finding['evidence']}",
-                    f"  - Impact: {finding['impact']}",
-                    f"  - Recommended future action: {finding['recommended_future_action']}",
-                ]
-            )
-    else:
-        lines.append("- No reviewed findings.")
-    lines.append("")
-
-
-def render_markdown(inventory: Mapping[str, Any]) -> str:
-    """Render a deterministic Markdown report using inventory data only."""
-    metrics = inventory["metrics"]
-    completed = sum(record.get("status") == "complete" for record in metrics.values())
-    pending = len(metrics) - completed
-    lines = [
-        DOCS_NAV,
-        "",
-        "# Metric Behavior Audit",
-        "",
-        "This report is generated from `audit/metrics.yaml`. Do not edit it by hand.",
-        "",
-        "## Audit summary",
-        "",
-        f"- Total registered metrics: {len(metrics)}",
-        f"- Completed: {completed}",
-        f"- Pending: {pending}",
-        "",
-        "### Metrics by category",
-        "",
-        "| Category | Metrics | Findings |",
-        "| --- | ---: | ---: |",
-    ]
-
-    category_counts: Dict[str, List[int]] = {}
-    finding_counts = {finding_type: 0 for finding_type in FINDING_ORDER}
-    for record in metrics.values():
-        category = record.get("category", "Pending audit")
-        counts = category_counts.setdefault(category, [0, 0])
-        counts[0] += 1
-        counts[1] += len(record.get("findings", []))
-        for finding in record.get("findings", []):
-            finding_counts[finding["type"]] += 1
-    for category in sorted(category_counts):
-        metric_count, category_finding_count = category_counts[category]
-        lines.append(f"| {category} | {metric_count} | {category_finding_count} |")
-    lines.extend(
-        [
-            "",
-            "### Findings by type",
-            "",
-            "Priority groups the finding types. It does not change any finding.",
-            "",
-            "| Finding type | Count | Review priority |",
-            "| --- | ---: | --- |",
-        ]
-    )
-    for finding_type in FINDING_ORDER:
-        lines.append(
-            f"| `{finding_type}` | {finding_counts[finding_type]} | "
-            f"{FINDING_PRIORITY[finding_type]} |"
-        )
-    lines.append("")
-
-    categories: Dict[str, List[tuple]] = {}
-    for abbreviation, record in metrics.items():
-        category = record.get("category", "Pending audit")
-        categories.setdefault(category, []).append((abbreviation, record))
-
-    for category, records in categories.items():
-        lines.extend(
-            [
-                f"## {category}",
-                "",
-                "| Abbreviation | Name | Method | Status |",
-                "| --- | --- | --- | --- |",
-            ]
-        )
-        for abbreviation, record in records:
-            lines.append(
-                f"| [`{abbreviation}`](#metric-{abbreviation.lower()}) | {record['name']} | "
-                f"`{record['method']}` | {record['status']} |"
-            )
-        lines.append("")
-
-    lines.extend(["## Detailed metric records", ""])
-    for abbreviation, record in metrics.items():
-        if record.get("status") == "complete":
-            _render_metric_record(lines, abbreviation, record)
-
-    return "\n".join(lines)
-
-
-def _markdown_cell(value: str) -> str:
-    """Keep inventory prose inside one Markdown table cell."""
-    return value.replace("|", "\\|").replace("\n", " ")
-
-
-def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
-    """Render the reviewed findings and non-binding Phase 2 triage."""
-    metrics = inventory["metrics"]
-    finding_counts = {finding_type: 0 for finding_type in FINDING_ORDER}
-    for record in metrics.values():
-        for finding in record["findings"]:
-            finding_counts[finding["type"]] += 1
-
-    priority_counts = {"High": 0, "Medium": 0, "Low": 0}
-    for finding_type, count in finding_counts.items():
-        priority_counts[FINDING_PRIORITY[finding_type]] += count
-
-    lines = [
-        DOCS_NAV,
-        "",
-        "# Metric Audit Findings",
-        "",
-        f"This page is generated from the {len(metrics)} reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.",
-        "",
-        "## Review priority",
-        "",
-        "Each finding type has one priority. High is a possible defect. Medium is a definition variant or a validation gap. Low is a documentation gap, a test gap, an overlap, or a consistent result.",
-        "",
-        "| Priority | Findings |",
-        "| --- | ---: |",
-    ]
-    for priority in ("High", "Medium", "Low"):
-        lines.append(f"| {priority} | {priority_counts[priority]} |")
-
-    headings = {
-        "possible-defect": "Possible defects",
-        "definition-variant": "Definition variants",
-        "validation-gap": "Validation gaps",
-        "duplicate-or-overlap": "Duplicate and overlap groups",
-        "test-gap": "Test gaps",
-        "documentation-gap": "Documentation gaps",
-    }
-    for finding_type in FINDING_ORDER[:-1]:
-        lines.extend(
-            [
-                "",
-                f"## {headings[finding_type]}",
-                "",
-                "| Metric record | Evidence | Impact | Recommended action |",
-                "| --- | --- | --- | --- |",
-            ]
-        )
-        for abbreviation, record in metrics.items():
-            for finding in record["findings"]:
-                if finding["type"] != finding_type:
-                    continue
-                link = f"[ `{abbreviation}` ](metric-audit.md#metric-{abbreviation.lower()})"
-                lines.append(
-                    f"| {link} | {_markdown_cell(finding['evidence'])} | "
-                    f"{_markdown_cell(finding['impact'])} | "
-                    f"{_markdown_cell(finding['recommended_future_action'])} |"
-                )
-
-    lines.extend(
-        [
-            "",
-            "## Open work by tier",
-            "",
-            "Each item needs a separate decision before any behaviour changes. The tiers run from highest scientific risk to lowest, then by compatibility impact and dependency.",
-            "",
-            "| Tier | Item | Scientific risk | Compatibility impact | Dependency | Status |",
-            "| --- | --- | --- | --- | --- | --- |",
-            "| 1 | No possible defect is open. `FB` is a definition variant (Yu et al. 2006 and Chang and Hanna 2004 define it differently). | High if a defect is found: formula, sign, domain, or ideal value. | High: values, ranges, exceptions, names, or parameters can change. | A decision on the correct definition, and a migration plan. | Needs a decision |",
-            "| 2 | Done for the validation gaps. Since 0.2.0, a metric given data outside its domain returns the formula's value and adds a `MetricWarning`. | Low: values are unchanged and only the warning is new. | Low: code that turns warnings into errors sees new errors. | None. | Done |",
-            "| 3 | Mostly done in the 0.2.0 docstrings: standard variants and units, the order of tuple components, effective-sample rules, and the overlap groups `MAE`/`MAGE`, `EV`/`VAF` and `NSE`/`SS`. Open: the definition variants and overlaps, for example `KSI` and the `MBF`/`NMBF` cross-reference. The characterization tests stay. | Low for documentation. Higher if an alias is deprecated. | Low for documentation and tests. Possibly high for a registry cleanup. | Naming decisions from Tier 1. Registry changes are a separate item. | Needs a decision for registry changes |",
-            "",
-        ]
-    )
-    return "\n".join(lines)
-
-
 TAXONOMY_ASPECT_ORDER = (
     "accuracy", "bias", "spread", "association", "distribution_shape",
     "timing", "composite", "decomposed", "summary",
@@ -748,10 +437,6 @@ def _taxonomy_cell(value: Any) -> str:
     if value is False:
         return "no"
     return f"`{value}`"
-
-
-def _taxonomy_link(abbreviation: str) -> str:
-    return f"[`{abbreviation}`](metric-audit.md#metric-{abbreviation.lower()})"
 
 
 def _engine_groups(metrics: Mapping[str, Any]) -> List[List[str]]:
@@ -849,7 +534,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
         lines.append("| " + " | ".join("---" for _ in header) + " |")
         for abbreviation in members:
             taxonomy = metrics[abbreviation]["taxonomy"]
-            cells = [_taxonomy_link(abbreviation)] + [
+            cells = [f"`{abbreviation}`"] + [
                 _taxonomy_cell(taxonomy[axis]) for axis in TAXONOMY_TABLE_AXES
             ]
             lines.append("| " + " | ".join(cells) + " |")
@@ -864,7 +549,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
         ]
     )
     for group in _engine_groups(metrics):
-        lines.append("- " + ", ".join(_taxonomy_link(name) for name in group))
+        lines.append("- " + ", ".join(f"`{name}`" for name in group))
     lines.extend(
         [
             "",
@@ -880,7 +565,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
             first = metrics[group[0]]["taxonomy"]
             lines.append(
                 "- "
-                + ", ".join(_taxonomy_link(name) for name in group)
+                + ", ".join(f"`{name}`" for name in group)
                 + f" (coupling {_taxonomy_cell(first['coupling'])}, error form {_taxonomy_cell(first['error_form'])}, scaling {_taxonomy_cell(first['scaling'])})"
             )
     else:
@@ -1076,16 +761,10 @@ def _render_command(check: bool, write: bool) -> int:
     if check and synced_text != inventory_text:
         print(f"Out of date: {INVENTORY_PATH.relative_to(ROOT)}")
         return 1
-    rendered = render_markdown(load_inventory(INVENTORY_PATH))
-    findings_rendered = render_findings_markdown(load_inventory(INVENTORY_PATH))
     taxonomy_rendered = render_taxonomy_markdown(load_inventory(INVENTORY_PATH))
     module_rendered = render_taxonomy_module(load_inventory(INVENTORY_PATH))
     if write:
-        REPORT_PATH.write_text(rendered, encoding="utf-8")
-        FINDINGS_PATH.write_text(findings_rendered, encoding="utf-8")
         TAXONOMY_PATH.write_text(taxonomy_rendered, encoding="utf-8")
-        print(f"Wrote {REPORT_PATH.relative_to(ROOT)}")
-        print(f"Wrote {FINDINGS_PATH.relative_to(ROOT)}")
         print(f"Wrote {TAXONOMY_PATH.relative_to(ROOT)}")
         TAXONOMY_MODULE_PATH.write_text(module_rendered, encoding="utf-8")
         print(f"Wrote {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
@@ -1093,12 +772,6 @@ def _render_command(check: bool, write: bool) -> int:
         print(f"Wrote {METRICS_DOC_PATH.relative_to(ROOT)}")
         return 0
     if check:
-        if not REPORT_PATH.is_file() or REPORT_PATH.read_text(encoding="utf-8") != rendered:
-            print(f"Out of date: {REPORT_PATH.relative_to(ROOT)}")
-            return 1
-        if not FINDINGS_PATH.is_file() or FINDINGS_PATH.read_text(encoding="utf-8") != findings_rendered:
-            print(f"Out of date: {FINDINGS_PATH.relative_to(ROOT)}")
-            return 1
         if not TAXONOMY_PATH.is_file() or TAXONOMY_PATH.read_text(encoding="utf-8") != taxonomy_rendered:
             print(f"Out of date: {TAXONOMY_PATH.relative_to(ROOT)}")
             return 1
@@ -1112,8 +785,6 @@ def _render_command(check: bool, write: bool) -> int:
         print(f"Up to date: {INVENTORY_PATH.relative_to(ROOT)}")
         print(f"Up to date: {METRICS_DOC_PATH.relative_to(ROOT)}")
         print(f"Up to date: {TAXONOMY_MODULE_PATH.relative_to(ROOT)}")
-        print(f"Up to date: {REPORT_PATH.relative_to(ROOT)}")
-        print(f"Up to date: {FINDINGS_PATH.relative_to(ROOT)}")
         print(f"Up to date: {TAXONOMY_PATH.relative_to(ROOT)}")
         return 0
     raise AssertionError("render mode not selected")
@@ -1123,7 +794,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("validate", help="validate inventory against live registry")
-    render_parser = subparsers.add_parser("render", help="render Markdown report")
+    render_parser = subparsers.add_parser("render", help="render the generated docs and labels")
     render_mode = render_parser.add_mutually_exclusive_group(required=True)
     render_mode.add_argument("--check", action="store_true")
     render_mode.add_argument("--write", action="store_true")

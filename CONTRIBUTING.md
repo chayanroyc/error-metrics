@@ -64,4 +64,4 @@ Before a release, follow these steps.
 3. Commit the doc changes.
 4. Run `python scripts/docs_sync.py mark` and commit `docs/.last-checked`.
 
-`mark` refuses to run while `error_metrics/` or the docs have uncommitted changes. Add `--force` to override. The generated files `docs/metric-audit.md`, `docs/metric-audit-findings.md`, and `docs/metric-taxonomy.md` are outside this check. Run `python scripts/audit_metrics.py render` to update them.
+`mark` refuses to run while `error_metrics/` or the docs have uncommitted changes. Add `--force` to override. The generated file `docs/metric-taxonomy.md` is outside this check. Run `python scripts/audit_metrics.py render --write` to update it.

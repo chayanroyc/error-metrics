@@ -252,7 +252,7 @@ Each metric now computes its published formula. Example values are 0.1 -> 0.2.0.
 - `MNAE` cites Zheng et al. (2026) for its name.
 - `CI` and `iqRMSE` sources are corrected. The dead link for `CI` is replaced. `iqRMSE` cites the metrica and HydroErr definitions.
 - The help text for `SBF`, `U95`, `PHI`, `dCor`, `TSS` and `CRMSE` states the limits the audit found. Example: for `SBF`, pred = obs + 10 still scores 1.
-- Audit findings: 26 documentation and test findings that the 0.2.0 docstrings cover are marked consistent. Variant and overlap findings say where both forms are documented. `docs/metric-audit-findings.md` lists 0 possible defects, 0 validation gaps, 28 definition variants, 8 overlaps and 1 documentation gap.
+- The generated pages `docs/metric-audit.md` and `docs/metric-audit-findings.md` are removed.
 
 ### Internal
 

@@ -257,7 +257,6 @@ The pages in `docs/` go deeper than this page.
 - [Choosing a default metric set](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-selection.md): the earlier study of a default metric pair.
 - [Metric taxonomy](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-taxonomy.md): the labels of every metric.
 - [Spatial scores on synthetic maps](https://github.com/chayanroyc/error-metrics/blob/main/docs/spatial-behaviour.md): how `SPAEF`, `Esp`, `MSPAEF`, and `WASPAEF` respond to controlled map differences.
-- [Metric Behavior Audit](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-audit.md) and [Metric Audit Findings](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-audit-findings.md): the generated audit of every metric.
 
 ## Contributing
 

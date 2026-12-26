@@ -227,7 +227,7 @@ plt.ylabel("RMSE")
 
 `grouped_metrics` scores every metric separately in each group of points, such as a station, a day, or a profile, then combines the scores with `summary`. The summary is `"mean"`, `"median"`, `"worst"`, or another rule. See [Scores for each group](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md).
 
-`result.per_group` holds the score of every group, in the order of `result.group_labels`. The last two lines of the snippet plot these scores with matplotlib. This plot is from the [stations example](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md#example-stations), where station D has the largest error.
+`result.per_group` holds the score of every group, in the order of `result.group_labels`. The last two lines of the snippet plot these scores with matplotlib. This plot is from the [stations example](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md#example-stations), which has the code for the numbers and the color. Station D, in orange, has the largest error.
 
 ![Bar plot of the RMSE of four stations](https://raw.githubusercontent.com/chayanroyc/error-metrics/main/docs/figures/grouped_station_rmse.png)
 

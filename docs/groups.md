@@ -583,7 +583,10 @@ To compare the stations, plot the scores in `per_group`. The library has no plot
 import matplotlib.pyplot as plt
 
 fig, ax = plt.subplots(figsize=(5, 3))
-ax.bar(result.group_labels, result.per_group["RMSE"])
+scores = result.per_group["RMSE"]
+colors = ["C1" if score == scores.max() else "C0" for score in scores]  # the worst station in its own color
+bars = ax.bar(result.group_labels, scores, color=colors)
+ax.bar_label(bars, fmt="%.2f")
 ax.set_xlabel("station")
 ax.set_ylabel("RMSE")
 fig.savefig("station_rmse.png", transparent=True, bbox_inches="tight")
@@ -591,7 +594,7 @@ fig.savefig("station_rmse.png", transparent=True, bbox_inches="tight")
 
 ![Bar plot of the RMSE of stations A, B, C and D](figures/grouped_station_rmse.png)
 
-Station D has the largest `RMSE`, 2.48, which is the value that `summary="worst"` returns. Bars suit a few named groups. For days, use a line. For grid cells, use a map.
+Station D, in orange, has the largest `RMSE`, 2.48, which is the value that `summary="worst"` returns. Bars suit a few named groups. For days, use a line. For grid cells, use a map.
 
 ## Ranking with groups
 

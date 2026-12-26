@@ -27,13 +27,16 @@
 The components are computed one after the other:
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 600, "rankSpacing": 25}}}%%
 flowchart TD
-    mse(["Total error (MSE)"]) --> timing["<b>1. timing</b><br>Is the model early or late?<br>If so, shift it into place."]
-    timing -->|what is left| bias["<b>2. bias</b><br>Is it too high or too low on average?"]
-    bias -->|what is left| amplitude["<b>3. amplitude</b><br>Are its ups and downs too large or too small?"]
-    amplitude -->|what is left| nonlinearity["<b>4. nonlinearity</b><br>Does it follow a curve instead of a straight line?"]
-    nonlinearity -->|what is left| scatter["<b>5. scatter</b><br>The rest, such as random noise"]
-    scatter -.->|with near| correlation(["Is the scatter correlated<br>in time or between places?"])
+    mse(["Total error (MSE)"]) --> timing["<b>1. timing</b><br>Is the model early or late? If so, shift it into place."]
+    timing --> bias["<b>2. bias</b><br>Is it too high or too low on average?"]
+    bias --> amplitude["<b>3. amplitude</b><br>Are its ups and downs too large or too small?"]
+    amplitude --> nonlinearity["<b>4. nonlinearity</b><br>Does it follow a curve instead of a straight line?"]
+    nonlinearity --> scatter["<b>5. scatter</b><br>What is left, such as random noise"]
+    scatter -.-> correlation(["Optional, with near: is the scatter correlated, for example in time or place?"])
+    classDef step fill:#1f5f99,stroke:#1f5f99,color:#ffffff
+    class timing,bias,amplitude,nonlinearity,scatter step
 ```
 
 Each step uses what the earlier steps left, so the order can change the shares. For example, when predictions level off at a ceiling, some of the error counts as `amplitude`, because that step comes before `nonlinearity`.

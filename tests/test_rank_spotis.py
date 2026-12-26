@@ -1,6 +1,7 @@
 """SPOTIS (Dezert, Tchamova, Han and Tacnet 2020) in rank and rank_table."""
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -205,7 +206,19 @@ def test_fixed_ranges_match_the_audit_inventory():
     metrics = json.loads((ROOT / "audit" / "metrics.yaml").read_text(encoding="utf-8"))["metrics"]
     for abbreviation, (lo, hi) in _FIXED_RANGES.items():
         text = metrics[abbreviation]["output"]["implemented_range"]
-        assert text.startswith(f"[{lo:g}, {hi:g}]"), (abbreviation, text)
+        # "(0, 1]" is a range that never reaches 0. The bounds of SPOTIS are 0 and 1 there too.
+        assert text.startswith((f"[{lo:g}, {hi:g}]", f"({lo:g}, {hi:g}]")), (abbreviation, text)
+
+
+def test_every_metric_with_a_fixed_range_in_the_audit_inventory_is_listed():
+    metrics = json.loads((ROOT / "audit" / "metrics.yaml").read_text(encoding="utf-8"))["metrics"]
+    bound = r"-?(?:[\d.]+|pi/2)"
+    fixed = {abbreviation for abbreviation, record in metrics.items()
+             if record["output"]["return_shape"] == "scalar"
+             and re.match(rf"[\[(]{bound}, {bound}[\])]", record["output"]["implemented_range"])
+             and "unbounded" not in record["output"]["implemented_range"]}  # FBCH is unbounded for negative values
+    # MAAPE is left out: the mean of many values of pi/2 can round to just above pi/2, which SPOTIS would refuse.
+    assert fixed - {"MAAPE"} == set(_FIXED_RANGES) and "MAAPE" in fixed
 
 
 def test_method_spotis_without_bounds_names_the_metrics():

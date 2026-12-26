@@ -114,9 +114,10 @@ def _methods_for(method, with_spotis=False):
 # whose range depends on the data (for example "nominally [0, 1]" or "for nonnegative inputs") are left out.
 _FIXED_RANGES = MappingProxyType({
     "R": (-1.0, 1.0), "SpearmanR": (-1.0, 1.0), "KendallTau": (-1.0, 1.0), "LCCC": (-1.0, 1.0),
-    "WIAr": (-1.0, 1.0), "BM": (-1.0, 1.0),
+    "WIAr": (-1.0, 1.0), "BM": (-1.0, 1.0), "CI": (-1.0, 1.0),
     "FAC2": (0.0, 1.0), "WIA": (0.0, 1.0), "PHI": (0.0, 1.0),
     "lambda": (0.0, 1.0), "dCor": (0.0, 1.0), "PCD": (0.0, 1.0), "AIndex": (0.0, 1.0), "R2": (0.0, 1.0),
+    "NNSE": (0.0, 1.0),  # above 0, with no smallest value
     "MFB": (-2.0, 2.0), "MFE": (0.0, 2.0), "sMAPE": (0.0, 200.0),
 })
 _NORMALIZATIONS = ("vector", "max", "minmax")

@@ -4,6 +4,11 @@
 
 `get_metrics(..., ci=0.95)` adds a bootstrap interval to each value. The values do not change. The interval shows how much a value would move if the pairs of observation and prediction had been different. It does not cover error in the model or in the measurements.
 
+> [!IMPORTANT]
+> **Use `blocks` when neighbouring errors are correlated, as in most time series.** The default draws single pairs and treats them as independent, so the interval comes out too narrow. No warning is given for this.
+>
+> Example: for hourly data with errors that last about a day, pass `blocks=24`. In the [example](#example) below, the `MAE` is 0.76. Its interval is [0.73, 0.78] with single pairs and [0.68, 0.85] with blocks of 24 hours.
+
 > [!WARNING]
 > **The interval of a squared-error score can be far too narrow when a few errors are much larger than the rest.** Clark et al. (2021) report that in hydrologic modelling a few large errors can dominate squared-error scores such as NSE and KGE, and that traditional bootstrap methods may severely underestimate the sampling uncertainty when the errors are very skewed. Clark et al. did not test RMSE, but the same concern applies to it. Read the interval together with the size of the largest errors.
 

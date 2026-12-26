@@ -227,3 +227,88 @@ def test_one_labelled_value_per_cell_of_a_table_gets_the_advice_to_pair_by_posit
 def test_a_ragged_climatology_keeps_its_clear_message():
     with pytest.raises(ValueError, match="climatology must be None, a number or an array of numbers"):
         ErrorMetrics([1, 2, 3], [2, 1, 3]).get_metrics(["INE"], params={"INE": {"climatology": [[1, 2], [1]]}})
+
+
+# ---- random labels: whatever the message suggests must run and pair by label --------------------------
+def _random_labels(rng, n, text=None):
+    """A set of ``n`` labels of a random kind: in order, turned, partly or wholly different, repeated, or dates as text."""
+    days = [f"2026-01-{d + 1:02d}" for d in range(2 * n)]
+    base = days if (rng.random() < 0.3 if text is None else text) else list(range(2 * n))
+    kind = rng.choice(["same", "same", "turned", "turned", "shifted", "other", "repeated"])
+    labels = {"same": base[:n], "turned": list(rng.permutation(base[:n])), "shifted": base[1:n + 1], "other": base[n:], "repeated": [base[i // 2] for i in range(n)]}[kind]
+    return [str(v) for v in labels] if base is days else [int(v) for v in labels]
+
+
+def _follow(call, variable, x, obs, truth):
+    """Follow the messages of ``call`` until it accepts the input or no code is left. True when it accepts."""
+    for _ in range(4):
+        try:
+            call(x)
+        except ValueError as exc:
+            text = str(exc)
+            assert "differ" in text or "have" in text or "has" in text, text   # a message on labels, no other error
+            assert "No valid data" not in text, text
+            if "e.g. " not in text:
+                return False
+            x = _advised(text, {variable: x, "obs": obs})
+        else:
+            values = np.asarray(x, dtype=float)
+            kept = np.isfinite(values)
+            assert kept.any()
+            np.testing.assert_array_equal(values[kept], truth[kept])
+            return True
+    raise AssertionError("the messages go round in circles")
+
+
+@pytest.mark.filterwarnings("ignore:INE is")
+@pytest.mark.parametrize("seed", range(4))
+def test_random_pandas_labels(seed):
+    pd = pytest.importorskip("pandas")
+    rng, accepted, in_table = np.random.default_rng(seed), 0, 0
+    for _ in range(60):
+        index = [pd.Index(_random_labels(rng, 6)) for _ in range(2)]
+        if index[0].dtype != index[1].dtype and rng.random() < 0.5:
+            index = [pd.DatetimeIndex(i) if isinstance(i[0], str) else i for i in index]
+        elif isinstance(index[0][0], str) and rng.random() < 0.3:
+            index[0] = pd.DatetimeIndex(index[0])
+        obs, other = (pd.Series(_by_label([str(v)[:10] for v in i]), index=i) for i in index)
+        truth = obs.to_numpy()
+        accepted += _follow(lambda x: ErrorMetrics(x, obs), "pred", other, obs, truth)
+        _follow(lambda x: ErrorMetrics(obs, obs, point_weights=x.fillna(0) if x.isna().any() else x), "point_weights", other, obs, truth)
+        table = obs.to_frame("obs")   # a table of one column next to one labelled series
+        in_table += _follow(lambda x: ErrorMetrics(table, table).get_metrics(["INE"], params={"INE": {"weights": x.fillna(0)}}), "weights", other, table, truth)
+    assert accepted > 10 and in_table > 10
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_random_xarray_labels(seed):
+    xr = pytest.importorskip("xarray")
+    rng, accepted = np.random.default_rng(seed), 0
+    for _ in range(60):
+        text = rng.random(2) < 0.3
+        def grid():   # noqa: E306
+            x, y = _random_labels(rng, 4, text[0]), _random_labels(rng, 3, text[1])
+            values = _by_label(x)[:, None] * 1000 + _by_label(y)[None]
+            return xr.DataArray(values, dims=("x", "y"), coords={"x": x, "y": y})
+        obs, other = grid(), grid()
+        other = other.transpose(*rng.permutation(["x", "y"]).tolist())
+        if rng.random() < 0.3:
+            other = other.rename(x="lat")
+        accepted += _follow(lambda v: ErrorMetrics(v, obs), "pred", other, obs, obs.to_numpy())
+    assert accepted > 5
+
+
+def test_values_along_one_axis_of_a_grid_get_the_message_on_the_shape():
+    xr = pytest.importorskip("xarray")
+    x = xr.DataArray(OBS.reshape(12, 10), dims=("lat", "lon"), coords={"lat": np.arange(12.0), "lon": np.arange(10.0)})
+    for key, value in (("weights", np.cos(np.radians(x.lat))), ("climatology", x.mean("lat"))):
+        with pytest.raises(ValueError, match=f"{key} has shape") as info:
+            ErrorMetrics(x + 1, x).get_metrics(["INE"], params={"INE": {key: value}})
+        assert "to_numpy" not in str(info.value)
+
+
+def test_xarray_levels_with_other_names_do_not_get_advice_that_raises():
+    xr, pd = pytest.importorskip("xarray"), pytest.importorskip("pandas")
+    make = lambda names, values: xr.DataArray(values, dims="p", coords=xr.Coordinates.from_pandas_multiindex(pd.MultiIndex.from_tuples(LEVELS, names=names), "p"))   # noqa: E731
+    obs, pred = make(["a", "b"], OBS[:12]), make(["c", "d"], PRED[:12])[::-1]
+    _follow(lambda x: ErrorMetrics(x, obs), "pred", pred, obs, PRED[:12])

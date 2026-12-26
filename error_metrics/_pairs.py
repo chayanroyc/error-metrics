@@ -327,29 +327,49 @@ def _same_labels(a, b, noun, who, fix, name="pred"):
                          f"The times cannot be compared. {hint}.") from None
 
 
-def _align_advice(obs_labels, labels, who, code, by_position, columns=False):
-    """The end of the message for two inputs with different labels. It suggests ``code`` only when that pairs by label.
+def _fits(shape, obs, columns=False):
+    """True when an input of this shape can hold one value per observation (or, with ``columns``, one row)."""
+    want = getattr(obs, "shape", getattr(obs, "data_shape", None))
+    if want is None:
+        return True
+    want, shape = tuple(want), tuple(shape)
+    return shape == want or shape == (int(np.prod(want)),) or (columns and len(shape) == 2 and shape[:1] == want)
 
-    A match by label needs an index on both sides (xarray may have none), labels that repeat on neither side, the
-    same levels, and labels in common (all of them for ``columns``, because a missing column raises).
+
+def _works(change, obs, columns=False):
+    """True when the code that a message is about to suggest runs and gives an input that fits the observations."""
+    try:
+        return _fits(np.shape(change()), obs, columns)
+    except Exception:
+        return False
+
+
+def _found(obs_labels, labels):
+    """For each label of the observations, whether ``labels`` has it; None when labels repeat or cannot be looked up."""
+    try:
+        if obs_labels.is_unique and labels.is_unique and obs_labels.nlevels == labels.nlevels:
+            return labels.get_indexer(obs_labels) >= 0
+    except Exception:
+        pass
+    return None
+
+
+def _align_message(text, pairs, who, code, change, obs, by_position, columns=False, every=False):
+    """``text`` and what to do about it. ``code`` is suggested only when it was tried and pairs by label.
+
+    ``pairs`` holds the (observations, ``who``) labels that differ, and ``change`` does what ``code`` says. ``every`` asks
+    for all labels of the observations, because pandas raises for a missing column. Labels that go with ``by_position``
+    (groups, blocks, near) may have none in common, because the text then also gives the other way out.
     """
-    unique = [getattr(x, "is_unique", None) for x in (labels, obs_labels)]
-    if False in unique:
-        owner = who if unique[0] is False else "the observations"
-        return (f". The labels repeat in {owner}, so they cannot be matched one to one. Use labels that do not repeat, "
-                f"such as (place, time) pairs{by_position}.")
-    if None not in unique and getattr(labels, "nlevels", 1) == getattr(obs_labels, "nlevels", 1):
-        try:
-            shared = obs_labels.isin(labels)
-        except (TypeError, ValueError):  # labels of kinds that pandas cannot compare
-            shared = np.zeros(1, dtype=bool)
-        if by_position or (shared.all() if columns else shared.any()):
-            return f"; align them first, e.g. {code}{by_position}."
-    return f". Give both the same labels in the same order{by_position}."
-
-
-def _verb(who):
-    return "have" if who.endswith("s") else "has"
+    found = [_found(a, b) for a, b in pairs]
+    if all(f is not None and (f.all() if every else f.any() or by_position) for f in found) and _works(change, obs, columns):
+        return f"{text}; align them first, e.g. {code}{by_position}."
+    for a, b in pairs:
+        for labels, owner in ((b, who), (a, "the observations")):
+            if getattr(labels, "is_unique", None) is False:
+                return (f"{text}. The labels repeat in {owner}, so they cannot be matched one to one. Use labels that do not "
+                        f"repeat, such as (place, time) pairs{by_position}.")
+    return f"{text}. Give both the same labels in the same order{by_position}."
 
 
 def _dimensions_message(obs, other, who, name, by_position, columns):
@@ -359,31 +379,28 @@ def _dimensions_message(obs, other, who, name, by_position, columns):
     ``columns`` is True when the second of two dimensions may hold the columns of each point (an (n, d) item of ``near``).
     """
     da, db = tuple(obs.dims), tuple(other.dims)
-    text = f"the observations have dimensions {da} but {who} {_verb(who)} dimensions {db}"
+    text = f"the observations have dimensions {da} but {who} {'have' if who.endswith('s') else 'has'} dimensions {db}"
     columns = columns and len(db) == 2
-    order = f".transpose(*obs.dims{', ...' if columns else ''})"
+    dots = ", ..." if columns else ""
     if set(da) == set(db) or (columns and da[0] in db):
-        return f"{text}; transpose first, e.g. {name} = {name}{order}."
-    if len(db) == 1 and len(da) > 1:  # one value per point of a grid
+        return f"{text}; transpose first, e.g. {name} = {name}.transpose(*obs.dims{dots})."
+    if len(db) == 1 and len(da) > 1 and _fits(np.shape(other), obs):  # one value per point of a grid
         return f"{text}. The dimensions must be the same, or, to pair by position, pass {name}.to_numpy()."
     if columns:  # the points are along the dimension as long as the observations
-        old, new = [d for d, size in zip(db, other.shape) if size == obs.shape[0]], da
+        old, new = [d for d, size in zip(db, other.shape) if size == np.shape(obs)[0]], da
     else:
         old, new = [d for d in db if d not in da], [d for d in da if d not in db]
-    if len(old) != 1 or len(new) != 1:
-        return f"{text}. The dimensions must be the same."
-    old, new = (str(d) if isinstance(d, str) else d for d in (old[0], new[0]))  # a NumPy string prints as np.str_('t')
-    change = "rename"
-    if new in other.coords:  # rename refuses a name that is taken
-        if tuple(other.coords[new].dims) != (old,):
-            return f"{text}. The dimensions must be the same."
-        change = "swap_dims"
-    if tuple(new if d == old else d for d in db)[:len(da)] != da:
-        end = order
-    else:  # labels from swap_dims may show another order, so no way out by position there
-        end = by_position if change == "rename" else ""
-    return (f"{text}. If {old!r} is the same dimension as {new!r}, use its name, e.g. {name} = {name}.{change}({{{old!r}: {new!r}}})"
-            f"{end}.")
+    if len(da) == len(db) - columns and len(old) == len(new) == 1:
+        old, new = (str(d) if isinstance(d, str) else d for d in (old[0], new[0]))  # a NumPy string prints as np.str_('t')
+        change = "swap_dims" if new in other.coords else "rename"  # rename refuses a name that is taken
+        in_order = tuple(new if d == old else d for d in db)[:len(da)] == da
+        order = "" if in_order else f".transpose(*obs.dims{dots})"
+        if _works(lambda: getattr(other, change)({old: new}).transpose(*da, *([...] if columns else [])), obs, columns):
+            # Labels from swap_dims may show another order, so there is no way out by position then.
+            end = by_position if in_order and change == "rename" else ""
+            return (f"{text}. If {old!r} is the same dimension as {new!r}, use its name, "
+                    f"e.g. {name} = {name}.{change}({{{old!r}: {new!r}}}){order}{end}.")
+    return f"{text}. The dimensions must be the same."
 
 
 def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=False):
@@ -405,36 +422,36 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=Fal
       on only one, a ValueError says which input has none, even when the clock times match.
     * Only one input has labels, or neither: nothing is checked and the data pair by position.
     """
-    by_position = f", or, to pair by position, pass {name}.to_numpy()" if labels else ""
+    by_position = f", or, to pair by position, pass {name}.to_numpy()" if labels and _fits(np.shape(other), obs, columns) else ""
     a, b = _pandas_index(obs), _pandas_index(other)
     if a is not None and b is not None:
         ca, cb = getattr(obs, "columns", None), getattr(other, "columns", None)
         if not _same_labels(a, b, "index", who, _pandas_fix("index"), name):
-            if ca is not None and cb is None:  # one value per cell of a table
-                raise ValueError(f"the observations have rows and columns but {who} {_verb(who)} one index, so the labels "
-                                 f"cannot be matched. To pair by position, row by row, pass {name}.to_numpy().")
-            raise ValueError(f"the indexes of the observations and {who} differ"
-                             + _align_advice(a, b, who, f"{name} = {name}.reindex(obs.index)", by_position))
+            text = f"the indexes of the observations and {who} differ"
+            if ca is not None and cb is None and len(ca) > 1:  # one value per cell of a table
+                fits = f". To pair by position, row by row, pass {name}.to_numpy()" if _fits(np.shape(other), obs) else ""
+                raise ValueError(f"{text}, and labels of rows and columns cannot be matched to one index{fits}.")
+            raise ValueError(_align_message(text, [(a, b)], who, f"{name} = {name}.reindex(obs.index)", lambda: other.reindex(a), obs, by_position, columns))
         if ca is not None and cb is not None and not _same_labels(ca, cb, "column index", who, _pandas_fix("columns"), name):
-            raise ValueError(f"the columns of the observations and {who} differ"
-                             + _align_advice(ca, cb, who, f"{name} = {name}[obs.columns]", by_position, columns=True))
+            raise ValueError(_align_message(f"the columns of the observations and {who} differ", [(ca, cb)], who,
+                                            f"{name} = {name}[obs.columns]", lambda: other[ca], obs, by_position, every=True))
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
         if da != db and not (columns and len(db) == 2 and db[:1] == da):
             raise ValueError(_dimensions_message(obs, other, who, name, by_position, columns))
-        for dim in da:
-            if dim in obs.coords and dim in other.coords:
-                a, b = _dim_labels(obs, dim), _dim_labels(other, dim)
-                if not _same_labels(a, b, f"coordinate {dim!r}", who, _xarray_fix(dim), name):
-                    raise ValueError(f"the coordinate {dim!r} differs between the observations and {who}"
-                                     + _align_advice(a, b, who, f"{name} = {name}.reindex_like(obs)", by_position))
+        pairs = {dim: (_dim_labels(obs, dim), _dim_labels(other, dim)) for dim in da if dim in obs.coords and dim in other.coords}
+        differ = [dim for dim, (a, b) in pairs.items() if not _same_labels(a, b, f"coordinate {dim!r}", who, _xarray_fix(dim), name)]
+        if differ:  # reindex_like aligns every dimension, so all of them must match by label
+            raise ValueError(_align_message(
+                f"the coordinate {differ[0]!r} differs between the observations and {who}", [pairs[dim] for dim in differ], who,
+                f"{name} = {name}.reindex_like(obs)", lambda: other.reindex({dim: pairs[dim][0] for dim in differ}), obs, by_position, columns))
 
 
 class _LabelView:
     """The labels ``check_labels_aligned`` reads from its first input, without the data.
 
     It has only the attributes that were present on the input: ``index`` and ``columns`` (pandas),
-    ``dims``, ``coords`` and ``indexes`` (xarray). A pandas Series therefore has no ``columns``.
+    ``dims``, ``coords`` and ``indexes`` (xarray), and ``data_shape``. A pandas Series therefore has no ``columns``.
     """
 
     def __init__(self, **labels):
@@ -468,4 +485,6 @@ def label_view(obj):
                 except Exception:
                     coords[dim] = np.array(obj.coords[dim])
         labels.update(dims=dims, coords=coords, indexes=indexes)
+    if hasattr(obj, "shape"):
+        labels["data_shape"] = tuple(obj.shape)
     return _LabelView(**labels)

@@ -34,9 +34,10 @@ class _EventMetrics:
             clim = _as_float(climatology)
         except (TypeError, ValueError):
             raise _ArgumentError("climatology must be None, a number or an array of numbers.") from None
-        if clim.ndim:
-            _check_labels_aligned(self._labelled_observations, climatology, "INE climatology", name="climatology")
+        one_number = clim.ndim == 0
         clim = self._array_at_kept(clim, "climatology")
+        if not one_number:
+            _check_labels_aligned(self._labelled_observations, climatology, "INE climatology", name="climatology")
         if not np.all(np.isfinite(clim)):
             raise _ArgumentError("climatology is not finite at some points that have a finite prediction and observation.")
         return clim
@@ -52,8 +53,8 @@ class _EventMetrics:
             raise _ArgumentError("weights is a single number. A constant weight is the same as weights=None, pass None.")
         if raw.dtype.kind not in "iuf":
             raise _ArgumentError(message + f"; {raw.dtype} values are not accepted.")
-        _check_labels_aligned(self._labelled_observations, weights, "INE weights", name="weights")
         w = self._array_at_kept(raw.astype(float), "weights")
+        _check_labels_aligned(self._labelled_observations, weights, "INE weights", name="weights")
         if not np.all(np.isfinite(w)) or np.any(w < 0):
             raise _ArgumentError(message + " at every point that has a finite prediction and observation.")
         top = w.max() if w.size else 0.0

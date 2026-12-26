@@ -7,7 +7,7 @@ follow the pairs.
 
 import numpy as np
 
-from ._pairs import check_labels_aligned, unmask
+from ._pairs import _fits, check_labels_aligned, unmask
 from ._registry import _spec
 from ._resample import _check_per_point_shape
 
@@ -39,8 +39,10 @@ def check_per_point_labels(params, bases, observations):
     for base in bases:
         entry = (params or {}).get(base)
         for key in _spec(base).per_point if isinstance(entry, dict) else ():
-            if getattr(entry.get(key), "ndim", 0):   # a list has no labels, and one number fits every observation
-                check_labels_aligned(observations, entry[key], f"{base} {key}", name=key)
+            value = entry.get(key)
+            # A list has no labels, one number fits every observation, and a wrong shape gets its own message later.
+            if getattr(value, "ndim", 0) and _fits(value.shape, observations):
+                check_labels_aligned(observations, value, f"{base} {key}", name=key)
 
 
 def cut_at(value, index, size, base, key):

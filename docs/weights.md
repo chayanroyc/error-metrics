@@ -21,8 +21,7 @@ The argument is `ErrorMetrics(predictions, observations, point_weights=...)` and
 - [get_metrics, all_metrics and rank](#get_metrics-all_metrics-and-rank)
 - [INE has its own weights argument](#ine-has-its-own-weights-argument)
 - [Intervals and ranking](#intervals-and-ranking)
-- [Overflow](#overflow)
-- [How the weighted values are checked](#how-the-weighted-values-are-checked)
+- [Rounding and checks](#rounding-and-checks)
 
 ## Input rules
 
@@ -204,39 +203,6 @@ INE got weights and the data has point_weights. Pass one of them: point_weights 
 - Intervals. `get_metrics(..., ci=0.95)` draws pairs with equal probability, whatever their weights. Each drawn pair brings its own weight, and the weights of a draw are scaled to sum to 1 again. The jackknife of the BCa method (bias-corrected and accelerated, which recomputes the values with one pair left out) carries the weights in the same way. See [docs/intervals.md](intervals.md).
 - Ranking. All candidates are scored with the same weights, so their metric values are comparable. A pair with weight 0 is removed for every candidate, and a note says how many. A pair where the observation or any candidate is not finite is removed for every candidate, and its weight is ignored. With `n_resamples` or `stability=True`, each resample draws pairs, and each drawn pair keeps its weight. See [docs/ranking.md](ranking.md).
 
-## Overflow
+## Rounding and checks
 
-Weights sum to 1, so a weighted mean of values that fit in a float cannot overflow, and a weighted sum is such a mean. Squares and products of large values can still overflow, as they do without weights. The library then runs the metric again on the data divided by a power of two (an exact division) and scales the result back. The weights are not scaled, because they are not data. This is the same rescaled retry as for data without weights, and the same test decides when it applies.
-
-## How the weighted values are checked
-
-Tests check every metric whose registry fact `weighted` is True. They establish these properties.
-
-- Repeated rows. Integer weights give the same value as the pairs repeated that many times.
-- Scale. The weights multiplied by a constant give the same value.
-- Equal weights. Equal weights give the unweighted value, bit for bit, on fixed test data sets for edge cases, overflow, very small and very large scales, and masked arrays.
-- Call routes. Unequal weights change the result of a metric call, `get_metrics`, `all_metrics`, intervals and `rank`, or the call raises `ValueError`.
-
-Two test-only metrics, one correct and one that ignores its weights, run through the same checks. The correct one passes and the other fails.
-
-**Exact references.** For 75 of the 80 weighted metrics, `tests/_weights_reference.py` holds the definition written with Python `Fraction` numbers, which are exact rational numbers, and with `Decimal` numbers of 60 digits where a square root appears. Each reference equals the library value without weights (all weights 1) to 1e-12, and equals the reference on repeated rows exactly. The test data lie on a grid of quarters, and the weights are integers or halves whose largest value and sum are powers of two, so the normalisation of the library is exact in floating point. The weighted library value must lie within a stated number of ulps of the exact value.
-
-An ulp (unit in the last place) is the gap between two neighbouring floating-point numbers. The tests measure it as `2.22e-16 x max(1, |reference|)`. The bounds are:
-
-| Metrics | Bound | Why |
-| --- | --- | --- |
-| `MB`, `MAE`, `MAGE`, `CRPS`, `MSE` (the `EXACT` set) | 0 ulp | The value is a weighted mean of products and sums of grid values. With these weights every share, product and partial sum is exactly representable, so no rounding happens and any difference is a wrong formula. |
-| Metrics with a square root (`RMSE`, `RMSD`, `RRSE`, `RMSPE`, `CRMSE`, `STD`, `SD`, `R`, `CI`) | 4 ulp (`SQRT_ULPS`) | The library rounds a root, and the test squares it, which rounds a second time. The largest distance measured is 1.5 ulp. |
-| Components of metrics that return several components, such as `KGE` and `GTcriteria` | 4 ulp (`DEFAULT_ULPS`) | A component that is a root (r, alpha, beta) is compared through its signed square. The largest distance measured is 2 ulp. |
-| `MLP` and `PLP` of `SMAdecomposition` (`WIDE_PARTS` in the test) | 16 ulp | Each is a difference of two nearly equal products when the correlation is high, so the rounding of each product is magnified against the small difference. The largest distance measured is 10.2 ulp. |
-| Every other metric (`DEFAULT_ULPS`) | 4 ulp | The value divides one exact sum by another, which rounds once, and subtracting from 1 or scaling by a constant adds a rounding each. |
-
-A wrong formula differs by far more than these bounds. `GMB`, `GMAE`, `GRMSE`, `MSLE` and `MAAPE` contain a logarithm or an arctangent, so they have no rational reference. The properties above cover them.
-
-**Hypothesis.** Hypothesis is a Python library that generates many random inputs and checks a rule on each. `tests/test_point_weights_hypothesis.py` runs three properties for every weighted metric on random data with ties, zeros and values of very different size: integer weights equal repeated rows, weights are scale-free, and equal weights (with or without zero-weight pairs) equal the unweighted value of the remaining pairs. The data lie on a power-of-two grid, so the inputs are exact. Each property runs 25 examples per metric with a fixed seed (`derandomize=True`), so a run repeats exactly. For the first two properties the tolerance for each component is a relative 1e-7 plus an absolute floor of 1e-7 x `s ** k`; when that floor overflows or underflows, the component is compared by the relative tolerance alone. For the third property the values must be identical. Here `s` is the largest absolute data value and `k` is the scale degree of the component, the power by which it grows when all data are multiplied by a constant (0 for a ratio, so the floor is then 1e-7). The tolerance is wider than in the tests above because Hypothesis finds ill-conditioned inputs, where a small change in the data changes the result by a large relative amount, such as a ratio of two nearly equal sums. A missing or wrongly scaled weight changes values by a relative 1e-2 or more and still fails.
-
-**Limits.** Three cases change by more than rounding when the weights change by a tiny amount. Each comes from the formula, and the same change happens without weights when the data move by a tiny amount.
-
-- `MRAE` leaves out a pair whose observation lies within rounding of the mean of the observations. An observation just outside that range gives a term of order 1/|obs - mean|, so weights that differ by 1e-13 can change `MRAE` from 0.75 to about 5e12.
-- The slope of `SMAdecomposition` is sign(r) x (standard deviation of the predictions) / (standard deviation of the observations). When the true correlation r is exactly 0, rounding leaves r slightly above or below 0, so the slope is 0 or about plus or minus the ratio of the standard deviations.
-- `INE` with a climatology that is about 1e9 times larger than the data loses about 7 significant digits in its information and noise components, because the fit subtracts two nearly equal values.
+If a square or a product of large values overflows, the library computes the metric again on scaled data, as it does without weights. In three cases, a tiny change in the weights can change the result a lot: `MRAE`, the slope of `SMAdecomposition`, and `INE`. [Numerical notes](numerical-notes.md#overflow-with-weights) explains both, and how the weighted values are tested.

@@ -535,59 +535,8 @@ Strings are never read as dates.
   `QuantileDecomposition` need an integer `n_bins` of 1 or more, `NMAEp`
   needs a finite `p` greater than 0, and `PinballLoss` needs `alpha` strictly
   between 0 and 1.
-- `KGEdp[3]`, `LCCC` and `lambda` subtract one mean from the other.
-  With values near the largest float (about 1.8e308) and two
-  nearly equal means, that difference keeps only the rounding error of the
-  means, about 1e-16 times the largest value. `MB` averages the pairwise
-  differences and avoids this. When the largest difference is more than 2^20
-  times the mean difference, or the differences cancel to their rounding error,
-  `MB` adds the values with `math.fsum`, which rounds once. Predictions
-  [1e16, 42, -1e16] against observations [0, 1, 0] give 13.666666666666666,
-  and [1e16, 1, 1, -1e16] against [1, 1, 1, 1] give -0.5.
-- Tiny values keep their digits. When the largest absolute value of the
-  predictions and observations is above 0 and below 2^-200 (about 6e-61),
-  the 61 metrics with a registered `scale_degree` (see CONTRIBUTING.md) are
-  computed on the data multiplied by a power of two and the value is scaled
-  back. Squares and products of values below about 1e-156 would otherwise fall
-  into the subnormal range and lose digits. `RMSE` for predictions
-  1, 2, 4, 3.5, 5.2 and observations 1, 2, 3, 4, 5 times 1e-170 gives
-  5.0793700396801185e-171, where 0.1 gave 0.0. These cases are measured.
-  - One tiny series next to an ordinary one is covered for the correlation
-    and for the standard deviation of one series. The Pearson `r` (so `R`,
-    `R2`, `CI`, `RED`, the KGE family and `LME`), the standard deviations,
-    the least-squares slope of `SBF`, `MAEdecomposition`, `MSDdecomposition`
-    and the decompositions of `KSdecomposition` and `NSEdecomposition` are
-    computed on each series multiplied by its own power of two (`r` does not
-    change when one series is multiplied by a positive number), and the
-    default prominence of `PeakTiming` (the standard deviation of the
-    observations) is computed the same way. Take 50 random points
-    (`rng = np.random.default_rng(7)`, `o = rng.normal(5, 1, 50)`,
-    `p = o + rng.normal(0.3, 0.6, 50)`) and multiply only the observations,
-    or only the predictions, by 2^s. `R` is 0.8598105073271148 for every s
-    tested from -514 to -1000. 0.1 gave 0.8598265386594615 at s = -530 and
-    1.0 for s = -540 and below. With predictions 3, 3, 4, 6, 5, 9, 7, 8 times
-    2^-600 and observations 2, 3, 5, 4, 6, 8, 7, 9, `R` is 0.8887886398864688
-    (0.1: 1.0), `CI` is 0.3400582622174316 (0.1: 0.3826086956521739) and `RED`
-    is 1.4185795594954487 (0.1: 1.0), the exact values.
-  - With only the observations tiny, the next metrics are still NaN with a
-    `MetricWarning` where the exact value fits in a float: the score of `KGE`,
-    `KGE2012`, `KGEdp`, `LME` and `LCEf`, `RED`, `U95` and `RD` (the score of
-    `LCEf` also with only the predictions tiny). The weighted
-    `KGE`, `KGE2012`, `KGEdp`, `LME` and `LCEf` (with `point_weights`) are NaN in
-    every component then, with a warning that names an OverflowError. `GTcriteria`, `Rm` and `INE` have no
-    registered `scale_degree`; they lose digits near 2^-530 and are NaN with a
-    warning below that. A result that is `1 - ratio` with the ratio within
-    1e-157 of 1 (`EV`, `VAF`, `WIA` and `lambda` with one series tiny) is
-    0.0 where the exact value is about 1e-160 (`EV` is 4.7e-160 for the first
-    data set of tests/_weights_reference.py with the predictions times 2^-530).
-  - Extreme `point_weights` can make a weighted square subnormal even for
-    ordinary data, and the rule scales the data, not the weights. With weights
-    [1, 1e-300], predictions [1, 1.0000000001] and observations [1, 1],
-    `RMSE` is 9.99994e-161, where the exact value is 1.00000008e-160.
-  - A value too small to store as a float is 0.0 with no warning. `MSE` of the
-    50 points above, both series multiplied by 2^s, is 0.0 at s = -537 and
-    below (tested to -1000), because its true value is below 2^-1075.
-
+- Very large and very tiny values, such as 1e300 or 1e-170, are handled specially.
+  See [Numerical notes](numerical-notes.md).
 
 ## Performance
 

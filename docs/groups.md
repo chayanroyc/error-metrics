@@ -699,7 +699,7 @@ The all-groups path runs when all of these hold.
 - The data and the weights are float64.
 - The name has no index and the call gives the metric no `params`.
 - A check of the path passes. Before the call uses the path, it scores fixed probe data (25 groups of 1 to 1000 pairs, with and without weights) both ways. A metric whose scores differ in any bit, or whose per-group score issues a warning, goes to the per-group path. A metric that warns for data outside its intended domain, needs an extra argument, or takes one value per pair as an argument goes there too. After the scoring, the call compares the all-groups path with `ErrorMetrics` on one group of each of up to 8 group sizes and applies the same rule.
-- A group whose score is not finite, whose weights are so small that `ErrorMetrics` might drop a pair, or whose largest absolute value is above 0 and below 2^-200 (about 6e-61), is scored by `ErrorMetrics`. `ErrorMetrics` computes tiny data on a copy multiplied by a power of two (see the input section of `docs/usage.md`).
+- A group whose score is not finite, whose weights are so small that `ErrorMetrics` might drop a pair, or whose largest absolute value is above 0 and below 2^-200 (about 6e-61), is scored by `ErrorMetrics`. `ErrorMetrics` computes tiny data on a copy multiplied by a power of two (see [Very small values](numerical-notes.md#very-small-values)).
 
 Every other metric uses the per-group path. Measured on one machine (Python 3.10.8, NumPy 1.26.4, Apple silicon, best of 3 runs), for `["MAE", "RMSE", "MB"]` on curves of 99 values:
 
@@ -713,16 +713,7 @@ Every other metric uses the per-group path. Measured on one machine (Python 3.10
 
 ## How the results are checked
 
-Tests in `tests/test_grouped.py` and `tests/test_rank_groups.py` compare every result with a value that the grouped code does not compute.
-
-- **Scores of a group.** With `groups="rows"`, the per-group `RMSE` equals `np.sqrt(((a - b) ** 2).mean(axis=1))`. One group that holds all points gives the `get_metrics` value for every registered metric, with and without weights. Arrays, lists, pandas objects and masked arrays give the same groups. Permuting or relabelling the groups changes no summary. Shuffling the rows inside a group changes only the metrics that read the time order.
-- **Weights.** Equal point weights equal no weights bit for bit. A metric without a weighted form is refused for unequal weights on all kept weights, not per group. The weighted mean over the groups uses the mean point weight of each group.
-- **Summaries.** Equal-weight quantiles equal `np.quantile(v, q, method="inverted_cdf")`, except where `q k` is a whole number up to rounding, where the library takes the lower score and NumPy takes the next one (the 0.07 example above). With NumPy 2 the weighted quantiles are also compared with `np.quantile(..., weights=...)`. Weighted quantiles are compared with an exact `Fraction` calculation. The trimmed mean equals `scipy.stats.trim_mean` for equal weights. The standard deviation equals `np.std`. Weighted trimmed means, `worst`, `best`, ties, `share_within` (also for ratio metrics), `min`, `max` and `rms` are compared with cases worked out by hand. The tests include one-point groups, groups emptied by NaN, all groups NaN, `INE` climatology cut per group, and time-order metrics with interleaved labels.
-- **Intervals.** Every draw takes whole groups with their scores and weights. A group drawn twice counts twice. `summarize` gives the intervals of a new call with the same seed, also for a `Generator` seed and for a bit generator subclass. In 120 runs of a 90% interval on synthetic scores with a known population mean, median and 0.9 quantile, the share of intervals that contain the true value lies between 0.74 and 0.99.
-- **All-groups path.** It equals the per-group path in every bit for groups of every size from 1 to 1000, with and without weights, on messy labelled data. A changed formula for `MAE` or `MB` makes the check decline that metric. A metric that gains a warning for data outside its domain is declined.
-- **`rank`.** With `groups=None` the results equal a stored snapshot of seeded `rank` results (`tests/rank_groups_none_golden.json`). With groups, `rank` equals `rank_table` on the `grouped_metrics` summaries for ten summaries and three methods. The exception is `"mean"` and `"trimmed_mean"` of a ratio metric, where `rank` takes the geometric mean and `grouped_metrics` the arithmetic mean (see Ratio metrics above). The resampling tests check that every candidate gets the same draws and that the scores of the groups are computed once.
-
-For a summary function, the tests check that it gets the scores without NaN and weights that sum to 1.
+The tests compare every result with a value that the grouped code does not compute. [Numerical notes](numerical-notes.md#how-the-group-results-are-checked) lists these tests.
 
 ## References
 

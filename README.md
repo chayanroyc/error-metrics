@@ -252,6 +252,7 @@ The pages in `docs/` go deeper than this page.
 - [Intervals for metric values](https://github.com/chayanroyc/error-metrics/blob/main/docs/intervals.md): bootstrap intervals from `get_metrics`, with blocks and groups.
 - [Weights for each pair](https://github.com/chayanroyc/error-metrics/blob/main/docs/weights.md): `point_weights`, the rules, the formulas, and the metrics that take weights.
 - [Scores for each group](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md): `grouped_metrics`, its summaries, group weights, intervals, and ranking with groups.
+- [Numerical notes](https://github.com/chayanroyc/error-metrics/blob/main/docs/numerical-notes.md): rounding, very large and very small values, and how the weighted and grouped results are tested.
 - [How CORE_SET was chosen](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-robustness.md): the robustness test behind the core set.
 - [Choosing a default metric set](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-selection.md): the earlier study of a default metric pair.
 - [Metric taxonomy](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-taxonomy.md): the labels of every metric.

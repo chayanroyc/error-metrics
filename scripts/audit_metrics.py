@@ -129,6 +129,8 @@ FINDING_TYPES = {
     "possible-defect",
     "duplicate-or-overlap",
 }
+
+
 def load_inventory(path: Path) -> Dict[str, Any]:
     """Load the JSON-compatible YAML inventory at *path*."""
     with path.open(encoding="utf-8") as inventory_file:

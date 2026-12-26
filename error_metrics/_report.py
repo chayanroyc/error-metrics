@@ -139,6 +139,14 @@ def _has_nan(result) -> bool:
     return any(undefined(v) for v in result.values())
 
 
+def _rebuild_result(cls, items, state):
+    """A copied or unpickled result. The items go in first, before the intervals that would refuse them."""
+    result = cls.__new__(cls)
+    dict.update(result, items)
+    result.__dict__.update(state)
+    return result
+
+
 class MetricResult(dict):
     """The dict that ``get_metrics`` and ``all_metrics`` return, with a table for ``repr``.
 
@@ -157,7 +165,8 @@ class MetricResult(dict):
     and ``interval_notes`` are set. ``intervals`` maps each key (``"RMSE"``, or ``"KGE[2]"`` for a
     component of a tuple metric) to an ``Interval`` with ``low``, ``high`` and ``n_undefined``, the
     number of resamples in which the value was undefined. The printout then has an ``interval``
-    column and a footer. The dict values do not change.
+    column and a footer. The dict values do not change. Setting a value that has an interval raises ``TypeError``,
+    because the interval would no longer belong to it. Work on ``dict(result)`` instead.
 
     ``as_rows()`` gives the table as a list of lists, and ``to_csv(path)`` writes it to a CSV file.
     """
@@ -170,6 +179,33 @@ class MetricResult(dict):
     def __init__(self, data=(), round_factor: Optional[int] = None, **items):
         super().__init__(data, **items)
         self._round_factor = round_factor
+
+    def _check_change(self, key) -> None:
+        if any(name == key or name.startswith(f"{key}[") for name in self.intervals):
+            raise TypeError(f"{key!r} has an interval, which would no longer belong to a new value. To change units, convert "
+                            f"the data and compute the metrics again, or change a plain copy: dict(result).")
+
+    def __setitem__(self, key, value) -> None:
+        self._check_change(key)
+        super().__setitem__(key, value)
+
+    def update(self, *args, **kwargs) -> None:
+        items = dict(*args, **kwargs)
+        for key in items:
+            self._check_change(key)
+        super().update(items)
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self[key] = default
+        return self[key]
+
+    def __reduce_ex__(self, protocol):
+        return _rebuild_result, (type(self), dict(self), dict(self.__dict__))
 
     def _perfect_cell_at(self, base: str, index: Optional[int]) -> str:
         """The text of the ``perfect`` column for a metric (``index`` None) or one component of it."""

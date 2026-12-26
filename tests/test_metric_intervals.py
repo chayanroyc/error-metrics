@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from scipy.stats import bootstrap
 
-from error_metrics import ErrorMetrics, MetricWarning, rank_table
+from error_metrics import ErrorMetrics, MetricResult, MetricWarning, grouped_metrics, rank_table
 from error_metrics._resample import _make_sampler, _resampling_rng
 
 
@@ -360,3 +360,49 @@ def test_the_kept_labels_hold_no_data_and_survive_pickle_and_deepcopy():
         assert clone.get_metrics(["MAE"], ci=0.9, n_boot=50, seed=0, blocks=pd.Series(blocks, index=index)).intervals
         with pytest.raises(ValueError, match="indexes of the observations and blocks differ"):
             clone.get_metrics(["MAE"], ci=0.9, n_boot=50, seed=0, blocks=other_index)
+
+
+def _with_intervals(names=("MAE", "KGE")):
+    rng = np.random.default_rng(0)
+    obs = rng.lognormal(size=60)
+    return ErrorMetrics(1.2 * obs + rng.normal(0, 0.2, 60), obs).get_metrics(list(names), ci=0.9, n_boot=20, seed=0)
+
+
+@pytest.mark.parametrize("change", [
+    lambda r: r.__setitem__("MAE", 360.0),
+    lambda r: r.__setitem__("KGE", (0.0,) * 4),
+    lambda r: r.update(MAE=360.0),
+    lambda r: r.update({"note": 1, "MAE": 360.0}),
+    lambda r: r.__ior__({"MAE": 360.0}),
+    lambda r: (r.pop("MAE"), r.setdefault("MAE", 360.0)),
+])
+def test_a_score_with_an_interval_cannot_be_changed(change):
+    for result in (_with_intervals(), copy.copy(_with_intervals()), pickle.loads(pickle.dumps(_with_intervals()))):
+        with pytest.raises(TypeError, match=r"has an interval.*dict\(result\)"):
+            change(result)
+        assert result.get("MAE", 0.0) != 360.0 and "note" not in result
+
+
+def test_other_changes_to_a_result_still_work():
+    result = _with_intervals()
+    result["note"] = 1
+    result.update(second=2)
+    result |= {"third": 3}
+    assert result.setdefault("MAE", 0.0) == _with_intervals()["MAE"] and result["note"] == 1
+    assert result["second"] == 2 and result["third"] == 3 and type(result) is MetricResult
+    plain = dict(result)
+    plain["MAE"] = 360.0
+    without = ErrorMetrics([1.0, 2.0, 4.0], [1.0, 3.0, 3.0]).get_metrics(["MAE"])
+    without["MAE"] = 360.0
+    assert without["MAE"] == plain["MAE"] == 360.0
+
+
+@pytest.mark.parametrize("make", [copy.copy, copy.deepcopy, lambda r: pickle.loads(pickle.dumps(r))])
+def test_a_copy_of_a_result_with_intervals_is_complete(make):
+    rng = np.random.default_rng(0)
+    obs = rng.lognormal(size=(12, 5))
+    grouped = grouped_metrics(1.2 * obs, obs + 0.1, ["MAE", "KGE"], "rows", ci=0.9, n_boot=20, seed=0)
+    for result in (_with_intervals(), grouped):
+        twin = make(result)
+        assert type(twin) is type(result) and twin == result and repr(twin) == repr(result)
+        assert twin.intervals == result.intervals and twin.interval_notes == result.interval_notes

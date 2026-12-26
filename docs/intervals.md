@@ -36,7 +36,7 @@ Each resample draws pairs of observation and prediction from the finite pairs. T
 
 ## Reading the result
 
-`result["MAE"]` is the value. `result.intervals["MAE"]` is an `Interval` with `low`, `high` and `n_undefined`. `n_undefined` counts the resamples in which the value was undefined. A tuple metric has one interval per component, for example `result.intervals["KGE[2]"]`. A count, such as the number of peaks used by `PeakTiming`, has no interval. `result.interval_settings` holds the level, method, number of resamples and kind of resampling. `result.interval_notes` holds the cases that need a warning or a note.
+`result["MAE"]` is the value. `result.intervals["MAE"]` is an `Interval` with `low`, `high` and `n_undefined`. `n_undefined` counts the resamples in which the value was undefined. A value that has an interval cannot be changed: `result["MAE"] = 5` raises `TypeError`, because the interval would no longer belong to it. To change units, convert the data and compute the metrics again, or change a plain copy, `dict(result)`. A tuple metric has one interval per component, for example `result.intervals["KGE[2]"]`. A count, such as the number of peaks used by `PeakTiming`, has no interval. `result.interval_settings` holds the level, method, number of resamples and kind of resampling. `result.interval_notes` holds the cases that need a warning or a note.
 
 Intervals do not need to be symmetric around the value, so read the low and high ends as given.
 

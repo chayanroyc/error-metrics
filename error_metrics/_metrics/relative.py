@@ -165,7 +165,8 @@ class _RelativeMetrics:
             np.pi / 2,
         )
 
-        return float(self._nan_mean(contributions))
+        # No term is above pi / 2, but the rounded mean of many terms can be.
+        return min(float(self._nan_mean(contributions)), np.pi / 2)
 
     def _ratio_share(self, lo: float, hi: float) -> float:
         """Share of points with observation / prediction in [lo, hi].

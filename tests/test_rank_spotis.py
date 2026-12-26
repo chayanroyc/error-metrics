@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from error_metrics import rank, rank_table
+from error_metrics import ErrorMetrics, rank, rank_table
 from error_metrics.ranking import _FIXED_RANGES
 
 ROOT = Path(__file__).parents[1]
@@ -205,7 +205,7 @@ def test_registry_ranges_are_used_and_can_be_overridden():
 def test_fixed_ranges_match_the_audit_inventory():
     metrics = json.loads((ROOT / "audit" / "metrics.yaml").read_text(encoding="utf-8"))["metrics"]
     for abbreviation, (lo, hi) in _FIXED_RANGES.items():
-        text = metrics[abbreviation]["output"]["implemented_range"]
+        text = metrics[abbreviation]["output"]["implemented_range"].replace("pi/2", f"{np.pi / 2:g}")
         # "(0, 1]" is a range that never reaches 0. The bounds of SPOTIS are 0 and 1 there too.
         assert text.startswith((f"[{lo:g}, {hi:g}]", f"({lo:g}, {hi:g}]")), (abbreviation, text)
 
@@ -217,8 +217,25 @@ def test_every_metric_with_a_fixed_range_in_the_audit_inventory_is_listed():
              if record["output"]["return_shape"] == "scalar"
              and re.match(rf"[\[(]{bound}, {bound}[\])]", record["output"]["implemented_range"])
              and "unbounded" not in record["output"]["implemented_range"]}  # FBCH is unbounded for negative values
-    # MAAPE is left out: the mean of many values of pi/2 can round to just above pi/2, which SPOTIS would refuse.
-    assert fixed - {"MAAPE"} == set(_FIXED_RANGES) and "MAAPE" in fixed
+    assert fixed == set(_FIXED_RANGES)
+
+
+def test_maape_never_rounds_above_its_limit_so_spotis_accepts_it():
+    for n in (364, 2995):  # the rounded mean of n values of pi/2 is above pi/2 for these sizes
+        dry = np.zeros(n)
+        always_wet = np.arange(1.0, n + 1)
+        assert ErrorMetrics(always_wet, dry).get_metrics(["MAAPE"])["MAAPE"] <= np.pi / 2
+        half = np.where(np.arange(n) < n // 2, 0.0, 1.0)
+        res = rank({"wet": always_wet, "half": half}, dry, ["MAAPE"], method="spotis")
+        assert res.scores["wet"] == pytest.approx(1.0) and res.scores["half"] == pytest.approx(0.5, abs=0.01)
+
+
+def test_weighted_maape_never_rounds_above_its_limit():
+    n = 126  # with these weights the rounded weighted mean is above pi/2
+    obs = np.zeros(n)
+    obs[0] = 1e-15  # one term just below pi/2, so the terms are not all equal
+    weights = np.random.default_rng(2).uniform(0.5, 1.5, n)
+    assert ErrorMetrics(np.ones(n), obs, point_weights=weights).get_metrics(["MAAPE"])["MAAPE"] <= np.pi / 2
 
 
 def test_method_spotis_without_bounds_names_the_metrics():

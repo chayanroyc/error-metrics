@@ -118,7 +118,7 @@ _FIXED_RANGES = MappingProxyType({
     "FAC2": (0.0, 1.0), "WIA": (0.0, 1.0), "PHI": (0.0, 1.0),
     "lambda": (0.0, 1.0), "dCor": (0.0, 1.0), "PCD": (0.0, 1.0), "AIndex": (0.0, 1.0), "R2": (0.0, 1.0),
     "NNSE": (0.0, 1.0),  # above 0, with no smallest value
-    "MFB": (-2.0, 2.0), "MFE": (0.0, 2.0), "sMAPE": (0.0, 200.0),
+    "MAAPE": (0.0, math.pi / 2), "MFB": (-2.0, 2.0), "MFE": (0.0, 2.0), "sMAPE": (0.0, 200.0),
 })
 _NORMALIZATIONS = ("vector", "max", "minmax")
 _NAN_POLICIES = ("drop_candidate", "drop_metric", "raise")

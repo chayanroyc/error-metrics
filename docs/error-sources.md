@@ -166,13 +166,43 @@ The example has 30 places with 96 hourly values each. The predictions are `6 + 0
 ```python
 import numpy as np
 from error_metrics import error_sources
-rng=np.random.default_rng(1); S,T=30,96; s=np.repeat(np.arange(S),T); t=np.tile(np.arange(T),S)
-lat=33+rng.uniform(0,2,S); lon=-112+rng.uniform(0,2,S); temp=25+8*np.sin(2*np.pi*t/24)+rng.normal(0,2,S*T); inst=np.array(["A","B","C"])[rng.integers(0,3,S*T)]
-a=rng.normal(size=(S,T))
-for k in range(1,T): a[:,k]=.9*a[:,k-1]+np.sqrt(1-.81)*a[:,k]
-obs=40+12*np.sin(2*np.pi*(t-8)/24)+rng.normal(0,2,S*T); pred=6+.8*obs+2*a.ravel()+rng.normal(0,2,S*T)
-q=rng.permutation(S*T)
-print(error_sources(pred[q],obs[q],max_lag=3,time_step="1 h",seed=0,near={"time":t[q],"place":{"lat":lat[s][q],"lon":lon[s][q]},"temperature":temp[q],"instrument":inst[q]}))
+
+rng = np.random.default_rng(1)
+n_places, n_hours = 30, 96
+n = n_places * n_hours
+place = np.repeat(np.arange(n_places), n_hours)  # place number of each point
+hour = np.tile(np.arange(n_hours), n_places)     # hour of each point
+
+# Metadata: one position per place, one temperature and one instrument per point
+place_lat = 33 + rng.uniform(0, 2, n_places)
+place_lon = -112 + rng.uniform(0, 2, n_places)
+lat, lon = place_lat[place], place_lon[place]
+temperature = 25 + 8 * np.sin(2 * np.pi * hour / 24) + rng.normal(0, 2, n)
+instrument = np.array(["A", "B", "C"])[rng.integers(0, 3, n)]
+
+# Noise that persists from hour to hour at each place (coefficient 0.9, SD 1)
+persistent = rng.normal(size=(n_places, n_hours))
+for k in range(1, n_hours):
+    persistent[:, k] = 0.9 * persistent[:, k - 1] + np.sqrt(1 - 0.9**2) * persistent[:, k]
+
+observations = 40 + 12 * np.sin(2 * np.pi * (hour - 8) / 24) + rng.normal(0, 2, n)
+predictions = 6 + 0.8 * observations + 2 * persistent.ravel() + rng.normal(0, 2, n)
+
+order = rng.permutation(n)  # shuffle the rows
+result = error_sources(
+    predictions[order],
+    observations[order],
+    max_lag=3,
+    time_step="1 h",
+    seed=0,
+    near={
+        "time": hour[order],
+        "place": {"lat": lat[order], "lon": lon[order]},
+        "temperature": temperature[order],
+        "instrument": instrument[order],
+    },
+)
+print(result)
 ```
 
 ```text

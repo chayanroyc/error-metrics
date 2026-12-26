@@ -223,7 +223,11 @@ class ErrorMetrics(
     """Class for calculating various error metrics between predictions and observations.
 
     Every metric that has a best value returns that value when the predictions equal the observations. A MetricWarning says so when the formula alone would give something else, including NaN. IQR, STD, MEAN, MEDIAN and Gini have no best value, and this rule does not apply to them.
+
+    The data are read-only after the object is built, so every metric uses the same data. Build a new object for other data.
     """
+
+    _READ_ONLY = frozenset({"predictions", "observations", "diff", "sum_", "N", "pred_mean", "obs_mean"})
     
     def __init__(self, predictions: Union[np.ndarray, List[float]], 
                  observations: Union[np.ndarray, List[float]],
@@ -286,6 +290,25 @@ class ErrorMetrics(
             self.diff = self.predictions - self.observations
             self.sum_ = self.predictions + self.observations
             self._set_means()
+        self._lock()
+
+    def _lock(self) -> None:
+        """Make the data read-only: the differences, the means and the cached values are computed from them once."""
+        for values in (self.predictions, self.observations, self.diff, self.sum_, self._keep_mask, self._w):
+            if values is not None:
+                values.setflags(write=False)
+        self._locked = True
+
+    def __setattr__(self, name, value):
+        if name in self._READ_ONLY and self.__dict__.get("_locked"):
+            raise AttributeError(f"{name} is read-only, because the metrics also use values computed from the first data. "
+                                 f"For other data, build a new ErrorMetrics(predictions, observations).")
+        super().__setattr__(name, value)
+
+    def __setstate__(self, state) -> None:
+        """Lock a copy or an unpickled object too: NumPy makes copied arrays writable again."""
+        self.__dict__.update(state)
+        self._lock()
 
     def _data_mean(self, values: np.ndarray) -> float:
         """Mean of one series over the kept pairs: the plain mean, or the weighted mean with point_weights.
@@ -529,6 +552,7 @@ class ErrorMetrics(
         the divided data.
         """
         twin = copy.copy(self)
+        twin._locked = False  # the data of the copy are replaced below
         cached = {name for cls in type(self).__mro__ for name, attr in vars(cls).items()
                   if isinstance(attr, cached_property)}
         for name in cached:
@@ -539,6 +563,7 @@ class ErrorMetrics(
             twin.diff = twin.predictions - twin.observations
             twin.sum_ = twin.predictions + twin.observations
             twin._set_means()
+        twin._lock()
         return twin
 
     def _undefined_causes(self) -> List[str]:

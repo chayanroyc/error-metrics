@@ -504,6 +504,7 @@ RNP       0.97  1        Non-parametric Kling-Gupta efficiency
 the same shape. `ErrorMetrics` then flattens them to 1-D arrays and removes
 each pair where either value is NaN or infinite. If no pair remains,
 `ErrorMetrics` raises an error.
+The data are read-only after that. For other data, build a new `ErrorMetrics`.
 A masked entry of a NumPy masked array counts as missing, like NaN, in
 `ErrorMetrics`, `rank` and `error_sources`.
 

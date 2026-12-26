@@ -22,6 +22,7 @@ The package version is `0.2.0.dev0`. The registry has 117 metrics (0.1 had 89). 
 - An unknown metric name raises `ValueError` and lists the closest matches. 0.1 returned NaN under that name. The call checks all arguments before it computes any metric.
 - `ErrorMetrics(None, None)` raises `ValueError("inputs contain no numeric values")`. 0.1 raised `ValueError("No valid data points after preprocessing")`.
 - Complex values for `p`, `m`, `n_bins` and `normed` raise a `ValueError` that says the value must be a real number. `NMAEp(p=1j)` raised `TypeError` before.
+- The data of an `ErrorMetrics` object are read-only after it is built (`predictions`, `observations`, `diff`, `sum_`, `N`, `pred_mean`, `obs_mean`). Setting one raises `AttributeError`, and editing an array in place raises `ValueError`. Without this rule some metrics used the new data and others kept the old: after `predictions` was replaced by the observations, `NSE` was 1 and `MAE` did not change. Build a new object for other data.
 
 #### Removed and renamed metrics
 

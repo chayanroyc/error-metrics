@@ -1,0 +1,159 @@
+"""The advice in an error message must work: each case raises the message, then does what the message says."""
+import warnings
+
+import numpy as np
+import pytest
+
+from error_metrics import ErrorMetrics, MetricRegistry, error_sources, grouped_metrics, rank, rank_table
+
+N = 120
+RNG = np.random.default_rng(0)
+OBS = 40 + 10 * np.sin(2 * np.pi * np.arange(N) / 24) + RNG.normal(0, 3, N)
+PRED = 0.8 * OBS + 6 + RNG.normal(0, 3, N)
+HOUR = np.arange(N) % 30
+SITE = np.repeat(["a", "b", "c", "d"], 30)
+DAY = np.repeat(np.arange(12), 10)
+CANDS = {"x": PRED, "y": OBS + 4}
+W = np.linspace(1, 2, N)
+EM = ErrorMetrics(PRED, OBS)
+BAD_TABLE = {"x": {"MAE": 1.0, "RMSE": float("nan")}, "y": {"MAE": 2.0, "RMSE": 3.0}, "z": {"MAE": 3.0, "RMSE": 4.0}}
+
+
+def _near(**kwargs):
+    lag = kwargs.pop("max_lag", None)
+    return error_sources(PRED, OBS, max_lag=lag, seed=0, n_boot=20, near=kwargs.pop("near", kwargs or None))
+
+
+def _ci(**kwargs):
+    return EM.get_metrics(["MAE"], n_boot=20, seed=0, **kwargs)
+
+
+def _grouped(groups=SITE, metrics=("MAE",), **kwargs):
+    return grouped_metrics(PRED, OBS, list(metrics), groups, **kwargs)
+
+
+def _missing_time(rows):
+    t = np.arange(float(N))
+    t[3] = np.nan
+    return error_sources(PRED[rows], OBS[rows], max_lag=2, seed=0, n_boot=20, near={"time": t[rows]})
+
+
+# text of the message: (the call that raises it, the calls that follow its advice)
+CASES = {
+    "weights is a single number. A constant weight is the same as weights=None":
+        (lambda: EM.get_metrics(["INE"], params={"INE": {"weights": 2.0}}), [lambda: EM.get_metrics(["INE"], params={"INE": {"weights": None}})]),
+    "INE got weights and the data has point_weights":
+        (lambda: ErrorMetrics(PRED, OBS, point_weights=W).get_metrics(["INE"], params={"INE": {"weights": W}}),
+         [lambda: ErrorMetrics(PRED, OBS, point_weights=W).get_metrics(["INE"]), lambda: EM.get_metrics(["INE"], params={"INE": {"weights": W}})]),
+    "climatology has shape":
+        (lambda: EM.get_metrics(["INE"], params={"INE": {"climatology": W[:5]}}),
+         [lambda: EM.get_metrics(["INE"], params={"INE": {"climatology": 40.0}}), lambda: EM.get_metrics(["INE"], params={"INE": {"climatology": OBS * 0 + W}})]),
+    "near must be a mapping from a name to one value per point": (lambda: _near(near=HOUR), [lambda: _near(near={"time": np.arange(N)})]),
+    "near is empty": (lambda: _near(near={}), [lambda: _near(near={"time": np.arange(N)}), lambda: _near()]),
+    "near['time'] has the same time more than once":
+        (lambda: _near(time=HOUR, max_lag=2), [lambda: _near(time=HOUR, place=SITE, max_lag=2), lambda: _near(time=HOUR)]),
+    "are not equally spaced":
+        (lambda: _near(time=np.cumsum(np.linspace(1, 2, N) ** 3), max_lag=2), [lambda: _near(time=np.cumsum(np.linspace(1, 2, N) ** 3)), lambda: _near(time=np.arange(N), max_lag=2)]),
+    "has labels of mixed types": (lambda: _near(who=np.array([1, "a"] * 60, dtype=object)), [lambda: _near(who=[str(v) for v in [1, "a"] * 60])]),
+    "values for each coordinate, one per point": (lambda: _near(place=(W, W[:5])), [lambda: _near(place=(W, OBS))]),
+    "has coordinates that are not numbers": (lambda: _near(place=(SITE, SITE)), [lambda: _near(place=(W, OBS)), lambda: _near(place=SITE)]),
+    "has a latitude outside -90 to 90 degrees": (lambda: _near(place={"lat": W * 100, "lon": W}), [lambda: _near(place={"lat": W, "lon": W * 100})]),
+    "has the same time twice at one place":
+        (lambda: _near(time=HOUR // 2, place=SITE, max_lag=2), [lambda: _near(time=HOUR, place=SITE, max_lag=2), lambda: _near(time=HOUR // 2, place=SITE)]),
+    "near['time'] has missing values": (lambda: _missing_time(np.arange(N)), [lambda: _missing_time(np.arange(N) != 3)]),
+    "time_step cannot be used when near['time'] holds datetimes":
+        (lambda: error_sources(PRED, OBS, max_lag=2, time_step="1 h", near={"time": np.datetime64("2026-01-01T00") + np.arange(N)}),
+         [lambda: _near(time=np.datetime64("2026-01-01T00") + np.arange(N), max_lag=2)]),
+    "a masked array of dtype":
+        (lambda: ErrorMetrics(PRED, OBS, point_weights=np.ma.masked_array(W.astype(str), W > 1.9)),
+         [lambda: ErrorMetrics(PRED[W <= 1.9], OBS[W <= 1.9], point_weights=np.ma.masked_array(W, W > 1.9)[W <= 1.9])]),
+    "point_weights is a single number": (lambda: ErrorMetrics(PRED, OBS, point_weights=2), [lambda: ErrorMetrics(PRED, OBS, point_weights=None)]),
+    "point_weights has shape": (lambda: ErrorMetrics(PRED, OBS, point_weights=W[:7]), [lambda: ErrorMetrics(PRED, OBS, point_weights=W)]),
+    "point_weights has a NaN or infinite value":
+        (lambda: ErrorMetrics(PRED, OBS, point_weights=np.where(W > 1.9, np.nan, W)), [lambda: ErrorMetrics(PRED, OBS, point_weights=np.where(W > 1.9, 0, W))]),
+    "labels must not be True/False values": (lambda: _grouped(W > 1.5), [lambda: _grouped((W > 1.5).astype(int)), lambda: _grouped((W > 1.5).astype(str))]),
+    "blocks must keep every group inside one block":
+        (lambda: _grouped(DAY, ci=0.9, n_boot=20, blocks=np.arange(N) // 15), [lambda: _grouped(DAY, ci=0.9, n_boot=20, blocks=DAY // 2), lambda: _grouped(DAY, ci=0.9, n_boot=20)]),
+    "leaves 1 block for 120 pairs": (lambda: _ci(ci=0.9, blocks=N), [lambda: _ci(ci=0.9, blocks=N - 1)]),
+    "is a block length for single points":
+        (lambda: _grouped(DAY, ci=0.9, n_boot=20, blocks=5), [lambda: _grouped(DAY, ci=0.9, n_boot=20), lambda: _grouped(DAY, ci=0.9, n_boot=20, blocks=DAY // 2)]),
+    "blocks labels must be of one comparable type": (lambda: _ci(ci=0.9, blocks=np.array([1, "a"] * 60, dtype=object)), [lambda: _ci(ci=0.9, blocks=SITE), lambda: _ci(ci=0.9, blocks=DAY)]),
+    "groups labels must be of one comparable type": (lambda: _grouped(np.array([1, "a"] * 60, dtype=object)), [lambda: _grouped(SITE), lambda: _grouped(DAY)]),
+    "ci, for example ci=0.95": (lambda: EM.get_metrics(["MAE"], n_boot=20), [lambda: EM.get_metrics(["MAE"], n_boot=20, ci=0.95)]),
+    "ci must be None or a level between 0 and 1": (lambda: _ci(ci=95), [lambda: _ci(ci=0.95), lambda: EM.get_metrics(["MAE"], ci=None)]),
+    "Key params by the base abbreviation": (lambda: EM.get_metrics(["KGE[2]"], params={"KGE[2]": {}}), [lambda: EM.get_metrics(["KGE[2]"], params={"KGE": {}})]),
+    "method='bca' needs blocks=None":
+        (lambda: _ci(ci=0.9, method="bca", blocks=5), [lambda: _ci(ci=0.9, method="percentile", blocks=5), lambda: _ci(ci=0.9, method="bca", blocks=None)]),
+    "method='bca' is not available with groups": (lambda: _grouped(DAY, ci=0.9, n_boot=20, method="bca"), [lambda: _grouped(DAY, ci=0.9, n_boot=20, method="percentile")]),
+    "is not a library metric": (lambda: rank_table({"x": {"mine": 1.0}, "y": {"mine": 2.0}}), [lambda: rank_table({"x": {"mine": 1.0}, "y": {"mine": 2.0}}, ideals={"mine": 0.0})]),
+    "has no fixed perfect value": (lambda: rank(CANDS, OBS, ["GTcriteria[0]", "MSEsystematic[0]", "TS", "MSDdecomposition[0]", "QuantileDecomposition[0]", "SMAdecomposition[0]", "BVdecomposition[0]", "SD", "IQR"], n_resamples=0), None),
+    "weights must give every metric a weight": (lambda: rank(CANDS, OBS, ["MAE", "R"], weights={"MAE": 1}), [lambda: rank(CANDS, OBS, ["MAE", "R"], weights={"MAE": 1, "R": 2})]),
+    "metrics is empty": (lambda: rank(CANDS, OBS, []), [lambda: rank(CANDS, OBS, ["MAE"])]),
+    "summary needs groups": (lambda: rank(CANDS, OBS, ["MAE"], summary="worst"), [lambda: rank({k: v.reshape(12, 10) for k, v in CANDS.items()}, OBS.reshape(12, 10), ["MAE"], summary="worst", groups="rows")]),
+    "Use nan_policy='drop_candidate' or 'drop_metric' to continue":
+        (lambda: rank_table(BAD_TABLE, nan_policy="raise"), [lambda: rank_table(BAD_TABLE, nan_policy="drop_candidate"), lambda: rank_table(BAD_TABLE, nan_policy="drop_metric")]),
+    "A summary function has no known perfect value":
+        (lambda: rank(CANDS, OBS, ["MAE"], groups=DAY, summary=lambda values, weights: values.max()), [lambda: rank(CANDS, OBS, ["MAE"], groups=DAY, summary=lambda values, weights: values.max(), ideals={"MAE": 0.0})]),
+    'summary "rms" keeps the perfect value of a metric only when it is 0':
+        (lambda: rank(CANDS, OBS, ["R"], groups=DAY, summary="rms"), [lambda: rank(CANDS, OBS, ["R"], groups=DAY, summary="rms", ideals={"R": 1.0})]),
+}
+
+
+@pytest.mark.parametrize("message", list(CASES))
+def test_following_the_message_works(message):
+    bad, fixes = CASES[message]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(ValueError) as info:
+            bad()
+        assert message in str(info.value)
+        for fix in fixes or ():
+            fix()
+
+
+def test_read_only_data_message_works():
+    with pytest.raises(AttributeError, match="build a new ErrorMetrics"):
+        EM.predictions = OBS
+    assert ErrorMetrics(OBS, OBS).get_metrics(["MAE"])["MAE"] == 0
+
+
+def test_spotis_bounds_message_works():
+    metrics = [m for m in ("MAE", "RMSE")]
+    with pytest.raises(ValueError, match=r"Pass spotis_bounds=\{.*: \(min, max\)\}"):
+        rank(CANDS, OBS, metrics, method="spotis")
+    rank(CANDS, OBS, metrics, method="spotis", spotis_bounds={m: (0, 20) for m in metrics})
+
+
+# ---- repeated labels cannot be reindexed -------------------------------------------------------------
+def _advised(text, scope):
+    return eval(text.split("e.g. ", 1)[1].split(" = ", 1)[1].split(", or, to pair")[0].rstrip("."), scope)
+
+
+def test_reindex_advice_works_when_the_labels_are_unique():
+    pd = pytest.importorskip("pandas")
+    obs = pd.Series(OBS)
+    pred = pd.Series(PRED)[::-1]
+    with pytest.raises(ValueError, match="reindex") as info:
+        ErrorMetrics(pred, obs)
+    np.testing.assert_array_equal(ErrorMetrics(_advised(str(info.value), {"pred": pred, "obs": obs}), obs).predictions, PRED)
+
+
+def test_repeated_pandas_labels_do_not_get_the_advice_to_reindex():
+    pd = pytest.importorskip("pandas")
+    obs, pred = pd.Series(OBS, index=HOUR), pd.Series(PRED, index=HOUR)[::-1]
+    for call in (lambda: ErrorMetrics(pred, obs), lambda: rank({"x": pred, "y": obs + 1}, obs, ["MAE"]), lambda: ErrorMetrics(obs, obs, point_weights=pred.abs())):
+        with pytest.raises(ValueError, match="labels repeat") as info:
+            call()
+        assert "reindex(" not in str(info.value)
+    keys = pd.MultiIndex.from_arrays([SITE, HOUR])   # the advice: labels that do not repeat, such as (place, time)
+    a, b = pd.Series(OBS, index=keys), pd.Series(PRED, index=keys)[::-1]
+    np.testing.assert_array_equal(ErrorMetrics(b.reindex(a.index), a).predictions, PRED)
+
+
+def test_repeated_xarray_labels_do_not_get_the_advice_to_reindex():
+    xr = pytest.importorskip("xarray")
+    obs = xr.DataArray(OBS, dims="t", coords={"t": HOUR})
+    pred = xr.DataArray(PRED, dims="t", coords={"t": HOUR})[::-1]
+    with pytest.raises(ValueError, match="labels repeat") as info:
+        ErrorMetrics(pred, obs)
+    assert "reindex_like(" not in str(info.value)

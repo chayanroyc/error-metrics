@@ -7,7 +7,7 @@ follow the pairs.
 
 import numpy as np
 
-from ._pairs import unmask
+from ._pairs import check_labels_aligned, unmask
 from ._registry import _spec
 from ._resample import _check_per_point_shape
 
@@ -32,6 +32,12 @@ def per_point_arrays(params, bases, shape=None):
                 _check_per_point_shape(value, shape, f"{base} {key}")
             found.append((base, key, value))
     return found
+
+
+def check_per_point_labels(params, bases, observations):
+    """Raise ValueError when a per-point array carries other labels (pandas, xarray) than ``observations``, as the data must not."""
+    for base, key, value in per_point_arrays(params, bases):
+        check_labels_aligned(observations, value, f"{base} {key}", name=key)
 
 
 def cut_at(value, index, size, base, key):

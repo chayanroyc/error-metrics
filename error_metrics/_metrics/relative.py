@@ -565,7 +565,10 @@ class _RelativeMetrics:
             raise _Undefined("a sum of the values overflows")
         if self._obs_mean_is_zero:
             raise _Undefined("the observation mean is 0")
-        lp_norm = self._nan_mean(np.abs(self.diff) ** p) ** (1.0 / p)
+        mean_power = self._nan_mean(np.abs(self.diff) ** p)
+        if not np.isfinite(mean_power):
+            raise _Undefined("|pred - obs|^p overflows")
+        lp_norm = mean_power ** (1.0 / p)
         return float(lp_norm / np.abs(self.obs_mean))
 
     @MetricRegistry.register(

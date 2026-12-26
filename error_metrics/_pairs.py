@@ -327,6 +327,20 @@ def _same_labels(a, b, noun, who, fix, name="pred"):
                          f"The times cannot be compared. {hint}.") from None
 
 
+def _align_advice(obs_labels, labels, who, code, by_position):
+    """The end of the message for two inputs with different labels. It suggests ``code`` only when that can match them.
+
+    A match by label needs an index (xarray may have none), labels of ``who`` that do not repeat, and the same levels.
+    """
+    unique = getattr(labels, "is_unique", None)
+    if unique is False:
+        return (f". The labels repeat in {who}, so they cannot be matched one to one. Use labels that do not repeat, "
+                f"such as (place, time) pairs{by_position}.")
+    if unique is None or getattr(labels, "nlevels", 1) != getattr(obs_labels, "nlevels", 1) or not hasattr(obs_labels, "is_unique"):
+        return f". Give both the same labels in the same order{by_position}."
+    return f"; align them first, e.g. {code}{by_position}."
+
+
 def _dimensions_message(obs, other, who, name, by_position, columns):
     """The error text for two inputs with different dimensions. It suggests code only when one answer is possible.
 
@@ -334,7 +348,7 @@ def _dimensions_message(obs, other, who, name, by_position, columns):
     ``columns`` is True when the second of two dimensions may hold the columns of each point (an (n, d) item of ``near``).
     """
     da, db = tuple(obs.dims), tuple(other.dims)
-    verb = "has" if who.startswith(("candidate", "near")) else "have"
+    verb = "have" if who.endswith("s") else "has"
     text = f"the observations have dimensions {da} but {who} {verb} dimensions {db}"
     columns = columns and len(db) == 2
     order = f".transpose(*obs.dims{', ...' if columns else ''})"
@@ -348,15 +362,18 @@ def _dimensions_message(obs, other, who, name, by_position, columns):
         old, new = [d for d in db if d not in da], [d for d in da if d not in db]
     if len(old) != 1 or len(new) != 1:
         return f"{text}. The dimensions must be the same."
-    old, new = old[0], new[0]
+    old, new = (str(d) if isinstance(d, str) else d for d in (old[0], new[0]))  # a NumPy string prints as np.str_('t')
     change = "rename"
     if new in other.coords:  # rename refuses a name that is taken
         if tuple(other.coords[new].dims) != (old,):
             return f"{text}. The dimensions must be the same."
         change = "swap_dims"
-    in_place = tuple(new if d == old else d for d in db)[:len(da)] == da
+    if tuple(new if d == old else d for d in db)[:len(da)] != da:
+        end = order
+    else:  # labels from swap_dims may show another order, so no way out by position there
+        end = by_position if change == "rename" else ""
     return (f"{text}. If {old!r} is the same dimension as {new!r}, use its name, e.g. {name} = {name}.{change}({{{old!r}: {new!r}}})"
-            f"{by_position if in_place else order}.")
+            f"{end}.")
 
 
 def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=False):
@@ -382,21 +399,22 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=Fal
     a, b = _pandas_index(obs), _pandas_index(other)
     if a is not None and b is not None:
         if not _same_labels(a, b, "index", who, _pandas_fix("index"), name):
-            raise ValueError(f"the indexes of the observations and {who} differ; align them first, "
-                             f"e.g. {name} = {name}.reindex(obs.index){by_position}.")
+            raise ValueError(f"the indexes of the observations and {who} differ"
+                             + _align_advice(a, b, who, f"{name} = {name}.reindex(obs.index)", by_position))
         ca, cb = getattr(obs, "columns", None), getattr(other, "columns", None)
         if ca is not None and cb is not None and not _same_labels(ca, cb, "column index", who, _pandas_fix("columns"), name):
-            raise ValueError(f"the columns of the observations and {who} differ; align them first, "
-                             f"e.g. {name} = {name}[obs.columns]{by_position}.")
+            raise ValueError(f"the columns of the observations and {who} differ"
+                             + _align_advice(ca, cb, who, f"{name} = {name}[obs.columns]", by_position))
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
         if da != db and not (columns and len(db) == 2 and db[:1] == da):
             raise ValueError(_dimensions_message(obs, other, who, name, by_position, columns))
         for dim in da:
-            if dim in obs.coords and dim in other.coords and not _same_labels(
-                    _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim), name):
-                raise ValueError(f"the coordinate {dim!r} differs between the observations and {who}; "
-                                 f"align them first, e.g. {name} = {name}.reindex_like(obs){by_position}.")
+            if dim in obs.coords and dim in other.coords:
+                a, b = _dim_labels(obs, dim), _dim_labels(other, dim)
+                if not _same_labels(a, b, f"coordinate {dim!r}", who, _xarray_fix(dim), name):
+                    raise ValueError(f"the coordinate {dim!r} differs between the observations and {who}"
+                                     + _align_advice(a, b, who, f"{name} = {name}.reindex_like(obs)", by_position))
 
 
 class _LabelView:

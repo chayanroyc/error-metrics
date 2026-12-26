@@ -4,7 +4,7 @@ import itertools
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, error_sources, rank
+from error_metrics import ErrorMetrics, error_sources, grouped_metrics, rank
 
 
 def _cands():
@@ -323,3 +323,35 @@ def test_advice_for_columns_finds_the_dimension_of_the_points():
     assert error_sources(pred, obs, seed=0, near={"x": eval(code, {"near": near, "obs": obs})}).correlations == want
     text, code = _advice(lambda: error_sources(pred, obs, near={"x": _grid(xr, ("u", "axis"), (60, 60))}))   # cannot be known
     assert code is None and "to_numpy" not in text
+
+
+# ---- the climatology and the weights of INE ----------------------------------------------------------
+def _ine_calls(obs, pred):
+    """The ways to INE with per-observation arguments."""
+    site = np.repeat(np.arange(12), 5)
+    return {
+        "method": lambda **k: ErrorMetrics(pred, obs).information_noise(**k),
+        "get_metrics": lambda **k: ErrorMetrics(pred, obs).get_metrics(["INE"], params={"INE": k}),
+        "intervals": lambda **k: ErrorMetrics(pred, obs).get_metrics(["INE"], params={"INE": k}, ci=0.9, n_boot=10, seed=0),
+        "rank": lambda **k: rank({"x": pred, "y": obs + 1}, obs, ["INE"], params={"INE": k}, n_resamples=0),
+        "rank with groups": lambda **k: rank({"x": pred, "y": obs + 1}, obs, ["INE[0]"], params={"INE": k}, groups=site, n_resamples=0),
+        "grouped_metrics": lambda **k: grouped_metrics(pred, obs, ["INE"], site, params={"INE": k}),
+    }
+
+
+@pytest.mark.parametrize("key", ["climatology", "weights"])
+@pytest.mark.parametrize("library", ["pandas", "xarray"])
+def test_ine_arguments_in_another_order_are_refused_and_never_paired_by_position(library, key):
+    module = pytest.importorskip(library)
+    rng = np.random.default_rng(4)
+    values = rng.gamma(4, 2, 60)
+    make = module.Series if library == "pandas" else (lambda v: module.DataArray(v, dims="t", coords={"t": np.arange(60)}))
+    obs, pred, extra = make(values), make(values + rng.normal(size=60)), make(np.linspace(1, 9, 60))
+    plain = _ine_calls(obs.to_numpy(), pred.to_numpy())
+    for name, call in _ine_calls(obs, pred).items():
+        with pytest.raises(ValueError, match=f"INE {key}.*align them first") as info:
+            call(**{key: extra[::-1]})
+        fixed = eval(str(info.value).split("e.g. ", 1)[1].split(" = ", 1)[1].rstrip("."), {key: extra[::-1], "obs": obs})
+        assert str(call(**{key: fixed})) == str(plain[name](**{key: extra.to_numpy()})), name
+        call(**{key: extra.to_numpy()[::-1]})   # without labels the values pair by position
+    ErrorMetrics(pred, obs).get_metrics(["INE"], params={"INE": {"climatology": make(values).mean()}})   # one number

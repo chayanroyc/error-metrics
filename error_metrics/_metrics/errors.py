@@ -35,7 +35,7 @@ class _ErrorMetrics:
 
         Formula: median(|pred - obs|). For an even number of points, the median is the mean of the two middle values.
         Range: 0 and above. Best value: 0. Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. A difference beyond about 1.8e308 gives NaN, and with an even number of points so does the sum of the two middle errors.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 1.
 
         References:
@@ -316,7 +316,10 @@ class _ErrorMetrics:
         References:
             Naser and Alavi (2023). Error metrics and performance fitness indicators for artificial intelligence and machine learning in engineering and sciences. Architecture, Structures and Construction 3:499-517, Table 1, row 14. https://doi.org/10.1007/s44150-021-00015-8
         """
-        return bn.nansum(self.diff ** 2)
+        total = bn.nansum(self.diff ** 2)
+        if not np.isfinite(total):
+            raise _Undefined("the sum of the squares overflows")
+        return total
 
     @MetricRegistry.register("Geometric Mean Absolute Error", "GMAE", "Geometric mean absolute error", best=0.0, weighted=True)
     def geometric_mean_absolute_error(self) -> float:

@@ -40,7 +40,7 @@ from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
     weight_keep_mask as _weight_keep_mask, label_view as _label_view,
 )
 from ._resample import _MIN_RESAMPLE_N, _check_blocks_type, _draws_of_pairs, _make_sampler, _resampling_rng
-from ._perpoint import per_point_arrays, put_at
+from ._perpoint import check_per_point_labels, per_point_arrays, put_at
 from ._intervals import MEAN_JACKKNIFE_BASES, UNDEFINED_SHARE_WARNING, Interval, interval_table, mean_jackknife
 
 _TAXONOMY_AXES = TAXONOMY_AXES
@@ -569,8 +569,9 @@ class ErrorMetrics(
         p, o = self.predictions, self.observations
         causes = []
         all_zero = not np.any(o)
+        large = ["some values are above 1e150"] if max(np.max(np.abs(p)), np.max(np.abs(o))) > _LARGE_VALUE else []
         if self.N < 2:
-            return ["there are fewer than 2 points"]
+            return ["there are fewer than 2 points"] + large
         else:
             if o.min() == o.max() and not all_zero:
                 causes.append("all observations are equal")
@@ -586,9 +587,7 @@ class ErrorMetrics(
             causes.append("a sum of the values overflows")
         if np.any(p < 0) or np.any(o < 0):
             causes.append("some values are negative")
-        if max(np.max(np.abs(p)), np.max(np.abs(o))) > _LARGE_VALUE:
-            causes.append("some values are above 1e150")
-        return causes
+        return causes + large
 
     def _undefined_causes_text(self) -> str:
         causes = self._undefined_causes() or ["the formula divides by 0 or overflows"]
@@ -1051,6 +1050,7 @@ class ErrorMetrics(
                 or round_factor < 0):
             raise ValueError("round_factor must be None or an integer >= 0")
         params = _check_metric_params(params, bases)
+        check_per_point_labels(params, bases, self._labelled_observations)
         registry = MetricRegistry.get_all_metrics()
 
         def _plain(value):

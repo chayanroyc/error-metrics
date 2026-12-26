@@ -11,7 +11,7 @@ import numpy as np
 from ._checks import is_real_number as _is_real_number, to_float as _to_float
 from ._helpers import _EPS, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn
 from ._pairs import as_point_weights as _as_point_weights, check_labels_aligned
-from ._perpoint import cut_at, per_point_arrays, put_at
+from ._perpoint import check_per_point_labels, cut_at, per_point_arrays, put_at
 from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
 from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
 from ._report import MetricResult, _plain, _write_csv
@@ -1077,6 +1077,7 @@ def grouped_metrics(predictions, observations, metrics, groups, summary="mean", 
     whole = ErrorMetrics(predictions, observations, point_weights)  # shapes, labels and weights are checked here
     names, parsed, bases = _parse_metric_names(metrics, whole._w is not None)
     params = _check_metric_params(params, bases)
+    check_per_point_labels(params, bases, observations)
     shape, keep = whole._input_shape, whole._keep_mask
     size = keep.size
     weighted = whole._w is not None

@@ -316,7 +316,7 @@ This page is generated from the `taxonomy` object of each record in `audit/metri
 - **error_form**: the form of the discrepancy. The values are signed, absolute, squared, log ratio, hit rate, rank, distribution distance, dependence, and moments (means, standard deviations and correlation). Botchkarev (2019) lists the point distances as D1 to D5. Bennett et al. (2013), Table 3, lists the hit rates.
 - **scaling**: what the error is divided by or compared with. The values are nothing (data units), the observations, the sum of prediction and observation, an observation-mean baseline (as in `NSE`), a persistence baseline (a forecast that repeats the previous observation, as in `MASE`), and dimensionless by construction. Botchkarev (2019) lists the scalings as N1 to N5. Hyndman and Koehler (2006) define the baselines.
 - **scaling_order**: for a scaled metric, when the scaling happens.
-  - `per_point`: each error is scaled before the average. Example: `MAPE` = mean(|e| / |obs|). Hyndman and Koehler (2006) call this a relative error.
+  - `per_point`: each error is scaled before the average. Example: `MAPE` = 100 * mean(|e| / |obs|). Hyndman and Koehler (2006) call this a relative error.
   - `after_aggregation`: the errors are aggregated first, and the result is then scaled. Example: `MAD` = 100 * mean|e| / mean(obs). Hyndman and Koehler (2006) call this a relative measure. Botchkarev (2019) calls the two forms primary and extended measures.
   - `not_applicable`: the metric is not scaled.
   - A scaled metric of any coupling has `per_point` or `after_aggregation`. A ratio of means or of other aggregates has `after_aggregation`.
@@ -411,7 +411,7 @@ def render_taxonomy_markdown(inventory: Mapping[str, Any]) -> str:
             "",
             "- Time shift or lag: no cross-correlation function and no lag at maximum correlation (Bennett et al. 2013, Table 6.2). `MASE` and `U2` use time order only for the persistence baseline.",
             "- Event-based scores: `EventScores`, `ClassScores` and `DiagRatios` cover binary events (hits, false alarms, misses and correct negatives against one threshold, Bennett et al. 2013, Table 3, items 3.3 to 3.9, and the binary scores of Naser and Alavi 2023, Table 2). It has no multi-category table and no probability of exceeding a threshold. `FAC2`, `AIndex` and `PCD` are hit rates on a ratio band or on direction, not event scores. `PeakTiming` is the only peak metric. It scores the time offset at observed peaks, not the peak magnitude.",
-            "- Per-point benchmark-relative errors: no MRAE or GMRAE (Hyndman and Koehler 2006, section 2.3). `MASE` and `U2` have `after_aggregation` scaling order, because each divides an aggregated error by an aggregated persistence error. `RAE` compares summed errors with an observation-mean baseline, not with a point-by-point benchmark forecast.",
+            "- Per-point benchmark-relative errors: no MRAE or GMRAE of Hyndman and Koehler (2006, section 2.3), which divide each error by the error of a benchmark forecast. The `MRAE` of this library divides by the distance of the observation from the observation mean. `MASE` and `U2` have `after_aggregation` scaling order, because each divides an aggregated error by an aggregated persistence error. `RAE` compares summed errors with an observation-mean baseline, not with a point-by-point benchmark forecast.",
             "",
         ]
     )
@@ -565,7 +565,7 @@ DETAILS_INTRO = DOCS_NAV + """
 
 This page has an entry for each metric, in alphabetical order. Open an entry to see the formula, the range, an example, the cases in which the metric is undefined, and the references. The [metric reference](metrics.md#complete-metric-reference) lists all metrics in one table.
 
-In the formulas, `pred` is the predictions, `obs` is the observations, `|x|` is the absolute value of x, and `^` is a power.
+In the formulas, `pred` is the predictions, `obs` is the observations, `|x|` is the absolute value of x, and `^` is a power. "Names" lists names that papers use for the metric. The library accepts only the abbreviation in the heading.
 
 `scripts/audit_metrics.py` makes this page from the docstrings in the code. In Python, `help(ErrorMetrics.mean_absolute_error)` prints the same text for one metric.
 """

@@ -464,3 +464,16 @@ def test_normalized_distribution_integral_is_nan_when_value_range_overflows(meth
         value = getattr(metrics, method)(normed=True)
     assert np.isnan(value)
     assert len(caught) == 1
+
+
+@pytest.mark.parametrize("name, pred, obs, params, cause", [
+    ("SSE", [0.0], [1e155], {}, "because the sum of the squares overflows."),
+    ("SSE", [1e155, 1e155], [1.0, 2.0], {}, "because the sum of the squares overflows."),
+    ("NMAEp", [1e120, 1e120, 1e120], [1.0, 2.0, 3.0], {"p": 3}, "because |pred - obs|^p overflows."),
+    ("MSPE", [1e155], [1.0], {}, "Possible causes: there are fewer than 2 points, some values are above 1e150."),
+    ("RMSPE", [1e155], [1.0], {}, "Possible causes: there are fewer than 2 points, some values are above 1e150.")])
+def test_an_overflow_is_named_as_a_cause(name, pred, obs, params, cause):
+    with pytest.warns(MetricWarning) as caught:
+        value = ErrorMetrics(pred, obs).get_metrics([name], params={name: params})[name]
+    assert np.isnan(value)
+    assert [str(w.message) for w in caught] == [f"{name} is NaN{'' if cause.startswith('because') else '.'} {cause}"]

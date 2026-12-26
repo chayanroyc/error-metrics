@@ -347,7 +347,7 @@ class _DistributionMetrics:
         Formula: (median(obs), median(pred))
         Returns: a tuple of two numbers. The first is the median of the observations. The second is the median of the predictions.
         Range: any finite real number for each element. Best value: none (descriptive statistic). Units: same as the data.
-        Undefined (NaN with a MetricWarning) when: never for ordinary data. Extreme values give NaN: sums overflow near 1e308.
+        Undefined (NaN with a MetricWarning) when: never for ordinary data. With an even number of points, the two middle values are added, and a sum beyond about 1.8e308 gives NaN.
         Example: obs [1, 2, 6], pred [2, 2, 2] gives (2.0, 2.0).
 
         References:

@@ -51,7 +51,7 @@ from ._pairs import (
     as_float, as_point_weights, check_labels_aligned, check_same_shape, finite_mask, normalised_weights,
     weight_keep_mask,
 )
-from ._perpoint import cut_per_point, per_point_arrays, put_at
+from ._perpoint import check_per_point_labels, cut_per_point, per_point_arrays, put_at
 from ._text import _NUMBER_CELL, _TEXT_CELL, _freeze, _note_lines, _notes_html, _pct
 from ._helpers import _EPS, _REMOVED_METRICS, _ArgumentError, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn, split_component
 from ._registry import _component_requests, _ideal_at, _requested_components
@@ -2479,6 +2479,7 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         check_labels_aligned(observations, series, who)
         preds[name] = arr.ravel()
     check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True)
+    check_per_point_labels(params, bases, observations)
     kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape, with_groups=groups is not None)
     layout = None
     if groups is not None:

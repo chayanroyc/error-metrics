@@ -7,10 +7,9 @@ Sources (methods only, no code copied):
 - Gomez, Barboza, Hidalgo and Alfaro (2024), Int. J. Climatol. 44(13):4907-4924,
   https://doi.org/10.1002/joc.8619: Matern (nu = 1.5) random fields for the map arrangement.
 
-Re-implemented here from the following lines of the tracked experiments (not imported, so their
-tracked results cannot change):
-- experiments/metric_selection/generate.py lines 36-52 (seasonal cycle + AR(1) series) and
-  lines 75-81 (rank-preserving skew change).
+Re-implemented here from earlier experiments (not imported, so their results cannot change):
+- an earlier time series study, no longer in the repository: the seasonal cycle + AR(1) series and
+  the rank-preserving skew change.
 - experiments/spatial_behaviour/generate.py lines 54-62 (Cholesky factor with eigen fallback).
 
 A cell is arrangement x marginal x size. The observed raw values are c + s * marginal value with a
@@ -248,7 +247,7 @@ def point_sets(cell, seed):
 # Damages, all in raw space (x observed, m = mean, sd = population SD)
 # ---------------------------------------------------------------------------
 def skew_change(z, g):
-    """Rank-preserving skew change of a standardised z, re-standardised (metric_selection/generate.py 75-81)."""
+    """Rank-preserving skew change of a standardised z, re-standardised."""
     if z.std() == 0:
         return z.copy()
     y = (np.exp(g * z) - 1.0) / g

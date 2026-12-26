@@ -90,7 +90,7 @@ A unit with no target chain left is skipped as a whole. Ties between families us
 
 Files: `generate.py` (cells, latent fields, marginals, damages), `run.py` (every metric output with an ideal value for every pair), `analyse.py` (rules and winners), `sensitivity.py` (stability checks). Recipe tests: `tests/test_metric_robustness_recipes.py`.
 
-Raw outputs are not in git (`results/*.csv.gz`). Tracked: `summary.json`, `failed_cells_by_output.csv`, `timing.csv`, `wall_seconds.txt` and the calibration versions of the same files. The `old45_` files are regenerated on demand and are not tracked.
+Raw outputs, logs and run times are not in git (`results/*.csv.gz`, `*.log`, `*timing.csv`, `*wall_seconds.txt`). `run.py` writes them again. Tracked: `summary.json`, `failed_cells_by_output.csv` and the calibration versions of the same files. The `old45_` files are regenerated on demand and are not tracked.
 
 
 ## Stability checks

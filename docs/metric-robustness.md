@@ -125,4 +125,3 @@ What this means for each question:
 - The thresholds 0.99, 0.9 and 0.1 and the 500-seed rule are choices of the test. A different threshold can change which outputs pass.
 - A pass means the metric reacted to its target damage and ignored the others in these cells. It does not say how large a value is in practice.
 - The code assigns 215 outputs from 116 metrics. 192 enter a question, 8 are reported only and 15 are excluded because they have no fixed ideal value or need a sweep of error composition. `coverage` in `summary.json` lists them.
-- [docs/metric-selection.md](metric-selection.md) covers time series only.

@@ -254,7 +254,6 @@ The pages in `docs/` go deeper than this page.
 - [Scores for each group](https://github.com/chayanroyc/error-metrics/blob/main/docs/groups.md): `grouped_metrics`, its summaries, group weights, intervals, and ranking with groups.
 - [Numerical notes](https://github.com/chayanroyc/error-metrics/blob/main/docs/numerical-notes.md): rounding, very large and very small values, and how the weighted and grouped results are tested.
 - [How CORE_SET was chosen](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-robustness.md): the robustness test behind the core set.
-- [Choosing a default metric set](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-selection.md): the earlier study of a default metric pair.
 - [Metric taxonomy](https://github.com/chayanroyc/error-metrics/blob/main/docs/metric-taxonomy.md): the labels of every metric.
 - [Spatial scores on synthetic maps](https://github.com/chayanroyc/error-metrics/blob/main/docs/spatial-behaviour.md): how `SPAEF`, `Esp`, `MSPAEF`, and `WASPAEF` respond to controlled map differences.
 

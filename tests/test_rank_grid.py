@@ -164,6 +164,35 @@ def test_plot_ranks_options_and_existing_axes():
         plt.close("all")
 
 
+@pytest.mark.parametrize("own_axes", [False, True])
+def test_plot_ranks_has_a_heading_over_each_block_of_columns(own_axes):
+    pytest.importorskip("matplotlib")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from error_metrics import plot_ranks
+
+    grid = rank_table(TABLE).rank_grid()
+    ax = plot_ranks(grid, ax=plt.subplots(figsize=(9, 4))[1] if own_axes else None)
+    try:
+        ax.figure.canvas.draw()
+        (headings,) = ax.child_axes
+        left, right = [t for t in headings.get_xticklabels() if t.get_text()]
+        assert (left.get_text(), right.get_text()) == ("metrics", "ranking methods")
+        names = ax.get_xticklabels()
+        columns = ax.transData.transform([(x, 0) for x in ax.get_xticks()])[:, 0]
+        last_metric, first_method = columns[grid.n_metrics - 1], columns[grid.n_metrics]
+        for text, lo, hi in ((left, columns[0], last_metric), (right, first_method, columns[-1])):
+            box = text.get_window_extent()
+            assert abs((box.x0 + box.x1) / 2 - (lo + hi) / 2) < 2  # centred over its block, in pixels
+            assert box.y0 >= max(name.get_window_extent().y1 for name in names)  # above the column names
+        assert not left.get_window_extent().overlaps(right.get_window_extent())
+        if not own_axes:
+            assert left.get_window_extent().y1 <= ax.figure.bbox.y1  # inside the figure
+    finally:
+        plt.close("all")
+
+
 def test_grid_repr_columns_are_aligned_and_html_matches():
     grid = rank_table(TABLE).rank_grid()
     lines = repr(grid).splitlines()

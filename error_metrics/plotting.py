@@ -14,7 +14,8 @@ def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
     combining methods (PROMETHEE II, mean rank, TOPSIS, TOPSIS (Kuo), distance to perfect, SyI, VIKOR, and
     SPOTIS when every metric has bounds). Each
     cell holds a rank; 1 is best and is drawn darkest. A thin gap separates the
-    metric columns from the method columns. The idea follows Figure 8 of Gomez
+    metric columns from the method columns, and each block has a heading,
+    "metrics" or "ranking methods". The idea follows Figure 8 of Gomez
     et al. (2024, Int. J. Climatol. 44:4907, doi 10.1002/joc.8619).
 
     Args:
@@ -44,7 +45,7 @@ def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
 
     own_figure = ax is None
     if own_figure:
-        _, ax = plt.subplots(figsize=(1.0 + 0.9 * n_cols, 0.9 + 0.5 * n_rows))
+        _, ax = plt.subplots(figsize=(1.0 + 0.9 * n_cols, 1.2 + 0.5 * n_rows))
     cm_ = plt.get_cmap(cmap)
     vmax = max(float(ranks.max()), 2.0)
     norm = plt.Normalize(vmin=1.0, vmax=vmax)
@@ -78,10 +79,23 @@ def plot_ranks(result, ax=None, cmap="Blues_r", annotate=True):
     cbar = ax.figure.colorbar(mesh, ax=ax, ticks=range(1, int(vmax) + 1, step), pad=0.02)
     cbar.set_label("rank (1 = best)")
     cbar.ax.invert_yaxis()  # 1 at the top
+    _block_headings(ax, {"metrics": xs[:n_met], "ranking methods": xs[n_met:]})
     if own_figure:
         # Keep rotated column labels and long candidate names inside the figure.
         ax.figure.tight_layout()
     return ax
+
+
+def _block_headings(ax, blocks):
+    """Write each heading of ``{heading: x positions of its columns}`` centred above the column labels."""
+    ax.figure.canvas.draw()  # the labels have a size only after a draw
+    labels_top = max(label.get_window_extent().y1 for label in ax.get_xticklabels())
+    height = (labels_top - ax.get_window_extent().y1) * 72.0 / ax.figure.dpi  # pixels to points
+    top = ax.secondary_xaxis("top")
+    top.set_xticks([(x[0] + x[-1]) / 2 for x in blocks.values()])
+    top.set_xticklabels(list(blocks), fontweight="bold")
+    top.tick_params(length=0, pad=height + 6)
+    top.spines["top"].set_visible(False)
 
 
 def _share_label(result, name):

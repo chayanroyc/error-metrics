@@ -42,7 +42,7 @@ from ._pairs import (  # noqa: F401 (_cut_by_mask kept importable here)
     unmask as _unmask, weight_keep_mask as _weight_keep_mask, label_view as _label_view,
 )
 from ._taxonomy import TAXONOMY as _TAXONOMY  # noqa: F401 (kept importable here)
-from ._resample import _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng
+from ._resample import _MIN_RESAMPLE_N, _check_blocks_type, _draws_of_pairs, _make_sampler, _resampling_rng
 from ._intervals import MEAN_JACKKNIFE_BASES, UNDEFINED_SHARE_WARNING, Interval, interval_table, mean_jackknife
 
 _TAXONOMY_AXES = TAXONOMY_AXES
@@ -1129,41 +1129,24 @@ class ErrorMetrics(
         if n_kept < _MIN_RESAMPLE_N:
             notes.append(f"Resampling needs at least {_MIN_RESAMPLE_N} finite pairs and there are {n_kept}. "
                          f"No interval is given.")
-            resampling, labels = "none", None
+            resampling = "none"
         else:
             removed = self._removed_pairs_text()
             if removed:
                 notes.append(f"{removed} The intervals use the {n_kept} pairs that remain.")
-            labels = None
+            draws = _draws_of_pairs(kind, spec, self._keep_mask, self._n_dropped, self._n_zero_weight,
+                                    "the intervals may be too narrow")
+            spec = draws.spec
+            notes.extend(draws.notes)
             if kind == "blocks":
-                n_blocks = -(-n_kept // spec)
-                if n_blocks < 2:
-                    raise ValueError(f"blocks={spec} leaves {n_blocks} block for {n_kept} pairs. Use a block "
-                                     f"length below {n_kept} so that there are at least 2 blocks.")
-                if n_blocks < _FEW_BLOCKS:
-                    notes.append(f"Only {n_blocks} blocks of {spec} points: each resample is close to the "
-                                 f"original series, so the intervals may be too narrow.")
-                if self._n_dropped or self._n_zero_weight:
-                    what = "non-finite pairs" if not self._n_zero_weight else (
-                        "zero-weight pairs" if not self._n_dropped else "non-finite and zero-weight pairs")
-                    notes.append(f"Blocks are contiguous in the pairs that remain after removing {what}, "
-                                 f"so a block can span a removed gap.")
                 resampling = f"moving blocks of {spec} pairs"
             elif kind == "groups":
-                labels = _cut_by_mask(spec, self._keep_mask)
-                n_groups = _group_codes(labels)[1]
-                if n_groups < 2:
-                    raise ValueError("blocks has fewer than 2 distinct labels among the finite pairs, so "
-                                     "there is nothing to resample.")
-                if n_groups < _FEW_BLOCKS:
-                    notes.append(f"Only {n_groups} blocks, one for each label: each resample is close to the "
-                                 f"original data, so the intervals may be too narrow.")
-                resampling = f"{n_groups} whole groups"
+                resampling = f"{draws.n_blocks} whole groups"
             else:
                 resampling = "single pairs"
         return {"level": level, "n_boot": count, "seed": seed, "method": method, "kind": kind,
-                "spec": spec, "labels": labels, "n_kept": n_kept, "notes": notes,
-                "resampling": resampling if n_kept >= _MIN_RESAMPLE_N else "none",
+                "spec": spec, "n_kept": n_kept, "notes": notes,
+                "resampling": resampling,
                 "ordered": [b for b in bases if _requires_time_order(b)]}
 
     def _attach_intervals(self, result, targets, params, bases, options, round_factor):
@@ -1247,9 +1230,7 @@ class ErrorMetrics(
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", MetricWarning)
                 values, interval_notes, too_many = interval_table(
-                    points, evaluate, _make_sampler(options["kind"], options["n_kept"],
-                                                    options["labels"] if options["kind"] == "groups"
-                                                    else options["spec"]),
+                    points, evaluate, _make_sampler(options["kind"], options["n_kept"], options["spec"]),
                     _resampling_rng(options["seed"]), options["n_boot"], options["level"], options["method"],
                     options["n_kept"], names, fast_jackknife)
             if too_many:

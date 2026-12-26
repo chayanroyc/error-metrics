@@ -44,10 +44,11 @@ from scipy.stats import rankdata
 
 from ._checks import is_real_number, to_float as _to_float
 from ._resample import (  # noqa: F401 (re-exported for the tests and diagnose)
-    _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _check_per_point_shape, _group_codes, _make_sampler, _resampling_rng,
+    _MIN_RESAMPLE_N, _block_of_group, _check_blocks_type, _check_per_point_shape, _draws_of_groups, _draws_of_pairs,
+    _make_sampler, _resampling_rng,
 )
 from ._pairs import (
-    as_float, as_point_weights, check_labels_aligned, check_same_shape, cut_by_mask, finite_mask, normalised_weights,
+    as_float, as_point_weights, check_labels_aligned, check_same_shape, finite_mask, normalised_weights,
     weight_keep_mask,
 )
 from ._perpoint import cut_per_point
@@ -65,8 +66,8 @@ from .core import (
     _spec,
 )
 from .grouped import (
-    _block_of_group, _check_per_point_values, _check_plan, _group_layout, _group_weights, _parse_summary,
-    _per_point_params, _score_groups, _set_up_draws, _summarise_column, _summary_perfect, _summary_spec,
+    _check_per_point_values, _check_plan, _group_layout, _group_weights, _parse_summary,
+    _per_point_params, _score_groups, _summarise_column, _summary_perfect, _summary_spec,
 )
 
 __all__ = ["rank", "rank_table", "RankResult", "RankGrid"]
@@ -1776,9 +1777,9 @@ class _GroupRun:
     groups drawn by a resample. Scores of single groups are computed once.
     """
 
-    def __init__(self, plan, specs, columns, group_weights, kept_pairs, layout):
+    def __init__(self, plan, specs, columns, group_weights, kept_pairs):
         self.plan, self.specs, self.columns, self.weights = plan, specs, columns, group_weights
-        self.k, self.kept_pairs, self.layout = int(group_weights.size), kept_pairs, layout
+        self.k, self.kept_pairs = int(group_weights.size), kept_pairs
         self.rules = {}
         for s in specs:
             facts = _spec(s.base)
@@ -1835,7 +1836,7 @@ def _score_by_group(plan, specs, params, preds, obs, shape, mask, raw_weights, w
     ``raw_weights`` (None without weights) holds the point weights of all pairs. A group left with no kept pair
     is dropped, with one MetricWarning.
     """
-    uniq, order, starts, ends = layout
+    _, order, starts, _ = layout
     names = [s.name for s in specs]
     _, parsed, bases = _parse_metric_names(names, weighted)  # unknown names, and a metric with no weighted form
     infos = {name: parsed[name] for name in names}
@@ -1869,7 +1870,7 @@ def _score_by_group(plan, specs, params, preds, obs, shape, mask, raw_weights, w
         scored = _score_groups(arr[sel], obs_k, raw_k, all_kept, first, first + sizes, sizes, params, per_point, infos,
                                stacklevel + 1, who=f"Candidate {c!r}: ", plan_cache=cache)
         columns[c] = {name: (v if v.ndim == 1 else v[:, 0]) for name, v in scored.items()}  # a tuple metric: its overall score
-    run = _GroupRun(plan, specs, columns, group_weights, int(sel.size), (uniq, order, starts, present))
+    run = _GroupRun(plan, specs, columns, group_weights, int(sel.size))
     run.n_empty, run.n_all = n_empty, int(starts.size)
     return run
 
@@ -2485,13 +2486,9 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         check_labels_aligned(observations, series, who)
         preds[name] = arr.ravel()
     check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True)
-    kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape)
+    kind, spec = _check_blocks_type(blocks, obs.size, obs_full.shape, with_groups=groups is not None)
     layout = None
     if groups is not None:
-        if kind == "blocks":
-            raise ValueError(f"blocks={spec} is a block length for single pairs. With groups, leave blocks out to draw "
-                             f"whole groups, or pass one block label per observation with every group inside one "
-                             f"block (for example the day that holds several profiles).")
         layout = _group_layout(groups, obs.size, obs_full.shape, observations)
     finite = finite_mask(obs, *preds.values())
     mask = finite
@@ -2504,11 +2501,12 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
         pair_weights = normalised_weights(pair_values[mask])
     if not finite.any():
         raise ValueError("No pair is finite for the observations and every candidate.")
+    block_of_group = None
     if layout is not None and kind == "groups":  # refuse block labels that split a group before any scoring, whether or not resampling runs
         uniq_, order_, starts_, _ = layout
         kept_ = mask if order_ is None else mask[order_]
         present_ = np.flatnonzero(np.add.reduceat(kept_.astype(np.int64), starts_) > 0)
-        _block_of_group(spec, uniq_, starts_, order_, mask, present_)
+        block_of_group = _block_of_group(spec, uniq_, starts_, order_, mask, present_)
     extra = []
     if not finite.all():
         extra.append(f"{int((~finite).sum())} of {obs.size} pairs were removed because the observation or a "
@@ -2554,44 +2552,13 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             if run is None:
                 cands = {c: preds[c][mask] for c in names}
                 kept_obs = obs[mask]
-            labels = None
-            n_groups = None
-            n_blocks_drawn = None
-            if run is not None:
-                uniq, order, starts, present = run.layout
-                draws = {"block_labels": spec if kind == "groups" else None, "notes": [], "resampling": "",
-                         "kind": "points", "block_codes": None}
-                _set_up_draws(draws, uniq, starts, order, mask, present, 0, False)
-                if draws["block_codes"] is not None:
-                    n_blocks_drawn = int(np.unique(draws["block_codes"]).size)
-                    if n_blocks_drawn < _FEW_BLOCKS:
-                        notes.append(f"Only {n_blocks_drawn} blocks of groups: each resample is close to the original "
-                                     f"data, so the shares are optimistic.")
-                sampler = _make_sampler(draws["kind"], run.k, draws["block_codes"])
-            elif kind == "blocks":
-                n_blocks = -(-n_kept // spec)
-                if n_blocks < 2:
-                    raise ValueError(f"blocks={spec} leaves {n_blocks} block for {n_kept} pairs. Use a block "
-                                     f"length below {n_kept} so that there are at least 2 blocks.")
-                if n_blocks < _FEW_BLOCKS:
-                    notes.append(f"Only {n_blocks} blocks of {spec} points: each resample is close to the "
-                                 f"original series, so the shares are optimistic.")
-                if not mask.all():
-                    what = ("non-finite pairs" if not n_zero_weight else "zero-weight pairs" if finite.all()
-                            else "non-finite and zero-weight pairs")
-                    notes.append(f"Blocks are contiguous in the pairs that remain after removing {what}, "
-                                 f"so a block can span a removed gap.")
-            elif kind == "groups":
-                labels = cut_by_mask(spec, mask)
-                n_groups = _group_codes(labels)[1]
-                if n_groups < 2:
-                    raise ValueError("blocks has fewer than 2 distinct labels among the finite pairs, so "
-                                     "there is nothing to resample.")
-                if n_groups < _FEW_BLOCKS:
-                    notes.append(f"Only {n_groups} blocks, one for each label: each resample is close to the original "
-                                 f"data, so the shares are optimistic.")
+            effect = "the shares are optimistic"
             if run is None:
-                sampler = _make_sampler(kind, n_kept, spec if kind != "groups" else labels)
+                draws = _draws_of_pairs(kind, spec, mask, int((~finite).sum()), n_zero_weight, effect)
+            else:
+                draws = _draws_of_groups(block_of_group, effect)
+            notes.extend(draws.notes)
+            sampler = _make_sampler(draws.kind, n_kept if run is None else run.k, draws.spec)
             res_specs = [_resolve_metric(mn, table_ideals, params or {}) for mn in result.weights]
             if run is not None:
                 group_table = lambda idx: run.draw(idx, names, res_specs)  # noqa: E731
@@ -2624,13 +2591,13 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
             if run is None:
                 rs_summary = _resampling_summary(
                     ranks, names, dropped, n_nan, n_unusable, n_no_metric, kind, n_kept,
-                    spec if kind == "blocks" else None, n_groups, critic=critic_used)
+                    spec if kind == "blocks" else None, draws.n_blocks if kind == "groups" else None, critic=critic_used)
             else:
                 rs_summary = _resampling_summary(
                     ranks, names, dropped, n_nan, n_unusable, n_no_metric, "groups", n_kept, None, run.k,
                     critic=critic_used)
                 rs_summary["summary"] = _summary_spec(plan)
-                rs_summary["n_blocks"] = n_blocks_drawn
+                rs_summary["n_blocks"] = draws.n_blocks
                 rs_summary["note"] += (" With groups, the scores of the groups are computed once for each candidate. A resample "
                                        "draws whole groups (or whole blocks of groups) with replacement, the same draws for "
                                        "every candidate, and computes only the summary across the drawn groups again.")

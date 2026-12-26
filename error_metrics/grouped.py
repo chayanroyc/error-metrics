@@ -16,7 +16,7 @@ from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
 from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
 from ._report import MetricResult, _plain, _write_csv
 from ._resample import (
-    _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng,
+    _MIN_RESAMPLE_N, _block_of_group, _check_blocks_type, _draws_of_groups, _make_sampler, _resampling_rng,
 )
 from .core import (
     ErrorMetrics, MetricWarning, _UNSET, _check_interval_scalars, _check_metric_params, _names_text, _parse_metric_names,
@@ -453,33 +453,6 @@ def _attach_intervals(result: "GroupedResult") -> None:
     result.interval_settings = settings
 
 
-def _block_of_group(labels, uniq, starts, order, keep, present) -> np.ndarray:
-    """The block code of each present group, from one block label per observation. Raises ValueError when a group spans blocks.
-
-    ``present`` holds the groups that have a kept pair, ``uniq`` the labels of all groups, ``starts`` the first
-    position of each group among the values sorted by group and ``order`` that sorting (None when it is the identity).
-    ``keep`` marks the pairs that are kept. ``rank`` calls it before any scoring, so bad labels are refused at once.
-    """
-    kept_codes, n_blocks = _group_codes(labels[keep])
-    codes = np.full(keep.size, -1, dtype=np.int64)
-    codes[keep] = kept_codes
-    if order is not None:
-        codes = codes[order]
-    if not present.size:
-        return np.empty(0, dtype=np.int64)
-    highest = np.maximum.reduceat(codes, starts)[present]
-    lowest = np.minimum.reduceat(np.where(codes < 0, n_blocks, codes), starts)[present]
-    split = np.flatnonzero(highest != lowest)
-    if split.size:
-        label = uniq[present][int(split[0])]
-        label = label.item() if hasattr(label, "item") else label
-        more = "" if split.size == 1 else f", as do {split.size - 1} other groups"
-        raise ValueError(f"blocks must keep every group inside one block, but group {label!r} has values in "
-                         f"more than one block{more}. Use block labels that are the same for all values of "
-                         f"a group, or leave blocks out to draw whole groups.")
-    return highest
-
-
 def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighted) -> None:
     """Fill in how the draws are made, and check the block labels against the groups. Raises ValueError.
 
@@ -487,25 +460,19 @@ def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighte
     """
     k = int(present.size)
     notes = interval["notes"]
+    block_of_group = None
     if interval["block_labels"] is not None:
         block_of_group = _block_of_group(interval["block_labels"], uniq, starts, order, keep, present)
-        if k:
-            n_drawn = int(np.unique(block_of_group).size)
-            if k >= _MIN_RESAMPLE_N and n_drawn < 2:
-                raise ValueError("blocks has fewer than 2 distinct labels among the groups that are scored, so "
-                                 "there is nothing to resample.")
-            if k >= _MIN_RESAMPLE_N and n_drawn < _FEW_BLOCKS:
-                notes.append(f"Only {n_drawn} blocks of groups: each resample is close to the original data, so the "
-                             f"intervals may be too narrow.")
-            interval["kind"], interval["block_codes"] = "groups", block_of_group
-            interval["block_labels"] = None  # one number per group is kept, not the label of every value
-            interval["resampling"] = f"{n_drawn} whole blocks of groups"
-    if not interval["resampling"]:
-        interval["resampling"] = f"{k} whole groups"
+        interval["block_labels"] = None  # one number per group is kept, not the label of every value
     if k < _MIN_RESAMPLE_N:
         notes.append(f"Resampling needs at least {_MIN_RESAMPLE_N} groups and there are {k}. No interval is given.")
         interval["resampling"] = "none"
-    elif n_empty:
+        return
+    draws = _draws_of_groups(block_of_group, "the intervals may be too narrow")
+    interval["kind"], interval["block_codes"] = draws.kind, draws.spec
+    interval["resampling"] = f"{k} whole groups" if draws.n_blocks is None else f"{draws.n_blocks} whole blocks of groups"
+    notes.extend(draws.notes)
+    if n_empty:
         notes.append(f"{n_empty} of {uniq.size} groups had no pair with finite values"
                      f"{' and a weight above 0' if weighted else ''} and were left out. "
                      f"The intervals use the {k} groups that remain.")
@@ -525,11 +492,7 @@ def _check_interval_options(ci, n_boot, blocks, seed, method, size, shape, obser
     method = "percentile" if method is _UNSET else method
     blocks = None if blocks is _UNSET else blocks
     check_labels_aligned(observations, blocks, "blocks", name="blocks", labels=True)
-    kind, labels = _check_blocks_type(blocks, size, shape, name="blocks", expected=_BLOCKS_EXPECTED)
-    if kind == "blocks":
-        raise ValueError(f"blocks={labels} is a block length for single points. With groups, leave blocks out to draw "
-                         f"whole groups, or pass one block label per observation with every group inside one block "
-                         f"(for example the day that holds several profiles).")
+    _, labels = _check_blocks_type(blocks, size, shape, name="blocks", expected=_BLOCKS_EXPECTED, with_groups=True)
     if method == "bca":
         raise ValueError("method='bca' is not available with groups. Its acceleration comes from a jackknife that "
                          "drops one point at a time, which does not keep the points of a group together. "

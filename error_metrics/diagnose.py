@@ -225,7 +225,8 @@ class ErrorSourcesResult:
         slope: slope b of the straight-line fit of the shifted predictions on the observations.
         intercept: intercept of that line.
         lag: accepted shift in time steps (positive = model late, negative = model early; 0 = none).
-        lag_label: the lag as text with the unit of ``time_step`` (for example "2 h"), or None.
+        lag_label: the lag as text with the unit of ``time_step`` (for example "2 h"), or None without ``time_step``
+            or when the timing step was skipped.
         max_lag: the largest shift tested, or None when the timing step was skipped.
         lag_curve: None, or a mapping with arrays ``lags``, ``centred_mse`` (mean-removed MSE
             used to choose the lag) and ``mse`` (plain MSE), both in data units squared.
@@ -597,7 +598,7 @@ def _make_result(scale, step, test_lags, L, N, n, parts_s, mse_s, bias_s, slope,
         notes_.append(text)
         warnings.warn(text, MetricWarning, stacklevel=3)
     label = None
-    if step is not None and test_lags:
+    if step is not None and test_lags and lag_ran:
         val, unit = step
         label = f"{lag * val:g} {unit if unit else 'time units'}"
     scatter_s = parts_s["scatter"]

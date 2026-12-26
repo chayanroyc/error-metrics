@@ -383,6 +383,15 @@ def test_a_shift_rejected_by_the_plain_mse_is_printed_as_not_accepted(n_boot):
     assert "includes 0" not in line and "no shift found" not in line
 
 
+def test_a_skipped_timing_step_has_no_lag_label():
+    o, _ = _series(n=200)
+    perfect = error_sources(o, o, max_lag=3, time_step="1 h")
+    with pytest.warns(MetricWarning, match="constant"):
+        constant = error_sources(o, np.full(200, 3.0), max_lag=3, time_step="1 h")
+    for r in (perfect, constant):
+        assert r.max_lag is None and r.lag_label is None and "not tested" in repr(r)
+
+
 def test_noisy_true_lag_is_accepted_with_a_range_around_it():
     o, _ = _series(seed=21)
     p = _late(o, 2) + np.random.default_rng(3).normal(0, 0.5 * o.std(), o.size)

@@ -39,6 +39,18 @@ TAXONOMY_PATH = ROOT / "docs" / "metric-taxonomy.md"
 FINDINGS_PATH = ROOT / "docs" / "metric-audit-findings.md"
 TAXONOMY_MODULE_PATH = ROOT / "error_metrics" / "_taxonomy.py"
 METRICS_DOC_PATH = ROOT / "docs" / "metrics.md"
+# The line of links at the top of every page in docs/.
+DOCS_NAV = (
+    "[Home](../README.md) | "
+    "[Usage](usage.md) | "
+    "[Metrics](metrics.md) | "
+    "[Ranking](ranking.md) | "
+    "[Error sources](error-sources.md) | "
+    "[Intervals](intervals.md) | "
+    "[Weights](weights.md) | "
+    "[Groups](groups.md) | "
+    "[All pages](../README.md#documentation)"
+)
 METRICS_DOC_START = "<!-- metric-reference:start -->"
 METRICS_DOC_END = "<!-- metric-reference:end -->"
 METRICS_DOC_HEADER = (
@@ -559,6 +571,8 @@ def render_markdown(inventory: Mapping[str, Any]) -> str:
     completed = sum(record.get("status") == "complete" for record in metrics.values())
     pending = len(metrics) - completed
     lines = [
+        DOCS_NAV,
+        "",
         "# Metric Behavior Audit",
         "",
         "This report is generated from `audit/metrics.yaml`. Do not edit it by hand.",
@@ -652,6 +666,8 @@ def render_findings_markdown(inventory: Mapping[str, Any]) -> str:
         priority_counts[FINDING_PRIORITY[finding_type]] += count
 
     lines = [
+        DOCS_NAV,
+        "",
         "# Metric Audit Findings",
         "",
         f"This page is generated from the {len(metrics)} reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.",
@@ -774,7 +790,9 @@ def _candidate_duplicate_groups(metrics: Mapping[str, Any]) -> List[List[str]]:
     return groups
 
 
-TAXONOMY_INTRO = """# Metric taxonomy
+TAXONOMY_INTRO = DOCS_NAV + """
+
+# Metric taxonomy
 
 This page is generated from the `taxonomy` object of each record in `audit/metrics.yaml`. It labels every registered metric on a fixed set of axes, so a reader can compare metrics that look alike and see where the library repeats itself or has no metric. Each label describes what the library computes by default, not other definitions that share the name.
 

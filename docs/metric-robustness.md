@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # How CORE_SET was chosen
 
 `CORE_SET = ("MB", "MAE", "MRAE", "KGE[2]", "SBF", "KendallTau", "KSI", "BM")` holds one metric for each of eight questions about a prediction and its observation. A robustness test on synthetic paired data picked a winner for seven of the questions and found a tie on the eighth. In four questions (error size, spread, gain and pattern) the core set uses a different metric from the test winner, and on the tied question it picks one of the two tied metrics. This page gives the test, the winner and the core-set pick for each question, and the limits. The code is in `experiments/metric_robustness/`, and the numbers come from `results/summary.json` in that folder. Raw outputs are not in git, and the README in that folder says how to regenerate them.

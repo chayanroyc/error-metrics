@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Weights for each pair (`point_weights`)
 
 `point_weights` gives each prediction-observation pair its own weight. A pair with a weight of 2 counts as much as two identical pairs with a weight of 1. A pair with a weight of 0 does not count.

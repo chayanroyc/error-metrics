@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Metric reference
 
 This page groups the metrics by family and lists every metric with its method, range, and ideal value.

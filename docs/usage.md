@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Usage guide
 
 This page holds the choice of a metric by question, the core set, the label search, the recipes for common tasks, the ways to call a metric, the input rules, and the speed notes.

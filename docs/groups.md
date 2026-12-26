@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Scores for each group (`grouped_metrics`)
 
 `grouped_metrics` computes each metric separately for every group of points, then combines the scores of the groups into one number with a summary. A summary is a rule such as the mean, the median or the worst group.

@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Choosing a default metric set
 
 `CORE_SET` is now chosen by [docs/metric-robustness.md](metric-robustness.md). This page records the earlier study, which used time series only and chose the pair `KGEdp` and `KendallTau`.

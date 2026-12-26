@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Ranking candidates
 
 `rank` scores each candidate with library metrics and orders the candidates. A candidate is one set of predictions, for example one model. `rank_table` orders a table `{candidate: {metric: value}}` that you already have, the shape `get_metrics` returns. Both return a `RankResult`.

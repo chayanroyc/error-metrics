@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Metric Audit Findings
 
 This page is generated from the 119 reviewed records in `audit/metrics.yaml`. It groups the findings by type. It does not change any finding or any metric.

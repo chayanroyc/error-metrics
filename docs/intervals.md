@@ -1,3 +1,5 @@
+[Home](../README.md) | [Usage](usage.md) | [Metrics](metrics.md) | [Ranking](ranking.md) | [Error sources](error-sources.md) | [Intervals](intervals.md) | [Weights](weights.md) | [Groups](groups.md) | [All pages](../README.md#documentation)
+
 # Intervals for metric values
 
 `get_metrics(..., ci=0.95)` adds a bootstrap interval to each value. The values do not change. The interval shows how much a value would move if the pairs of observation and prediction had been different. It does not cover error in the model or in the measurements.

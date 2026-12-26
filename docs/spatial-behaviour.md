@@ -16,6 +16,19 @@ Terms used below:
 - SD: standard deviation. Population SD means division by the number of values (ddof 0).
 - Percentile band: the range between the 5th and 95th percentile of a score over repeated random maps.
 
+## What the maps look like
+
+![Five maps of 10 by 10 cells. The observation, then four predictions with their scores. Close match: SPAEF 0.86, WASPAEF 0.14. Same pattern, too high: SPAEF 0.72, WASPAEF 3.32. Same pattern, too flat: SPAEF 0.28, WASPAEF 0.72. Different pattern: SPAEF -0.34, WASPAEF 1.35](figures/spatial_behaviour_maps.png)
+
+The first map, with the thick outline, is the observation (the reference map). The other four are predictions (model maps) with one kind of difference each. The maps are synthetic and come from the Karpasitis recipe below, with one random seed. The scores under each map are the values that the library returns: a perfect `SPAEF` is 1 and a perfect `WASPAEF` is 0.
+
+- Close match: rho 0.9, lambda 1, delta 0.
+- Same pattern, too high: delta 3, so every value is about 3 higher. `WASPAEF` reacts strongly and `SPAEF` only a little.
+- Same pattern, too flat: lambda 0.3, so the high and low values are much weaker.
+- Different pattern: rho -0.3, so the high and low values are in other places.
+
+`experiments/spatial_behaviour/draw_maps.py` draws this picture.
+
 ## The two recipes
 
 ### Gomez et al. (2024)

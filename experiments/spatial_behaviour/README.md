@@ -5,8 +5,9 @@ This experiment measures how SPAEF, Esp, MSPAEF and WASPAEF respond to correlati
 ## Files
 
 - `generate.py`: Matérn correlation (`standard` and `karpasitis_code` forms), `gomez_pair` and `karpasitis_pair`.
+- `draw_maps.py`: draws five example maps with their scores, `docs/figures/spatial_behaviour_maps.png`.
 - `paper_readings.json`: values read by eye (precision about +-0.05) from Gomez et al. Fig. 2 (SPAEF) and Fig. 4 (WASPAEF), "Undisturbed" series.
-- `run.py`: runs both arms and applies the pass rules. The constants and rule functions are at the top of the file. The script writes `results/raw.csv` (not tracked), `results/summary.json` and the figures `docs/figures/spatial_behaviour_*.png`.
+- `run.py`: runs both arms and applies the pass rules. The constants and rule functions are at the top of the file. The script writes `results/raw.csv` (not tracked), `results/summary.json` and the other figures `docs/figures/spatial_behaviour_*.png`.
 - `../../tests/test_spatial_behaviour_recipes.py`: unit tests for the generators.
 
 ## Run

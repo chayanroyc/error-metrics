@@ -161,6 +161,10 @@ plot_ranks(result)
 
 `rank` scores every candidate on the metrics you list and returns one order. The four candidates here each have one kind of error, and the [ranking example](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md#example) has the code that makes them. [Ranking candidates](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md) covers the methods, the stability checks, and the printout.
 
+![Four panels with the observations as a thick black line and one candidate as a thin blue line. Rank 1, noisy: close to the observations with random scatter. Rank 2, too smooth: the peaks are too small. Rank 3, shifted: the right shape, 4 points late. Rank 4, biased: the right shape, 20% too high](https://raw.githubusercontent.com/chayanroyc/error-metrics/main/docs/figures/rank_candidates_example.png)
+
+The black line is the observations and the blue line is the candidate. The number is the rank.
+
 `plot_ranks` draws a heatmap of the ranks and needs matplotlib. Each row is a candidate, with the best one at the top. The columns on the left are the metrics, and the columns on the right are the ranking methods. Rank 1 is the best and the darkest.
 
 ![Heatmap of the rank of four candidates on eight metrics and under seven ranking methods](https://raw.githubusercontent.com/chayanroyc/error-metrics/main/docs/figures/rank_grid_example.png)

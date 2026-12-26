@@ -73,6 +73,24 @@ shifted      3    3     3       1    3           4    1   4             3       
 biased       4    4     4       3    2           1    4   3             4          4       4             4                    4    4      4
 ```
 
+The code below draws each candidate with the observations, in the order of the ranking.
+
+```python
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(2, 2, figsize=(9, 5), sharex=True, sharey=True, layout="constrained")
+for ax, name in zip(axes.flat, result.order):
+    ax.plot(t, y, color="black", linewidth=2.6, label="observations")
+    ax.plot(t, candidates[name], color="C0", linewidth=1.4, label="candidate")
+    ax.set_title(f"{result.ranks[name]}. {name}")
+fig.supxlabel("time step")
+fig.supylabel("value")
+fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="lower center", bbox_to_anchor=(0.5, 1), ncol=2, frameon=False)
+fig.savefig("candidates.png", transparent=True, bbox_inches="tight")
+```
+
+![Four panels with the observations as a thick black line and one candidate as a thin blue line. Rank 1, noisy: close to the observations with random scatter. Rank 2, too smooth: the peaks are too small. Rank 3, shifted: the right shape, 4 points late. Rank 4, biased: the right shape, 20% too high](figures/rank_candidates_example.png)
+
 To read the printout:
 
 - The table lists the best candidate first. The default method, PROMETHEE II, scores each candidate by a net flow, and a higher score is better. For n candidates the score is n + 1 - 2 × (mean rank over the metrics), so `'noisy'`, with a mean rank of 1.75 over the 8 metrics, scores 4 + 1 - 2 × 1.75 = 1.50.

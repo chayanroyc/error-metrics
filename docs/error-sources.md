@@ -24,6 +24,20 @@
 | `nonlinearity` | the predictions follow a curve, not a straight line, of the observations | saturation, thresholds |
 | `scatter` | the spread of the predictions at the same observed value, after the components above are removed | noise, missing drivers, observation error |
 
+The components are computed one after the other:
+
+```mermaid
+flowchart TD
+    mse(["Total error (MSE)"]) --> timing["<b>1. timing</b><br>Is the model early or late?<br>If so, shift it into place."]
+    timing -->|what is left| bias["<b>2. bias</b><br>Is it too high or too low on average?"]
+    bias -->|what is left| amplitude["<b>3. amplitude</b><br>Are its ups and downs too large or too small?"]
+    amplitude -->|what is left| nonlinearity["<b>4. nonlinearity</b><br>Does it follow a curve instead of a straight line?"]
+    nonlinearity -->|what is left| scatter["<b>5. scatter</b><br>The rest, such as random noise"]
+    scatter -.->|with near| correlation(["Is the scatter correlated<br>in time or between places?"])
+```
+
+Each step uses what the earlier steps left, so the order can change the shares. For example, when predictions level off at a ceiling, some of the error counts as `amplitude`, because that step comes before `nonlinearity`.
+
 `scatter_size` is the square root of the `scatter` component, in data units (a root mean square). The outlier indicator (`outliers`) is the RMSE divided by the MAE of the final residual. It is not a component of the sum. The function returns a report and is not a registered metric.
 
 ```python

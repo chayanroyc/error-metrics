@@ -52,7 +52,7 @@ from ._pairs import (
     weight_keep_mask,
 )
 from ._perpoint import cut_per_point, per_point_arrays, put_at
-from ._text import _NUMBER_CELL, _TEXT_CELL, _freeze, _pct
+from ._text import _NUMBER_CELL, _TEXT_CELL, _freeze, _note_lines, _notes_html, _pct
 from ._helpers import _EPS, _REMOVED_METRICS, _ArgumentError, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn, split_component
 from ._registry import _component_requests, _ideal_at, _requested_components
 from .core import (
@@ -198,17 +198,6 @@ def _format_scores(values, signed):
                 break
     width = max(map(len, texts))
     return [t.rjust(width) for t in texts]
-
-
-def _wrap_notes(notes, width=96):
-    """The note texts for the printout: one note on the heading line, several as a numbered list."""
-    import textwrap
-    if len(notes) == 1:
-        return textwrap.wrap(notes[0], width, initial_indent="Notes (1): ", subsequent_indent="  ")
-    lines = [f"Notes ({len(notes)}):"]
-    for i, note in enumerate(notes, 1):
-        lines += textwrap.wrap(note, width, initial_indent=f"  {i}. ", subsequent_indent="     ")
-    return lines
 
 
 class RankGrid:
@@ -440,8 +429,7 @@ class RankResult:
         else:
             lines.append(f"Dominance: {r['dominance']}")
         if r["notes"]:
-            lines.append("")
-            lines.extend(_wrap_notes(r["notes"]))
+            lines += [""] + _note_lines(r["notes"])
         return "\n".join(lines)
 
     def _repr_html_(self) -> str:
@@ -464,9 +452,7 @@ class RankResult:
         else:
             out.append(f"<p><b>Dominance:</b> {e(r['dominance'])}</p>")
         if r["notes"]:
-            out.append(f"<p><b>Notes ({len(r['notes'])}):</b></p><ol>"
-                       + "".join(f"<li>{e(n)}</li>" for n in r["notes"]) + "</ol>"
-                       if len(r["notes"]) > 1 else f"<p><b>Notes (1):</b> {e(r['notes'][0])}</p>")
+            out.append(_notes_html(r["notes"]))
         out.append("</div>")
         return "".join(out)
 

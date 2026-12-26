@@ -40,7 +40,7 @@ from ._near import codes_of, read_near, repeats, time_grid
 from ._pairs import as_float, check_labels_aligned
 from ._scatter import check_scatter
 from .core import MetricWarning
-from ._text import _TEXT_CELL, _freeze, _pct
+from ._text import _TEXT_CELL, _freeze, _note_lines, _notes_html, _pct
 
 __all__ = ["error_sources", "ErrorSourcesResult"]
 
@@ -334,24 +334,19 @@ class ErrorSourcesResult:
                    for label, text in rows)
         out.append("</tbody></table>")
         if notes:
-            out.append(f"<p><b>Notes ({len(notes)}):</b></p><ol>" + "".join(f"<li>{e(n)}</li>" for n in notes) + "</ol>")
+            out.append(_notes_html(notes))
         out.append("</div>")
         return "".join(out)
 
 
 def _render_error_sources(result) -> str:
     """The plain-language text printed for an ``ErrorSourcesResult``."""
-    import textwrap
     title, rows, notes = _error_sources_report(result)
     width = max(len(label) for label, _ in rows)
     lines = [title, ""]
     lines.extend(f"  {label:<{width}} {text}" for label, text in rows)
-    if len(notes) == 1:
-        lines += [""] + textwrap.wrap(notes[0], 96, initial_indent="Notes (1): ", subsequent_indent="  ")
-    elif notes:
-        lines += ["", f"Notes ({len(notes)}):"]
-        for i, note in enumerate(notes, 1):
-            lines += textwrap.wrap(note, 96, initial_indent=f"  {i}. ", subsequent_indent="     ")
+    if notes:
+        lines += [""] + _note_lines(notes)
     return "\n".join(lines)
 
 

@@ -1,4 +1,5 @@
 import warnings
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -560,3 +561,16 @@ def test_no_curve_note_when_the_curve_step_did_not_run_or_little_is_shared():
     result = error_sources(matched, obs, seed=0)
     assert result.shares["bias"] + result.shares["amplitude"] < 0.05 < result.shares["nonlinearity"]
     assert not any(CURVE_NOTE in note for note in result.notes)
+
+
+def test_a_single_note_is_one_line_in_text_and_in_html_as_in_rank():
+    rng = np.random.default_rng(0)
+    obs = np.cumsum(rng.normal(0, 1, 200))
+    result = error_sources(obs + rng.normal(0, 0.5, 200), obs, n_boot=20)
+    one = replace(result, notes=("Lag < 3 & more.",))
+    assert repr(one).endswith("\nNotes (1): Lag < 3 & more.")
+    assert "<p><b>Notes (1):</b> Lag &lt; 3 &amp; more.</p>" in one._repr_html_() and "<ol>" not in one._repr_html_()
+    two = replace(result, notes=("First.", "Second."))
+    assert repr(two).endswith("\nNotes (2):\n  1. First.\n  2. Second.")
+    assert "<p><b>Notes (2):</b></p><ol><li>First.</li><li>Second.</li></ol>" in two._repr_html_()
+    assert "Notes" not in repr(replace(result, notes=())) + replace(result, notes=())._repr_html_()

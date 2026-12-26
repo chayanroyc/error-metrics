@@ -118,6 +118,8 @@ def job(dt, n, mix):
 def main():
     warnings.simplefilter("ignore")
     print(TAG, "exploratory follow-up, not part of design v2")
+    if A.SKIPPED:
+        print(f"{len(A.SKIPPED)} metrics of the library are not in the saved runs and are skipped:", ", ".join(A.SKIPPED))
     mix = A.read("mixtures.csv.gz")
     cin = A.read("cinkus.csv.gz")
     print("regeneration mismatches (expect 0):", check_regen(mix))

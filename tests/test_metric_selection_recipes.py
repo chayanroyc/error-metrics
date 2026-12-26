@@ -1,8 +1,13 @@
 """Each recipe of the metric-selection experiment must change only its own property."""
+import os
+import shutil
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
-from _scripts import load_experiment
+from _scripts import ROOT, load_experiment
 
 G = load_experiment("metric_selection")
 
@@ -100,3 +105,22 @@ def test_conditions_cover_every_error_once_at_zero():
     cond = G.conditions()
     for e in G.ERRORS:
         assert sum(1 for c in cond if c[0] == e and c[1] == "zero") == 1
+
+
+def test_analyse_uses_only_the_metrics_in_the_saved_runs(tmp_path):
+    """The library gains metrics after a run; analyse.py must still read the runs that lack them."""
+    pd = pytest.importorskip("pandas")
+    for package in ("sklearn", "joblib"):
+        pytest.importorskip(package)
+    source = ROOT / "experiments" / "metric_selection"
+    for name in ("analyse.py", "generate.py", "run.py"):
+        shutil.copy(source / name, tmp_path)
+    (tmp_path / "results").mkdir()
+    runs = pd.DataFrame({"dtype": ["P"], "n": [50], "RMSE": [2.0], "KGE[0]": [0.25], "MAE": [1.5]})
+    runs.to_csv(tmp_path / "results" / "single.csv.gz", index=False)
+    code = ("import analyse as A; d = A.dist(A.read('single.csv.gz')); "
+            "print(A.PARENTS, A.COMPONENTS['KGE'], d['RMSE'][0], d['KGE[0]'][0], 'NSE' in A.SKIPPED)")
+    env = dict(os.environ, PYTHONPATH=str(ROOT))
+    done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == "['RMSE', 'KGE', 'MAE'] ['KGE[0]'] 2.0 0.75 True"

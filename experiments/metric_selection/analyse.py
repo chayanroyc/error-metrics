@@ -42,7 +42,25 @@ from run import metric_columns, RESULTS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIG = os.path.abspath(os.path.join(HERE, "..", "..", "docs", "figures"))
-COLS = metric_columns()
+
+
+def saved_columns():
+    """(columns, skipped): the metric columns of the saved runs, in their order, and the library's metrics they lack.
+
+    The library can have newer metrics than the runs. Without saved runs, every metric of the library is used.
+    """
+    cols = metric_columns()
+    path = os.path.join(RESULTS, "single.csv.gz")
+    if not os.path.exists(path):
+        return cols, []
+    known = {c: (p, c, i) for p, c, i in cols}
+    saved = pd.read_csv(path, nrows=0).columns
+    kept = [known[c] for c in saved if c in known]
+    parents = {p for p, _, _ in kept}
+    return kept, list(dict.fromkeys(p for p, _, _ in cols if p not in parents))
+
+
+COLS, SKIPPED = saved_columns()
 PARENT = {c: p for p, c, _ in COLS}
 IDEAL = {c: i for _, c, i in COLS}
 PARENTS = list(dict.fromkeys(p for p, _, _ in COLS))
@@ -357,6 +375,8 @@ def plots(prof, active, Z, labels, ps, single):
 def main():
     warnings.simplefilter("ignore")
     os.makedirs(FIG, exist_ok=True)
+    if SKIPPED:
+        print(f"{len(SKIPPED)} metrics of the library are not in the saved runs and are skipped:", ", ".join(SKIPPED))
     single, cin, mix = read("single.csv.gz"), read("cinkus.csv.gz"), read("mixtures.csv.gz")
     S = {}
     nan_rate = {p: {dt: float(single[single["dtype"] == dt][COMPONENTS[p]].isna().mean().mean())

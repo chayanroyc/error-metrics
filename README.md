@@ -150,16 +150,17 @@ Build one `ErrorMetrics` object for each model against the same observations. Th
 ### Rank several models
 
 ```python
-from error_metrics import plot_ranks, rank
+from error_metrics import CORE_SET, plot_ranks, rank
 
-result = rank({"model_a": model_a, "model_b": model_b, "model_c": model_c}, observations, ["KGEdp", "KendallTau", "RMSE"])
+candidates = {"biased": biased, "too smooth": too_smooth, "shifted": shifted, "noisy": noisy}
+result = rank(candidates, observations, list(CORE_SET))
 print(result)
 plot_ranks(result)
 ```
 
-`rank` scores every candidate on the metrics you list and returns one order. [Ranking candidates](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md) covers the methods, the stability checks, and the printout.
+`rank` scores every candidate on the metrics you list and returns one order. The four candidates here each have one kind of error, and the [ranking example](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md#example) has the code that makes them. [Ranking candidates](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md) covers the methods, the stability checks, and the printout.
 
-`plot_ranks` draws a heatmap of the ranks and needs matplotlib. Each row is a candidate, with the best one at the top. The columns on the left are the metrics, and the columns on the right are the ranking methods. Rank 1 is the best and the darkest. This heatmap is from the [ranking example](https://github.com/chayanroyc/error-metrics/blob/main/docs/ranking.md#example), which has four candidates and eight metrics.
+`plot_ranks` draws a heatmap of the ranks and needs matplotlib. Each row is a candidate, with the best one at the top. The columns on the left are the metrics, and the columns on the right are the ranking methods. Rank 1 is the best and the darkest.
 
 ![Heatmap of the rank of four candidates on eight metrics and under seven ranking methods](https://raw.githubusercontent.com/chayanroyc/error-metrics/main/docs/figures/rank_grid_example.png)
 

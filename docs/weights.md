@@ -136,18 +136,16 @@ For a full field, pass a 2-D array of weights with the shape of the field, or a 
 
 ## Which metrics take weights
 
-80 of the 119 metrics take weights. 39 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. The fact `weighted` is True for a metric that takes weights and False for a metric that refuses them. To list both groups, run this code.
+80 of the 119 metrics take weights. 39 refuse them. The registry is the library's list of metrics, and each entry carries facts about the metric. To list both groups, run this code.
 
 ```python
 from error_metrics import MetricRegistry
-from error_metrics.core import _spec
 
-names = list(MetricRegistry.get_all_metrics())
-print([a for a in names if _spec(a).weighted])
-print([a for a in names if not _spec(a).weighted])
+print(MetricRegistry.filter(weighted=True))
+print(MetricRegistry.filter(weighted=False))
 ```
 
-`_spec` is a private helper, so the names of the two groups are also listed here.
+You can combine `weighted` with the labels of the [usage guide](usage.md#find-metrics-by-their-labels), for example `MetricRegistry.filter(aspect="bias", weighted=True)` for the bias metrics that take weights.
 
 **Take weights (80).** `MB`, `MAE`, `RMSE`, `R`, `LCCC`, `EV`, `NMSE`, `CRM`, `RE`, `EC`, `MAAPE`, `A10`, `CI`, `R2`, `MNB`, `MNAE`, `FB`, `FAE`, `MFB`, `MFE`, `MAGE`, `GMB`, `FAC2`, `MBD`, `RMSD`, `MAD`, `SD`, `SBF`, `U95`, `NSE`, `NNSE`, `RAE`, `VAF`, `KGE`, `KGE2012`, `KGEdp`, `LME`, `LCEf`, `WIA`, `WIAr`, `LCE`, `STD`, `MBF`, `NMBF`, `RED`, `FoM`, `MSDdecomposition`, `SS`, `MPE`, `MAPE`, `sMAPE`, `CRPS`, `lambda`, `SMAdecomposition`, `TSS`, `MEAN`, `CRMSE`, `MSLE`, `NMAEp`, `AIndex`, `A20`, `BVdecomposition`, `MAEdecomposition`, `MSEsystematic`, `NSEdecomposition`, `INE`, `PinballLoss`, `MSE`, `RelSE`, `RRSE`, `GMAE`, `GRMSE`, `MSPE`, `RMSPE`, `MRAE`, `RD`, `FBCH`, `GTcriteria`, `Rm`, `NMAEF`.
 

@@ -185,7 +185,7 @@ Each metric now computes its published formula. Example values are 0.1 -> 0.2.0.
 - `REQUIRED_PARAMS` lists the metrics that need an argument (`EventScores`: `threshold`, `PinballLoss`: `alpha`). `all_metrics()` skips each of them unless `params` has an entry for it.
 - `get_metrics` takes a `params` argument, `{abbreviation: {keyword: value}}`, and passes each entry to that metric. A key that is not in `metric_names`, or a keyword the metric does not accept, raises `ValueError` before anything is computed.
 - Metric taxonomy: every record in `audit/metrics.yaml` has a validated `taxonomy` object. `docs/metric-taxonomy.md` is generated from it, with tables of confirmed duplicates, candidate duplicates and literature gaps. `tests/test_taxonomy.py` re-runs the invariance probes against the stored labels.
-- `MetricRegistry.taxonomy(abbr)` and `MetricRegistry.filter(**criteria)` expose the taxonomy labels at runtime. The labels ship in the generated module `error_metrics/_taxonomy.py`. `python scripts/audit_metrics.py render --write` regenerates it, and `render --check` fails when it is stale.
+- `MetricRegistry.taxonomy(abbr)` and `MetricRegistry.filter(**criteria)` expose the taxonomy labels at runtime. `filter(weighted=True)` returns the metrics that accept unequal `point_weights`, and `weighted=False` the others. The labels ship in the generated module `error_metrics/_taxonomy.py`. `python scripts/audit_metrics.py render --write` regenerates it, and `render --check` fails when it is stale.
 
 #### Warnings
 

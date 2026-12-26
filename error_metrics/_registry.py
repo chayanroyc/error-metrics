@@ -816,15 +816,16 @@ class MetricRegistry:
 
     @classmethod
     def filter(cls, **criteria: Any) -> List[str]:
-        """Return the sorted abbreviations whose taxonomy matches every criterion.
+        """Return the sorted abbreviations of the metrics that match every criterion.
 
         A criterion is a top-level axis (``coupling``, ``aspect``, ``error_form``,
         ``scaling``, ``scaling_order``, ``aggregation``, ``swap_invariant``,
         ``penalty_symmetric``) or a property name (``requires_nonnegative``,
         ``requires_positive``, ``requires_nonzero_obs``, ``requires_nonzero_mean``,
         ``requires_time_order``, ``min_n``, ``outlier_sensitivity``, ``units``,
-        ``output_shape``). Values are compared by equality. With no criteria,
-        every metric is returned.
+        ``output_shape``), or ``weighted``: True for the metrics that accept
+        unequal ``point_weights``, False for those that refuse them. Values are
+        compared by equality. With no criteria, every metric is returned.
 
         Example: ``MetricRegistry.filter(aspect="bias", requires_positive=False)``.
 
@@ -833,6 +834,8 @@ class MetricRegistry:
                 lists the allowed ones.
         """
         records = {a: _TAXONOMY[a] for a in cls._metrics if a in _TAXONOMY}
+        records = {a: {**r, "properties": {**r["properties"], "weighted": _spec(a).weighted}}
+                   for a, r in records.items()}
         props = sorted({k for r in records.values() for k in r["properties"]})
         for key, value in criteria.items():
             if key in _TAXONOMY_AXES:

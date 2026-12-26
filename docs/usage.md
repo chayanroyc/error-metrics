@@ -141,7 +141,7 @@ The registry is the list of all metrics in the library. Each metric in it has la
 - `aspect` is the part of the mismatch that the metric measures, such as `bias`, `accuracy`, `association`, or `timing`.
 - `coupling` is how the metric matches predictions to observations. `paired_point` compares each prediction with its own observation. `paired_pattern` compares how the two series vary together, as a correlation does. `unpaired` compares the two series as distributions and ignores which value goes with which. `sequential` uses the time order.
 
-`MetricRegistry.filter` takes any label or data requirement as a keyword and returns the matching abbreviations. `MetricRegistry.taxonomy` returns all labels of one metric. An unknown keyword or value raises `ValueError` and lists the allowed ones. [docs/metric-taxonomy.md](metric-taxonomy.md) defines every label and lists metrics that compute the same thing.
+`MetricRegistry.filter` takes any label or data requirement as a keyword and returns the matching abbreviations. `weighted=True` returns the metrics that take [weights](weights.md). `MetricRegistry.taxonomy` returns all labels of one metric. An unknown keyword or value raises `ValueError` and lists the allowed ones. [docs/metric-taxonomy.md](metric-taxonomy.md) defines every label and lists metrics that compute the same thing.
 
 ```python
 from error_metrics import MetricRegistry

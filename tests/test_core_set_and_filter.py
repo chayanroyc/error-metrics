@@ -122,3 +122,32 @@ def test_rank_table_takes_get_metrics_output_with_component_keys():
     assert direct.order == from_table.order
     assert dict(direct.scores) == dict(from_table.scores)
     assert {k: dict(v) for k, v in direct.raw.items()} == {k: dict(v) for k, v in from_table.raw.items()}
+
+
+def test_filter_weighted_gives_the_metrics_that_accept_unequal_weights():
+    pairs = ErrorMetrics([1.1, 2.3, 2.9, 4.2, 5.6, 5.9], [1.0, 2.0, 3.0, 4.0, 5.0, 6.5],
+                         point_weights=[1, 2, 1, 3, 1, 2])
+    needs = {"EventScores": {"threshold": 3.0}, "ClassScores": {"threshold": 3.0},
+             "DiagRatios": {"threshold": 3.0}, "PinballLoss": {"alpha": 0.9}}
+    accepted, refused = [], []
+    for name in MetricRegistry.get_all_metrics():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                pairs.get_metrics([name], params={name: needs[name]} if name in needs else None)
+                accepted.append(name)
+            except ValueError as error:
+                assert "weight" in str(error)
+                refused.append(name)
+    assert MetricRegistry.filter(weighted=True) == sorted(accepted)
+    assert MetricRegistry.filter(weighted=False) == sorted(refused)
+
+
+def test_filter_weighted_combines_with_labels_and_rejects_other_values():
+    both = MetricRegistry.filter(aspect="bias", weighted=True)
+    assert both == [a for a in MetricRegistry.filter(aspect="bias") if a in MetricRegistry.filter(weighted=True)]
+    assert "MB" in both
+    with pytest.raises(ValueError, match="No metric has weighted='yes'. Allowed values: False, True"):
+        MetricRegistry.filter(weighted="yes")
+    with pytest.raises(ValueError, match="Allowed: .*weighted"):
+        MetricRegistry.filter(weight=True)

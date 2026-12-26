@@ -39,7 +39,7 @@ flowchart TD
     class timing,bias,amplitude,nonlinearity,scatter step
 ```
 
-Each step uses what the earlier steps left, so the order can change the shares. For example, when predictions level off at a ceiling, some of the error counts as `amplitude`, because that step comes before `nonlinearity`.
+The five components always add up to the MSE. Timing comes first because a late model also looks too smooth. Bias and amplitude do not depend on each other's order. When predictions level off at a ceiling, the straight-line step takes part of the error, so some of it counts as `amplitude`.
 
 `scatter_size` is the square root of the `scatter` component, in data units (a root mean square). The outlier indicator (`outliers`) is the RMSE divided by the MAE of the final residual. It is not a component of the sum. The function returns a report and is not a registered metric.
 

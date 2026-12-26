@@ -1,4 +1,6 @@
 """Observations and predictions must pair by what they are: same shape, and equal labels when both have them."""
+import itertools
+
 import numpy as np
 import pytest
 
@@ -267,3 +269,57 @@ def test_the_message_on_dimensions_uses_the_right_verb():
     obs = _grid(xr)
     assert "but the predictions have dimensions ('b', 'a')" in _advice(lambda: ErrorMetrics(_grid(xr, ("b", "a")), obs))[0]
     assert "but candidate 'x' has dimensions ('b', 'a')" in _advice(lambda: _calls(obs)["candidate"](_grid(xr, ("b", "a"))))[0]
+
+
+@pytest.mark.parametrize("dims", list(itertools.permutations(("a", "b", "c"))))
+@pytest.mark.parametrize("renamed", [None, "a", "b", "c"])
+def test_advice_never_pairs_the_wrong_points(dims, renamed):
+    """Every order of three equally long dimensions, with one of them renamed or none: the advice gives the right pairs."""
+    xr = pytest.importorskip("xarray")
+    obs = xr.DataArray(np.arange(64.0).reshape(4, 4, 4), dims=("a", "b", "c"))
+    other = obs.transpose(*dims)
+    if renamed:
+        other = other.rename({renamed: "q"})
+    if other.dims == obs.dims:
+        return
+    for name, call in {"pred": lambda x: ErrorMetrics(x, obs), "blocks": lambda x: ErrorMetrics(obs, obs).get_metrics(["RMSE"], ci=0.9, blocks=x)}.items():
+        text, code = _advice(lambda: call(other))
+        fixed = eval(code, {"obs": obs, "pred": other, "blocks": other})
+        np.testing.assert_array_equal(fixed.to_numpy(), obs.to_numpy())
+        call(fixed)
+        if "to_numpy" in text:
+            np.testing.assert_array_equal(other.to_numpy(), obs.to_numpy())
+
+
+def test_no_code_is_suggested_when_two_names_differ():
+    """Which of the two is which cannot be known, and a wrong guess would pair the wrong points on a square grid."""
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr)
+    for name in ("pred", "candidate", "blocks", "point_weights"):
+        text, code = _advice(lambda: _calls(obs)[name](_values(xr, name, ("lon", "lat"), (6, 6))))
+        assert code is None and "to_numpy" not in text
+
+
+def test_advice_works_when_the_other_input_already_has_a_coordinate_of_that_name():
+    xr = pytest.importorskip("xarray")
+    t = np.arange(60)
+    obs = _grid(xr, ("t",), (60,)).assign_coords(t=t)
+    pred = xr.DataArray(obs.to_numpy() + 0.5, dims="s", coords={"s": t + 100, "t": ("s", t)})
+    text, code = _advice(lambda: ErrorMetrics(pred, obs))
+    assert ErrorMetrics(eval(code, {"pred": pred}), obs).get_metrics(["MB"])["MB"] == pytest.approx(0.5)
+    text, code = _advice(lambda: ErrorMetrics(pred.drop_vars("t").assign_coords(t=3), obs))   # one value: no code can work
+    assert code is None
+
+
+def test_advice_for_columns_finds_the_dimension_of_the_points():
+    xr = pytest.importorskip("xarray")
+    obs = _grid(xr, ("t",), (60,))
+    pred = obs + _grid(xr, ("t",), (60,), seed=2)
+    xy = _grid(xr, ("t", "axis"), (60, 2), seed=3)
+    want = error_sources(pred, obs, seed=0, near={"x": xy}).correlations
+    near = {"x": xy.rename(t="u").T}
+    text, code = _advice(lambda: error_sources(pred, obs, near=near))
+    assert "to_numpy" not in text
+    assert error_sources(pred, obs, seed=0, near={"x": eval(code, {"near": near, "obs": obs})}).correlations == want
+    text, code = _advice(lambda: error_sources(pred, obs, near={"x": _grid(xr, ("u", "axis"), (60, 60))}))   # cannot be known
+    assert code is None and "to_numpy" not in text

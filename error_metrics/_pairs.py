@@ -327,21 +327,36 @@ def _same_labels(a, b, noun, who, fix, name="pred"):
                          f"The times cannot be compared. {hint}.") from None
 
 
-def _dimensions_message(da, db, who, name, by_position, columns):
-    """The error text for the dimensions ``da`` of the observations and ``db`` of ``who``, with advice only if it works.
+def _dimensions_message(obs, other, who, name, by_position, columns):
+    """The error text for two inputs with different dimensions. It suggests code only when one answer is possible.
 
-    ``by_position`` is the text on ``to_numpy()``, or "". ``columns`` is True when a second dimension may hold columns.
+    ``by_position`` is the text on ``to_numpy()``, or "". It is used only when the order of the dimensions agrees.
+    ``columns`` is True when the second of two dimensions may hold the columns of each point (an (n, d) item of ``near``).
     """
+    da, db = tuple(obs.dims), tuple(other.dims)
     verb = "has" if who.startswith(("candidate", "near")) else "have"
     text = f"the observations have dimensions {da} but {who} {verb} dimensions {db}"
     columns = columns and len(db) == 2
-    if set(da) == set(db) or (columns and db[1:] == da):  # to_numpy() would pair the wrong points here
-        return f"{text}; transpose first, e.g. {name} = {name}.transpose(*obs.dims{', ...' if columns else ''})."
-    if len(da) == len(db) or columns:
-        new = dict(zip([d for d in db if d not in da], [d for d in da if d not in db]))
-        return f"{text}. If they are the same dimensions, rename them, e.g. {name} = {name}.rename({new}){by_position}."
-    flat = len(db) == 1 and by_position  # one value per point of a grid
-    return f"{text}. The dimensions must be the same{by_position if flat else ''}."
+    order = f".transpose(*obs.dims{', ...' if columns else ''})"
+    if set(da) == set(db) or (columns and da[0] in db):
+        return f"{text}; transpose first, e.g. {name} = {name}{order}."
+    if len(db) == 1 and len(da) > 1:  # one value per point of a grid
+        return f"{text}. The dimensions must be the same{by_position}."
+    if columns:  # the points are along the dimension as long as the observations
+        old, new = [d for d, size in zip(db, other.shape) if size == obs.shape[0]], da
+    else:
+        old, new = [d for d in db if d not in da], [d for d in da if d not in db]
+    if len(old) != 1 or len(new) != 1:
+        return f"{text}. The dimensions must be the same."
+    old, new = old[0], new[0]
+    change = "rename"
+    if new in other.coords:  # rename refuses a name that is taken
+        if tuple(other.coords[new].dims) != (old,):
+            return f"{text}. The dimensions must be the same."
+        change = "swap_dims"
+    in_place = tuple(new if d == old else d for d in db)[:len(da)] == da
+    return (f"{text}. If {old!r} is the same dimension as {new!r}, use its name, e.g. {name} = {name}.{change}({{{old!r}: {new!r}}})"
+            f"{by_position if in_place else order}.")
 
 
 def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=False):
@@ -376,7 +391,7 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False, columns=Fal
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
         if da != db and not (columns and len(db) == 2 and db[:1] == da):
-            raise ValueError(_dimensions_message(da, db, who, name, by_position, columns))
+            raise ValueError(_dimensions_message(obs, other, who, name, by_position, columns))
         for dim in da:
             if dim in obs.coords and dim in other.coords and not _same_labels(
                     _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim), name):

@@ -1,21 +1,9 @@
-import json
 import re
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 from error_metrics import ErrorMetrics, MetricWarning
-
-
-ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("MNAE", "FB", "FAE", "MFB", "MFE", "MAGE", "GMB", "FAC2", "MBD", "RMSD")
-
-
-def test_batch_3_inventory_records_are_complete():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    completed = [key for key, record in inventory["metrics"].items() if record["status"] == "complete"]
-    assert completed[:30][-len(BATCH):] == list(BATCH)
 
 
 def test_batch_3_metrics_match_ordinary_hand_calculations():
@@ -75,14 +63,6 @@ def test_fb_and_fae_retain_nonzero_cancellation_infinities():
         for method in ("fb", "fae"):
             with pytest.warns(MetricWarning, match=rf"^{method.upper()} is NaN"):
                 assert np.isnan(getattr(metrics, method)())
-
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    test_id = (
-        "tests/audit/test_characterization_batch_3.py::"
-        "test_fb_and_fae_retain_nonzero_cancellation_infinities"
-    )
-    for abbreviation in ("FB", "FAE"):
-        assert test_id in inventory["metrics"][abbreviation]["verification"]["characterization_tests"]
 
 
 def test_observation_normalized_metrics_omit_zeros_and_accept_negative_denominators():

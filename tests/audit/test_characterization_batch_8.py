@@ -1,24 +1,10 @@
-import json
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pytest
 from scipy.spatial.distance import pdist, squareform
 
 from error_metrics import ErrorMetrics, MetricWarning
-
-
-ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("sMAPE", "CRPS", "U2", "BM", "dCor", "lambda", "iqRMSE", "SMAdecomposition", "RNP")
-
-
-def test_batch_8_inventory_records_are_complete():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    completed = [key for key, record in inventory["metrics"].items() if record["status"] == "complete"]
-    registry_order = list(inventory["metrics"])
-    assert completed[:75] == registry_order[:75]
-    assert completed[66:75] == list(BATCH)
 
 
 def test_percentage_probabilistic_trend_and_scale_metrics_match_hand_calculations():

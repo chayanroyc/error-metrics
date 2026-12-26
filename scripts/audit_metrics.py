@@ -56,79 +56,10 @@ METRICS_DOC_HEADER = (
     "| --- | --- | --- | --- | --- | --- | --- |",
 )
 
-PENDING_FIELDS = ("status", "name", "method")
-COMPLETE_FIELDS = PENDING_FIELDS + (
-    "category",
-    "output",
-    "implemented_behavior",
-    "parameters",
-    "edge_cases",
-    "scientific_basis",
-    "verification",
-    "findings",
-    "taxonomy",
-)
-CATEGORIES = {
-    "core error",
-    "normalized and relative error",
-    "bias",
-    "percentage error",
-    "correlation and agreement",
-    "efficiency and environmental evaluation",
-    "distribution and statistical comparison",
-    "trend and direction",
-    "diagnostic and decomposition",
-}
-NESTED_FIELDS = {
-    "output": ("return_shape", "implemented_range", "ideal_value"),
-    "implemented_behavior": ("formula", "preprocessing", "dependencies"),
-    "edge_cases": (
-        "nan_and_infinity",
-        "zero_inputs_or_denominators",
-        "negative_inputs",
-        "constant_series",
-        "no_data_after_preprocessing",
-    ),
-    "scientific_basis": (
-        "canonical_definition",
-        "references",
-        "known_variants",
-    ),
-    "verification": (
-        "existing_tests",
-        "characterization_tests",
-        "ordinary_case",
-        "edge_case",
-    ),
-}
-# Hand-written fields that may be absent. ideal_note qualifies the generated ideal_value.
-OPTIONAL_NESTED_FIELDS = {"output": ("ideal_note",)}
-REFERENCE_FIELDS = (
-    "type",
-    "title",
-    "authors_or_organization",
-    "year",
-    "url_or_doi",
-    "supports",
-)
+RECORD_FIELDS = ("name", "method", "output", "references", "taxonomy")
+OUTPUT_FIELDS = ("return_shape", "implemented_range", "ideal_value")
+REFERENCE_FIELDS = ("type", "title", "authors_or_organization", "year", "url_or_doi")
 REFERENCE_TYPES = {"primary", "authoritative", "secondary"}
-PARAMETER_FIELDS = (
-    "name",
-    "default",
-    "accepted_types",
-    "validation",
-    "invalid_behavior",
-)
-FINDING_FIELDS = ("type", "evidence", "impact", "recommended_future_action")
-FINDING_TYPES = {
-    "consistent",
-    "documentation-gap",
-    "test-gap",
-    "validation-gap",
-    "definition-variant",
-    "possible-defect",
-    "duplicate-or-overlap",
-}
 
 
 def load_inventory(path: Path) -> Dict[str, Any]:
@@ -245,6 +176,25 @@ def _validate_engine_symmetry(
                     )
 
 
+def _validate_references(references: Any, path: str, errors: List[str]) -> None:
+    if not isinstance(references, list):
+        errors.append(f"{path}: expected list")
+        return
+    for index, reference in enumerate(references):
+        reference_path = f"{path}.{index}"
+        if not _validate_object(reference, REFERENCE_FIELDS, reference_path, errors):
+            continue
+        for field in REFERENCE_FIELDS:
+            if field in reference and field != "year":
+                _validate_string(reference[field], f"{reference_path}.{field}", errors)
+        if "year" in reference:
+            year = reference["year"]
+            if type(year) is not int and year != "unknown":
+                errors.append(f"{reference_path}.year: expected integer or 'unknown'")
+        if isinstance(reference.get("type"), str) and reference["type"] not in REFERENCE_TYPES:
+            errors.append(f"{reference_path}.type: unknown source quality")
+
+
 def validate_inventory(
     inventory: Mapping[str, Any], registry: Mapping[str, Any]
 ) -> List[str]:
@@ -253,160 +203,37 @@ def validate_inventory(
     if not isinstance(inventory, dict):
         return ["inventory: expected object"]
     _validate_exact_keys(inventory, ("schema_version", "metrics"), "inventory", errors)
-    if inventory.get("schema_version") != 1:
-        errors.append("schema_version: expected 1")
-
+    if inventory.get("schema_version") != 2:
+        errors.append("schema_version: expected 2")
     metrics = inventory.get("metrics")
     if not isinstance(metrics, dict):
         return errors + ["metrics: expected object"]
-
-    inventory_keys = list(metrics)
-    registry_keys = list(registry)
-    if inventory_keys != registry_keys:
+    if list(metrics) != list(registry):
         errors.append(
             "metrics: registry order mismatch "
-            f"(inventory={inventory_keys!r}, registry={registry_keys!r})"
+            f"(inventory={list(metrics)!r}, registry={list(registry)!r})"
         )
-
     for abbreviation, record in metrics.items():
         path = f"metrics.{abbreviation}"
-        if not isinstance(record, dict):
-            errors.append(f"{path}: expected object")
-            continue
         if abbreviation not in registry:
             errors.append(f"{path}: unregistered abbreviation")
             continue
-
+        if not _validate_object(record, RECORD_FIELDS, path, errors):
+            continue
         info = registry[abbreviation]
-        for identity_field in PENDING_FIELDS:
-            if identity_field not in record:
-                errors.append(f"{path}.{identity_field}: missing field")
-        if "status" in record:
-            _validate_string(record["status"], f"{path}.status", errors)
-        if "name" in record:
-            _validate_string(record["name"], f"{path}.name", errors)
-        if "method" in record:
-            _validate_string(record["method"], f"{path}.method", errors)
         if record.get("name") != info.name:
             errors.append(f"{path}.name: does not match registry")
         if record.get("method") != info.function.__name__:
             errors.append(f"{path}.method: does not match registry")
-
-        status = record.get("status")
-        if status not in ("pending", "complete"):
-            errors.append(f"{path}.status: expected 'pending' or 'complete'")
-        if status == "pending":
-            _validate_exact_keys(record, PENDING_FIELDS, path, errors)
-        if status == "complete":
-            _validate_exact_keys(record, COMPLETE_FIELDS, path, errors)
-            if "category" in record:
-                _validate_string(record["category"], f"{path}.category", errors)
-                if isinstance(record["category"], str) and record["category"] not in CATEGORIES:
-                    errors.append(f"{path}.category: unknown category")
-            for field, nested_fields in NESTED_FIELDS.items():
-                if field not in record:
-                    continue
-                value = record[field]
-                optional = OPTIONAL_NESTED_FIELDS.get(field, ())
-                if not _validate_object(
-                    value, nested_fields, f"{path}.{field}", errors, optional
-                ):
-                    continue
-
-                for nested_field in nested_fields + optional:
-                    if nested_field not in value:
-                        continue
-                    nested_path = f"{path}.{field}.{nested_field}"
-                    if field == "implemented_behavior" and nested_field in (
-                        "preprocessing", "dependencies"
-                    ):
-                        _validate_string_list(value[nested_field], nested_path, errors)
-                    elif field == "scientific_basis" and nested_field in (
-                        "references", "known_variants"
-                    ):
-                        if nested_field == "known_variants":
-                            _validate_string_list(value[nested_field], nested_path, errors)
-                    elif field == "verification" and nested_field in (
-                        "existing_tests", "characterization_tests"
-                    ):
-                        _validate_string_list(value[nested_field], nested_path, errors)
-                    else:
-                        _validate_string(value[nested_field], nested_path, errors)
-
-            parameters = record.get("parameters")
-            if "parameters" in record and not isinstance(parameters, list):
-                errors.append(f"{path}.parameters: expected list")
-            elif isinstance(parameters, list):
-                for index, parameter in enumerate(parameters):
-                    parameter_path = f"{path}.parameters.{index}"
-                    if not _validate_object(
-                        parameter, PARAMETER_FIELDS, parameter_path, errors
-                    ):
-                        continue
-                    for field in ("name", "validation", "invalid_behavior"):
-                        if field in parameter:
-                            _validate_string(
-                                parameter[field], f"{parameter_path}.{field}", errors
-                            )
-                    if "accepted_types" in parameter:
-                        _validate_string_list(
-                            parameter["accepted_types"],
-                            f"{parameter_path}.accepted_types",
-                            errors,
-                        )
-                    if "default" in parameter and isinstance(
-                        parameter["default"], (dict, list)
-                    ):
-                        errors.append(f"{parameter_path}.default: expected scalar")
-
-            scientific_basis = record.get("scientific_basis")
-            if isinstance(scientific_basis, dict):
-                references = scientific_basis.get("references")
-            else:
-                references = None
-            if references is not None and not isinstance(references, list):
-                errors.append(f"{path}.scientific_basis.references: expected list")
-            elif isinstance(references, list):
-                for index, reference in enumerate(references):
-                    reference_path = f"{path}.scientific_basis.references.{index}"
-                    if not _validate_object(
-                        reference, REFERENCE_FIELDS, reference_path, errors
-                    ):
-                        continue
-                    for field in REFERENCE_FIELDS:
-                        if field in reference and field != "year":
-                            _validate_string(
-                                reference[field], f"{reference_path}.{field}", errors
-                            )
-                    if "year" in reference:
-                        year = reference["year"]
-                        if type(year) is not int and year != "unknown":
-                            errors.append(
-                                f"{reference_path}.year: "
-                                "expected integer or 'unknown'"
-                            )
-                    if isinstance(reference.get("type"), str) and reference["type"] not in REFERENCE_TYPES:
-                        errors.append(f"{reference_path}.type: unknown source quality")
-            if "taxonomy" in record:
-                _validate_taxonomy(record["taxonomy"], f"{path}.taxonomy", registry, errors)
-            findings = record.get("findings")
-            if "findings" in record and not isinstance(findings, list):
-                errors.append(f"{path}.findings: expected list")
-            elif isinstance(findings, list):
-                for index, finding in enumerate(findings):
-                    finding_path = f"{path}.findings.{index}"
-                    if not _validate_object(
-                        finding, FINDING_FIELDS, finding_path, errors
-                    ):
-                        continue
-                    for field in FINDING_FIELDS:
-                        if field in finding:
-                            _validate_string(
-                                finding[field], f"{finding_path}.{field}", errors
-                            )
-                    if isinstance(finding.get("type"), str) and finding["type"] not in FINDING_TYPES:
-                        errors.append(f"{finding_path}.type: unknown finding type")
-
+        # ideal_note is hand-written, optional, and qualifies the generated ideal_value.
+        output = record.get("output")
+        if "output" in record and _validate_object(output, OUTPUT_FIELDS, f"{path}.output", errors, ("ideal_note",)):
+            for field, value in output.items():
+                _validate_string(value, f"{path}.output.{field}", errors)
+        if "references" in record:
+            _validate_references(record["references"], f"{path}.references", errors)
+        if "taxonomy" in record:
+            _validate_taxonomy(record["taxonomy"], f"{path}.taxonomy", registry, errors)
     _validate_engine_symmetry(metrics, errors)
     return errors
 

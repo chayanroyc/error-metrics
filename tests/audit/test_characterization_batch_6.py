@@ -1,25 +1,10 @@
-import json
 import re
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 from error_metrics import ErrorMetrics, MetricWarning
-
-
-ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("PHI", "SUSE", "OVER", "IQR", "STD", "MBF", "NMBF")
-
-
-def test_batch_6_inventory_records_are_complete():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    completed = [key for key, record in inventory["metrics"].items() if record["status"] == "complete"]
-    first_57 = list(inventory["metrics"].items())[:57]
-    assert completed[50:57] == list(BATCH)
-    assert [key for key, _ in first_57] == completed[:57]
-    assert all(record["status"] == "complete" for _, record in first_57)
 
 
 def test_histogram_metrics_match_hand_calculation_and_validate_bins():
@@ -48,7 +33,6 @@ def test_distribution_summary_and_moments_match_hand_calculations():
     summaries = ErrorMetrics([9, 9, 9, 9], [1, 2, 3, 4])
     assert summaries.IQR() == pytest.approx(3 / 2)
     assert summaries.STD() == pytest.approx(np.sqrt(5 / 4))
-
 
 
 def test_over_integrates_gap_above_critical_value_and_normalizes_by_critical_area():
@@ -118,15 +102,6 @@ def test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_mean
     with pytest.warns(MetricWarning, match="mean is 0 or negative"):
         assert np.isnan(both_negative.mean_bias_factor())
     assert both_negative.nmbf() == pytest.approx(-1)  # was 1/2
-
-
-def test_review_characterizations_are_linked_from_inventory_records():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
-    over_test = "tests/audit/test_characterization_batch_6.py::test_over_is_zero_when_every_gap_is_below_the_critical_value"
-    bias_test = "tests/audit/test_characterization_batch_6.py::test_bias_factors_pin_reciprocal_underprediction_and_same_sign_negative_means"
-    assert over_test in inventory["OVER"]["verification"]["characterization_tests"]
-    for abbreviation in ("MBF", "NMBF"):
-        assert bias_test in inventory[abbreviation]["verification"]["characterization_tests"]
 
 
 def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():

@@ -1,39 +1,9 @@
-import json
 import re
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
-
-
-ROOT = Path(__file__).resolve().parents[2]
-BATCH = (
-    "MB",
-    "MAE",
-    "MedAE",
-    "RMSE",
-    "R",
-    "SpearmanR",
-    "KendallTau",
-    "LCCC",
-    "EV",
-    "NMSE",
-)
-
-
-def test_batch_1_inventory_records_are_complete():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-
-    completed = [
-        abbreviation
-        for abbreviation, record in inventory["metrics"].items()
-        if record["status"] == "complete"
-    ]
-    assert set(BATCH) <= set(completed)
-    assert set(BATCH) <= set(MetricRegistry.get_all_metrics())
-    assert all(inventory["metrics"][abbreviation]["status"] == "complete" for abbreviation in BATCH)
+from error_metrics import ErrorMetrics, MetricWarning
 
 
 def test_foundational_errors_match_hand_calculations():
@@ -97,15 +67,6 @@ def test_kendall_tau_uses_tie_adjusted_tau_b():
     # P=2, Q=0, T=1, U=0: tau-b = (P-Q)/sqrt((P+Q+T)(P+Q+U)).
     assert metrics.kendall_tau() == pytest.approx(2.0 / np.sqrt(6.0))
     assert metrics.kendall_tau() != pytest.approx(2.0 / 3.0)
-
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    assert (
-        "tests/audit/test_characterization_batch_1.py::"
-        "test_kendall_tau_uses_tie_adjusted_tau_b"
-        in inventory["metrics"]["KendallTau"]["verification"][
-            "characterization_tests"
-        ]
-    )
 
 
 def test_nmse_zero_mean_denominator_returns_nan():

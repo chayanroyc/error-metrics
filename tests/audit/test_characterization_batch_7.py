@@ -1,26 +1,10 @@
-import json
 import re
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 from error_metrics import ErrorMetrics, MetricWarning
-
-
-ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("CPI", "RED", "FoM", "MSDdecomposition", "SS", "AD", "KLD", "MPE", "MAPE")
-
-
-def test_batch_7_inventory_records_are_complete():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    metrics = list(inventory["metrics"].items())
-    completed = [key for key, record in metrics if record["status"] == "complete"]
-    assert [(key, record["status"]) for key, record in metrics[:66]] == [
-        (key, "complete") for key, _ in metrics[:66]
-    ]
-    assert completed[57:66] == list(BATCH)
 
 
 def test_bias_distance_overlap_and_percentage_metrics_match_hand_calculations():
@@ -148,13 +132,6 @@ def test_reviewed_edge_behaviors_are_executable():
     assert separated == pytest.approx(3.0)
     with pytest.warns(MetricWarning, match=r"^KLD is NaN"):
         assert np.isnan(ErrorMetrics([0, 1], [1, 1]).kullback_leibler_divergence())
-
-
-def test_reviewed_edge_characterizations_are_linked_from_inventory():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
-    edge_test = "tests/audit/test_characterization_batch_7.py::test_reviewed_edge_behaviors_are_executable"
-    for abbreviation in ("CPI", "FoM", "MSDdecomposition", "AD", "KLD"):
-        assert edge_test in inventory[abbreviation]["verification"]["characterization_tests"]
 
 
 def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():

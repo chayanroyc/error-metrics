@@ -1,24 +1,10 @@
-import json
 import re
 import warnings
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricRegistry, MetricWarning
-
-
-ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("TSS", "MEAN", "MEDIAN", "CRMSE", "MSLE", "NMAEp", "Gini", "PCD", "AIndex", "A20")
-
-
-def test_batch_9_inventory_records_are_complete():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    completed = [key for key, record in inventory["metrics"].items() if record["status"] == "complete"]
-    assert completed[75:85] == list(BATCH)
-    assert len(completed) == len(MetricRegistry.get_all_metrics())
-    assert sum(record["status"] == "pending" for record in inventory["metrics"].values()) == 0
+from error_metrics import ErrorMetrics, MetricWarning
 
 
 def test_summary_tuples_and_centered_error_match_hand_calculations():
@@ -107,21 +93,6 @@ def test_pcd_pair_filtering_compresses_adjacency_and_retains_order_dependence():
     permuted = ErrorMetrics([2, 0, 1], [1, 0, 2])
     assert ordered.prediction_of_change_in_direction() == pytest.approx(0.5)
     assert permuted.prediction_of_change_in_direction() == pytest.approx(1)
-
-
-def test_reviewed_edge_characterizations_are_linked_from_inventory():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())["metrics"]
-    expected_links = {
-        "TSS": "test_taylor_skill_score_uses_correlation_and_population_standard_deviation_ratio",
-        "MEAN": "test_summary_tuples_and_centered_error_match_hand_calculations",
-        "MEDIAN": "test_summary_tuples_and_centered_error_match_hand_calculations",
-        "NMAEp": "test_nmaep_parameter_and_zero_mean_validation",
-        "Gini": "test_gini_depends_on_descending_prediction_order_and_observation_total",
-        "PCD": "test_pcd_pair_filtering_compresses_adjacency_and_retains_order_dependence",
-    }
-    for abbreviation, test_name in expected_links.items():
-        links = inventory[abbreviation]["verification"]["characterization_tests"]
-        assert any(link.endswith(test_name) for link in links)
 
 
 def test_nonfinite_pairs_are_removed_and_empty_filtered_data_is_rejected():

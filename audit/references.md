@@ -1,7 +1,6 @@
-# Metric audit source quality
+# Sources of the metrics
 
-Every scientific claim in a completed metric record must identify the source
-that supports it. References should use the strongest source available:
+`metrics.yaml` lists the sources of every metric. Use the strongest source available, and give its quality in `type`:
 
 - `primary`: original research that introduced or formally defined the metric.
 - `authoritative`: a standard, official technical specification, or maintained
@@ -9,8 +8,4 @@ that supports it. References should use the strongest source available:
 - `secondary`: a review, textbook, or other synthesis used only when no primary
   or authoritative source can be located.
 
-Each citation must include a stable URL or DOI, title, authors or responsible
-organization, year when available, and a concise statement of the exact claim
-it supports. Implementation-derived observations must be labeled as such and
-must not be presented as source-backed scientific facts. Unknown or disputed
-facts remain explicit rather than inferred.
+Each source has a title, authors or responsible organization, year when available, and a stable URL or DOI. The docstring of the metric must name every URL or DOI of the list.

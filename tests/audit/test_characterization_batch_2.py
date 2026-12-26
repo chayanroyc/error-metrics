@@ -1,26 +1,10 @@
 import re
 import warnings
-import json
-from pathlib import Path
 
 import numpy as np
 import pytest
 
 from error_metrics import ErrorMetrics, MetricWarning
-
-
-ROOT = Path(__file__).resolve().parents[2]
-BATCH = ("CRM", "RE", "EC", "MASE", "MAAPE", "A10", "CI", "ME", "R2", "MNB")
-
-
-def test_batch_2_inventory_records_are_complete():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    completed = [
-        abbreviation
-        for abbreviation, record in inventory["metrics"].items()
-        if record["status"] == "complete"
-    ]
-    assert completed[:20] == ["MB", "MAE", "MedAE", "RMSE", "R", "SpearmanR", "KendallTau", "LCCC", "EV", "NMSE", *BATCH]
 
 
 def test_batch_2_metrics_match_hand_calculations_and_return_scalars():
@@ -145,16 +129,3 @@ def test_nonfinite_pairs_are_removed_and_mase_warns_about_broken_spacing():
 def test_no_finite_pairs_are_rejected_before_batch_2_evaluation():
     with pytest.raises(ValueError, match="No valid data points after preprocessing"):
         ErrorMetrics([np.nan, np.inf], [1.0, 2.0])
-
-
-def test_a10_source_scope_and_ci_range_are_recorded_precisely():
-    inventory = json.loads((ROOT / "audit" / "metrics.yaml").read_text())
-    a10 = inventory["metrics"]["A10"]
-    ci = inventory["metrics"]["CI"]
-
-    # A10 now has published sources (a-index, tolerance 0.10); it was "unknown:" before.
-    assert a10["scientific_basis"]["canonical_definition"].startswith("The a-index is the share")
-    assert "doi.org/10.1016/j.mtcomm.2026.115277" in a10["scientific_basis"]["references"][0]["url_or_doi"]
-    assert "[-1, 1]" in ci["output"]["implemented_range"]
-    assert "NaN" in ci["output"]["implemented_range"]
-    assert "ZeroDivisionError" not in ci["output"]["implemented_range"]

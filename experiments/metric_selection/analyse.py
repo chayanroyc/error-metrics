@@ -289,13 +289,15 @@ def cinkus_summary(df):
 
 # ---------------------------------------------------------------- plots
 INK, GRID, BLUE = "#1a1a1a", "#d9d9d9", "#1b64be"
+UNDEFINED = "#bdbdbd"
 
 
-def plots(prof, active, Z, labels, ps):
+def plots(prof, active, Z, labels, ps, single):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.colors import LinearSegmentedColormap
+    from matplotlib.colors import LinearSegmentedColormap, ListedColormap
+    from matplotlib.patches import Patch
     from scipy.cluster.hierarchy import dendrogram
     plt.rcParams.update({"font.family": "sans-serif", "text.color": INK, "axes.labelcolor": INK,
                          "xtick.color": INK, "ytick.color": INK})
@@ -305,26 +307,34 @@ def plots(prof, active, Z, labels, ps):
     # heatmap: min over sides, per (error, dtype)
     cols = [(e, dt) for e in G.ERRORS for dt in G.DTYPES]
     M = np.zeros((len(names), len(cols)))
+    nan_share = np.zeros_like(M)  # share of runs where the metric is NaN, mean over its components
     for j, (e, dt) in enumerate(cols):
         sides = [prof[(dt, e, s)] for s in SIDES[e]]
         M[:, j] = pd.concat(sides, axis=1).loc[names].min(axis=1).to_numpy()
-    fig, ax = plt.subplots(figsize=(9.0, 0.2 * len(names) + 2.2))
+        runs = single[(single["dtype"] == dt) & (single["error"] == e)]
+        nan_share[:, j] = [runs[COMPONENTS[p]].isna().mean().mean() for p in names]
+    undefined = (M == 0) & (nan_share >= NAN_MAX)
+    fig, ax = plt.subplots(figsize=(9.0, 0.2 * len(names) + 2.8), layout="constrained")
     im = ax.imshow(M, aspect="auto", cmap=cmap, vmin=0, vmax=max(M.max(), 1))
+    ax.imshow(np.ma.masked_where(~undefined, np.ones_like(M)), aspect="auto", cmap=ListedColormap([UNDEFINED]))
     ax.set_xticks(range(len(cols)))
     ax.set_xticklabels([f"{e}\n{dt}" for e, dt in cols], fontsize=8)
     ax.set_yticks(range(len(names)))
     ax.set_yticklabels(names, fontsize=7.5)
     for j in range(1, len(G.ERRORS)):
         ax.axvline(2 * j - 0.5, color="white", lw=2)
-    ax.xaxis.tick_top()
+    ax.tick_params(axis="x", top=True, labeltop=True, bottom=True, labelbottom=True)
     for sp in ax.spines.values():
         sp.set_visible(False)
-    cb = fig.colorbar(im, ax=ax, fraction=0.04, pad=0.02)
+    cb = fig.colorbar(im, ax=ax, location="top", fraction=0.012, aspect=45, pad=0.012)
     cb.set_label("response strength  log(1 + effect size), 0 = no response", fontsize=8)
     cb.ax.tick_params(labelsize=7)
-    ax.set_title("Which metrics respond to which error (P = positive data, A = anomaly data)\n"
-                 "weaker side shown; rows follow the dendrogram order", fontsize=9, pad=34)
-    fig.tight_layout()
+    ax.legend(handles=[Patch(facecolor="white", edgecolor=INK, lw=0.6, label="no response"),
+                       Patch(facecolor=UNDEFINED, label="no response, and undefined (NaN) in "
+                             f"{nan_share[undefined].min():.0%} to {nan_share[undefined].max():.0%} of the runs")],
+              loc="upper center", bbox_to_anchor=(0.5, -0.018), ncol=2, fontsize=8, frameon=False)
+    fig.suptitle("Which metrics respond to which error (P = positive data, A = anomaly data)\n"
+                 "weaker side shown; rows follow the dendrogram order", fontsize=9)
     fig.savefig(os.path.join(FIG, "metric-selection-heatmap.png"), dpi=200)
     plt.close(fig)
     # dendrogram
@@ -366,7 +376,7 @@ def main():
     active, Z, labels, D = cluster(prof)
     S["clusters"] = {int(k): sorted(labels.index[labels == k]) for k in sorted(labels.unique())}
     S["pc1_check"] = pc1_check(mix, labels)
-    plots(prof, active, Z, labels, ps)
+    plots(prof, active, Z, labels, ps, single)
 
     universe = {(dt, e) for dt in G.DTYPES for e in G.ERRORS}
     chosen, missing = greedy_cover(cov, labels, nan_rate, universe)

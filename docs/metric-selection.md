@@ -119,7 +119,7 @@ The oracle gain does not carry over to type P: the oracle features alone give ti
 
 ## Figures
 
-The heatmap shows which metrics respond to which error. The dendrogram shows the clustering of response profiles. Neither depends on the chosen set. Read the clusters with the cluster limit above.
+The heatmap shows which metrics respond to which error. A white cell means no response. A grey cell also means no response, but there the metric was undefined (NaN) in 30% to 89% of the runs. The dendrogram shows the clustering of response profiles. Neither depends on the chosen set. Read the clusters with the cluster limit above.
 
 ![Response heatmap](figures/metric-selection-heatmap.png)
 

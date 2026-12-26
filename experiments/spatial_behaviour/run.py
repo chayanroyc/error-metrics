@@ -16,6 +16,7 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator, NullLocator  # noqa: E402
 import numpy as np  # noqa: E402
 import scipy  # noqa: E402
 
@@ -219,6 +220,38 @@ def grid_fig(stats, metric, kinds, lams, deltas, title, path, readings=None, ext
     plt.close(fig)
 
 
+def waspaef_fig(gs, readings, path):
+    """WASPAEF against Gomez et al. Fig. 4. The library line is wide and the re-computation dashed, because they coincide."""
+    fig, axes = plt.subplots(3, 4, figsize=(11, 8.2), sharex=True, squeeze=False)
+    for i, d in enumerate(G_DELTAS):
+        for j, rho in enumerate(RHOS):
+            ax = axes[i][j]
+            for m, c, lab, style in (("WASPAEF", "#1f77b4", "WASPAEF library (median, 5-95%)", dict(lw=6, alpha=0.45, solid_capstyle="round")),
+                                     ("WASPAEF_figure_reading", "#d95f02", "figure-matching reading (not library)", dict(lw=1.6, ls="--"))):
+                med = [gs[("normal", m, rho, d, lam)]["median"] for lam in G_LAMS]
+                ax.fill_between(G_LAMS, [gs[("normal", m, rho, d, lam)]["p5"] for lam in G_LAMS], [gs[("normal", m, rho, d, lam)]["p95"] for lam in G_LAMS], color=c, alpha=0.2, lw=0)
+                ax.plot(G_LAMS, med, color=c, label=lab, **style)
+            ax.plot(readings["lam"], readings["fig4_waspaef"][str(d)][str(rho)], "k^", ms=5, label="Fig. 4 reading (+-0.05)")
+            ax.set_yscale("log")
+            lo, hi = ax.get_ylim()
+            ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)) if hi / lo > 5 else MaxNLocator(5, steps=[1, 2, 2.5, 5, 10]))
+            ax.yaxis.set_major_formatter(FuncFormatter(lambda y, _: f"{y:.4g}"))
+            ax.yaxis.set_minor_locator(NullLocator())
+            if i == 0:
+                ax.set_title(f"rho = {rho}", fontsize=10)
+            if j == 0:
+                ax.set_ylabel(f"delta = {d}\n(lower is better, log scale)", fontsize=9)
+            if i == 2:
+                ax.set_xlabel("lambda (std ratio)", fontsize=9)
+            ax.tick_params(labelsize=8)
+    h, l = axes[0][0].get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=3, fontsize=9, frameon=False)
+    fig.suptitle("WASPAEF vs Gomez et al. Fig. 4 (undisturbed)", fontsize=11)
+    fig.tight_layout(rect=(0, 0.05, 1, 0.96))
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
 def main():
     t0 = time.time()
     readings = json.loads((HERE / "paper_readings.json").read_text())
@@ -261,30 +294,7 @@ def main():
         grid_fig(gs, m, G_KINDS, G_LAMS, G_DELTAS, f"{m}, Gomez et al. set-up (distance form, median and 5-95%)", FIGDIR / f"spatial_behaviour_gomez_{m.lower()}.png",
                  readings={"lam": readings["lam"], **{d: readings["fig2_spaef"][str(d)] for d in G_DELTAS}} if m == "SPAEF" else None)
         grid_fig(ks, m, K_KINDS, K_LAMS, K_DELTAS, f"{m}, Karpasitis et al. set-up (distance form, median and 5-95%)", FIGDIR / f"spatial_behaviour_karpasitis_{m.lower()}.png")
-    # WASPAEF vs Fig 4
-    fig, axes = plt.subplots(3, 4, figsize=(11, 8.2), sharex=True, squeeze=False)
-    for i, d in enumerate(G_DELTAS):
-        for j, rho in enumerate(RHOS):
-            ax = axes[i][j]
-            for m, c, lab in (("WASPAEF", "#1f77b4", "WASPAEF library (median, 5-95%)"), ("WASPAEF_figure_reading", "#d95f02", "figure-matching reading (not library)")):
-                med = [gs[("normal", m, rho, d, lam)]["median"] for lam in G_LAMS]
-                ax.fill_between(G_LAMS, [gs[("normal", m, rho, d, lam)]["p5"] for lam in G_LAMS], [gs[("normal", m, rho, d, lam)]["p95"] for lam in G_LAMS], color=c, alpha=0.2, lw=0)
-                ax.plot(G_LAMS, med, "-o", ms=3, color=c, label=lab)
-            ax.plot(readings["lam"], readings["fig4_waspaef"][str(d)][str(rho)], "k^", ms=5, label="Fig. 4 reading (+-0.05)")
-            ax.set_yscale("log")
-            if i == 0:
-                ax.set_title(f"rho = {rho}", fontsize=10)
-            if j == 0:
-                ax.set_ylabel(f"delta = {d}\n(lower is better, log scale)", fontsize=9)
-            if i == 2:
-                ax.set_xlabel("lambda (std ratio)", fontsize=9)
-            ax.tick_params(labelsize=8)
-    h, l = axes[0][0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=3, fontsize=9, frameon=False)
-    fig.suptitle("WASPAEF vs Gomez et al. Fig. 4 (undisturbed)", fontsize=11)
-    fig.tight_layout(rect=(0, 0.05, 1, 0.96))
-    fig.savefig(FIGDIR / "spatial_behaviour_waspaef_vs_fig4.png", dpi=130)
-    plt.close(fig)
+    waspaef_fig(gs, readings, FIGDIR / "spatial_behaviour_waspaef_vs_fig4.png")
 
     print(f"run time {time.time() - t0:.1f} s; library warnings: {warn_counts}")
     for k, g in (("G1", g1), ("G2", g2), ("G2-diag", g2d)):

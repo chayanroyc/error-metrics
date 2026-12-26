@@ -125,7 +125,7 @@ G2-diag (`waspaef_figure_reading` in `run.py`, not library code) adds each serie
 
 The figures show the median over seeds as a line and the 5th to 95th percentile as a band, for the two series of each arm (normal and disturbed, or normal and skewed). Rows are delta values, columns are rho values, and the horizontal axis is lambda.
 
-WASPAEF against Gomez Fig. 4 (normal series, log scale). Lines are the library WASPAEF and the G2-diag re-computation, which coincide (median and 5th to 95th percentile band), triangles are the Fig. 4 readings.
+WASPAEF against Gomez Fig. 4 (normal series, log scale). The wide blue line is the library WASPAEF and the dashed orange line is the G2-diag re-computation, which coincide (median and 5th to 95th percentile band), triangles are the Fig. 4 readings.
 
 ![WASPAEF against Gomez Fig. 4](figures/spatial_behaviour_waspaef_vs_fig4.png)
 

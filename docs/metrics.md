@@ -4,6 +4,11 @@
 
 This page groups the metrics by family and lists every metric with its method, range, and ideal value.
 
+> [!WARNING]
+> `R2` here is not `r2_score` from scikit-learn. `R2` is the squared Pearson correlation, so it ignores bias. For the number that `r2_score` gives, use `NSE`.
+>
+> Example: the observations are 1, 2, 3, 4, 5 and the predictions are 3, 4, 5, 6, 7, always 2 too high. `R2` is 1, but `NSE` and `r2_score` are -1.
+
 ## Metric families
 
 The table groups the 119 metrics by what they measure. A decomposition splits one total error, such as the MSE, into components that add up to it.

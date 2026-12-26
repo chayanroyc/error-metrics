@@ -4,6 +4,9 @@
 
 `get_metrics(..., ci=0.95)` adds a bootstrap interval to each value. The values do not change. The interval shows how much a value would move if the pairs of observation and prediction had been different. It does not cover error in the model or in the measurements.
 
+> [!WARNING]
+> **The interval of a squared-error score can be far too narrow when a few errors are much larger than the rest.** Clark et al. (2021) report that in hydrologic modelling a few large errors can dominate squared-error scores such as NSE and KGE, and that traditional bootstrap methods may severely underestimate the sampling uncertainty when the errors are very skewed. Clark et al. did not test RMSE, but the same concern applies to it. Read the interval together with the size of the largest errors.
+
 ```python
 get_metrics(metric_names, round_factor=None, params=None, *, ci=None, n_boot=1000,
             blocks=None, seed=None, method="percentile")
@@ -22,6 +25,8 @@ Each resample draws pairs of observation and prediction from the finite pairs. T
 ## Reading the result
 
 `result["MAE"]` is the value. `result.intervals["MAE"]` is an `Interval` with `low`, `high` and `n_undefined`. `n_undefined` counts the resamples in which the value was undefined. A tuple metric has one interval per component, for example `result.intervals["KGE[2]"]`. A count, such as the number of peaks used by `PeakTiming`, has no interval. `result.interval_settings` holds the level, method, number of resamples and kind of resampling. `result.interval_notes` holds the cases that need a warning or a note.
+
+Intervals do not need to be symmetric around the value, so read the low and high ends as given.
 
 The printout adds an `interval` column and a footer. `round_factor` rounds the ends of the intervals too.
 
@@ -126,10 +131,6 @@ fig.savefig("intervals.png", transparent=True, bbox_inches="tight")
 ![MAE and RMSE as dots with their 95% intervals as lines. The intervals from blocks of 24 hours are about three times as wide as those from single pairs](figures/intervals_example.png)
 
 A dot is the value, which is the same for both kinds. A line is the interval. The lines from blocks of 24 hours are about three times as long, because the errors last about a day.
-
-## Caution about squared-error scores
-
-Clark et al. (2021) report that in hydrologic modelling a few large errors can dominate squared-error scores such as NSE and KGE, and that traditional bootstrap methods may severely underestimate the sampling uncertainty when the errors are very skewed. Clark et al. did not test RMSE, but the same concern applies to it. Read the interval together with the size of the largest errors. Intervals do not need to be symmetric around the value, so read the low and high ends as given.
 
 ## References
 

@@ -45,7 +45,8 @@ To replace an installed copy with the latest version, run this command.
 python -m pip install --upgrade --force-reinstall "git+https://github.com/chayanroyc/error-metrics.git"
 ```
 
-**Upgrading from 0.1?** Some formulas, names and return values changed. See [Breaking changes](https://github.com/chayanroyc/error-metrics/blob/main/CHANGELOG.md#breaking-changes) in the CHANGELOG.
+> [!IMPORTANT]
+> **Upgrading from 0.1?** Some formulas, names and return values changed. See [Breaking changes](https://github.com/chayanroyc/error-metrics/blob/main/CHANGELOG.md#breaking-changes) in the CHANGELOG.
 
 ## Quick start
 

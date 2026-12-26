@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from error_metrics import MetricRegistry
+from error_metrics.core import _spec
 from _scripts import audit_script
 
 README = Path(__file__).parents[1] / "README.md"
@@ -67,7 +68,7 @@ def test_metrics_doc_metric_reference_matches_registry():
     ]
 
     assert len(rows) == len(registered)
-    assert all(len(row) == 6 for row in cells)
+    assert all(len(row) == 7 for row in cells)
     assert len(abbreviations) == len(set(abbreviations))
     assert abbreviations == [key for key, _ in registered]
     assert documented == dict(registered)
@@ -100,6 +101,14 @@ def test_metrics_doc_ideal_cells_come_from_the_registry_facts():
             abbreviation = cells[0].strip("`")
             expected = AUDIT.canonical_ideal(abbreviation)
             assert cells[5].replace("`", "") == expected.replace("`", ""), abbreviation
+
+
+def test_metrics_doc_says_which_metrics_take_weights():
+    text = METRICS_DOC.read_text(encoding="utf-8")
+    table = text.split(START, 1)[1].split(END, 1)[0]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table.splitlines() if line.startswith("| `")]
+    documented = {row[0].strip("`"): row[6] for row in rows}
+    assert documented == {key: "yes" if _spec(key).weighted else "no" for key in MetricRegistry.get_all_metrics()}
 
 
 def test_metrics_doc_row_missing_for_a_registered_metric_is_an_error():

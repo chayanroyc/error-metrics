@@ -112,6 +112,30 @@ print(dict(ErrorMetrics(predictions, observations, point_weights=area).get_metri
 {'MB': 0.273, 'MAE': 1.061, 'RMSE': 1.508}
 ```
 
+The code below draws the four errors without and with the weights.
+
+```python
+import matplotlib.pyplot as plt
+
+errors = np.abs(predictions - observations)
+fig, axes = plt.subplots(1, 2, figsize=(8, 3), sharey=True)
+for ax, title, weights in [(axes[0], "every point counts the same", np.ones(4)), (axes[1], "weighted by area", area)]:
+    share = weights / weights.sum()
+    mae = ErrorMetrics(predictions, observations, point_weights=weights).get_metrics(["MAE"])["MAE"]
+    ax.scatter(latitude, errors, s=1000 * share, color="C0")  # the area of a dot is its share
+    for x, y, part in zip(latitude, errors, share):
+        ax.annotate(f"{part:.0%}", (x, y), xytext=(0, 14), textcoords="offset points", ha="center")
+    ax.axhline(mae, color="C1", linestyle="--", label=f"MAE = {mae:.2f}")
+    ax.set(title=title, xlabel="latitude (degrees north)", xticks=latitude, xlim=(-10, 90), ylim=(-0.6, 5))
+    ax.legend(loc="upper left", frameon=False)
+axes[0].set_ylabel("absolute error")
+fig.savefig("weights.png", transparent=True, bbox_inches="tight")
+```
+
+![Two panels with the absolute errors 1, 0, 2 and 4 at 0, 30, 60 and 80 degrees north. Left: every point counts 25% and the MAE is 1.75. Right: the points count 39%, 34%, 20% and 7%, and the MAE is 1.06](figures/weights_example.png)
+
+The percentage at a dot is how much the point counts. The size of the dot shows the same share. The errors are the same in both panels. With area weights the point at 80 degrees counts 7% instead of 25%, so the `MAE` drops from 1.75 to 1.06.
+
 Inverse-variance weights. The same four pairs, where each observation has a known measurement uncertainty `sigma` (a standard deviation) of 0.5, 0.5, 1.0 and 2.0. The weight `1 / sigma^2` gives the most certain observations the most weight, here 4, 4, 1 and 0.25.
 
 ```python

@@ -133,18 +133,24 @@ Gomez arm, SPAEF. Triangles are the Fig. 2 readings.
 
 ![SPAEF, Gomez set-up](figures/spatial_behaviour_gomez_spaef.png)
 
-Gomez arm, other scores.
+<details>
+<summary>Gomez arm: MSPAEF, Esp and WASPAEF (3 pictures)</summary>
 
 ![MSPAEF, Gomez set-up](figures/spatial_behaviour_gomez_mspaef.png)
 ![Esp, Gomez set-up](figures/spatial_behaviour_gomez_esp.png)
 ![WASPAEF, Gomez set-up](figures/spatial_behaviour_gomez_waspaef.png)
 
-Karpasitis arm.
+</details>
+
+<details>
+<summary>Karpasitis arm: SPAEF, MSPAEF, Esp and WASPAEF (4 pictures)</summary>
 
 ![SPAEF, Karpasitis set-up](figures/spatial_behaviour_karpasitis_spaef.png)
 ![MSPAEF, Karpasitis set-up](figures/spatial_behaviour_karpasitis_mspaef.png)
 ![Esp, Karpasitis set-up](figures/spatial_behaviour_karpasitis_esp.png)
 ![WASPAEF, Karpasitis set-up](figures/spatial_behaviour_karpasitis_waspaef.png)
+
+</details>
 
 ## Limits
 

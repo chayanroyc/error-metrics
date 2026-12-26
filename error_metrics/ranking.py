@@ -37,7 +37,7 @@ import math
 import warnings
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Mapping, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy.stats import rankdata
@@ -78,17 +78,36 @@ def _align_per_point(params, mask, bases, obs_shape=None):
     return cut_per_point(params, bases, obs_shape, mask, mask.size)
 
 
-# The seven methods that every result compares in method_ranks, the rank grid and the stability
-# report, whichever method is chosen.
-_METHODS = ("promethee", "mean_rank", "topsis", "topsis_kuo", "distance_to_perfect", "syi", "vikor", "spotis")
+class _MethodFacts(NamedTuple):
+    """The facts about one ranking method that the code outside its formula needs. The formulas are in ``_scorer``."""
+
+    label: str  # the name in the printout and the rank grid
+    higher_is_better: bool
+    signed: bool  # the printout shows the sign of every score
+    normalizes: bool  # uses the ``normalization`` argument
+    constant_lowers: bool  # a metric with equal distances for all candidates adds 0 but keeps its weight, so scores shrink
+
+
+_METHOD_FACTS = MappingProxyType({
+    #                                    label                  higher  signed  normalizes  constant_lowers
+    "promethee":           _MethodFacts("PROMETHEE II",         True,   True,   False,      True),
+    "mean_rank":           _MethodFacts("mean rank",            False,  False,  False,      False),
+    "topsis":              _MethodFacts("TOPSIS",               True,   False,  True,       False),
+    "topsis_kuo":          _MethodFacts("TOPSIS (Kuo)",         True,   True,   True,       False),
+    "distance_to_perfect": _MethodFacts("distance to perfect",  False,  False,  True,       False),
+    "syi":                 _MethodFacts("SyI",                  False,  False,  False,      True),
+    "vikor":               _MethodFacts("VIKOR",                False,  False,  False,      False),
+    "spotis":              _MethodFacts("SPOTIS",               False,  False,  False,      False),
+})
+# Every result compares the first seven methods in method_ranks, the rank grid and the stability report, whichever
+# method is chosen. SPOTIS needs bounds, so it is last and joins only when every metric has them.
+_METHODS = tuple(_METHOD_FACTS)
 _NO_BOUNDS_METHODS = _METHODS[:-1]  # the methods that need nothing beyond the metric values
 
 
 def _methods_for(method, with_spotis=False):
     """The methods a result compares: the seven that need no bounds, plus SPOTIS when every metric has bounds."""
     return _NO_BOUNDS_METHODS + (("spotis",) if with_spotis else ())
-
-_HIGHER_IS_BETTER = frozenset({"topsis", "topsis_kuo", "promethee"})
 
 # Metrics whose documented range is one fixed closed interval for every input (audit/metrics.yaml,
 # "implemented_range"). SPOTIS takes these as its bounds unless spotis_bounds overrides them. Metrics
@@ -149,11 +168,6 @@ def _list(names, limit=5, word="and"):
     if len(names) < 2:
         return "".join(names)
     return ", ".join(names[:-1]) + f" {word} " + names[-1]
-
-
-_METHOD_LABELS = {"mean_rank": "mean rank", "topsis": "TOPSIS", "distance_to_perfect": "distance to perfect",
-                  "syi": "SyI", "vikor": "VIKOR", "promethee": "PROMETHEE II",
-                  "topsis_kuo": "TOPSIS (Kuo)", "spotis": "SPOTIS"}
 
 
 def _weight_text(w: float) -> str:
@@ -356,7 +370,7 @@ class RankResult:
             cols.append(np.array([self.method_ranks[meth][c] for c in cands], dtype=int))
         grid = np.column_stack(cols).astype(int)
         return RankGrid(candidates=cands,
-                        columns=metrics + tuple(_METHOD_LABELS[m] for m in shown),
+                        columns=metrics + tuple(_METHOD_FACTS[m].label for m in shown),
                         ranks=grid, n_metrics=len(metrics))
 
     # ------------------------------------------------------------------ printed report
@@ -369,13 +383,13 @@ class RankResult:
         ``stability=True`` and resampling) and ``notes``.
         """
         n_c, n_m = len(self.order), len(self.weights)
-        parts = [_METHOD_LABELS[self.method]]
+        parts = [_METHOD_FACTS[self.method].label]
         if self.normalization:
             parts.append(f"{self.normalization} normalization")
         parts.append("higher is better" if self.higher_is_better else "lower is better")
         title = (f"Ranking of {n_c} candidate{'' if n_c == 1 else 's'} on {n_m} metric{'' if n_m == 1 else 's'} "
                  f"({', '.join(parts)})")
-        signed = self.method in ("promethee", "topsis_kuo")
+        signed = _METHOD_FACTS[self.method].signed
         scores = _format_scores([self.scores[c] for c in self.order], signed)
         rows = [[str(self.ranks[c]), str(c), s] for c, s in zip(self.order, scores)]
         st = self.stability
@@ -494,7 +508,7 @@ class RankResult:
         agree = st["method_agreement"]["first_by_method"]
         groups = {}
         for m, first in agree.items():
-            groups.setdefault(tuple(first), []).append(_METHOD_LABELS[m])
+            groups.setdefault(tuple(first), []).append(_METHOD_FACTS[m].label)
         if len(groups) == 1 and set(next(iter(groups))) == bset:
             who = _list([_q(c) for c in next(iter(groups))]) if bset else "no one"
             rows.append(("methods", "✓", f"All {len(agree)} ranking methods pick {who}"))
@@ -607,7 +621,7 @@ class RankResult:
             for meth, first in by_method.items():
                 consistent = consistent and set(first) == set(base)
             for c in {c for first in by_method.values() for c in first if c not in base}:
-                names = [_METHOD_LABELS[m] for m, first in by_method.items() if c in first]
+                names = [_METHOD_FACTS[m].label for m, first in by_method.items() if c in first]
                 add(c, f"under {_list(names, limit=len(names))}")
             loo = st["leave_one_metric_out_first"]
             if loo is not None:
@@ -1190,24 +1204,25 @@ def _share(x: np.ndarray) -> np.ndarray:
 
 def _scorer(D: np.ndarray, method: str, normalization: str, p: float, opts=None):
     """Return (function weights -> scores, higher_is_better) for non-constant D."""
+    higher = _METHOD_FACTS[method].higher_is_better
     if method == "spotis":
         # d_i = sum_j w_j d_ij (Dezert et al. 2020, Eq. 4); each candidate's score ignores the others.
         sp = opts.sp
-        return (lambda w: _spotis_key(sp @ w)), False
+        return (lambda w: _spotis_key(sp @ w)), higher
     if method == "vikor":
         scaled = _normalize(D, "minmax")
         v = 0.5 if opts is None else opts.v
-        return (lambda w: _snap_scores(_vikor_parts(scaled, w, v)[2])), False
+        return (lambda w: _snap_scores(_vikor_parts(scaled, w, v)[2])), higher
     if method == "promethee":
         plus, minus = _promethee_metric_flows(D, opts)
         net = plus - minus
-        return (lambda w: _snap_scores(net @ w)), True
+        return (lambda w: _snap_scores(net @ w)), higher
     if method == "mean_rank":
         R = _avg_ranks(D)
-        return (lambda w: _snap_scores(R @ w)), False
+        return (lambda w: _snap_scores(R @ w)), higher
     if method == "syi":
         scaled = _normalize(D, "minmax")  # 0 for the best candidate on a metric, 1 for the worst
-        return (lambda w: scaled @ w), False
+        return (lambda w: scaled @ w), higher
     N = _normalize(D, normalization)
     if method == "topsis_kuo":
         w_plus = 0.5 if opts is None else opts.w_plus
@@ -1216,25 +1231,25 @@ def _scorer(D: np.ndarray, method: str, normalization: str, p: float, opts=None)
             d_plus, d_minus = _topsis_separations(N, w)
             return _kuo_index(d_plus, d_minus, w_plus)
 
-        return kuo, True
+        return kuo, higher
     if method == "distance_to_perfect":
         if np.isinf(p):
-            return (lambda w: (N * w).max(axis=1)), False
-        return (lambda w: (N ** p @ w) ** (1.0 / p)), False
+            return (lambda w: (N * w).max(axis=1)), higher
+        return (lambda w: (N ** p @ w) ** (1.0 / p)), higher
 
     def topsis(w):
         d_plus, d_minus = _topsis_separations(N, w)
         total = d_plus + d_minus
         return np.where(total > 0, d_minus / np.where(total > 0, total, 1.0), 0.5)
 
-    return topsis, True
+    return topsis, higher
 
 
 def _evaluate(D, w, method, normalization, p, opts=None):
     """Score a distance matrix; constant columns are ignored. Returns (scores, higher)."""
     keep = ~_constant_columns(D)
     if not keep.any():
-        return None, method in _HIGHER_IS_BETTER
+        return None, _METHOD_FACTS[method].higher_is_better
     D, w = D[:, keep], w[keep]
     if w.sum() > 0:
         w = w / w.sum()
@@ -1369,7 +1384,8 @@ def _stability(D, w, names, metric_names, method, normalization, p, n_draws, rng
             first[meth] = tuple(c for c, rk in zip(names, r) if rk == 1)
     out["method_agreement"] = {
         "spearman": spearman, "first_by_method": first,
-        "note": ("The seven methods are related (all use distances from perfect), so agreement is "
+        "note": (f"The {'eight' if 'spotis' in compared else 'seven'} methods are related (all use distances from "
+                 "perfect), so agreement is "
                  "weaker evidence than agreement of independent methods. PROMETHEE II with the "
                  "usual criterion (no thresholds) gives the mean-rank order, so those two always agree "
                  "then. Spearman is the rank correlation of the candidate orders."),
@@ -2038,7 +2054,8 @@ def _all_tied_spotis(names, specs, raw, D, w_all, sp_all, sp_bounds, sp_auto, no
     Ranks still come from the SPOTIS scores in bins of 1e-12, so a tie depends on a candidate's own score only."""
     scores = sp_all @ w_all
     keys = _spotis_key(scores)
-    ranks_arr = _rank_min(keys, False)
+    higher = _METHOD_FACTS["spotis"].higher_is_better
+    ranks_arr = _rank_min(keys, higher)
     notes = list(notes) + ["No metric separates the candidates by more than rounding noise, so every candidate has "
                            "the same SPOTIS score up to the 1e-12 tie bin. Stability checks were not run."]
     metric_names = [sp_.name for sp_ in specs]
@@ -2049,7 +2066,7 @@ def _all_tied_spotis(names, specs, raw, D, w_all, sp_all, sp_bounds, sp_auto, no
         order=tuple(names[i] for i in np.argsort(keys, kind="stable")),
         scores=_freeze({c: float(scores[i]) for i, c in enumerate(names)}),
         ranks=_freeze(ranks_),
-        higher_is_better=False, method="spotis", normalization=None,
+        higher_is_better=higher, method="spotis", normalization=None,
         weights=_freeze({mn: float(w_all[j]) for j, mn in enumerate(metric_names)}),
         raw=_freeze(table(raw)), distances=_freeze(table(D)),
         dominance=_freeze({"non_dominated": tuple(names), "dominator": None,
@@ -2259,10 +2276,10 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
     sp = None if sp_all is None else sp_all[:, cols]
     opts = _Opts.build(metric_names, v, w_plus, thresholds, sp)
     if method == "spotis":
-        scores_arr, higher = sp_all @ w_all, False
+        scores_arr, higher = sp_all @ w_all, _METHOD_FACTS[method].higher_is_better
     else:
         scores_arr, higher = _evaluate(D, w, method, normalization, p, opts)
-    if method in ("syi", "promethee"):
+    if _METHOD_FACTS[method].constant_lowers:
         scores_arr = scores_arr * (1.0 - constant_share)
     basis = _spotis_key(scores_arr) if method == "spotis" else scores_arr
     ranks = _rank_min(basis, higher)
@@ -2312,7 +2329,7 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
         if meth == method:
             method_ranks[meth] = {c: int(ranks[i]) for i, c in enumerate(names)}
         elif meth == "spotis":
-            method_ranks[meth] = {c: int(r) for c, r in zip(names, _rank_min(_spotis_key(sp_all @ w_all), False))}
+            method_ranks[meth] = {c: int(r) for c, r in zip(names, _rank_min(_spotis_key(sp_all @ w_all), _METHOD_FACTS[meth].higher_is_better))}
         else:
             s_m, h_m = _evaluate(D, w, meth, normalization, p, opts)
             method_ranks[meth] = {c: int(r) for c, r in zip(names, _rank_min(s_m, h_m))}
@@ -2336,7 +2353,7 @@ def rank_table(scores, metrics=None, method="promethee", normalization="vector",
         ranks=_freeze({c: int(ranks[i]) for i, c in enumerate(names)}),
         higher_is_better=bool(higher),
         method=method,
-        normalization=None if method in ("mean_rank", "syi", "vikor", "promethee", "spotis") else normalization,
+        normalization=normalization if _METHOD_FACTS[method].normalizes else None,
         weights=_freeze({mn: float(w[j]) for j, mn in enumerate(metric_names)}),
         raw=_freeze(table(raw)),
         distances=_freeze(table(D)),

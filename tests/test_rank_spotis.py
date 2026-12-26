@@ -383,3 +383,12 @@ def test_bound_tolerance_is_four_epsilons_of_the_larger_bound():
     bad = {"a": {"MB": 5.0 + 1e-9}, "b": {"MB": 1.0}}
     with pytest.raises(ValueError, match="exceeds the bound"):
         rank_table(bad, method="spotis", ideals={"MB": 0.0}, spotis_bounds={"MB": (-5.0, 5.0)})
+
+
+def test_the_note_on_method_agreement_counts_the_methods_that_were_compared():
+    bounded = {"A": {"KendallTau": 0.9, "BM": 0.8}, "B": {"KendallTau": 0.5, "BM": 0.9}, "C": {"KendallTau": 0.3, "BM": 0.2}}
+    unbounded = {c: {**row, "RMSE": x} for (c, row), x in zip(bounded.items(), (1.0, 2.0, 3.0))}
+    for scores, number, word in ((bounded, 8, "eight"), (unbounded, 7, "seven")):
+        agreement = rank_table(scores, stability=True, n_draws=10, seed=0).stability["method_agreement"]
+        assert len(agreement["first_by_method"]) == number
+        assert agreement["note"].startswith(f"The {word} methods are related")

@@ -51,7 +51,7 @@ from ._pairs import (
     weight_keep_mask,
 )
 from ._perpoint import cut_per_point
-from ._text import _freeze, _pct
+from ._text import _NUMBER_CELL, _TEXT_CELL, _freeze, _pct
 from ._helpers import _EPS, _REMOVED_METRICS, _ArgumentError, _is_tiny_scale, _mb_needs_exact_sum, _mean, bn, split_component
 from ._registry import _component_requests, _ideal_at, _requested_components
 from .core import (
@@ -238,10 +238,12 @@ class RankGrid:
     def _repr_html_(self) -> str:
         """The grid as an HTML table for Jupyter."""
         from html import escape as e
-        out = ["<table><thead><tr><th>candidate</th>" + "".join(f"<th>{e(str(c))}</th>" for c in self.columns)
+        out = [f"<table><thead><tr><th style='{_TEXT_CELL}'>candidate</th>"
+               + "".join(f"<th style='{_NUMBER_CELL}'>{e(str(c))}</th>" for c in self.columns)
                + "</tr></thead><tbody>"]
         for c, r in zip(self.candidates, self.ranks):
-            out.append(f"<tr><td>{e(str(c))}</td>" + "".join(f"<td style='text-align:right'>{int(v)}</td>" for v in r)
+            out.append(f"<tr><td style='{_TEXT_CELL}'>{e(str(c))}</td>"
+                       + "".join(f"<td style='{_NUMBER_CELL}'>{int(v)}</td>" for v in r)
                        + "</tr>")
         out.append("</tbody></table>")
         return "".join(out)
@@ -432,11 +434,12 @@ class RankResult:
         from html import escape as e
         r = self._report()
         wline = "" if r["weights_line"] is None else f"<br>{e(r['weights_line'])}"
+        sides = (_NUMBER_CELL, _TEXT_CELL, _NUMBER_CELL)  # rank, candidate, score
         out = [f"<div class='rank-result'><p><b>{e(r['title'])}</b><br>Metrics: {e(r['metrics'])}{wline}</p>",
-               "<table><thead><tr>" + "".join(f"<th>{e(h)}</th>" for h in r["header"]) + "</tr></thead><tbody>"]
+               "<table><thead><tr>" + "".join(f"<th style='{s}'>{e(h)}</th>" for s, h in zip(sides, r["header"]))
+               + "</tr></thead><tbody>"]
         for row in r["rows"]:
-            out.append("<tr><td style='text-align:right'>" + e(row[0]) + "</td><td>" + e(row[1])
-                       + "</td><td style='text-align:right'>" + e(row[2]) + "</td></tr>")
+            out.append("<tr>" + "".join(f"<td style='{s}'>{e(v)}</td>" for s, v in zip(sides, row)) + "</tr>")
         out.append("</tbody></table>")
         out.append(f"<p><b>Verdict:</b> {e(r['verdict'])}</p>")
         if r["checks"]:

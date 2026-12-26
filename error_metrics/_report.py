@@ -8,7 +8,7 @@ import numpy as np
 
 from ._helpers import split_component
 from ._registry import MetricRegistry, _component_label, _ideal_at, _perfect_cell, _spec
-from ._text import _number
+from ._text import _NUMBER_CELL, _TEXT_CELL, _number
 
 _WIDTH = 100  # target width of the printout, in characters
 _MIN_MEANING = 12
@@ -251,10 +251,10 @@ class MetricResult(dict):
                "<th style='text-align:right'>value</th>" + interval_head + "<th style='text-align:left'>perfect</th>"
                "<th style='text-align:left'>meaning</th></tr></thead><tbody>"]
         for name, indented, value, interval, perfect, meaning in _rows(self):
-            pad = " style='padding-left:1.5em'" if indented else ""
-            interval_cell = f"<td style='text-align:right'>{e(interval)}</td>" if show else ""
-            out.append(f"<tr><td{pad}>{e(name)}</td><td style='text-align:right'>{e(value or '')}</td>"
-                       f"{interval_cell}<td>{e(perfect)}</td><td{pad}>{e(meaning)}</td></tr>")
+            text = _TEXT_CELL + (";padding-left:1.5em;opacity:0.75" if indented else "")
+            interval_cell = f"<td style='{_NUMBER_CELL}'>{e(interval)}</td>" if show else ""
+            out.append(f"<tr><td style='{text}'>{e(name)}</td><td style='{_NUMBER_CELL}'>{e(value or '')}</td>"
+                       f"{interval_cell}<td style='{_TEXT_CELL}'>{e(perfect)}</td><td style='{text}'>{e(meaning)}</td></tr>")
         out.append("</tbody></table>")
         out.extend(f"<p>{e(line)}</p>" for line in self._footer_lines())
         if _has_nan(self):

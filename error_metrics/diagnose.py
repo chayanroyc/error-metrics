@@ -40,7 +40,7 @@ from ._near import codes_of, read_near, repeats, time_grid
 from ._pairs import as_float, check_labels_aligned
 from ._scatter import check_scatter
 from .core import MetricWarning
-from ._text import _freeze, _pct
+from ._text import _TEXT_CELL, _freeze, _pct
 
 __all__ = ["error_sources", "ErrorSourcesResult"]
 
@@ -306,7 +306,8 @@ class ErrorSourcesResult:
         from html import escape as e
         title, rows, notes = _error_sources_report(self)
         out = [f"<div class='error-sources'><p><b>{e(title)}</b></p><table><tbody>"]
-        out.extend(f"<tr><td><b>{e(label)}</b></td><td>{e(text)}</td></tr>" for label, text in rows)
+        out.extend(f"<tr><td style='{_TEXT_CELL}'><b>{e(label)}</b></td><td style='{_TEXT_CELL}'>{e(text)}</td></tr>"
+                   for label, text in rows)
         out.append("</tbody></table>")
         if notes:
             out.append(f"<p><b>Notes ({len(notes)}):</b></p><ol>" + "".join(f"<li>{e(n)}</li>" for n in notes) + "</ol>")

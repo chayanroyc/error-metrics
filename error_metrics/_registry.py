@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Tuple, Callable, Optional
 from ._helpers import MetricWarning, _ArgumentError, _REMOVED_METRICS, _Undefined, _because_of, _fmt, _name_list, _points
 from ._taxonomy import TAXONOMY as _TAXONOMY
 from ._taxonomy_vocab import TAXONOMY_AXES as _TAXONOMY_AXES
+from ._text import _NUMBER_CELL, _TEXT_CELL
 
 
 @dataclass(repr=False)
@@ -41,15 +42,18 @@ class MetricInfo:
         rows = [("abbreviation", self.abbreviation), ("name", self.name), ("method", f"ErrorMetrics.{method}"),
                 ("description", self.description), ("perfect", _perfect_text(facts))]
         out = ["<table class='metric-info'><tbody>"]
-        out.extend(f"<tr><th style='text-align:left'>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in rows)
+        out.extend(f"<tr><th style='{_TEXT_CELL}'>{e(k)}</th><td style='{_TEXT_CELL}'>{e(str(v))}</td></tr>"
+                   for k, v in rows)
         out.append("</tbody></table>")
         if facts.components:
-            out.append("<table class='metric-components'><thead><tr><th>component</th><th>name</th>"
-                       "<th>perfect</th><th>meaning</th></tr></thead><tbody>")
+            out.append(f"<table class='metric-components'><thead><tr><th style='{_NUMBER_CELL}'>component</th>"
+                       + "".join(f"<th style='{_TEXT_CELL}'>{h}</th>" for h in ("name", "perfect", "meaning"))
+                       + "</tr></thead><tbody>")
             for i in range(len(facts.components) if facts.per_bin_default is None else 2):
                 name, meaning = _component_label(self.abbreviation, i)
-                out.append(f"<tr><td style='text-align:right'>{i}</td><td>{e(name)}</td>"
-                           f"<td>{e(_perfect_cell(_ideal_at(self.abbreviation, i)))}</td><td>{e(meaning)}</td></tr>")
+                perfect = _perfect_cell(_ideal_at(self.abbreviation, i))
+                out.append(f"<tr><td style='{_NUMBER_CELL}'>{i}</td>"
+                           + "".join(f"<td style='{_TEXT_CELL}'>{e(v)}</td>" for v in (name, perfect, meaning)) + "</tr>")
             out.append("</tbody></table>")
         return "".join(out)
 # Report the public classes under their historical module path.

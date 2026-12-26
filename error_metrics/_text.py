@@ -1,9 +1,13 @@
-"""Small private helpers shared by ranking.py and diagnose.py: read-only copies and percent text."""
+"""Small private helpers shared by the printed results: read-only copies, percent text and table cell styles."""
 
 import math
 from types import MappingProxyType
 
 import numpy as np
+
+# Styles of the cells in the tables for Jupyter, which moves a cell without a side of its own to the right.
+_TEXT_CELL = "text-align:left"
+_NUMBER_CELL = "text-align:right;font-variant-numeric:tabular-nums"  # digits of equal width
 
 
 def _freeze(value):

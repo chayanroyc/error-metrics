@@ -8,7 +8,8 @@ import warnings
 import numpy as np
 import pytest
 
-from error_metrics import ErrorMetrics, MetricInfo, MetricRegistry, MetricResult, MetricWarning
+from error_metrics import (
+    ErrorMetrics, MetricInfo, MetricRegistry, MetricResult, MetricWarning, error_sources, rank_table)
 from error_metrics._text import _number
 from error_metrics.core import NO_IDEAL, _MetricFacts, _spec, _validate_facts
 
@@ -194,7 +195,7 @@ def test_a_custom_metric_without_facts_prints_with_plain_labels():
 def test_html_has_the_same_rows_and_escapes_names(em):
     html = em.get_metrics(SAMPLE)._repr_html_()
     assert html.count("<tr>") == 1 + 7 and "<th style='text-align:left'>metric</th>" in html
-    assert "<td>KGE</td>" in html and ">ratio of means<" in html and ">-0.25<" in html
+    assert "<td style='text-align:left'>KGE</td>" in html and ">ratio of means<" in html and ">-0.25<" in html
     hostile = MetricResult({"<script>x</script>&": 1.0, "KGE": (1.0, "a<b", 1.0, 1.0)})
     out = hostile._repr_html_()
     assert "<script>" not in out and "&lt;script&gt;x&lt;/script&gt;&amp;" in out and "a&lt;b" in out
@@ -289,3 +290,44 @@ def test_keyword_construction_long_descriptions_and_huge_round_factor():
         MetricRegistry._unregister("MULTIX")
     wide = lines(ErrorMetrics(PRED, OBS).get_metrics(["KGE"], round_factor=400))
     assert max(map(len, wide)) <= 120
+
+
+# ---- alignment of the notebook tables -------------------------------------------------------
+
+def _html_rows(html):
+    """[[(tag, style, text)]] of every table row in ``html``."""
+    cell = re.compile(r"<(t[hd])(?: style='([^']*)')?>(.*?)</t[hd]>")
+    return [cell.findall(row) for row in re.findall(r"<tr>(.*?)</tr>", html)]
+
+
+def _notebook_tables(em):
+    table = {"A": {"RMSE": 1.0, "R": 0.9}, "B": {"RMSE": 2.0, "R": 0.8}, "C": {"RMSE": 3.0, "R": 0.95}}
+    ranking = rank_table(table)
+    return {
+        "metrics": em.get_metrics(SAMPLE)._repr_html_(),
+        "metric": MetricRegistry.get_metric("KGE")._repr_html_(),
+        "ranking": ranking._repr_html_(),
+        "grid": ranking.rank_grid()._repr_html_(),
+        "error sources": error_sources(np.arange(50.0) + 1, np.arange(50.0))._repr_html_(),
+    }
+
+
+@pytest.mark.parametrize("name", ["metrics", "metric", "ranking", "grid", "error sources"])
+def test_every_cell_of_a_notebook_table_sets_its_side(em, name):
+    """Jupyter moves a cell without a side of its own to the right."""
+    head = None
+    for row in _html_rows(_notebook_tables(em)[name]):
+        sides = [re.findall(r"text-align:(left|right)", style) for _, style, _ in row]
+        assert row and all(len(side) == 1 for side in sides), row
+        if all(tag == "th" for tag, _, _ in row):
+            head = sides
+        elif head is not None:
+            assert sides == head, row  # a column is on the same side as its heading
+
+
+def test_notebook_table_has_text_left_numbers_right_and_indented_components(em):
+    rows = {row[0][2]: row for row in _html_rows(em.get_metrics(["KGE"])._repr_html_())}
+    assert ["left" in style for _, style, _ in rows["KGE"]] == [True, False, True, True]
+    assert "padding-left" not in rows["KGE"][0][1]
+    for name in ("r", "alpha", "beta"):
+        assert all("text-align:left" in rows[name][i][1] and "padding-left:1.5em" in rows[name][i][1] for i in (0, 3))

@@ -57,7 +57,7 @@ result.lag_curve         # dict of arrays: lags, centred_mse, mse
 result.notes             # choices made and data dropped
 ```
 
-`time_step` only labels the lag. It is a positive number with a unit (`"1 h"`, `"30 min"`, `"0.5 d"`) or a bare number, which is labelled "time units". The lag is shown as steps times that number. If no timing step runs, `time_step` is ignored and a note says so.
+`time_step` only labels the lag. It is a positive number with a unit (`"1 h"`, `"30 min"`, `"0.5 d"`) or a bare number, which is labelled "time units". The lag is shown as steps times that number. If no timing step runs, `time_step` is ignored and a note says so. When `near["time"]` holds datetimes, `time_step` raises `ValueError`, because the datetimes already set the step. The lag is then shown in steps. When `near["time"]` holds numbers, the function cannot check the unit, so make sure that `time_step` matches them.
 
 ## Example
 

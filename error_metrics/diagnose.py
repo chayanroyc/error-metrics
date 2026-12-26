@@ -658,6 +658,7 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
             shift is missing, so every shift uses the same points.
         time_step: only labels the lag: a positive number, or a string with a number and a unit
             such as "1 h" or "30 min". The lag is shown as steps times that number, for example "2 h".
+            Not allowed when ``near["time"]`` holds datetimes, which already set the step.
         n_blocks: number of contiguous time blocks (an integer >= 2) for the cross-validation of the curve step.
             Fewer are used if blocks would be too short.
         n_boot: number of moving-block-bootstrap resamples for the range of the lag (an integer >= 0;
@@ -683,7 +684,8 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
     Raises:
         ValueError: for inputs that are not 1-D, unequal in length, shorter than 20 valid
             points, or for a bad ``max_lag``, ``time_step``, ``n_blocks``, ``n_boot``, ``block_length`` or ``near``
-            (also: times that repeat at one place, or are not equally spaced, when ``max_lag`` is given).
+            (also: times that repeat at one place, or are not equally spaced, when ``max_lag`` is given, and
+            ``time_step`` together with datetimes in ``near["time"]``).
 
     Emits a ``MetricWarning`` when the observations are constant on the window (the amplitude,
     nonlinearity and scatter components are then NaN) or a component cannot be stored as a float.
@@ -727,6 +729,9 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
         block_length = _check_int("block_length", block_length, 1)
     rng = seed if isinstance(seed, np.random.Generator) else np.random.default_rng(seed)
     step = _parse_time_step(time_step)
+    if step is not None and has_time and items["time"].kind == "time":
+        raise ValueError("time_step cannot be used when near['time'] holds datetimes, because the datetimes already set "
+                         "the time step and the two could disagree. Leave time_step out.")
     notes = []
     if max_lag is None:
         L = 0

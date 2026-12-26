@@ -776,3 +776,18 @@ def test_a_weak_correlation_is_detected_by_chance_not_by_size():
     # a correlation as large as 0.1 by luck would be detected only if the flips agree: independent data is not
     null, _, _ = _check(rng.normal(size=n), {"x": x})
     assert not null["x"]["detected"]
+
+
+@pytest.mark.parametrize("max_lag", [5, None])
+def test_time_step_with_datetimes_raises(max_lag):
+    # Hourly times and time_step="1 day" used to print "model 2 day late" for a shift of 2 hours.
+    noise = np.random.default_rng(1).normal(size=309)
+    o = np.convolve(noise, np.ones(8) / 8, "valid")
+    hourly = np.datetime64("2024-01-01T00") + np.arange(300) * np.timedelta64(1, "h")
+    for times in (hourly, hourly.astype(object)):
+        with pytest.raises(ValueError, match="time_step cannot be used when near"):
+            error_sources(o[:-2], o[2:], max_lag=max_lag, time_step="1 day", near={"time": times}, seed=0)
+    r = error_sources(o[:-2], o[2:], max_lag=5, near={"time": hourly}, seed=0)
+    assert r.lag == 2 and r.lag_label is None and "model 2 steps late" in repr(r)
+    numbers = error_sources(o[:-2], o[2:], max_lag=5, time_step="1 h", near={"time": np.arange(300)}, seed=0)
+    assert numbers.lag_label == "2 h"  # numbers carry no unit, so time_step still names it

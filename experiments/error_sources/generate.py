@@ -83,6 +83,16 @@ def _cases():
         add(f"slope_{slope}", "single", ["amplitude"], lambda o, r, s, b=slope: o.mean() + b * (o - o.mean()))
     for q in (0.6, 0.45, 0.3):
         add(f"saturation_q{q}", "single", ["nonlinearity"], lambda o, r, s, q=q: saturate(o, q))
+    # Plain ceiling: no rescaling, so the curve also shifts the mean and flattens the line.
+    for q in (0.9, 0.75, 0.6):
+        add(f"ceiling_q{q}", "ceiling", ["bias", "amplitude", "nonlinearity"],
+            lambda o, r, s, q=q: np.minimum(o, np.quantile(o, q)), curve_note=True)
+        add(f"ceiling_q{q}_noise", "ceiling", ["bias", "amplitude", "nonlinearity", "scatter"],
+            lambda o, r, s, q=q: np.minimum(o, np.quantile(o, q)) + r.normal(0, 0.25 * s, o.size), curve_note=True)
+    # No curve: the note must stay away.
+    add("smooth_noise", "ceiling", ["amplitude", "scatter"],
+        lambda o, r, s: o.mean() + 0.6 * (o - o.mean()) + r.normal(0, 0.25 * s, o.size), curve_note=False)
+    add("bias_noise", "ceiling", ["bias", "scatter"], lambda o, r, s: o + 0.5 * s + r.normal(0, 0.25 * s, o.size), curve_note=False)
     for scale in (0.25, 0.5, 1.0):
         add(f"spikes_{scale}", "single", ["scatter"], lambda o, r, s, c=scale: o + t_noise(r, o.size, c * s), outlier="heavy")
     for size in (0.25, 0.5, 1.0):
@@ -102,6 +112,11 @@ def _cases():
             e[i] = phi * e[i - 1] + inn[i]
         return e
 
+    # Short series with autocorrelated noise and no curve: how often the note appears by chance.
+    for n in (70, 120):  # the timing step leaves 62 and 104 points
+        add(f"smooth_ar1_noise_n{n}", "ceiling", ["amplitude", "scatter"],
+            lambda o, r, s: o.mean() + 0.6 * (o - o.mean()) + ar1_noise(r, o.size, 0.5 * s), n=n, seeds=400,
+            curve_note=False, report_only=True)
     add("trap_pure_noise", "trap", ["scatter"], lambda o, r, s: o + ar1_noise(r, o.size, 0.5 * s), trap="pure_noise")
     add("trap_noise_grows_with_level", "trap", ["scatter"],
         lambda o, r, s: o + r.normal(0, 1, o.size) * 0.8 * s * (o - o.min()) / (o.max() - o.min()), trap="growing_noise")

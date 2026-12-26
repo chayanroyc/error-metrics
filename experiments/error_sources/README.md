@@ -20,15 +20,16 @@ The bootstrap is seeded, so runs repeat exactly. Every case runs with warnings t
 Sizes are in standard deviations (SD) of the observations.
 
 - Single sources, three sizes each: lag 1, 2, 4 steps; bias 0.25, 0.5, 1.0 SD; slope 0.6, 0.8, 1.2; saturation at the 60th, 45th, 30th percentile (clipped, then matched to the observed mean and SD); heavy-tailed errors; plain noise.
+- Plain ceilings (clipped at the 90th, 75th, 60th percentile, not rescaled), with and without white noise of 0.25 SD: the note on a curve must appear. Slope 0.6 or bias 0.5 SD plus noise: it must not. Slope 0.6 plus autocorrelated noise in short series (400 seeds): report only.
 - Pairs: lag + bias, slope + saturation, spikes + noise.
 - True lag of 2 steps plus white noise at 0.25, 0.5 and 1.0 SD.
 - Unrelated predictions: white noise; a smooth series with the observations' diurnal cycle and independent synoptic and AR(1) components.
 - Diurnal phase error: predictions with the observations' cycle in a random phase (offset up to 12 h).
 - Traps: pure autocorrelated noise, noise growing with level, trend + lag, lag flipping sign halfway (+2 then -2), 100 points.
 
-## Results (119 of 120 checks pass)
+## Results (138 of 140 checks pass)
 
-See the table in `docs/error-sources.md` and `results/summary.json` (per-case shares, lag counts, rule values). The check that is not met: in the saturation case at the 30th percentile, amplitude takes 13 percent of the MSE (limit 10 percent), non-linearity 87 percent.
+See the table in `docs/error-sources.md` and `results/summary.json` (per-case shares, lag counts, rule values). Two checks are not met. In the saturation case at the 30th percentile, amplitude takes 13 percent of the MSE (limit 10 percent), non-linearity 87 percent. For a ceiling that cuts off the highest 10 percent plus noise of 0.25 SD, the note on a curve appears in 15 of 20 seeds (at least 19 needed).
 
 ## Changes
 

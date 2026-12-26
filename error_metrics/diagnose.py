@@ -49,6 +49,8 @@ _MIN_CV_BLOCK = 30       # points needed per time block for the curve step
 _ACCEPT_GAIN = 0.05      # a shift must cut the mean-removed MSE by this fraction
 _RANGE_LOW, _RANGE_HIGH = 0.05, 0.95  # the lag range is the 5th to 95th percentile of the bootstrap lags
 _SHAPE_MIN_SHARE = 0.05  # nonlinearity share of the MSE needed before a shape phrase is given
+_CURVE_MIN_GAIN = 0.10   # share of the linear residual the curve must explain before the note on a shared cause
+_CURVE_MIN_SHARE = 0.05  # bias plus amplitude share of the MSE needed for that note
 _NORMAL_RATIO = math.sqrt(math.pi / 2.0)  # RMSE / MAE for normal errors, 1.2533
 _GATHER_ELEMENTS = 1 << 22  # the lag bootstrap gathers at most this many block sums at once
 _PARTS = ("timing", "bias", "amplitude", "nonlinearity", "scatter")
@@ -517,6 +519,10 @@ def _mse_split(o, pk, mse0, displacement, n_blocks, notes, cv_order=None):
             notes.append("Cross-validated nonlinearity exceeded the in-sample linear residual and was capped at it.")
         if nb_cv < n_blocks:
             notes.append(f"{nb_cv} time blocks were used for the curve step (at least {_MIN_CV_BLOCK} points per block).")
+        # A curve such as a ceiling also shifts the mean and flattens the line. A linear residual that is only
+        # rounding error (below 1e-12 of the MSE) is no curve.
+        if lin > 1e-12 * mse0 and nonlin >= _CURVE_MIN_GAIN * lin and bias_s ** 2 + amp >= _CURVE_MIN_SHARE * mse0:
+            notes.append("The predictions follow a curve, not a straight line, of the observations. Part of the bias and amplitude can come from the same cause, so read bias, amplitude and nonlinearity together.")
     scatter = lin - nonlin
 
     # Final residual and shape.
@@ -667,7 +673,9 @@ def error_sources(predictions, observations, max_lag: Optional[int] = None, time
     search (+-max_lag) is not accepted: ``lag_at_edge`` is set and the lag is 0. Bias, amplitude and the linear residual are
     the systematic and unsystematic components of ``MSEsystematic`` (Willmott 1981) on the shifted
     series. Nonlinearity is the gain in time-blocked cross-validated squared error of an isotonic
-    curve over a straight line, and scatter is the linear residual minus it. The nonlinearity
+    curve over a straight line, and scatter is the linear residual minus it. A note
+    appears when the curve explains at least 10% of the linear residual and bias plus amplitude are at least 5% of the
+    MSE, because a curve such as a ceiling also shifts the mean and flattens the line. The nonlinearity
     and outlier steps are this library's own methods. With ``near``, the scatter is also checked for
     correlation between points that are close in each item (see docs/error-sources.md).
 

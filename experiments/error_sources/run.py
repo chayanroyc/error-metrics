@@ -35,13 +35,14 @@ UNRELATED_NONZERO_MAX = 1           # unrelated predictions (smooth series with 
 NOISY_LAG_SEEDS_MIN = 16               # true 2-step lag plus white noise at 0.25 and 0.5 SD: lag 2 accepted in >= 16 of 20 seeds; 1.0 SD is report only
 PHASE_ERROR_IN_RANGE_SHARE = 0.80     # diurnal phase error with |offset| < max_lag: accepted lag within +-1 step of the offset in >= 80% of those seeds
                                                                            # |offset| >= max_lag: the search-edge flag must be present in ALL such seeds
+CURVE_NOTE_SEEDS_MIN = 19          # of 20 seeds: the note on a curve is present for a plain ceiling, absent without a curve
 SUM_TOL = 1e-9                     # components add up to MSE (relative)
 # -----------------------------------------------------------------------------------------
 
 
 def run_case(name, spec):
     rows = []
-    for seed in range(N_SEEDS):
+    for seed in range(spec.get("seeds", N_SEEDS)):
         o = make_observations(seed, spec["n"])
         if spec.get("trend"):
             o = o + spec["trend"] * np.arange(o.size)
@@ -53,6 +54,7 @@ def run_case(name, spec):
         total = sum(r.components.values())
         rows.append(dict(case=name, seed=seed, lag=r.lag, best_lag=r.best_lag, at_edge=int(r.lag_at_edge), offset=phase_offset_steps(seed) if spec.get("trap") == "phase_error" else float("nan"), lag_gain=r.lag_gain, mse=r.mse,
                          sum_error=abs(total - r.mse) / r.mse if r.mse > 0 else 0.0,
+                         curve_note=int(any("read bias, amplitude and nonlinearity together" in note for note in r.notes)),
                          ratio=r.outlier_ratio, slope=r.slope, bias=r.bias,
                          **{f"share_{k}": r.shares[k] for k in COMPONENTS}))
     return rows
@@ -71,7 +73,15 @@ def check(name, spec, rows):
     injected = spec["lag"] if spec["lag"] is not None else 0
     n_ok = sum(l == injected for l in lags)
 
-    if kind in ("single", "pair"):
+    if kind == "ceiling":
+        want = spec["curve_note"]
+        right = sum(r["curve_note"] == want for r in rows)
+        if spec.get("report_only"):
+            out.append(("curve note by chance (report only, no rule)", True, f"{len(rows) - right} of {len(rows)}"))
+        else:
+            out.append((f"curve note {'present' if want else 'absent'} in >= {CURVE_NOTE_SEEDS_MIN} of {N_SEEDS} seeds",
+                        right >= CURVE_NOTE_SEEDS_MIN, f"{right} of {N_SEEDS}"))
+    elif kind in ("single", "pair"):
         right = sum(mean[k] for k in expect)
         out.append(("expected components >= 80%", right >= RIGHT_MIN, f"{right:.3f}"))
         if len(expect) > 1:

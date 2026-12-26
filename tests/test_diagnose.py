@@ -489,3 +489,51 @@ def test_error_sources_printout_layout_and_html():
     assert html.startswith("<div") and "timing:" in html
     for note in r.notes:
         assert note.split()[0] in html
+
+
+# ---- a curve that also shows up as bias and amplitude ---------------------------------------
+
+CURVE_NOTE = "read bias, amplitude and nonlinearity together"
+
+
+def _hourly(seed, n=1440):
+    """An hourly series with a daily cycle and a slow wave, plus white noise."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(n)
+    return 40 + 15 * np.sin(2 * np.pi * t / 24) + 8 * np.sin(2 * np.pi * t / 130 + rng.uniform(0, 6)) + rng.normal(0, 3, n), rng
+
+
+@pytest.mark.parametrize("quantile", [0.9, 0.75, 0.6, 0.3])
+@pytest.mark.parametrize("noise", [0.0, 2.0])
+def test_a_ceiling_gets_a_note_that_bias_and_amplitude_can_share_its_cause(quantile, noise):
+    obs, rng = _hourly(1)
+    pred = np.minimum(obs, np.quantile(obs, quantile)) + rng.normal(0, 1, obs.size) * noise
+    result = error_sources(pred, obs, seed=0)
+    assert result.shares["bias"] + result.shares["amplitude"] > 0.05  # the ceiling is the only systematic error
+    assert sum(CURVE_NOTE in note for note in result.notes) == 1 and "Notes" in repr(result)
+    assert sum(result.components.values()) == pytest.approx(result.mse, rel=1e-12)
+
+
+@pytest.mark.parametrize("change", [
+    lambda o, r: o + r.normal(0, 6, o.size),
+    lambda o, r: o.mean() + 0.6 * (o - o.mean()),
+    lambda o, r: o.mean() + 0.6 * (o - o.mean()) + r.normal(0, 3, o.size),
+    lambda o, r: 1.2 * o + r.normal(0, 3, o.size),
+    lambda o, r: o + 5.0,
+    lambda o, r: o,
+], ids=["noise", "too smooth", "too smooth and noisy", "too high and noisy", "biased", "exact"])
+def test_errors_without_a_curve_get_no_curve_note(change):
+    for seed in range(5):
+        obs, rng = _hourly(seed)
+        assert not any(CURVE_NOTE in note for note in error_sources(change(obs, rng), obs, seed=0).notes)
+
+
+def test_no_curve_note_when_the_curve_step_did_not_run_or_little_is_shared():
+    obs, _ = _hourly(1)
+    short = error_sources(np.minimum(obs, np.quantile(obs, 0.6))[:50], obs[:50], seed=0)
+    assert not short.nonlinearity_estimated and not any(CURVE_NOTE in note for note in short.notes)
+    clipped = np.minimum(obs, np.quantile(obs, 0.6))
+    matched = obs.mean() + (clipped - clipped.mean()) * obs.std() / clipped.std()  # bias 0, little amplitude
+    result = error_sources(matched, obs, seed=0)
+    assert result.shares["bias"] + result.shares["amplitude"] < 0.05 < result.shares["nonlinearity"]
+    assert not any(CURVE_NOTE in note for note in result.notes)

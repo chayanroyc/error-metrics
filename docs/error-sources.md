@@ -39,7 +39,7 @@ flowchart TD
     class timing,bias,amplitude,nonlinearity,scatter step
 ```
 
-The five components always add up to the MSE. Timing comes first because a late model also looks too smooth. Bias and amplitude do not depend on each other's order. When predictions level off at a ceiling, the straight-line step takes part of the error, so some of it counts as `amplitude`.
+The five components always add up to the MSE. Timing comes first because a late model also looks too smooth. Bias and amplitude do not depend on each other's order. When predictions level off at a ceiling, the ceiling also lowers their mean and flattens the straight line, so part of the error counts as `bias` and `amplitude`. A note in the printout then says to read the three together.
 
 `scatter_size` is the square root of the `scatter` component, in data units (a root mean square). The outlier indicator (`outliers`) is the RMSE divided by the MAE of the final residual. It is not a component of the sum. The function returns a report and is not a registered metric.
 
@@ -145,7 +145,15 @@ O are the observations, P the predictions, N the number of points used, and L = 
 7. **Shape note.** When nonlinearity is at least 5 percent of the MSE, the code takes the mean of (curve - line) in the low, middle and high third of the observed values. It turns these three numbers into a phrase such as "model is too high at low observed values and too low at high observed values (compared with a straight line)". A third counts when its absolute mean is at least 20 percent of the largest of the three.
 8. **Outlier indicator.** The ratio is RMSE / MAE of the final residual after its mean is removed. The final residual is P' minus the isotonic curve fitted on all points. It is the linear residual when the curve step is skipped. Normal errors give sqrt(pi / 2) = 1.2533. The printout wording is "errors are more even in size than normal noise" below 1.15, "error sizes are spread like normal noise" up to 1.40, "somewhat heavy tails, some large errors" up to 1.60, and "a few large errors dominate" above that.
 
-The straight-line step comes before the curve step. When predictions level off at a ceiling, some of their error therefore goes to amplitude. In the validation, a series capped at the 30th percentile of the observations split 87 percent nonlinearity and 13 percent amplitude.
+**A curve also shows up as bias and amplitude.** A ceiling lowers the mean of the predictions and flattens the straight line, so one cause gives three components. The split describes the error correctly, but it does not show that the cause is one. In the validation, the predictions equal the observations except for a ceiling:
+
+| Highest values cut off | bias | amplitude | nonlinearity |
+|---|---:|---:|---:|
+| 10 percent | 6 percent | 22 percent | 71 percent |
+| 25 percent | 16 percent | 40 percent | 44 percent |
+| 40 percent | 27 percent | 48 percent | 24 percent |
+
+A note says "read bias, amplitude and nonlinearity together" when the curve explains at least 10 percent of the linear residual and bias plus amplitude are at least 5 percent of the MSE. Both limits are choices of this library. The note does not change any component.
 
 When the predictions equal the observations on W, every component is 0 and the printout says the outlier indicator is not computed.
 
@@ -311,6 +319,7 @@ Without `near["time"]`, `max_lag` works as before: the rows must be in time orde
 - The time spacing is equal, and one constant lag applies over the window.
 - The observations are much more accurate than the model. The code regresses the predictions on the observations, so observation noise flattens the slope and moves error from amplitude to the other components.
 - The split is sequential (shift, bias, slope, curve). Each component is what remains after the earlier ones.
+- The note on a curve can appear by chance in short series. With slope 0.6, autocorrelated noise of 0.5 SD and no curve, it appeared in 63 of 400 series with 62 points and in 35 of 400 with 104 points. It can also miss a mild ceiling in noisy data.
 - At least 20 valid points are required, and `ValueError` is raised otherwise. The curve step needs at least 60. `max_lag` is an integer with 0 <= max_lag < n / 4. `max_lag=0` or `None` skips the timing step.
 - Constant observations: the slope is undefined, so amplitude, nonlinearity and scatter are NaN, with a `MetricWarning`. Timing is not tested.
 - The bootstrap range describes how well the sample pins down the best shift. It does not test whether the model is meant to reproduce the observations.
@@ -326,13 +335,16 @@ Without `near["time"]`, `max_lag` works as before: the rows must be in time orde
 
 ## Validation
 
-`experiments/error_sources/` generates 60 days of hourly series (diurnal cycle, synoptic waves, AR(1) noise), injects known errors, and runs 20 seeds per case against fixed pass rules. 119 of 120 checks pass.
+`experiments/error_sources/` generates 60 days of hourly series (diurnal cycle, synoptic waves, AR(1) noise), injects known errors, and runs 20 seeds per case against fixed pass rules. 138 of 140 checks pass.
 
 | Case | Result |
 |---|---|
 | lag 1, 2, 4 steps | lag recovered in 20 of 20 seeds; timing 100 percent |
 | bias 0.25, 0.5, 1.0 SD; slope 0.6, 0.8, 1.2 | 100 percent in bias or amplitude |
-| saturation at the 60th, 45th, 30th percentile (matched to the observed mean and SD) | nonlinearity 96, 92, 87 percent; amplitude 4, 8, 13 percent (limit 10 percent: exceeded at the 30th percentile, the one failed check) |
+| saturation at the 60th, 45th, 30th percentile (matched to the observed mean and SD) | nonlinearity 96, 92, 87 percent; amplitude 4, 8, 13 percent (limit 10 percent: exceeded at the 30th percentile, a failed check) |
+| ceiling that cuts off the highest 10, 25, 40 percent (not rescaled) | shares in the table under [How each component is computed](#how-each-component-is-computed); note on the curve in 20 of 20 seeds each |
+| the same ceilings plus white noise of 0.25 SD | note in 15, 20, 20 of 20 seeds (at least 19 needed: missed at 10 percent, a failed check) |
+| slope 0.6 plus noise; bias 0.5 SD plus noise | no note in 20 of 20 seeds each |
 | heavy-tailed errors; plain noise | random at least 99.8 percent; RMSE/MAE 1.63 and 1.25 |
 | pairs: lag + bias, slope + saturation, spikes + noise | both components found; no other component above 10 percent |
 | true lag 2 plus white noise, 0.25, 0.5, 1.0 SD | lag 2 in 20 of 20 seeds each |

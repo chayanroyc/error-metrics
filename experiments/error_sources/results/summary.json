@@ -1,12 +1,16 @@
 {
  "seeds": 20,
  "max_lag": 8,
- "rules_total": 120,
- "rules_passed": 119,
+ "rules_total": 140,
+ "rules_passed": 138,
  "failed": [
   [
    "saturation_q0.3",
    "each wrong component <= 10%"
+  ],
+  [
+   "ceiling_q0.9_noise",
+   "curve note present in >= 19 of 20 seeds"
   ]
  ],
  "cases": {
@@ -490,6 +494,263 @@
    },
    "median_ratio": NaN
   },
+  "ceiling_q0.9": {
+   "kind": "ceiling",
+   "expected": [
+    "bias",
+    "amplitude",
+    "nonlinearity"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.06335307136843712,
+    "amplitude": 0.22374170581072392,
+    "nonlinearity": 0.7080760116893612,
+    "scatter": 0.004829211131477024
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.96e-15"
+    },
+    {
+     "rule": "curve note present in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": NaN
+  },
+  "ceiling_q0.9_noise": {
+   "kind": "ceiling",
+   "expected": [
+    "bias",
+    "amplitude",
+    "nonlinearity",
+    "scatter"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.012514760362680403,
+    "amplitude": 0.051845065707295315,
+    "nonlinearity": 0.14636569744717257,
+    "scatter": 0.7892744764828515
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 7.81e-16"
+    },
+    {
+     "rule": "curve note present in >= 19 of 20 seeds",
+     "passed": false,
+     "value": "15 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.252869468936892
+  },
+  "ceiling_q0.75": {
+   "kind": "ceiling",
+   "expected": [
+    "bias",
+    "amplitude",
+    "nonlinearity"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.1632493196908757,
+    "amplitude": 0.3997716418893387,
+    "nonlinearity": 0.43661385891933585,
+    "scatter": 0.0003651795004493778
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 1.82e-15"
+    },
+    {
+     "rule": "curve note present in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": NaN
+  },
+  "ceiling_q0.75_noise": {
+   "kind": "ceiling",
+   "expected": [
+    "bias",
+    "amplitude",
+    "nonlinearity",
+    "scatter"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.09756107087538878,
+    "amplitude": 0.24878795919441865,
+    "nonlinearity": 0.2723164808224473,
+    "scatter": 0.3813344891077451
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 1.03e-15"
+    },
+    {
+     "rule": "curve note present in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2519129872555714
+  },
+  "ceiling_q0.6": {
+   "kind": "ceiling",
+   "expected": [
+    "bias",
+    "amplitude",
+    "nonlinearity"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.2716143575338784,
+    "amplitude": 0.4835596226209459,
+    "nonlinearity": 0.24468588027592292,
+    "scatter": 0.00014013956925270786
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 1.25e-15"
+    },
+    {
+     "rule": "curve note present in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": NaN
+  },
+  "ceiling_q0.6_noise": {
+   "kind": "ceiling",
+   "expected": [
+    "bias",
+    "amplitude",
+    "nonlinearity",
+    "scatter"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.21912258443889607,
+    "amplitude": 0.3970546377692405,
+    "nonlinearity": 0.20286091975204573,
+    "scatter": 0.18096185803981757
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 8.62e-16"
+    },
+    {
+     "rule": "curve note present in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2529232610200625
+  },
+  "smooth_noise": {
+   "kind": "ceiling",
+   "expected": [
+    "amplitude",
+    "scatter"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.00019591608166475696,
+    "amplitude": 0.7196196765936245,
+    "nonlinearity": 0.0,
+    "scatter": 0.28018440732471067
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 7.22e-16"
+    },
+    {
+     "rule": "curve note absent in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2513661393600202
+  },
+  "bias_noise": {
+   "kind": "ceiling",
+   "expected": [
+    "bias",
+    "scatter"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.0,
+    "bias": 0.8037529814595047,
+    "amplitude": 9.074357206136259e-05,
+    "nonlinearity": 0.0,
+    "scatter": 0.19615627496843388
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.67e-15"
+    },
+    {
+     "rule": "curve note absent in >= 19 of 20 seeds",
+     "passed": true,
+     "value": "20 of 20"
+    }
+   ],
+   "lag_counts": {
+    "0": 20
+   },
+   "median_ratio": 1.2532788660659402
+  },
   "spikes_0.25": {
    "kind": "single",
    "expected": [
@@ -896,6 +1157,78 @@
     "0": 20
    },
    "median_ratio": 1.4938937250242255
+  },
+  "smooth_ar1_noise_n70": {
+   "kind": "ceiling",
+   "expected": [
+    "amplitude",
+    "scatter"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.010049174778420053,
+    "bias": 0.05708876606046914,
+    "amplitude": 0.38540497718856914,
+    "nonlinearity": 0.03234671389873893,
+    "scatter": 0.5151103680738028
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 2.97e-15"
+    },
+    {
+     "rule": "curve note by chance (report only, no rule)",
+     "passed": true,
+     "value": "63 of 400"
+    }
+   ],
+   "lag_counts": {
+    "-3": 1,
+    "-2": 4,
+    "-1": 3,
+    "0": 383,
+    "1": 2,
+    "2": 5,
+    "3": 2
+   },
+   "median_ratio": 1.2846803015486898
+  },
+  "smooth_ar1_noise_n120": {
+   "kind": "ceiling",
+   "expected": [
+    "amplitude",
+    "scatter"
+   ],
+   "injected_lag": null,
+   "mean_shares": {
+    "timing": 0.003128278403913282,
+    "bias": 0.03439206564392049,
+    "amplitude": 0.39577457884694284,
+    "nonlinearity": 0.01323033964375636,
+    "scatter": 0.553474737461467
+   },
+   "rules": [
+    {
+     "rule": "components sum to MSE",
+     "passed": true,
+     "value": "max relative error 1.22e-15"
+    },
+    {
+     "rule": "curve note by chance (report only, no rule)",
+     "passed": true,
+     "value": "35 of 400"
+    }
+   ],
+   "lag_counts": {
+    "-2": 1,
+    "-1": 1,
+    "0": 393,
+    "2": 3,
+    "3": 2
+   },
+   "median_ratio": 1.2752404551265166
   },
   "trap_pure_noise": {
    "kind": "trap",

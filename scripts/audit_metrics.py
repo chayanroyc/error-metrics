@@ -453,7 +453,7 @@ def number_of_values(abbreviation: str) -> str:
     from error_metrics.core import _spec
 
     facts = _spec(abbreviation)
-    return str(len(facts.components) or 1) if facts.per_bin_default is None else "`n_bins + 1`"
+    return str(len(facts.components or [None])) if facts.per_bin_default is None else "`n_bins + 1`"
 
 
 def canonical_ideal(abbreviation: str) -> str:

@@ -1,6 +1,7 @@
 """error_sources with ``near``: correlation of the leftover error, and the order of the points in time."""
 
 import datetime
+import warnings
 
 import numpy as np
 import pytest
@@ -623,6 +624,57 @@ def test_every_labelled_part_of_a_tuple_or_lat_lon_mapping_must_have_the_index_o
         with pytest.raises(ValueError, match="differ; align them first"):
             error_sources(pred, obs, near={"loc": value})
     assert set(error_sources(pred, obs, near={"loc": (good, good), "ll": {"lat": good, "lon": good}}).correlations) == {"loc", "ll"}
+
+
+def _stacked_coordinates():
+    """(predictions, observations, (n, 2) coordinates) as DataArrays with one ``point`` dimension of (site, hour)."""
+    xr = pytest.importorskip("xarray")
+    o, p, _, rng = _case(120, 5)
+    grid = xr.Dataset({"obs": (("site", "hour"), o.reshape(6, 20)), "pred": (("site", "hour"), p.reshape(6, 20)),
+                       "xy": (("site", "hour", "axis"), np.repeat(rng.uniform(0, 10, (6, 2)), 20, axis=0).reshape(6, 20, 2))},
+                      coords={"site": list("abcdef"), "hour": range(20)}).stack(point=("site", "hour"))
+    return grid["pred"], grid["obs"], grid["xy"].transpose("point", "axis")
+
+
+def test_an_n_by_d_dataarray_gives_the_numbers_of_the_same_numpy_array():
+    pred, obs, xy = _stacked_coordinates()
+    got = error_sources(pred, obs, seed=0, near={"place": xy})
+    ref = error_sources(pred.to_numpy(), obs.to_numpy(), seed=0, near={"place": xy.to_numpy()})
+    assert np.isfinite(ref.correlations["place"]["r"])
+    assert got.correlations == ref.correlations
+    assert str(got) == str(ref)
+
+
+def test_an_n_by_d_dataarray_must_have_the_labels_of_the_observations():
+    pred, obs, xy = _stacked_coordinates()
+    with pytest.raises(ValueError, match="coordinate 'point' differs"):
+        error_sources(pred, obs, near={"place": xy[::-1]})
+    with pytest.raises(ValueError, match=r"has dimensions \('row', 'axis'\)"):
+        error_sources(pred, obs, near={"place": type(xy)(xy.to_numpy(), dims=("row", "axis"))})
+
+
+def test_the_hint_for_a_transposed_n_by_d_dataarray_works():
+    pred, obs, xy = _stacked_coordinates()
+    with pytest.raises(ValueError, match="transpose first") as info:
+        error_sources(pred, obs, near={"place": xy.T})
+    hint = "near['place'].transpose(*obs.dims, ...)"
+    assert hint in str(info.value)
+    fixed = eval(hint, {"near": {"place": xy.T}, "obs": obs})
+    assert error_sources(pred, obs, seed=0, near={"place": fixed}).correlations == error_sources(pred, obs, seed=0, near={"place": xy}).correlations
+
+
+def test_datetime_objects_with_a_missing_one_give_no_warning():
+    """NumPy 2.5 warns about a NaT without a unit and will refuse it later."""
+    o, p, _, _ = _case(60, 6)
+    start = datetime.datetime(2026, 1, 1)
+    times = np.array([start + datetime.timedelta(hours=h) for h in range(60)], dtype=object)
+    times[7] = None
+    ref = np.datetime64("2026-01-01", "ns") + np.arange(60) * np.timedelta64(1, "h")
+    ref[7] = np.datetime64("NaT", "ns")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        got = error_sources(p, o, seed=0, near={"when": times})
+    assert str(got) == str(error_sources(p, o, seed=0, near={"when": ref}))
 
 
 @pytest.mark.parametrize("scale", [1e160, 1e-175])

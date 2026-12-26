@@ -358,8 +358,9 @@ def check_labels_aligned(obs, other, who, name="pred", labels=False):
     if _is_data_array(obs) and _is_data_array(other):
         da, db = tuple(obs.dims), tuple(other.dims)
         if da != db:
+            rest = ", ..." if set(da) < set(db) else ""  # transpose needs the ellipsis when there are more dimensions
             raise ValueError(f"the observations have dimensions {da} but {who} has dimensions {db}; "
-                             f"transpose first, e.g. {name} = {name}.transpose(*obs.dims){by_position}.")
+                             f"transpose first, e.g. {name} = {name}.transpose(*obs.dims{rest}){by_position}.")
         for dim in da:
             if dim in obs.coords and dim in other.coords and not _same_labels(
                     _dim_labels(obs, dim), _dim_labels(other, dim), f"coordinate {dim!r}", who, _xarray_fix(dim), name):

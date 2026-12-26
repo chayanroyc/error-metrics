@@ -12,7 +12,7 @@ from typing import Mapping, Optional
 
 import numpy as np
 
-from ._pairs import check_labels_aligned
+from ._pairs import _is_data_array, check_labels_aligned
 
 _WHOLE_STEP = 0.01   # a gap is a whole number of steps if it is within 1% of one step of it
 _RARELY = 3          # values repeat when there are at most n / 3 distinct values
@@ -54,7 +54,7 @@ def _datetime_array(values):
     out = np.empty(values.size, dtype="datetime64[ns]")
     for i, v in enumerate(values.tolist()):
         if _is_missing(v):
-            out[i] = np.datetime64("NaT")
+            out[i] = np.datetime64("NaT", "ns")
             continue
         if isinstance(v, datetime.datetime) and v.tzinfo is not None:
             v = v.astimezone(datetime.timezone.utc).replace(tzinfo=None)
@@ -173,6 +173,13 @@ def _read_item(name, value, n) -> NearItem:
     return NearItem(name, kind, x, x, missing)
 
 
+def _labelled_rows(part, observations):
+    """The first column of an (n, d) DataArray whose rows are the points: it has the labels of the rows. Else ``part``."""
+    if _is_data_array(part) and _is_data_array(observations) and part.ndim == 2 and part.shape[1] and part.dims[:1] == observations.dims:
+        return part[:, 0]
+    return part
+
+
 def read_near(near, observations, n) -> dict:
     """The items of ``near`` as ``NearItem`` objects, in the order given. Raises ValueError for a bad item."""
     if not isinstance(near, Mapping):
@@ -189,7 +196,7 @@ def read_near(near, observations, n) -> dict:
         elif isinstance(value, tuple):
             parts = [(f"near[{name!r}][{i}]", part) for i, part in enumerate(value)]
         for label, part in parts:
-            check_labels_aligned(observations, part, label, name=label, labels=True)
+            check_labels_aligned(observations, _labelled_rows(part, observations), label, name=label, labels=True)
         items[name] = _read_item(name, value, n)
     return items
 

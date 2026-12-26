@@ -1155,6 +1155,9 @@ class ErrorMetrics(
                 if n_groups < 2:
                     raise ValueError("blocks has fewer than 2 distinct labels among the finite pairs, so "
                                      "there is nothing to resample.")
+                if n_groups < _FEW_BLOCKS:
+                    notes.append(f"Only {n_groups} blocks, one for each label: each resample is close to the "
+                                 f"original data, so the intervals may be too narrow.")
                 resampling = f"{n_groups} whole groups"
             else:
                 resampling = "single pairs"

@@ -801,3 +801,20 @@ def test_the_printout_names_the_blocks_that_were_drawn():
     assert "(4 blocks of 40 groups" in line(groups=profile, blocks=day)
     assert "(40 groups" in line(groups=profile)
     assert "(4 groups" in line(blocks=day)
+
+
+@pytest.mark.parametrize("days, warned", [(4, True), (5, False)])
+def test_few_blocks_from_labels_give_a_note(days, warned):
+    rng = np.random.default_rng(0)
+    obs = rng.lognormal(size=200)
+    candidates = {"a": 1.1 * obs + rng.normal(0, 0.3, 200), "b": 0.8 * obs + rng.normal(0, 0.3, 200)}
+    profile, day = np.repeat(np.arange(40), 5), np.repeat(np.arange(days), 200 // days)
+    draws = dict(n_boot=20, seed=0, blocks=day)
+    notes = {
+        "get_metrics": ErrorMetrics(candidates["a"], obs).get_metrics(["MAE"], ci=0.9, **draws).interval_notes,
+        "grouped_metrics": grouped_metrics(candidates["a"], obs, ["MAE"], profile, ci=0.9, **draws).interval_notes,
+        "rank": rank(candidates, obs, ["MAE"], blocks=day, n_resamples=20, seed=0).notes,
+        "rank with groups": rank(candidates, obs, ["MAE"], groups=profile, blocks=day, n_resamples=20, seed=0).notes,
+    }
+    for name, texts in notes.items():
+        assert any("Only 4 blocks" in text for text in texts) == warned, name

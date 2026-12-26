@@ -2564,6 +2564,9 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                 _set_up_draws(draws, uniq, starts, order, mask, present, 0, False)
                 if draws["block_codes"] is not None:
                     n_blocks_drawn = int(np.unique(draws["block_codes"]).size)
+                    if n_blocks_drawn < _FEW_BLOCKS:
+                        notes.append(f"Only {n_blocks_drawn} blocks of groups: each resample is close to the original "
+                                     f"data, so the shares are optimistic.")
                 sampler = _make_sampler(draws["kind"], run.k, draws["block_codes"])
             elif kind == "blocks":
                 n_blocks = -(-n_kept // spec)
@@ -2584,6 +2587,9 @@ def rank(candidates, observations, metrics, method="promethee", normalization="v
                 if n_groups < 2:
                     raise ValueError("blocks has fewer than 2 distinct labels among the finite pairs, so "
                                      "there is nothing to resample.")
+                if n_groups < _FEW_BLOCKS:
+                    notes.append(f"Only {n_groups} blocks, one for each label: each resample is close to the original "
+                                 f"data, so the shares are optimistic.")
             if run is None:
                 sampler = _make_sampler(kind, n_kept, spec if kind != "groups" else labels)
             res_specs = [_resolve_metric(mn, table_ideals, params or {}) for mn in result.weights]

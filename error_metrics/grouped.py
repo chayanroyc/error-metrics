@@ -16,7 +16,7 @@ from ._registry import MetricRegistry, _ideal_at, _perfect_cell, _spec
 from ._intervals import UNDEFINED_SHARE_WARNING, Interval, interval_table
 from ._report import MetricResult, _plain, _write_csv
 from ._resample import (
-    _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng,
+    _FEW_BLOCKS, _MIN_RESAMPLE_N, _check_blocks_type, _group_codes, _make_sampler, _resampling_rng,
 )
 from .core import (
     ErrorMetrics, MetricWarning, _UNSET, _check_interval_scalars, _check_metric_params, _names_text, _parse_metric_names,
@@ -494,6 +494,9 @@ def _set_up_draws(interval, uniq, starts, order, keep, present, n_empty, weighte
             if k >= _MIN_RESAMPLE_N and n_drawn < 2:
                 raise ValueError("blocks has fewer than 2 distinct labels among the groups that are scored, so "
                                  "there is nothing to resample.")
+            if k >= _MIN_RESAMPLE_N and n_drawn < _FEW_BLOCKS:
+                notes.append(f"Only {n_drawn} blocks of groups: each resample is close to the original data, so the "
+                             f"intervals may be too narrow.")
             interval["kind"], interval["block_codes"] = "groups", block_of_group
             interval["block_labels"] = None  # one number per group is kept, not the label of every value
             interval["resampling"] = f"{n_drawn} whole blocks of groups"

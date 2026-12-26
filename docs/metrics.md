@@ -158,29 +158,38 @@ The table lists every metric in the registry, in registry order. "Method" is the
 <details>
 <summary>Formulas for MBF, MFB, MFE, NMAEp, PHI, and SUSE</summary>
 
+In these formulas, $`P_i`$ are the predictions, $`O_i`$ the observations, $`n`$ the number of pairs, and $`\bar P`$ and $`\bar O`$ the means.
+
 ### Bias metrics
 
-- `MBF = mean(predictions) / mean(observations)`. Both means must be positive.
-- `MFB = mean(2 * (predictions - observations) / (predictions + observations))`
-  and `MFE = mean(2 * abs(predictions - observations) / (predictions + observations))`.
-  Both need values of zero or more. A pair where both values are zero adds
+- `MBF` needs two positive means.
+
+  $`\displaystyle \mathrm{MBF} = \frac{\bar P}{\bar O}`$
+
+- `MFB` and `MFE` need values of zero or more. A pair where both values are zero adds
   zero.
+
+  $`\displaystyle \mathrm{MFB} = \frac{1}{n} \sum_{i=1}^{n} \frac{2 \, (P_i - O_i)}{P_i + O_i} \qquad \mathrm{MFE} = \frac{1}{n} \sum_{i=1}^{n} \frac{2 \, \lvert P_i - O_i \rvert}{P_i + O_i}`$
 
 ### Normalized error
 
-- `NMAEp = mean(abs(predictions - observations) ** p) ** (1 / p) / abs(mean(observations))`.
-  `p` must be finite and greater than 0, and the mean observation must be nonzero.
+- `NMAEp` takes `p`, which must be finite and greater than 0. The mean observation must be nonzero.
   With `p=2`, the numerator is the RMSE.
+
+  $`\displaystyle \mathrm{NMAE}_p = \frac{\left( \frac{1}{n} \sum_{i=1}^{n} \lvert P_i - O_i \rvert^p \right)^{1/p}}{\lvert \bar O \rvert}`$
 
 ### Distribution similarity
 
-- `PHI = sum(min(prediction histogram probability, observation histogram probability))`.
+- `PHI` adds up the smaller of the two histogram probabilities in each bin $`k`$: $`p_k`$ for the predictions and $`o_k`$ for the observations.
   `n_bins` must be an integer of 1 or more. Both histograms use the same bins.
   A value of 1 means identical histograms, and 0 means no overlap.
-- `SUSE = max(abs(H(predictions; common bins) - H(observations; common bins)),
-  abs(H(predictions; prediction bins) - H(observations; observation bins)))`.
-  `n_bins` must be an integer of 1 or more. The common bins span both series.
-  The separate bins come from each series alone. `H` is the Shannon entropy,
-  with the natural logarithm, of the nonzero histogram probabilities.
+
+  $`\displaystyle \mathrm{PHI} = \sum_{k} \min(p_k, \, o_k)`$
+- `SUSE` is the larger of two entropy differences. $`H`$ is the Shannon entropy,
+  with the natural logarithm, of the nonzero histogram probabilities. $`H_{\mathrm{common}}`$ uses
+  common bins that span both series. $`H_{\mathrm{own}}`$ uses separate bins that come from each series alone.
+  `n_bins` must be an integer of 1 or more.
+
+  $`\displaystyle \mathrm{SUSE} = \max\left( \lvert H_{\mathrm{common}}(P) - H_{\mathrm{common}}(O) \rvert, \; \lvert H_{\mathrm{own}}(P) - H_{\mathrm{own}}(O) \rvert \right)`$
 
 </details>

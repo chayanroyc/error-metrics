@@ -25,7 +25,7 @@ Source: Gomez, Barboza, Hidalgo and Alfaro (2024), Int. J. Climatol. 44(13):4907
 | Item | Value |
 |---|---|
 | Grid | 5 x 5 cells, 100 states, so 2500 values per map |
-| Matérn form | standard, nu = 1.5: (1 + sqrt(3) r) exp(-sqrt(3) r) |
+| Matérn form | standard, $`\nu = 1.5`$: $`(1 + \sqrt{3} \, r) \exp(-\sqrt{3} \, r)`$ |
 | rho | -0.9, -0.3, 0.3, 0.9 |
 | lambda (SD ratio, model over reference) | 0.1, 0.7, 1.0, 1.3, 1.9 |
 | delta (mean gap, raw units) | 0, 1, 5 |
@@ -43,18 +43,30 @@ Source: Karpasitis, Hadjinicolaou and Zittis (2026), Geosci. Model Dev. 19:345-3
 | Item | Value |
 |---|---|
 | Grid | 10 x 10 cells, one field realization per repeat, 100 values |
-| Matérn form | as coded by the authors: s = sqrt(2 nu r), C = 2^(1-nu) / Gamma(nu) s^nu K_nu(s), with C = 1 at r = 0 (nu = 1.5) |
+| Matérn form | as coded by the authors: $`s = \sqrt{2 \nu r}`$, $`C = \frac{2^{1-\nu}}{\Gamma(\nu)} \, s^{\nu} K_{\nu}(s)`$, with C = 1 at r = 0 ($`\nu = 1.5`$) |
 | rho | -0.9, -0.3, 0.3, 0.9 |
 | lambda | 0.3, 0.5, 0.7, 1.0, 1.3, 1.5, 1.8 |
 | delta | 0, 1, 3 |
 | Series | normal, and skewed |
 | Repeats | 200 realizations per cell, median reported |
 
-The authors' form takes the square root of the product 2 nu r. The standard form uses sqrt(2 nu) times r. The two give different correlation decay, so the Karpasitis arm uses the code's form and the Gomez arm uses the standard form.
+The authors' form takes the square root of the product $`2 \nu r`$. The standard form uses $`\sqrt{2 \nu}`$ times r. The two give different correlation decay, so the Karpasitis arm uses the code's form and the Gomez arm uses the standard form.
 
-Construction (normal): the reference x is a multivariate normal field with mean 10, scaled so that the average variance is 1. Karpasitis et al. (2026), Sect. 3.1, use observations with mean 10 and SD 1. The model is y = lambda (rho (x - mean x) + sqrt(1 - rho^2) A std(x)) + mean x + delta, with A white noise. Here rho and lambda hold in expectation, not exactly in each repeat.
+Construction (normal): the reference x is a multivariate normal field with mean 10, scaled so that the average variance is 1. Karpasitis et al. (2026), Sect. 3.1, use observations with mean 10 and SD 1. The model is
 
-Skewed: the branch follows the authors' code, which differs from their Eq. 15. In the code the reference is x_d = exp(x - mean x), the model is exp(lambda (rho (L - mean L) + sqrt(1 - rho^2) v std L)) + delta with L = log x_d and v white noise, and the model is floored at 0. The bias is added after the exponential and no mean is added back.
+```math
+y = \lambda \left( \rho \, (x - \bar x) + \sqrt{1 - \rho^2} \, A \, \mathrm{std}(x) \right) + \bar x + \delta
+```
+
+with A white noise and $`\bar x`$ the mean of x. Here rho and lambda hold in expectation, not exactly in each repeat.
+
+Skewed: the branch follows the authors' code, which differs from their Eq. 15. In the code the reference is $`x_d = \exp(x - \bar x)`$ and the model is
+
+```math
+y = \exp\left( \lambda \left( \rho \, (L - \bar L) + \sqrt{1 - \rho^2} \, v \, \mathrm{std}(L) \right) \right) + \delta
+```
+
+with $`L = \ln x_d`$ and v white noise. The model is floored at 0. The bias is added after the exponential and no mean is added back.
 
 ## Pass rules
 

@@ -52,18 +52,18 @@ A zero-weight pair between two kept pairs counts as a gap for the metrics that r
 
 ## Formulas
 
-Let `w_i` be the weights of the kept pairs (the pairs that remain after the removals above), divided by their largest value and then by their sum, so that they add up to 1. All of the following are sums over the kept pairs.
+Let $`w_i`$ be the weights of the kept pairs (the pairs that remain after the removals above), divided by their largest value and then by their sum, so that they add up to 1. All of the following are sums over the kept pairs.
 
 | Quantity | Weighted form |
 | --- | --- |
-| Mean of x | `m(x) = sum(w_i x_i)`. With equal weights it is the ordinary mean. |
-| Variance of x | `var(x) = sum(w_i (x_i - m(x))^2)`. This is the population variance, which divides by the total weight and has no `N - 1` correction. |
-| Standard deviation | `sd(x) = sqrt(var(x))`. |
-| Covariance of x and y | `cov(x, y) = sum(w_i (x_i - m(x)) (y_i - m(y)))`. |
-| Pearson correlation r | `cov(x, y) / (sd(x) sd(y))`. Pearson r measures how well two series follow a straight-line relation. |
-| Least-squares fit of y on x | The line that minimises `sum(w_i (y_i - a - b x_i)^2)`. The slope is `b = cov(x, y) / var(x)` and the intercept is `a = m(y) - b m(x)`. |
-| Share | The sum of `w_i` over the pairs that meet a condition, for example the pairs where the ratio of observation to prediction lies inside a band (`FAC2`, `A10`, `A20`, `AIndex`). |
-| Geometric mean | `exp(sum(w_i ln x_i))`. `GMB` uses `x_i = pred_i / obs_i`, and `GMAE` and `GRMSE` use `x_i = |pred_i - obs_i|`. |
+| Mean of x | $`m(x) = \sum_i w_i x_i`$. With equal weights it is the ordinary mean. |
+| Variance of x | $`\mathrm{var}(x) = \sum_i w_i \, (x_i - m(x))^2`$. This is the population variance, which divides by the total weight and has no `N - 1` correction. |
+| Standard deviation | $`\mathrm{sd}(x) = \sqrt{\mathrm{var}(x)}`$. |
+| Covariance of x and y | $`\mathrm{cov}(x, y) = \sum_i w_i \, (x_i - m(x)) (y_i - m(y))`$. |
+| Pearson correlation r | $`r = \frac{\mathrm{cov}(x, y)}{\mathrm{sd}(x) \, \mathrm{sd}(y)}`$. Pearson r measures how well two series follow a straight-line relation. |
+| Least-squares fit of y on x | The line that minimises $`\sum_i w_i \, (y_i - a - b x_i)^2`$. The slope is $`b = \mathrm{cov}(x, y) / \mathrm{var}(x)`$ and the intercept is $`a = m(y) - b \, m(x)`$. |
+| Share | The sum of $`w_i`$ over the pairs that meet a condition, for example the pairs where the ratio of observation to prediction lies inside a band (`FAC2`, `A10`, `A20`, `AIndex`). |
+| Geometric mean | $`\exp\left( \sum_i w_i \ln x_i \right)`$. `GMB` uses $`x_i = P_i / O_i`$, and `GMAE` and `GRMSE` use $`x_i = \lvert P_i - O_i \rvert`$, with $`P_i`$ the predictions and $`O_i`$ the observations. |
 
 A ratio of means, such as `MBF` (the prediction mean divided by the observation mean) or `FBCH`, is a ratio of weighted means. A mean of ratios, such as `FB`, `MPE` or `MAPE`, is the weighted mean of the pointwise ratios.
 

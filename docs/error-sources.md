@@ -109,10 +109,10 @@ The function never calls `plt.show()`. It needs matplotlib (`pip install "error-
 
 O are the observations, P the predictions, N the number of points used, and L = `max_lag`. All components use the same point set W. W is the set of indices i in [L, n - L) where O[i] and every P[i + k], k in [-L, L], are finite. With `max_lag=None`, W is every pair of finite values. Variances divide by N. The code divides all values by the largest absolute value among them before it computes the components and scales the components back, so shares do not depend on the data scale.
 
-1. **Timing.** For each shift k in [-L, L], the mean-removed MSE is the variance over W of P[i + k] - O[i]. A positive k means the model is late, so P[i + k] is compared with O[i]. The best shift k* has the smallest mean-removed MSE. The smaller |k| wins ties. Displacement = MSE_0 - MSE_k*, where MSE is the plain (not mean-removed) MSE on W and the accepted shift replaces k* (see the acceptance rule below).
-2. **Bias** = (mean P' - mean O)^2, with P' = P[i + k*]. The signed value mean P' - mean O is reported as `result.bias`.
-3. **Amplitude** = (b - 1)^2 * Var(O), where b is the slope of the least-squares line P' = a + b * O.
-4. **Linear residual** = mean((P' - a - b * O)^2). The identity MSE_k* = bias + amplitude + linear residual holds exactly. Bias plus amplitude is the systematic MSE, and the linear residual is the unsystematic MSE, of `MSEsystematic`, computed on the shifted data.
+1. **Timing.** For each shift k in [-L, L], the mean-removed MSE is the variance over W of P[i + k] - O[i]. A positive k means the model is late, so P[i + k] is compared with O[i]. The best shift k* has the smallest mean-removed MSE. The smaller |k| wins ties. Displacement = $`\mathrm{MSE}_0 - \mathrm{MSE}_{k^*}`$, where MSE is the plain (not mean-removed) MSE on W and the accepted shift replaces k* (see the acceptance rule below).
+2. **Bias** = $`(\bar{P'} - \bar O)^2`$, with $`P'_i = P_{i + k^*}`$ and a bar for the mean over W. The signed value $`\bar{P'} - \bar O`$ is reported as `result.bias`.
+3. **Amplitude** = $`(b - 1)^2 \, \mathrm{Var}(O)`$, where b is the slope of the least-squares line $`P' = a + b O`$.
+4. **Linear residual** = $`\frac{1}{N} \sum_{i \in W} (P'_i - a - b O_i)^2`$. The identity $`\mathrm{MSE}_{k^*}`$ = bias + amplitude + linear residual holds exactly. Bias plus amplitude is the systematic MSE, and the linear residual is the unsystematic MSE, of `MSEsystematic`, computed on the shifted data.
 5. **Nonlinearity.** The code fits an isotonic curve of P' on O. An isotonic curve never decreases as O rises. The pool-adjacent-violators algorithm fits it. Tied O values are merged, and the curve is constant beyond the training range. The straight line and the curve are scored by the same cross-validation over contiguous time blocks. Cross-validation fits on the other blocks and predicts the held-out block. Each block has at least 30 points, and the step is skipped below 2 blocks. Nonlinearity = max(0, CV_line - CV_curve), capped at the linear residual.
 6. **Scatter** = linear residual - nonlinearity. `scatter_size` = sqrt(scatter), in data units.
 7. **Shape note.** When nonlinearity is at least 5 percent of the MSE, the code takes the mean of (curve - line) in the low, middle and high third of the observed values. It turns these three numbers into a phrase such as "model is too high at low observed values and too low at high observed values (compared with a straight line)". A third counts when its absolute mean is at least 20 percent of the largest of the three.
@@ -241,16 +241,20 @@ How to read it:
 
 ### How the correlation is computed
 
-Let e be the final residual of the points that are checked, with its mean removed. The final residual is the one the outlier indicator uses: the predictions after the shift, minus the isotonic curve (or the straight line, if the curve step is skipped). Let v = mean(e^2). A point with a missing value in `near` is removed before e is centred.
+Let e be the final residual of the points that are checked, with its mean removed. The final residual is the one the outlier indicator uses: the predictions after the shift, minus the isotonic curve (or the straight line, if the curve step is skipped). Let v be the mean of $`e_i^2`$. A point with a missing value in `near` is removed before e is centred.
 
 Each item A only supplies a distance between two points: the absolute difference for numbers and datetimes, the Euclidean distance for coordinate columns, the great-circle distance for latitude and longitude, and 0 or 1 for labels (same or different). Numbers and coordinates are first divided by their largest absolute value and then by one common scale, which does not change which points are nearest. Integers of any size (int64, uint64) and datetimes are first reduced by their smallest value in integer arithmetic. Two points have the same value only if their values are exactly equal.
 
 1. **Nearest points.** For a query point i, N_A(i) is the set of eligible points nearest to i in A. Points within a relative 1e-5 of the smallest distance are tied (a distance of 0 ties only with 0), and all tied points count, at most K = min(32, n - 1). If more than K points are tied, K are drawn at random. A point is never its own neighbour.
 2. **Correlation.**
 
-       r(A) = 1 - mean_i [ mean over j in N_A(i) of (e_i - e_j)^2 ] / (2 v)
+   $`\displaystyle r(A) = 1 - \frac{1}{2v} \, \underset{i}{\mathrm{mean}} \left[ \underset{j \in N_A(i)}{\mathrm{mean}} (e_i - e_j)^2 \right]`$
 
-   For independent errors, the expected value of (e_i - e_j)^2 is 2v, so r is 0. For equal neighbours, r is 1. The expression is half the mean squared difference between neighbours (the Delta test of Liitiainen, Corona and Lendasse 2007, Eq. 13), divided by v and subtracted from 1, as in Geary's c (Geary 1954). In this form, r = 1 - mean(e_i^2 + mean_j e_j^2) / (2v) + mean(e_i * mean_j e_j) / v. The last term, S, is what the chance test below flips.
+   For independent errors, the expected value of $`(e_i - e_j)^2`$ is 2v, so r is 0. For equal neighbours, r is 1. The expression is half the mean squared difference between neighbours (the Delta test of Liitiainen, Corona and Lendasse 2007, Eq. 13), divided by v and subtracted from 1, as in Geary's c (Geary 1954). Written out, the same r is
+
+   $`\displaystyle r = 1 - \frac{1}{2v} \, \underset{i}{\mathrm{mean}} \left[ e_i^2 + \underset{j}{\mathrm{mean}} \, e_j^2 \right] + \frac{1}{v} \, \underset{i}{\mathrm{mean}} \left[ e_i \, \underset{j}{\mathrm{mean}} \, e_j \right]`$
+
+   The last term, S, is what the chance test below flips.
 3. **Query points.** At most M = 2000 points, chosen at random, are compared with all points, in chunks, so the memory grows with n and not with n^2. A query point without an eligible neighbour does not count. An item needs at least 50 usable points and at least 25 query points with a neighbour. Otherwise its `r` is NaN and its text is "too few points to tell".
 4. **Close in B.** The cut of B is the 10th percentile of the distance between random pairs of points (all pairs if n <= 632, else 200,000 random pairs). Two points are close in B if their distance is at most the cut. For a label, close means the same label.
 5. **Pairs left out.** For item A, the pairs that are close in another item B are left out of N_A(i). Temperature then gets no credit for persistence in time, and time gets none for a place effect.

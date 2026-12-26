@@ -64,6 +64,68 @@ def test_registry_allows_same_qualified_method_to_reregister():
         MetricRegistry._unregister(abbreviation)
 
 
+def _refused(name, function, match, **facts):
+    """register refuses the metric and leaves the registry as it was."""
+    before = dict(MetricRegistry._metrics), dict(MetricRegistry._facts)
+    try:
+        with pytest.raises(ValueError, match=match):
+            MetricRegistry.register("Custom", name, **facts)(function)
+        assert (MetricRegistry._metrics, MetricRegistry._facts) == before
+    finally:
+        if name not in before[0]:
+            MetricRegistry._unregister(name)
+
+
+def test_register_refuses_a_removed_name():
+    _refused("SMA", lambda self: 1.0, "SMA was renamed in 0.2.0")
+
+
+def test_register_refuses_the_name_of_a_component():
+    _refused("KGE[2]", lambda self: 1.0, "names a component")
+
+
+@pytest.mark.parametrize("facts", [{}, {"best": 0.0}, {"best": 0.0, "requires": ("a",)}])
+def test_register_refuses_an_undeclared_required_argument(facts):
+    _refused("__test_needs__", lambda self, a, k, scale=1.0: k, r"needs .*'k'.*requires=\('a', 'k'\)", **facts)
+
+
+def test_all_metrics_skips_a_custom_metric_with_a_declared_argument():
+    observations = np.random.default_rng(0).lognormal(size=100)
+    em = ErrorMetrics(1.1 * observations + 0.1, observations)
+    try:
+        MetricRegistry.register("Custom", "__test_needs__", best=0.0, requires=("k",))(lambda self, k: float(k))
+        assert "__test_needs__" not in em.all_metrics()
+        assert em.all_metrics(params={"__test_needs__": {"k": 3}})["__test_needs__"] == 3.0
+    finally:
+        MetricRegistry._unregister("__test_needs__")
+
+
+@pytest.mark.parametrize("facts, value", [
+    ({"best": 0.0}, (1.0, 2.0)),
+    ({"best": 0.0}, (np.nan, 2.0)),
+    ({"best": (0.0, 0.0), "overall_first": True}, 1.0),
+    ({"best": (0.0, 0.0), "overall_first": True}, (1.0, 2.0, 3.0)),
+])
+@pytest.mark.parametrize("predictions", [[1.0, 2.5, 3.0], [1.0, 2.0, 4.0]], ids=["ordinary", "perfect"])
+def test_a_result_that_does_not_match_the_declared_best_raises(facts, value, predictions):
+    try:
+        MetricRegistry.register("Custom", "__test_shape__", **facts)(lambda self: value)
+        with pytest.raises(ValueError, match="__test_shape__ returned .* but its best value is"):
+            ErrorMetrics(predictions, [1.0, 2.0, 4.0]).get_metrics(["__test_shape__"])
+    finally:
+        MetricRegistry._unregister("__test_shape__")
+
+
+def test_an_undefined_tuple_metric_may_return_a_single_nan():
+    try:
+        MetricRegistry.register("Custom", "__test_shape__", best=(0.0, 0.0), overall_first=True)(lambda self: np.nan)
+        with pytest.warns(MetricWarning, match="__test_shape__ is NaN"):
+            out = ErrorMetrics([1.0, 2.5, 3.0], [1.0, 2.0, 4.0]).get_metrics(["__test_shape__"])
+        assert np.isnan(out["__test_shape__"]).tolist() == [True, True]
+    finally:
+        MetricRegistry._unregister("__test_shape__")
+
+
 def test_pearson_calculation_is_cached(monkeypatch):
     calls = 0
     original = np.corrcoef

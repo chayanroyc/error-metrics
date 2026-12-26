@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from functools import wraps
 from typing import Any, Dict, List, Tuple, Callable, Optional
 
-from ._helpers import MetricWarning, _ArgumentError, _REMOVED_METRICS, _Undefined, _because_of, _fmt, _name_list, _points
+from ._helpers import MetricWarning, _ArgumentError, _REMOVED_METRICS, _Undefined, _because_of, _fmt, _name_list, _points, split_component
 from ._taxonomy import TAXONOMY as _TAXONOMY
 from ._taxonomy_vocab import TAXONOMY_AXES as _TAXONOMY_AXES
 from ._text import _NUMBER_CELL, _TEXT_CELL
@@ -567,6 +567,8 @@ def _apply_edge_case_rule(self, abbr, func, args, kwargs):
 
     facts = _spec(abbr)
     best = _best_value_for(abbr, args, kwargs)
+    if best is not None and (not undefined or isinstance(value, tuple)):  # an undefined tuple metric may give one NaN
+        _check_result_shape(abbr, value, best, facts)
     if facts.trailing_count:
         counted = (isinstance(value, tuple) and len(value) == len(best) + 1
                    and bool(np.isfinite(value[-1])))
@@ -722,6 +724,31 @@ def _validate_facts(facts_by_abbr, registry=None, require_weighted=False) -> Non
                     bad(f"{name!r} is not an argument of the metric function")
 
 
+def _check_registration(abbreviation, func, requires, removed) -> None:
+    """Raise ValueError for a metric that ``get_metrics`` could not find or ``all_metrics`` could not run."""
+    if abbreviation in removed:
+        raise ValueError(f"A metric cannot be registered as {abbreviation!r}: {removed[abbreviation]}")
+    base, index = split_component(abbreviation)
+    if index is not None:
+        raise ValueError(f"A metric cannot be registered as {abbreviation!r}, because that names a component of {base!r}.")
+    needed = tuple(p.name for p in list(inspect.signature(func).parameters.values())[1:]
+                   if p.default is p.empty and p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY))
+    missing = [name for name in needed if name not in requires]
+    if missing:
+        raise ValueError(f"Metric {abbreviation!r} needs {_name_list([repr(name) for name in missing])}. Register it with "
+                         f"requires={needed!r} and best=<perfect value or NO_IDEAL>, or give the argument a default.")
+
+
+def _check_result_shape(abbr, value, best, facts) -> None:
+    """Raise ValueError when the result is not a number, or a tuple as long as declared, as the best value says."""
+    want = len(best) + bool(facts.trailing_count) if isinstance(best, tuple) else None
+    got = len(value) if isinstance(value, tuple) else None
+    if got != want:
+        def text(n):
+            return "one number" if n is None else f"a tuple of {n}"
+        raise ValueError(f"{abbr} returned {text(got)}, but its best value is declared for {text(want)}.")
+
+
 class _FunctionInfo:
     """Minimal stand-in for MetricInfo while a metric is being registered."""
     def __init__(self, function):
@@ -740,7 +767,9 @@ class MetricRegistry:
 
         Keyword-only facts (best, per_bin_default, trailing_count, nan_length, requires,
         overall_first, ratio, domain_note, per_point, components, scale_degree, weighted) are described in _MetricFacts. A
-        custom metric needs none of them.
+        custom metric needs none of them, except requires (with best) when its function has an argument
+        without a default. ValueError refuses such an argument that is not declared, the name of a removed
+        metric, and a name like "KGE[2]", which names a component.
 
         The registered function is wrapped so that the edge-case rule (perfect
         forecast value, NaN plus one MetricWarning when undefined, never inf)
@@ -749,6 +778,7 @@ class MetricRegistry:
         metric_facts = _MetricFacts(**facts)
 
         def decorator(func):
+            _check_registration(abbreviation, func, metric_facts.requires, cls._removed)
             if abbreviation in cls._metrics:
                 existing = cls._metrics[abbreviation]
                 if existing.function.__qualname__ != func.__qualname__:

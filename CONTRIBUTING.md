@@ -22,6 +22,8 @@ def mean_signed_cubic_error(self) -> float:
     return float(np.nanmean((self.predictions - self.observations) ** 3))
 ```
 
+`register` raises `ValueError` for the name of a removed metric (`SMA`), for the name of a component (`KGE[2]`), and for an argument without a default that is not declared. Declare such an argument with `requires=` and `best=`, for example `best=0.0, requires=("threshold",)`. When you declare `best`, the result must have the same shape: one number, or a tuple of the same length.
+
 Add one test for the value and one test for the registry entry.
 
 ```python

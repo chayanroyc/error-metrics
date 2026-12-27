@@ -324,7 +324,7 @@ class _DiagnosticMetrics:
         if not np.isfinite(threshold):
             raise _Undefined("the observation spread is too large to store", value=nothing)
         from scipy.signal import find_peaks
-        peaks, _ = find_peaks(obs, distance=distance, prominence=threshold)
+        peaks, _ = find_peaks(obs.copy(), distance=distance, prominence=threshold)  # SciPy before 1.10 refuses read-only data
         peaks = peaks[(peaks - window >= 0) & (peaks + window < self.N)]
         if not peaks.size:
             raise _Undefined("no observed peak passes the filters", value=nothing)

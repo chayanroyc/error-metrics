@@ -47,6 +47,18 @@ def test_the_arrays_of_the_caller_stay_writable_and_separate():
     assert em.get_metrics(["MAE", "NSE"]) == before
 
 
+def test_peak_search_gets_data_it_can_write_to(monkeypatch):
+    """SciPy before 1.10 refuses read-only data in find_peaks."""
+    import scipy.signal
+    find_peaks, writable = scipy.signal.find_peaks, []
+    monkeypatch.setattr(scipy.signal, "find_peaks", lambda x, **kwargs: writable.append(x.flags.writeable) or find_peaks(x, **kwargs))
+    obs = 10 + np.sin(np.arange(200) / 8)
+    em = ErrorMetrics(np.roll(obs, 2), obs)
+    assert em.get_metrics(["PeakTiming"])["PeakTiming"][0] == 2
+    assert writable and all(writable)
+    assert not em.observations.flags.writeable
+
+
 def test_other_attributes_can_still_be_set():
     em = ErrorMetrics(*_build())
     em.label = "run 1"

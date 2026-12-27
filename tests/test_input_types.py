@@ -135,3 +135,29 @@ def test_map_kinds_give_the_numbers_of_numpy(kind):
         _assert_same(_all_metrics(make(p), make(o)), _all_metrics(p, o), "all_metrics")
         call = lambda a, b, c: str(rank({"a": a, "b": b}, c, ["MAE", "RMSE"], n_resamples=10, seed=0))   # noqa: E731
         assert call(make(p), make(p + 1), make(o)) == call(p, p + 1, o)
+
+
+@pytest.mark.parametrize("dtype", ["Float64", "Int64"])
+def test_nullable_columns_work_wherever_numbers_are_accepted(dtype):
+    pd = _pd()
+    make = lambda v: pd.Series(_missing_as(v, pd.NA), dtype=dtype)   # noqa: E731
+    p, o = DATA["missing values"]
+    weights, day = np.arange(1.0, N + 1), np.repeat(np.arange(12.0), 10)
+    clim = np.full(N, 40.0)
+    ine = lambda **kwargs: ErrorMetrics(PRED, OBS).get_metrics(["INE"], params={"INE": kwargs})["INE"]   # noqa: E731
+    near = lambda x: str(error_sources(PRED, OBS, seed=0, near={"x": x}))   # noqa: E731
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        want = _all_metrics(np.column_stack([p, PRED]), np.column_stack([o, OBS]))
+        for second in (make, pd.Series):   # a table of nullable columns, and one that mixes them with float columns
+            tables = pd.DataFrame({"a": make(p), "b": second(PRED)}), pd.DataFrame({"a": make(o), "b": second(OBS)})
+            _assert_same(_all_metrics(*tables), want, f"DataFrame, {second}")
+        _assert_same(ErrorMetrics(p, o, make(weights)).get_metrics(["MAE"])["MAE"], ErrorMetrics(p, o, weights).get_metrics(["MAE"])["MAE"], "point_weights")
+        _assert_same(ine(climatology=make(clim), weights=make(weights)), ine(climatology=clim, weights=weights), "INE")
+        assert near((make(weights), make(day))) == near((weights, day)) == near(pd.DataFrame({"a": make(weights), "b": make(day)}))
+        assert near((make(p), make(day))) == near((p, day))
+        want = ErrorMetrics(p, o).get_metrics(["MAE", "R"])
+        for kind in (lambda s: s.array, pd.Index):
+            assert ErrorMetrics(kind(make(p)), kind(make(o))).get_metrics(["MAE", "R"]) == want
+    with pytest.raises(ValueError):
+        ErrorMetrics(PRED, OBS, make(np.where(day == 3, np.nan, weights)))

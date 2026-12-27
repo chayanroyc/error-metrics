@@ -7,19 +7,34 @@ import numpy as np
 from ._helpers import _ArgumentError
 
 
+def plain_numbers(values):
+    """pandas data with nullable number columns (Int64, Float64) as a float array, with pd.NA as NaN.
+
+    Older pandas versions turn such columns into an object array or raise at a missing value, and every version
+    does so for a DataFrame that also has float64 columns. Other input is returned unchanged.
+    """
+    if not (hasattr(values, "to_numpy") and hasattr(values, "isna")):  # not pandas
+        return values
+    dtypes = [values.dtype] if hasattr(values, "dtype") else list(values.dtypes)
+    if all(isinstance(d, np.dtype) for d in dtypes) or any(getattr(d, "kind", "O") not in tuple("iuf") for d in dtypes):
+        return values
+    return values.to_numpy(dtype=float, na_value=np.nan)
+
+
 def unmask(values):
     """Return ``values`` with every masked entry of a NumPy masked array turned into NaN.
 
     Masked entries count as missing, exactly like NaN. Integer and float masked arrays become
     float arrays (the cast comes before the fill, because an integer array cannot hold NaN).
-    Other input is returned unchanged, so a mask of False changes nothing. A masked array of
+    Nullable pandas numbers go through ``plain_numbers``. Other input is returned unchanged, so a
+    mask of False changes nothing. A masked array of
     another dtype (boolean, string, object) with no masked entry goes through unchanged, as
     plain arrays do. An object array with masked entries is cast to float when it can be. Any
     other non-numeric array with masked entries raises ValueError, because a masked entry
     there cannot be marked as missing.
     """
     if not isinstance(values, np.ma.MaskedArray):
-        return values
+        return plain_numbers(values)
     if values.dtype.kind in "iuf":
         return values.astype(float).filled(np.nan)
     if not np.ma.getmaskarray(values).any():
@@ -34,10 +49,10 @@ def unmask(values):
 
 
 def as_float(values):
-    """``np.asarray(values, dtype=float)`` with masked entries turned into NaN."""
+    """``np.asarray(values, dtype=float)`` with masked entries and missing nullable pandas values turned into NaN."""
     if isinstance(values, np.ma.MaskedArray):
         return values.astype(float).filled(np.nan)
-    return np.asarray(values, dtype=float)
+    return np.asarray(plain_numbers(values), dtype=float)
 
 
 def finite_mask(*arrays):

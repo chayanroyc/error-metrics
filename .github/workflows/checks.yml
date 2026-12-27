@@ -14,6 +14,7 @@ jobs:
         include:
           - {python: "3.9", block_bottleneck: "0", packages: "pandas xarray scikit-learn statsmodels cftime"}
           - {python: "3.13", block_bottleneck: "0", packages: "pandas xarray scikit-learn statsmodels cftime"}
+          - {python: "3.9", block_bottleneck: "0", packages: "numpy==1.22.0 scipy==1.7.3 pandas xarray scikit-learn statsmodels cftime"}  # the oldest NumPy and SciPy in pyproject.toml
           - {python: "3.13", block_bottleneck: "1", packages: ""}  # the library must also work without them
     steps:
       - uses: actions/checkout@v4

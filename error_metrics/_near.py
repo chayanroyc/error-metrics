@@ -12,7 +12,7 @@ from typing import Mapping, Optional
 
 import numpy as np
 
-from ._pairs import check_labels_aligned
+from ._pairs import check_labels_aligned, plain_numbers
 
 _WHOLE_STEP = 0.01   # a gap is a whole number of steps if it is within 1% of one step of it
 _RARELY = 3          # values repeat when there are at most n / 3 distinct values
@@ -129,7 +129,7 @@ def _coordinates(name, columns, n):
     """((n, d) float array, mask of the points with a missing or masked coordinate) from a list of 1-D columns."""
     out, hidden = [], np.zeros(n, dtype=bool)
     for c in columns:
-        c, mask = _data(c)
+        c, mask = _data(plain_numbers(c))
         if c.ndim != 1 or c.size != n:
             raise ValueError(f"near[{name!r}] must give {n} values for each coordinate, one per point.")
         if c.dtype.kind not in "iuf":
@@ -156,9 +156,12 @@ def _read_item(name, value, n) -> NearItem:
         coords, missing = _coordinates(name, value, n)
         return NearItem(name, "number" if coords.shape[1] == 1 else "coords", coords, coords, missing)
     try:
-        arr, mask = _data(value)
+        arr, mask = _data(plain_numbers(value) if np.ndim(value) == 2 else value)
+        ragged = isinstance(value, (list, tuple)) and arr.dtype == object and any(isinstance(v, (list, tuple, np.ndarray)) for v in arr.ravel())
     except (TypeError, ValueError):
-        raise ValueError(f"near[{name!r}] could not be read as one value per point.") from None
+        ragged = True
+    if ragged:  # rows of different lengths: NumPy before 1.24 makes an object array of them
+        raise ValueError(f"near[{name!r}] could not be read as one value per point.")
     if arr.ndim == 0 or arr.shape[0] != n:
         got = "a single value" if arr.ndim == 0 else f"{arr.shape[0]} values"
         raise ValueError(f"near[{name!r}] must have one value per point ({n}), got {got}.")

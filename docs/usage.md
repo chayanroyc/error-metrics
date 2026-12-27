@@ -508,7 +508,8 @@ each pair where either value is NaN or infinite. If no pair remains,
 `ErrorMetrics` raises an error.
 The data are read-only after that. For other data, build a new `ErrorMetrics`.
 A masked entry of a NumPy masked array counts as missing, like NaN, in
-`ErrorMetrics`, `rank` and `error_sources`.
+`ErrorMetrics`, `rank` and `error_sources`. So does a missing value (`pd.NA`) in
+a pandas `Float64` or `Int64` column.
 
 `ErrorMetrics`, `rank` (every candidate) and `error_sources` do not pair data by
 position when the data carry labels. The shapes must be equal, so `(n,)` against

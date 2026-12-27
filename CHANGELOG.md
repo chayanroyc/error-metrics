@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased (0.2.0)
+## 0.2.0 (2026-12-26)
 
-The package version is `0.2.0.dev0`. The registry has 117 metrics (0.1 had 89). Read "Breaking changes" first when you upgrade from 0.1.x.
+The registry has 117 metrics (0.1 had 89). Read "Breaking changes" first when you upgrade from 0.1.x.
 
 ### Breaking changes
 

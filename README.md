@@ -27,22 +27,28 @@ See an example of [`ErrorMetrics`](#quick-start), [`grouped_metrics`](#score-eac
 
 ## Installation
 
-Error Metrics needs Python 3.9 or newer. The install also adds NumPy and SciPy. To install from GitHub, run this command.
+Error Metrics needs Python 3.9 or newer. The install also adds NumPy and SciPy.
 
 ```bash
-python -m pip install "git+https://github.com/chayanroyc/error-metrics.git"
+python -m pip install error-metrics
 ```
 
 The optional `speed` extra installs Bottleneck, which makes some sums and means faster.
 
 ```bash
-python -m pip install "error-metrics[speed] @ git+https://github.com/chayanroyc/error-metrics.git"
+python -m pip install "error-metrics[speed]"
 ```
 
 To replace an installed copy with the latest version, run this command.
 
 ```bash
-python -m pip install --upgrade --force-reinstall "git+https://github.com/chayanroyc/error-metrics.git"
+python -m pip install --upgrade error-metrics
+```
+
+To install the current code from GitHub instead, run this command.
+
+```bash
+python -m pip install "git+https://github.com/chayanroyc/error-metrics.git"
 ```
 
 > [!IMPORTANT]

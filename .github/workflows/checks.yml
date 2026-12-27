@@ -7,7 +7,10 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -15,13 +18,15 @@ jobs:
           - {python: "3.9", block_bottleneck: "0", packages: "pandas xarray scikit-learn statsmodels cftime"}
           - {python: "3.13", block_bottleneck: "0", packages: "pandas xarray scikit-learn statsmodels cftime"}
           - {python: "3.9", block_bottleneck: "0", packages: "numpy==1.22.0 scipy==1.7.3 pandas xarray scikit-learn statsmodels cftime"}  # the oldest NumPy and SciPy in pyproject.toml
+          - {os: windows-latest, python: "3.9", block_bottleneck: "0", packages: "numpy==1.22.0 scipy==1.7.3 pandas xarray scikit-learn statsmodels cftime"}
+          - {os: windows-latest, python: "3.13", block_bottleneck: "0", packages: "pandas xarray scikit-learn statsmodels cftime"}
           - {python: "3.13", block_bottleneck: "1", packages: ""}  # the library must also work without them
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv venv --python ${{ matrix.python }}
       - run: uv pip install -e ".[test]" ${{ matrix.packages }}
-      - run: .venv/bin/python -m pytest -q
+      - run: uv run --no-sync python -m pytest -q
         env:
           PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
           ERROR_METRICS_BLOCK_BOTTLENECK: ${{ matrix.block_bottleneck }}

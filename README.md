@@ -4,6 +4,7 @@
 
 Compute error metrics for predictions against observations through one Python API.
 
+[![PyPI version](https://img.shields.io/pypi/v/error-metrics)](https://pypi.org/project/error-metrics/)
 ![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)
 ![117 metrics](https://img.shields.io/badge/metrics-117-blue)
 [![MIT License](https://img.shields.io/badge/license-MIT-green)](https://github.com/chayanroyc/error-metrics/blob/main/LICENSE)

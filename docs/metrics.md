@@ -47,7 +47,7 @@ The table lists every metric in the registry, in registry order. "Metric" links 
 | `LCCC` | [Lin's Concordance Correlation](metric-details.md#lccc) | `lccc` | Measure of agreement | [-1, 1] | `1` | yes | 1 |
 | `EV` | [Explained Variance](metric-details.md#ev) | `ev` | Proportion of variance explained | (-∞, 1] | `1` | yes | 1 |
 | `NMSE` | [Normalized Mean Square Error](metric-details.md#nmse) | `nmse` | Normalized mean square error | Context-dependent | `0` | yes | 1 |
-| `CRM` | [Coefficient of Residual Mass](metric-details.md#crm) | `coefficient_of_residual_mass` | Coefficient of Residual Mass | Unbounded | `0` | yes | 1 |
+| `CRM` | [Coefficient of Residual Mass](metric-details.md#crm) | `coefficient_of_residual_mass` | Coefficient of Residual Mass | [-1, ∞) | `0` | yes | 1 |
 | `RE` | [Relative Error](metric-details.md#re) | `relative_error` | Relative Error | [0, ∞) | `0` | yes | 1 |
 | `EC` | [Efficiency Coefficient](metric-details.md#ec) | `efficiency_coefficient` | Efficiency Coefficient | (-∞, 1] | `1` | yes | 1 |
 | `MASE` | [Mean Absolute Scaled Error](metric-details.md#mase) | `mean_absolute_scaled_error` | Mean Absolute Scaled Error | [0, ∞) | `0` | no | 1 |

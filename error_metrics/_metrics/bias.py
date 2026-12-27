@@ -59,7 +59,7 @@ class _BiasMetrics:
         Range: -1 and above, because the prediction and observation means must have the same sign. Best value: 0. Units: fraction.
         Needs: an observation mean that is not 0, and prediction and observation means with the same sign.
         Undefined (NaN with a MetricWarning) when: the observation mean is 0, or the prediction and observation means have different signs (Gustafson and Yu 2012). When the prediction sum is zero up to rounding ((n + 1) eps sum(|pred|) or less, the worst-case rounding error of a float sum), CRM decides the sign and the value from the exactly rounded sums (math.fsum): an exact prediction sum of 0 gives -1, and the result does not depend on the row order for unweighted data. With point_weights it can still depend on the order, because the normalised weights are rounded in an order-dependent way. If the predictions equal the observations, the result is 0, also when every value is 0. Large values give the true value whenever it fits in a float. When a sum, a sum of squares or a product of two sums overflows, CRM is computed on the data divided by a power of two (2 raised to a whole number, so the division is exact) and scaled back. With obs [1, 2, 3] and pred [1e308, 1e308, 1], CRM is 3.333e307. NaN remains when a single pair's difference or sum is beyond about 1.8e308, when the result is beyond the float range, or when the smallest values lie so far below the largest that dividing would lose their digits. With point_weights the sums are weighted means and do not overflow, so this retry is not needed for them.
-        Notes: Positive means over-prediction. Loague and Green (1991) subtract the other way (obs - pred), so their sign is opposite. MBD gives this value times 100 when the means have the same sign.
+        Notes: Positive means over-prediction. Loague and Green (1991, eq 8) subtract the other way (obs - pred), so their sign is opposite. MBD gives this value times 100 when the means have the same sign.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -0.08.
 
         References:
@@ -226,7 +226,7 @@ class _BiasMetrics:
         Range: any real number. Best value: 0. Units: percent.
         Needs: pairs where both values are above 0. A pair with a value of 0 or less is skipped, and a MetricWarning says how many were skipped.
         Undefined (NaN with a MetricWarning) when: no pair has both values above 0. If the predictions equal the observations, the result is 0, also when no pair has both values above 0. Also NaN when the result is beyond the float range, that is when |M| is above about 705. A pair whose ratio pred / obs overflows or underflows still counts, with ln(pred) - ln(obs).
-        Notes: Positive means predictions are higher than observations. A prediction twice the observation gives 100, and a prediction half the observation gives -100. Swapping the predictions and the observations changes only the sign. MSA gives the size of the typical error on the same scale. SSPB is eq 14 in section 4.2 of the accepted manuscript LA-UR-17-24737; the published version may number it differently.
+        Notes: Positive means predictions are higher than observations. A prediction twice the observation gives 100, and a prediction half the observation gives -100. Swapping the predictions and the observations changes only the sign. MSA gives the size of the typical error on the same scale. SSPB is eq 14 in section 4.2 of the paper.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives -12.7.
 
         References:

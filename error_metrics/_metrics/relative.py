@@ -402,7 +402,7 @@ class _RelativeMetrics:
         Range: 0 and above. Best value: 0. Units: percent.
         Needs: pairs where both values are above 0. A pair with a value of 0 or less is skipped, and a MetricWarning says how many were skipped.
         Undefined (NaN with a MetricWarning) when: no pair has both values above 0. If the predictions equal the observations, the result is 0, also when no pair has both values above 0. Also NaN when the result is beyond the float range, that is when the median of |ln(pred / obs)| is above about 705. A pair whose ratio pred / obs overflows or underflows still counts, with ln(pred) - ln(obs).
-        Notes: Swapping the predictions and the observations does not change MSA. SSPB gives the sign of the typical error on the same scale. MSA is eq 11 in section 4.1 of the accepted manuscript LA-UR-17-24737; the published version may number it differently.
+        Notes: Swapping the predictions and the observations does not change MSA. SSPB gives the sign of the typical error on the same scale. MSA is eq 11 in section 4.1 of the paper.
         Example: obs [3, 4, 8, 10], pred [2, 5, 9, 7] gives 33.6.
 
         References:

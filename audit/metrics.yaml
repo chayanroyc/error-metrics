@@ -103,7 +103,7 @@
     "CRM": {
       "name": "Coefficient of Residual Mass",
       "method": "coefficient_of_residual_mass",
-      "output": {"return_shape": "scalar", "implemented_range": "(-infinity, infinity), or NaN", "ideal_value": "0"},
+      "output": {"return_shape": "scalar", "implemented_range": "[-1, infinity), or NaN", "ideal_value": "0"},
       "references": [
         {"type": "primary", "title": "Statistical and graphical methods for evaluating solute transport models: Overview and application", "authors_or_organization": "Loague and Green", "year": 1991, "url_or_doi": "https://doi.org/10.1016/0169-7722(91)90038-3"},
         {"type": "primary", "title": "New unbiased symmetric metrics for evaluation of air quality models", "authors_or_organization": "Yu and coauthors", "year": 2006, "url_or_doi": "https://doi.org/10.1002/asl.125"},

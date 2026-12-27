@@ -185,6 +185,7 @@ When the range includes 0, the printout says "can't tell if there is a timing sh
 
 - Values: numbers, datetimes, labels (strings, objects, booleans, or any pandas Categorical, whatever its categories), or coordinates. Coordinates are an (n, d) array, a tuple of d arrays, or a mapping with exactly the keys `"lat"` and `"lon"` in degrees. Latitude and longitude give great-circle distances, computed through 3-D unit vectors.
 - Names are free. Only `"time"` and `"place"` have a meaning beyond the correlation check (see "Time and place in the timing step"). `near["time"]` must be numbers or datetimes.
+- `cftime` dates, which xarray uses for calendars such as `noleap` and `360_day`, are not accepted as `near["time"]` and raise `ValueError`. Convert them to numbers first, for example `near={"time": cftime.date2num(t, "hours since 2000-01-01")}`, where `t` is a NumPy array of the dates (`da["time"].values` in xarray). The conversion keeps the calendar of the dates. Under any other name, `cftime` dates count as labels, so nearby dates are not treated as close.
 - Each item has one value per point. pandas and xarray values must have the index of the observations, as the predictions do, or `ValueError` asks you to align them.
 - A point with a missing value (NaN, NaT, None, or a masked entry of a masked array) in any item leaves the correlation check only. A note gives the count. With `max_lag`, a missing time or place raises `ValueError`.
 - An item with one distinct value is skipped, with a note.
